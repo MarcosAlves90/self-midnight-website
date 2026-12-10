@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { requestAccountMedia } from "@/lib/account-media-client";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { cn } from "@/lib/utils";
+import type { InventoryImage as InventoryImageData } from "./inventory-edit";
 
 export type InventoryView = "table" | "cards";
 const preference = "midnight.inventory.view";
@@ -94,19 +95,34 @@ function readImageFile(file: File): Promise<string> {
   });
 }
 
+const ownedMediaId =
+  /^midnight-blue\/account-media\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export function cleanupInventoryMedia(
+  publicId: string,
+  commitMayStillBePending = false,
+): void {
+  if (!isLocalMode && !commitMayStillBePending && ownedMediaId.test(publicId)) {
+    void requestAccountMedia("DELETE", {
+      public_id: publicId,
+      inventoryOnly: true,
+    }).catch(() => undefined);
+  }
+}
+
 export async function resolveInventoryImage(
   draft: ImageDraft,
-  current?: string,
-) {
+  current: InventoryImageData = {},
+): Promise<{ image: InventoryImageData; uploadedMediaId?: string }> {
   switch (draft.mode) {
     case "keep":
-      return current;
+      return { image: current };
     case "remove":
-      return;
+      return { image: {} };
     case "link": {
       const url = inventoryImageLink(draft.link);
       if (!url) throw new Error("Informe um link HTTPS direto para a imagem.");
-      return url;
+      return { image: { imageUrl: url } };
     }
     case "upload": {
       const error = fileValidation(draft.file);
@@ -119,20 +135,34 @@ export async function resolveInventoryImage(
         await preview.decode().catch(() => {
           throw new Error("O arquivo não é uma imagem válida.");
         });
-        return image;
+        return { image: { imageUrl: image } };
       }
       const response = await requestAccountMedia("POST", {
         image,
         folder: "midnight-blue/inventory",
       }).catch(() => undefined);
-      const result: { ok?: boolean; result?: { secure_url?: string } } | null =
-        (await response?.json().catch(() => null)) ?? null;
+      const result: {
+        ok?: boolean;
+        result?: { secure_url?: string; public_id?: string };
+      } | null = (await response?.json().catch(() => null)) ?? null;
       const url = inventoryImageLink(result?.result?.secure_url ?? "");
-      if (!response?.ok || !result?.ok || !url)
+      const publicId = result?.result?.public_id;
+      if (
+        !response?.ok ||
+        !result?.ok ||
+        !url ||
+        typeof publicId !== "string"
+      ) {
+        if (result?.ok && typeof publicId === "string")
+          cleanupInventoryMedia(publicId);
         throw new Error(
           "Não foi possível enviar a imagem. Seus dados continuam no formulário.",
         );
-      return url;
+      }
+      return {
+        image: { imageUrl: url, imageMediaId: publicId },
+        uploadedMediaId: publicId,
+      };
     }
   }
 }

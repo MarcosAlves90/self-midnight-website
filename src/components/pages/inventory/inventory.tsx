@@ -2,7 +2,13 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Building2,
   CarFront,
@@ -30,6 +36,7 @@ import {
   setInventoryView,
   type ImageDraft,
   type InventoryView,
+  cleanupInventoryMedia,
   emptyImageDraft,
   resolveInventoryImage,
 } from "./inventory-media";
@@ -38,6 +45,14 @@ import { Label } from "@/components/ui/label";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
+import { useCharacter } from "@/contexts/CharacterContext";
+import { useAuth } from "@/contexts/AuthContext";
+import type { CharacterDocument } from "@/lib/types/character";
+import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
+import {
+  commitInventoryEdit,
+  type InventorySheetSnapshot,
+} from "./inventory-edit";
 import type {
   CharacterAsset,
   CharacterAssetKind,
@@ -109,8 +124,70 @@ const HEADQUARTERS_SIZE_OPTIONS: readonly {
 ];
 
 export default function Inventory() {
-  const { state, buildReport, isReady, isSyncing, updateAssets } =
-    useCharacterSheet();
+  const { selectedCharacter, setSelectedCharacter } = useCharacter();
+  const { user } = useAuth();
+  if (!user || !selectedCharacter) return <InventorySkeleton />;
+  return (
+    <InventoryEditor
+      key={JSON.stringify([
+        user.uid,
+        selectedCharacter.userId,
+        selectedCharacter.id,
+      ])}
+      character={selectedCharacter}
+      onPersisted={setSelectedCharacter}
+    />
+  );
+}
+
+function InventoryEditor({
+  character,
+  onPersisted,
+}: {
+  character: CharacterDocument;
+  onPersisted: (character: CharacterDocument) => void;
+}) {
+  const { buildReport, isReady, isSyncing } = useCharacterSheet();
+  const { id, userId, version } = character;
+  const sheet = useMemo<InventorySheetSnapshot>(
+    () => ({ id, userId, version }),
+    [id, userId, version],
+  );
+  const liveSheet = useRef<InventorySheetSnapshot | null>(null);
+  const formSheet = useRef<InventorySheetSnapshot | null>(null);
+  useLayoutEffect(() => {
+    liveSheet.current = sheet;
+    return () => {
+      liveSheet.current = null;
+    };
+  }, [sheet]);
+  const repository = useMemo(
+    () => new LazyCharacterRepository(userId),
+    [userId],
+  );
+  const persist = async (
+    submitted: InventorySheetSnapshot,
+    nextAssets: CharacterAsset[],
+  ) => {
+    const result = await repository.updateCharacter(
+      submitted.id,
+      { assets: nextAssets },
+      { baseVersion: submitted.version },
+    );
+    if (!result.success)
+      throw new Error(
+        "A ficha foi atualizada em outro lugar. Revise o item e tente novamente.",
+      );
+    if (liveSheet.current === submitted) {
+      onPersisted({
+        ...character,
+        assets: nextAssets,
+        version: result.newVersion,
+        updatedAt: new Date(),
+      });
+    }
+    return result;
+  };
   const view = useSyncExternalStore(
     subscribeInventoryView,
     readInventoryView,
@@ -121,6 +198,7 @@ export default function Inventory() {
   const [image, setImage] = useState<ImageDraft>(emptyImageDraft);
   const [imageError, setImageError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const savingRef = useRef(false);
   const focusAfterClose = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -128,8 +206,8 @@ export default function Inventory() {
   const [draft, setDraft] = useState<AssetDraft>(() => createEmptyAssetDraft());
   const [errors, setErrors] = useState<AssetDraftErrors>({});
 
-  const assets = useMemo(() => state?.assets ?? [], [state?.assets]);
-  const powers = useMemo(() => state?.powers ?? [], [state?.powers]);
+  const assets = useMemo(() => character.assets ?? [], [character.assets]);
+  const powers = character.powers;
   const powerNames = useMemo(
     () => new Map(powers.map((power) => [power.id, power.name || power.id])),
     [powers],
@@ -186,12 +264,13 @@ export default function Inventory() {
   const spent = equipmentBudget?.spent ?? 0;
   const allowance = equipmentBudget?.allowance ?? 0;
 
-  if (!isReady || !state) return <InventorySkeleton />;
+  if (!isReady) return <InventorySkeleton />;
 
   const resetForm = () => {
     setEditingId(null);
     setImage(emptyImageDraft);
     setImageError("");
+    setSaveError("");
     setDraft(createEmptyAssetDraft());
     setErrors({});
   };
@@ -199,6 +278,12 @@ export default function Inventory() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (savingRef.current) return;
+    if (formSheet.current !== sheet) {
+      setSaveError(
+        "A ficha mudou. Feche o formulário e reabra o item para revisar os dados.",
+      );
+      return;
+    }
     if (editingId && campaignManagedAssetIds.has(editingId)) {
       setErrors({
         name: "Este item é gerenciado pelo rateio de uma campanha.",
@@ -214,60 +299,116 @@ export default function Inventory() {
     if (Object.keys(nextErrors).length > 0) return;
 
     const previousAsset = assets.find((item) => item.id === editingId);
-    savingRef.current = true;
-    setSaving(true);
-    setImageError("");
-    let imageUrl: string | undefined;
-    try {
-      imageUrl = await resolveInventoryImage(image, previousAsset?.imageUrl);
-    } catch (error) {
-      setImageError(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível salvar a imagem.",
-      );
-      return;
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
     const asset = createCharacterAssetFromDraft(
       draft,
       editingId ?? createClientAssetId(),
     );
-    const finalAsset = imageUrl ? { ...asset, imageUrl } : asset;
-    updateAssets((previous) =>
-      editingId
-        ? previous.map((item) => (item.id === editingId ? finalAsset : item))
-        : [...previous, finalAsset],
-    );
-    setFormOpen(false);
+    savingRef.current = true;
+    setSaving(true);
+    setImageError("");
+    setSaveError("");
+    try {
+      await commitInventoryEdit({
+        sheet,
+        currentSheet: () => liveSheet.current,
+        prepare: async () => {
+          const currentImage = previousAsset?.imageUrl
+            ? {
+                imageUrl: previousAsset.imageUrl,
+                ...(previousAsset.imageMediaId
+                  ? { imageMediaId: previousAsset.imageMediaId }
+                  : {}),
+              }
+            : {};
+          const result = await resolveInventoryImage(image, currentImage).catch(
+            (error: unknown) => {
+              if (liveSheet.current)
+                setImageError(
+                  error instanceof Error
+                    ? error.message
+                    : "Não foi possível salvar a imagem.",
+                );
+              return null;
+            },
+          );
+          if (!result) throw new Error();
+          const finalAsset = { ...asset, ...result.image };
+          return {
+            assets: editingId
+              ? assets.map((item) =>
+                  item.id === editingId ? finalAsset : item,
+                )
+              : [...assets, finalAsset],
+            uploadedMediaId: result.uploadedMediaId,
+            displacedMediaId: previousAsset?.imageMediaId,
+          };
+        },
+        persist,
+        cleanup: cleanupInventoryMedia,
+      });
+      if (liveSheet.current) setFormOpen(false);
+    } catch (error) {
+      if (liveSheet.current)
+        setSaveError(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível salvar o item.",
+        );
+    } finally {
+      savingRef.current = false;
+      if (liveSheet.current) setSaving(false);
+    }
   };
 
   const handleEdit = (asset: CharacterAsset, trigger: HTMLElement) => {
     if (campaignManagedAssetIds.has(asset.id)) return;
     focusAfterClose.current = trigger;
+    formSheet.current = sheet;
     setImage(emptyImageDraft);
     setImageError("");
+    setSaveError("");
     setFormOpen(true);
     setEditingId(asset.id);
     setDraft(assetToDraft(asset));
     setErrors({});
   };
 
-  const handleRemove = (assetId: string) => {
-    if (campaignManagedAssetIds.has(assetId)) return;
+  const handleRemove = async (assetId: string) => {
     if (
+      savingRef.current ||
+      campaignManagedAssetIds.has(assetId) ||
       assets.some(
         (asset) => asset.alternateVehicle?.baseVehicleAssetId === assetId,
       )
-    ) {
+    )
       return;
+    const removed = assets.find((asset) => asset.id === assetId);
+    if (!removed) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError("");
+    try {
+      await commitInventoryEdit({
+        sheet,
+        currentSheet: () => liveSheet.current,
+        prepare: async () => ({
+          assets: assets.filter((asset) => asset.id !== assetId),
+          displacedMediaId: removed.imageMediaId,
+        }),
+        persist,
+        cleanup: cleanupInventoryMedia,
+      });
+    } catch (error) {
+      if (liveSheet.current)
+        setSaveError(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível remover o item.",
+        );
+    } finally {
+      savingRef.current = false;
+      if (liveSheet.current) setSaving(false);
     }
-    updateAssets((previous) =>
-      previous.filter((asset) => asset.id !== assetId),
-    );
-    if (editingId === assetId) resetForm();
   };
 
   const togglePower = (powerId: string) => {
@@ -413,10 +554,12 @@ export default function Inventory() {
         />
         <Button
           ref={addButton}
+          disabled={saving}
           type="button"
           className="min-h-11 md:min-h-9"
           onClick={(event) => {
             resetForm();
+            formSheet.current = sheet;
             focusAfterClose.current = event.currentTarget;
             setFormOpen(true);
           }}
@@ -424,6 +567,7 @@ export default function Inventory() {
           <Plus aria-hidden="true" /> Adicionar item
         </Button>
       </div>
+      {!formOpen && saveError && <FieldError message={saveError} />}
       {spent > allowance && (
         <p role="status" className="text-sm text-destructive">
           O custo dos equipamentos excede a vantagem Equipamento.
@@ -931,6 +1075,7 @@ export default function Inventory() {
                 />
               </div>
             </fieldset>
+            {saveError && <FieldError message={saveError} />}
             <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
@@ -942,7 +1087,7 @@ export default function Inventory() {
               </Button>
               <Button type="submit" disabled={saving}>
                 {saving
-                  ? "Enviando imagem…"
+                  ? "Salvando…"
                   : editingId
                     ? "Salvar item"
                     : "Adicionar item"}
@@ -1110,7 +1255,9 @@ function AssetRow({
             </p>
           )}
           {asset.notes && (
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm">{asset.notes}</p>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+              {asset.notes}
+            </p>
           )}
         </details>
       ) : null}

@@ -114,6 +114,14 @@ describe("account media API trust boundary", () => {
     expect(mocks.removeCloud).not.toHaveBeenCalled();
   });
 
+  it("limits inventory cleanup to a trusted inventory claim; denial never reaches the provider", async () => {
+    mocks.claim.mockResolvedValueOnce(undefined);
+    const response = await DELETE(request("DELETE", { public_id: reservation.publicId, inventoryOnly: true }));
+    expect(response.status).toBe(404);
+    expect(mocks.claim).toHaveBeenCalledWith(expect.anything(), "synthetic-owner", reservation.publicId, "inventory-item");
+    expect(mocks.removeCloud).not.toHaveBeenCalled();
+  });
+
   it("deletes only after a trusted ownership claim and leaves a retry on provider failure", async () => {
     mocks.claim.mockResolvedValueOnce(undefined).mockResolvedValue({ ref: { delete: mocks.removeRecord } });
     const payload = { public_id: reservation.publicId };

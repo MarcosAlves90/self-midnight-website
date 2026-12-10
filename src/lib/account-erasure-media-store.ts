@@ -12,7 +12,7 @@ import {
 } from "./account-erasure-media";
 
 export class AccountMediaLockedError extends Error {}
-type Database = Pick<Firestore, "collection" | "runTransaction">;
+type Database = Pick<Firestore, "collection" | "collectionGroup" | "runTransaction">;
 
 function lockRef(db: Database, uid: string) {
   return db.collection(ACCOUNT_ERASURE_LOCKS_COLLECTION).doc(uid);
@@ -50,12 +50,41 @@ export async function finalizeMediaUpload(db: Database, uid: string, reservation
       record?.uid !== uid || record.state !== "uploading" || record.reconcileToken != null ||
       matchOwnedAccountMedia(reservation.publicId, record) !== reservation.scope
     ) throw new Error("Media ownership changed before registration");
-    tx.update(ref, { state: "ready", updatedAt: new Date() });
+    const now = Date.now();
+    tx.update(ref, {
+      state: "ready", updatedAt: new Date(now),
+      ...(reservation.scope === "inventory-item"
+        ? { inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) }
+        : {}),
+    });
+  });
+}
+
+const inventoryReferenceScanLimit = 500;
+
+export function inventoryMediaIsReferenced(data: Record<string, unknown>, publicId: string) {
+  const assets = Array.isArray(data.assets) ? data.assets : [];
+  return assets.some((asset: unknown) => {
+    if (!asset || typeof asset !== "object") return false;
+    const item = asset as Record<string, unknown>;
+    if (item.imageMediaId === publicId) return true;
+    if (typeof item.imageUrl !== "string") return false;
+    try {
+      const path = decodeURIComponent(new URL(item.imageUrl).pathname);
+      const occurrence = path.indexOf("/" + publicId);
+      if (occurrence < 0) return false;
+      const suffix = path.slice(occurrence + publicId.length + 1);
+      return suffix === "" || suffix.startsWith(".");
+    } catch {
+      return false;
+    }
   });
 }
 
 /** A URL or public ID by itself never authorizes an image deletion. */
-export async function claimMediaDeletion(db: Database, uid: string, publicId: string) {
+export async function claimMediaDeletion(
+  db: Database, uid: string, publicId: string, expectedScope?: AccountMediaScope, dueAt?: number,
+) {
   const assetKey = getAccountMediaKey(publicId);
   if (!assetKey) return undefined;
   const ref = db.collection(OWNED_MEDIA_COLLECTION).doc(assetKey);
@@ -65,9 +94,30 @@ export async function claimMediaDeletion(db: Database, uid: string, publicId: st
     const record = snapshot.data();
     const scope = matchOwnedAccountMedia(publicId, record);
     if (
-      !scope || !record || record.uid !== uid ||
+      !scope || !record || record.uid !== uid || (expectedScope && scope !== expectedScope) ||
       (record.state !== "ready" && record.state !== "deleting")
     ) return undefined;
+    if (dueAt !== undefined && (scope !== "inventory-item" || !(timestampMillis(record.inventoryCleanupAfter) <= dueAt))) return;
+    if (scope === "inventory-item") {
+      // Imported packs or copied sheets can still point at this image. Only
+      // read inventory fields, and fail closed if the bounded scan cannot
+      // establish absence. Read and claim occur in the same transaction.
+      const characters = await tx.get(db.collectionGroup("characters").select("assets").limit(inventoryReferenceScanLimit + 1));
+      if (characters.size > inventoryReferenceScanLimit) {
+        if (dueAt !== undefined) tx.update(ref, { inventoryCleanupAfter: new Date(dueAt + ABANDONED_UPLOAD_QUARANTINE_MS) });
+        return;
+      }
+      if (characters.docs.some((character) => inventoryMediaIsReferenced(character.data(), publicId))) {
+        // A successfully attached image no longer needs the upload-abandonment
+        // sweep. A subsequent edit/removal requests a fresh reference check.
+        if (dueAt !== undefined) tx.update(ref, { inventoryCleanupAfter: null });
+        return;
+      }
+      const now = dueAt ?? Date.now();
+      tx.update(ref, { state: "deleting", updatedAt: new Date(now),
+        inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) });
+      return { ref, scope };
+    }
     if (record.state !== "deleting") tx.update(ref, { state: "deleting", updatedAt: new Date() });
     return { ref, scope };
   });
@@ -135,4 +185,21 @@ export async function reconcileAbandonedMediaUpload(
     tx.delete(ref);
     return true;
   });
+}
+
+/** Internal worker only: recheck a trusted, due inventory record which may
+ * have been abandoned after upload or retained after a provider timeout. */
+export async function reconcileInventoryMedia(
+  db: Database, assetKey: string, deleteReservedImage: (publicId: string) => Promise<unknown>,
+  now = Date.now(),
+): Promise<boolean> {
+  const publicId = OWNED_MEDIA_PREFIX + assetKey;
+  if (getAccountMediaKey(publicId) !== assetKey) return false;
+  const record = (await db.collection(OWNED_MEDIA_COLLECTION).doc(assetKey).get()).data();
+  if (typeof record?.uid !== "string" || !record.uid) return false;
+  const claimed = await claimMediaDeletion(db, record.uid, publicId, "inventory-item", now);
+  if (!claimed) return false;
+  await deleteReservedImage(publicId);
+  await claimed.ref.delete();
+  return true;
 }

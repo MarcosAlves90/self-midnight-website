@@ -81,6 +81,22 @@ vi.mock("@/contexts/CharacterSheetContext", () => ({
   useCharacterSheet: () => sheetContextRef.current,
 }));
 
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({ user: { uid: "test-owner" } }),
+}));
+
+vi.mock("@/contexts/CharacterContext", () => ({
+  useCharacter: () => ({
+    selectedCharacter: {
+      id: "sheet",
+      userId: "test-owner",
+      version: 1,
+      ...sheetContextRef.current.state,
+    },
+    setSelectedCharacter: vi.fn(),
+  }),
+}));
+
 import Inventory from "./inventory";
 
 describe("Inventory", () => {

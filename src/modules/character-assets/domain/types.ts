@@ -123,6 +123,8 @@ export interface CampaignVehicleContribution {
 
 export interface CharacterAsset {
   imageUrl?: string;
+  /** Server-issued ownership identifier. Never derived from an external URL. */
+  imageMediaId?: string;
   id: string;
   name: string;
   kind: CharacterAssetKind;

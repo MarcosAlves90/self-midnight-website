@@ -5,11 +5,14 @@ describe("inventory item images", () => {
   it("keeps an existing image on unrelated edits and permits clearing it", async () => {
     const existing = "https://example.com/rescue.png";
     await expect(
-      resolveInventoryImage({ mode: "keep", link: "" }, existing),
-    ).resolves.toBe(existing);
+      resolveInventoryImage({ mode: "keep", link: "" }, { imageUrl: existing }),
+    ).resolves.toEqual({ image: { imageUrl: existing } });
     await expect(
-      resolveInventoryImage({ mode: "remove", link: "" }, existing),
-    ).resolves.toBeUndefined();
+      resolveInventoryImage(
+        { mode: "remove", link: "" },
+        { imageUrl: existing },
+      ),
+    ).resolves.toEqual({ image: {} });
   });
   it("accepts only direct HTTPS-shaped URLs with no user info", async () => {
     expect(inventoryImageLink("  https://example.com/item.webp?id=1  ")).toBe(

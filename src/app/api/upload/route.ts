@@ -95,7 +95,9 @@ export async function DELETE(request: Request) {
   const publicId = body?.public_id;
   if (typeof publicId !== "string") return fail("Identificador de imagem inválido.", 400);
   try {
-    const owned = await claimMediaDeletion(getAdminDb(), uid, publicId);
+    const owned = body?.inventoryOnly === true
+      ? await claimMediaDeletion(getAdminDb(), uid, publicId, "inventory-item")
+      : await claimMediaDeletion(getAdminDb(), uid, publicId);
     if (!owned) return fail("Imagem não encontrada nesta conta.", 404);
     await deleteImage(publicId);
     await owned.ref.delete();
