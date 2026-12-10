@@ -439,6 +439,7 @@ export interface EncounterAwarenessChoice {
 }
 
 export interface EncounterState {
+  tabletopAssets?: import("./tabletop-scene-assets").TabletopSceneAssets;
   immortality?: import("@/modules/encounter-session-state/application/settle-encounter-immortality").EncounterImmortalityLedger;
   /** Optional standalone adventure binding. Inactive maps preserve their snapshots. */
   standaloneAdventure?: { id: string; paused: boolean };

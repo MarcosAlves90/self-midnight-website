@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
+import { sceneObjectParticipantId } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { createEncounterDocument, duplicateEncounterDocument } from "./encounter-repo";
+import { assertTabletopCommand, parseTabletopCommand } from "./tabletop-roster";
+import { applyTabletopSceneAssetCommand } from "./tabletop-scene-assets";
+
+const table = () => createEncounterDocument({ title: "Mesa", tabletop: true, participants: [] }, "table-a", "gm");
+const position = { x: 5, y: 5 };
+
+describe("table-local assets", () => {
+  it("stores an object before placing it and uses the existing material resistance rules", () => {
+    const base = table();
+    const stored = applyTabletopSceneAssetCommand(base, {
+      type: "create-scene-asset", draft: { kind: "object", label: "Baú", material: "wood" }, expectedVersion: 1,
+    }, "chest");
+    expect(stored.state.participants).toEqual({});
+    expect(stored.state.tabletopAssets?.library).toEqual([{ kind: "object", label: "Baú", material: "wood", id: "chest" }]);
+    const placed = applyTabletopSceneAssetCommand(stored, {
+      type: "place-scene-asset", assetId: "chest", expectedVersion: 2, position,
+    }, "ignore");
+    expect(placed.state.participants[sceneObjectParticipantId("chest")]).toMatchObject({ kind: "object", label: "Baú", position });
+    expect(canTakeInitiativeTurn(placed.state, sceneObjectParticipantId("chest"))).toBe(false);
+    expect(placed.state.tabletopAssets?.library).toEqual(stored.state.tabletopAssets?.library);
+    expect(placed.session?.participants[sceneObjectParticipantId("chest")]).toBeDefined();
+    expect(() => applyTabletopSceneAssetCommand(placed, {
+      type: "place-scene-asset", assetId: "chest", expectedVersion: 3, position: { x: 10, y: 10 },
+    }, "another")).toThrow("não está mais disponível");
+  });
+  it("does not register a mount or annotation for combat or stack markers in the same cell", () => {
+    const stored = applyTabletopSceneAssetCommand(table(), {
+      type: "create-scene-asset", draft: { kind: "mount", label: "Moto cenográfica" }, expectedVersion: 1,
+    }, "motorcycle");
+    const mounted = applyTabletopSceneAssetCommand(stored, {
+      type: "place-scene-asset", assetId: "motorcycle", expectedVersion: 2, position,
+    }, "motorcycle-marker");
+    expect(() => applyTabletopSceneAssetCommand(mounted, {
+      type: "place-scene-note", color: "pink", expectedVersion: 3, position,
+    }, "note-one")).toThrow("já tem um marcador");
+    const notePosition = { x: 15, y: 5 };
+    const noted = applyTabletopSceneAssetCommand(mounted, {
+      type: "place-scene-note", color: "pink", expectedVersion: 3, position: notePosition,
+    }, "note-one");
+    const edited = applyTabletopSceneAssetCommand(noted, {
+      type: "edit-scene-note", markerId: "note-one", text: "Portão norte", expectedVersion: 4,
+    }, "ignore");
+    expect(edited.state.participants).toEqual({});
+    expect(edited.session).toBe(stored.session);
+    expect(edited.state.initiativeOrder).toEqual([]);
+    expect(edited.state.tabletopAssets?.markers).toEqual([
+      { id: "motorcycle-marker", kind: "mount", position, assetId: "motorcycle" },
+      { id: "note-one", kind: "note", color: "pink", position: notePosition, text: "Portão norte" },
+    ]);
+    const removed = applyTabletopSceneAssetCommand(edited, {
+      type: "remove-scene-marker", markerId: "motorcycle-marker", expectedVersion: 5,
+    }, "ignore");
+    expect(removed.state.tabletopAssets?.library).toEqual(stored.state.tabletopAssets?.library);
+    expect(removed.state.tabletopAssets?.markers).toHaveLength(1);
+    expect(duplicateEncounterDocument(removed, "other", { title: "Outro" }).state.tabletopAssets)
+      .toEqual(removed.state.tabletopAssets);
+  });
+  it("keeps assets through encounter events and rejects concurrent or cross-table references", () => {
+    const fresh = applyTabletopSceneAssetCommand(table(), {
+      type: "place-scene-note", color: "blue", expectedVersion: 1, position,
+    }, "note");
+    const eventState = applyEncounterEvent(fresh.state, { type: "add-participant", participant: {
+      id: "npc", label: "NPC", initiative: 0, kind: "object",
+    } }).state;
+    expect(eventState.tabletopAssets).toEqual(fresh.state.tabletopAssets);
+    expect(() => applyTabletopSceneAssetCommand(fresh, {
+      type: "edit-scene-note", markerId: "note", text: "Desatualizada", expectedVersion: 1,
+    }, "ignore")).toThrow("A mesa mudou");
+    expect(() => applyTabletopSceneAssetCommand(table(), {
+      type: "remove-scene-marker", markerId: "note", expectedVersion: 1,
+    }, "ignore")).toThrow("não existe nesta mesa");
+  });
+  it("lets a GM create a note but disallows an ordinary participant", () => {
+    const base = { ...table(), participantUserIds: ["player"] };
+    const command = parseTabletopCommand({ type: "place-scene-note", color: "green", position, expectedVersion: 1 });
+    expect(() => assertTabletopCommand(base, "player", command)).toThrow("não tem permissão");
+    expect(() => assertTabletopCommand(base, "gm", command, true)).not.toThrow();
+  });
+  it.each([
+    { type: "place-scene-note", color: "transparent", position, expectedVersion: 1 },
+    { type: "place-scene-note", color: "pink", position: { x: 2, y: 5 }, expectedVersion: 1 },
+    { type: "place-scene-note", color: "pink", position },
+    { type: "create-scene-asset", draft: { kind: "object", label: "Objeto", material: "super-alloy" }, expectedVersion: 1 },
+    { type: "create-scene-asset", draft: { kind: "mount", label: "Moto", speed: 7 }, expectedVersion: 1 },
+    { type: "edit-scene-note", markerId: "note", text: "x".repeat(401), expectedVersion: 1 },
+  ])("rejects malformed asset input %#", (command) => {
+    expect(() => parseTabletopCommand(command)).toThrow("inválida");
+  });
+});
+

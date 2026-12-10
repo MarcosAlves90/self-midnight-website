@@ -109,6 +109,26 @@ describe("tabletop membership", () => {
     );
   });
 
+  it("persists table-local marker updates without adding combatants or changing access", async () => {
+    document = { ...document, participantUserIds: ["guest"] };
+    const payload = { type: "place-scene-note", expectedVersion: 1, color: "green", position: { x: 0, y: 0 } };
+    const unauthorized = await POST(request("guest", payload), context);
+    expect(unauthorized.status).toBe(403);
+    expect(state.update).not.toHaveBeenCalled();
+    const result = await POST(request("second-admin", payload), context);
+    expect(result.status).toBe(200);
+    const note = document.state.tabletopAssets?.markers[0];
+    expect(note).toMatchObject({ kind: "note", color: "green", text: "" });
+    expect(document.participantUserIds).toEqual(["guest"]);
+    expect(document.state.participants).toEqual({});
+    expect(document.state.initiativeOrder).toEqual([]);
+    expect(await result.json()).toMatchObject({ encounter: { state: { tabletopAssets: { markers: [note] } } } });
+    const edit = { type: "edit-scene-note", markerId: note!.id, text: "Entrada", expectedVersion: 2 };
+    expect((await POST(request("host", edit), context)).status).toBe(200);
+    expect((await POST(request("second-admin", { ...edit, text: "Outro" }), context)).status).toBe(409);
+    expect(document.state.tabletopAssets?.markers[0]).toMatchObject({ text: "Entrada" });
+  });
+
   it("revokes by the stored UID even after the invited email stops resolving", async () => {
     state.getUserByEmail.mockResolvedValueOnce({ uid: "stable-guest", disabled: false, emailVerified: true });
     const invited = await POST(request("host", { type: "invite", email: "before@example.test" }), context);

@@ -309,6 +309,7 @@ export interface CreateEncounterInput {
 export type TabletopPlacement = { x: number; y: number };
 
 export type TabletopCommand =
+  | import("@/modules/encounter-state/domain/tabletop-scene-assets").TabletopSceneAssetCommand
   | { type: "place-existing-piece"; participantId: string; position: TabletopPlacement; expectedVersion: number }
   | { type: "invite"; email: string }
   | { type: "remove-table"; expectedVersion: number }

@@ -7,6 +7,7 @@ import { EncounterFortuneActions } from "./encounter-fortune-actions";
 import type { FortuneCommand } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
+import { isNoteColor } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isLocalMode } from "@/lib/runtime-mode";
@@ -256,7 +257,12 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
   const tabletopPieces = useMemo<TablePieceSource | undefined>(() => {
     if (!repository || !tabletopId || !user || !isAdmin) return;
     const known = new Map<string, { userId: string; characterId: string }>();
+    const update = async (command: import("@/services/repository/encounter-repo").TabletopCommand) => {
+      const committed = await repository.updateTabletop(tabletopId, command);
+      setEncounters((current) => acceptTabletopCommit(current, committed));
+    };
     return {
+      updateSceneAssets: update,
       async load() {
         const own = await loadOwnTabletopCharacters();
         return own.map(({ id: characterId, label, portrait }) => {
@@ -280,6 +286,10 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         },
       } : {}),
       async place(pieceId, position, existing, expectedVersion) {
+        const noteColor = pieceId.startsWith("note:") ? pieceId.slice("note:".length) : undefined;
+        if (isNoteColor(noteColor)) return update({ type: "place-scene-note", color: noteColor, position, expectedVersion });
+        const asset = /^asset:(?:object|mount):([a-zA-Z0-9-]{1,80})$/.exec(pieceId);
+        if (asset) return update({ type: "place-scene-asset", assetId: asset[1], position, expectedVersion });
         const candidate = known.get(pieceId);
         const command = existing
           ? { type: "place-existing-piece" as const, participantId: pieceId, position, expectedVersion }
@@ -290,8 +300,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
                 userId: candidate.userId, characterId: candidate.characterId, position, expectedVersion }
               : null;
         if (!command) throw new Error("A ficha n\u00e3o est\u00e1 mais dispon\u00edvel.");
-        const committed = await repository.updateTabletop(tabletopId, command);
-        setEncounters((current) => acceptTabletopCommit(current, committed));
+        await update(command);
       },
     };
   }, [repository, tabletopId, user, isAdmin, loadOwnTabletopCharacters]);

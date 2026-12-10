@@ -1,0 +1,200 @@
+"use client";
+
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { Box, NotebookPen, Plus, Bike } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import type { TablePiece } from "./table-piece-tray";
+
+const MATERIAL_LABELS = {
+  paper: "Papel", soil: "Terra", glass: "Vidro", ice: "Gelo", rope: "Corda", wood: "Madeira",
+  stone: "Pedra", iron: "Ferro", "reinforced-concrete": "Concreto armado", steel: "Aço", titanium: "Titânio",
+} satisfies Record<Extract<SceneAssetDraft, { kind: "object" }>["material"], string>;
+
+const NOTE_PRESENTATION: Record<NoteColor, { name: string; classes: string }> = {
+  yellow: { name: "Amarelo", classes: "border-amber-400 bg-amber-100 text-amber-950" },
+  pink: { name: "Rosa", classes: "border-pink-400 bg-pink-100 text-pink-950" },
+  blue: { name: "Azul", classes: "border-sky-400 bg-sky-100 text-sky-950" },
+  green: { name: "Verde", classes: "border-emerald-400 bg-emerald-100 text-emerald-950" },
+};
+
+export type SceneTrayActions = {
+  pick: (piece: TablePiece) => void;
+  drag: (event: DragEvent<HTMLElement>, piece: TablePiece) => void;
+};
+
+function useSceneSubmit() {
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run(action: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try { await action(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível atualizar a mesa."); }
+    finally { pending.current = false; setBusy(false); }
+  }
+  return { busy, error, run, clearError: () => setError("") };
+}
+
+function SceneAssetDialog({ kind, create }: {
+  kind: SceneAssetDraft["kind"];
+  create(draft: SceneAssetDraft): Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [material, setMaterial] = useState<keyof typeof MATERIAL_LABELS>("wood");
+  const { busy, error, run, clearError } = useSceneSubmit();
+  const isObject = kind === "object";
+  const title = isObject ? "Criar objeto" : "Criar montaria simples";
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const label = name.trim();
+    if (!label) return;
+    void run(async () => {
+      await create(isObject ? { kind, label, material } : { kind, label });
+      setOpen(false);
+      setName("");
+    });
+  }
+  return <Dialog open={open} onOpenChange={(next) => {
+    if (!busy) { setOpen(next); clearError(); if (next) { setName(""); setMaterial("wood"); } }
+  }}>
+    <DialogTrigger asChild>
+      <Button type="button" variant="outline" className="min-h-11"><Plus aria-hidden="true" />{title}</Button>
+    </DialogTrigger>
+    <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto">
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{isObject
+          ? "O objeto fica guardado nesta mesa e pode ser colocado no mapa quando quiser."
+          : "Uma peça visual para a cena, sem estatísticas, turno ou Pontos de Equipamento."}</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={submit} className="grid gap-3">
+        <label className="grid gap-1 text-sm font-medium">Nome<Input value={name} maxLength={80} required
+          disabled={busy} onChange={(event) => setName(event.currentTarget.value)} /></label>
+        {isObject && <label className="grid gap-1 text-sm font-medium">Material
+          <NativeSelect value={material} disabled={busy}
+            onChange={(event) => setMaterial(event.currentTarget.value as keyof typeof MATERIAL_LABELS)}>
+            {Object.entries(MATERIAL_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </NativeSelect>
+        </label>}
+        {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancelar</Button>
+          <Button type="submit" disabled={busy || !name.trim()}>{busy ? "Guardando…" : "Guardar na mesa"}</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
+export function SceneAssetTray({ category, assets, actions, create, piecePositioned }: {
+  category: "objects" | "mounts" | "notes";
+  assets?: TabletopSceneAssets;
+  actions: SceneTrayActions;
+  create(draft: SceneAssetDraft): Promise<void>;
+  piecePositioned(id: string): boolean;
+}) {
+  if (category === "notes") return <div className="grid gap-2">
+    <p className="text-muted-foreground text-sm">Escolha uma cor, posicione no mapa e clique na anotação para escrever.</p>
+    <div className="flex flex-wrap gap-2">
+      {NOTE_COLORS.map((color) => {
+        const { name, classes } = NOTE_PRESENTATION[color];
+        const piece = { id: "note:" + color, label: "Anotação · " + name };
+        return <Button key={color} type="button" variant="outline" className={"min-h-11 " + classes}
+          draggable onClick={() => actions.pick(piece)} onDragStart={(event) => actions.drag(event, piece)}>
+          <NotebookPen aria-hidden="true" />{name}
+        </Button>;
+      })}
+    </div>
+  </div>;
+
+  const kind = category === "objects" ? "object" : "mount";
+  const Icon = kind === "object" ? Box : Bike;
+  const placedMountIds = new Set(assets?.markers.flatMap((marker) => marker.kind === "mount" ? [marker.assetId] : []));
+  const rows = (assets?.library ?? []).filter((asset) => asset.kind === kind);
+  return <section aria-label={kind === "object" ? "Objetos desta mesa" : "Montarias simples desta mesa"} className="grid gap-2">
+    <div><SceneAssetDialog kind={kind} create={create} /></div>
+    {rows.length ? <ul className="flex flex-wrap gap-2">{rows.map((asset) => {
+      const piece = { id: "asset:" + asset.kind + ":" + asset.id, label: asset.label };
+      const placed = asset.kind === "object" ? piecePositioned(sceneObjectParticipantId(asset.id)) :
+        placedMountIds.has(asset.id);
+      return <li key={asset.id} className="min-w-0 max-w-full"><Button type="button" variant="outline"
+        className="min-h-11 max-w-full justify-start" disabled={placed} draggable={!placed} onDragStart={(event) => { if (!placed) actions.drag(event, piece); }}
+        onClick={() => actions.pick(piece)}><Icon aria-hidden="true" /><span className="truncate">{piece.label}</span>{placed && <span className="text-muted-foreground">No mapa</span>}</Button></li>;
+    })}</ul> : <p className="text-muted-foreground text-sm">Nenhuma peça desta categoria foi guardada aqui.</p>}
+  </section>;
+}
+
+export function SceneMarkerControl({ marker, mountLabel, version, save, remove, onRemoved }: {
+  marker: SceneMarker;
+  mountLabel?: string;
+  version: number;
+  save?: (text: string, version: number) => Promise<void>;
+  remove?: (version: number) => Promise<void>;
+  onRemoved?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  const [loadedText, setLoadedText] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const { busy, error, run, clearError } = useSceneSubmit();
+  const note = marker.kind === "note" ? marker : undefined;
+  const label = note ? (note.text ? "Anotação: " + note.text : "Anotação vazia") : (mountLabel ?? "Montaria");
+  const changed = !!note && loadedText !== note.text;
+  const color = note ? NOTE_PRESENTATION[note.color] : undefined;
+  const Icon = note ? NotebookPen : Bike;
+  return <Dialog open={open} onOpenChange={(next) => {
+    if (busy) return;
+    setOpen(next);
+    setConfirmRemove(false);
+    clearError();
+    if (next) { setValue(note?.text ?? ""); setLoadedText(note?.text ?? ""); }
+  }}>
+    <DialogTrigger asChild>
+      <Button type="button" data-map-control="true" variant="outline" aria-label={label}
+        className={"h-auto min-h-11 max-w-28 justify-start px-2 text-xs shadow-md " + (color?.classes ?? "")}>
+        <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
+      </Button>
+    </DialogTrigger>
+    <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto"
+      onKeyDown={(event) => event.stopPropagation()}>
+      <DialogHeader>
+        <DialogTitle>{note ? "Anotação" : label}</DialogTitle>
+        <DialogDescription>{note ? `Anotação ${color?.name.toLowerCase()} visível para a mesa.` : "Montaria visual, sem ficha própria."}</DialogDescription>
+      </DialogHeader>
+      {note && (save ? <label className="grid gap-1">Texto
+        <Textarea maxLength={400} value={value} disabled={busy || confirmRemove} onChange={(event) => setValue(event.currentTarget.value)} />
+      </label> : <p className="whitespace-pre-wrap break-words">{note.text || "Sem texto."}</p>)}
+      {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+      {changed && save && <div className="space-y-2 text-sm" role="status">
+        <p>Outra pessoa atualizou esta anotação. Leia a versão atual antes de salvar.</p>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
+          setValue(note.text); setLoadedText(note.text); clearError();
+        }}>Carregar versão atual</Button>
+      </div>}
+      {confirmRemove && <p role="status">Remover este marcador do mapa?</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => confirmRemove ? setConfirmRemove(false) : setOpen(false)}>
+          {(save && note) || confirmRemove ? "Cancelar" : "Fechar"}
+        </Button>
+        {remove && <Button type="button" variant="destructive" disabled={busy}
+          onClick={() => confirmRemove ? void run(async () => { await remove(version); setOpen(false); onRemoved?.(); }) : setConfirmRemove(true)}>
+          {confirmRemove ? "Confirmar remoção" : "Remover do mapa"}
+        </Button>}
+        {note && save && !confirmRemove && <Button type="button" disabled={busy || changed || value.trim() === note.text}
+          onClick={() => void run(async () => { await save(value, version); setOpen(false); })}>
+          {busy ? "Salvando…" : "Salvar anotação"}
+        </Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+

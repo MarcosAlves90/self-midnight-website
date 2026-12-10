@@ -1,3 +1,5 @@
+import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
+import { isTabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { NextResponse } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
@@ -126,6 +128,7 @@ export async function POST(request: Request, { params }: Context) {
     catch { throw new TabletopError(400, "Atualização inválida."); }
     const command = parseTabletopCommand(value);
     const newObjectId = command.type === "add-object" ? "scene-object:" + randomUUID() : "";
+    const sceneAssetId = isTabletopSceneAssetCommand(command) ? randomUUID() : "";
     // Keep dice stable when Firestore retries the same request.
     const initiativeDice: number[] = [];
     const { encounterId } = await params;
@@ -156,7 +159,19 @@ export async function POST(request: Request, { params }: Context) {
       if ((command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
-      if (command.type === "invite" && guestId !== undefined) {
+      if (isTabletopSceneAssetCommand(command)) {
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+        if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode editar as peças da mesa.");
+        try { updated = applyTabletopSceneAssetCommand(current, command, sceneAssetId); }
+        catch (error) {
+          if (error instanceof EncounterMutationBlockedError) throw new TabletopError(409, error.message);
+          throw error;
+        }
+        transaction.update(ref, {
+          state: updated.state, ...(updated.session ? { session: updated.session } : {}),
+          version: updated.version, updatedAt: updated.updatedAt,
+        });
+      } else if (command.type === "invite" && guestId !== undefined) {
         await assertEligibleTabletopAccount(db, transaction, guestId);
         updated = inviteToTabletop(current, guestId);
         if (updated !== current) transaction.update(ref, {

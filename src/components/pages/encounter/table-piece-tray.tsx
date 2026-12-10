@@ -45,6 +45,7 @@ interface PlacementControls {
 }
 
 export interface TablePieceSource {
+  updateSceneAssets?: (command: import("@/modules/encounter-state/domain/tabletop-scene-assets").TabletopSceneAssetCommand) => Promise<void>;
   load: () => Promise<readonly TablePiece[]>;
   loadPage?: (category: TablePieceCategory, query: string, cursor?: string, signal?: AbortSignal) => Promise<PiecePage>;
   renderCategory?: (category: TablePieceCategory, controls: PlacementControls) => ReactNode;

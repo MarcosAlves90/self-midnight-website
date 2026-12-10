@@ -12,6 +12,8 @@ import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-for
 import { EncounterDockPanel, type EncounterDockPlacement } from "./encounter-dock-panel";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
+import { isNarrativePieceId, isSceneMarkerPosition, sceneObjectParticipantId } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { indexPassengerOffsets } from "./encounter-map-passenger-offsets";
@@ -868,12 +870,24 @@ export function EncounterSpatialPosition({
     };
   };
 
-  const previewError = placingPiece && placementCell ? placingPiece.expectedVersion !== encounter.version
-    ? "A mesa mudou. Selecione a peça novamente." : getTabletopPlacementError(encounter, {
-    x: placementCell.column * MAP_CELL_FEET, y: placementCell.row * MAP_CELL_FEET,
-  }, placingPiece.id) : undefined;
+  const sceneAssets = encounter.state.tabletopAssets;
+  const sceneAssetLabels = useMemo(() => new Map(sceneAssets?.library.map((asset) => [asset.id, asset.label])), [sceneAssets?.library]);
+  const savedObjectIds = useMemo(() => new Set(sceneAssets?.library.flatMap((asset) =>
+    asset.kind === "object" ? [sceneObjectParticipantId(asset.id)] : [])), [sceneAssets?.library]);
+  const updateSceneAssets = isGm ? tabletopPieces?.updateSceneAssets : undefined;
+  const validatePiecePlacement = (id: string, position: { x: number; y: number }) =>
+    isNarrativePieceId(id)
+      ? !isSceneMarkerPosition(position) ? "Posição fora da grade."
+        : sceneAssets?.markers.some((marker) => marker.position.x === position.x && marker.position.y === position.y)
+          ? "Esta casa já tem um marcador." : undefined
+      : getTabletopPlacementError(encounter, position, id);
 
-  const knownFootprint = placingPiece !== undefined && Object.hasOwn(encounter.state.participants, placingPiece.id);
+  const previewError = placingPiece && placementCell ? placingPiece.expectedVersion !== encounter.version
+    ? "A mesa mudou. Selecione a peça novamente." : validatePiecePlacement(placingPiece.id, {
+    x: placementCell.column * MAP_CELL_FEET, y: placementCell.row * MAP_CELL_FEET,
+  }) : undefined;
+
+  const knownFootprint = placingPiece !== undefined && (isNarrativePieceId(placingPiece.id) || Object.hasOwn(encounter.state.participants, placingPiece.id));
   const destinationStatus = placementCell && placingPiece ? getPieceDestinationStatus(knownFootprint, previewError) : undefined;
 
   function clearPiecePlacement(restoreFocus = false) {
@@ -917,7 +931,7 @@ export function EncounterSpatialPosition({
       setPlacementError("A mesa mudou. Selecione a peça novamente.");
       return;
     }
-    const error = getTabletopPlacementError(encounter, position, pieceId);
+    const error = validatePiecePlacement(pieceId, position);
     if (error) {
       setPlacementError(error);
       return;
@@ -1686,6 +1700,28 @@ export function EncounterSpatialPosition({
             />
           )}
 
+          {sceneAssets?.markers.map((marker) => {
+            const { column, row } = getPositionCell(marker.position);
+            if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
+                row < visibleMap.firstRow || row > visibleMap.lastRow) return null;
+            const mountLabel = marker.kind === "mount"
+              ? sceneAssetLabels.get(marker.assetId) : undefined;
+            return <div key={encounter.id + ":" + marker.id} className="absolute z-[12]" style={{
+              left: visibleMap.originX + column * visibleMap.cellSize + visibleMap.cellSize / 2,
+              top: visibleMap.originY + row * visibleMap.cellSize,
+            }}>
+              <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
+                onRemoved={() => requestAnimationFrame(() => {
+                  if (document.activeElement === document.body) viewportRef.current?.focus();
+                })}
+                save={updateSceneAssets && ((text, expectedVersion) => updateSceneAssets({
+                  type: "edit-scene-note", markerId: marker.id, text, expectedVersion,
+                }))}
+                remove={updateSceneAssets && ((expectedVersion) => updateSceneAssets({
+                  type: "remove-scene-marker", markerId: marker.id, expectedVersion,
+                }))} />
+            </div>;
+          })}
           {Array.from(renderedParticipantIds, (participantId) => {
             const participant = encounter.state.participants[participantId];
             const placed = positioned.get(participantId);
@@ -1795,9 +1831,13 @@ export function EncounterSpatialPosition({
           toggleRef={trayReturnRef}
           source={isGm ? tabletopPieces : undefined}
           revision={encounter.version}
+          renderCategory={updateSceneAssets && ((category, actions) => category !== "characters" &&
+            <SceneAssetTray key={encounter.id + ":" + category} category={category} assets={sceneAssets} actions={actions}
+              piecePositioned={(id) => !!participants[id]?.position}
+              create={(draft) => updateSceneAssets({ type: "create-scene-asset", draft, expectedVersion: encounter.version })} />)}
           present={(isGm && tabletopPieces ? participantIds : unpositionedParticipants).flatMap((id) => {
             const piece = encounter.state.participants[id];
-            if (!piece) return [];
+            if (!piece || savedObjectIds.has(id)) return [];
             const category = piece.kind === "object" ? "objects" : piece.kind === "vehicle" ? "mounts" : "characters";
             return [{ id, label: piece.label, category, positioned: piece.position !== undefined,
               placeable: !isCreatedObjectParticipant(encounter.state, id), owned: isOwn(piece) }];
