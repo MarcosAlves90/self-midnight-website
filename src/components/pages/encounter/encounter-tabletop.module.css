@@ -297,6 +297,35 @@
     min-height: 16rem;
   }
 
+  /* Short landscape viewports keep the full rail reachable. Compact the
+     group spacing before allowing the rail to scroll independently. */
+  .playRail {
+    max-height: calc(100% - var(--tabletop-gutter) - var(--tabletop-bottom));
+    align-content: start;
+    gap: 0.125rem;
+    overflow: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .playRail .controlGroup,
+  .turnControls > aside {
+    padding: 0;
+  }
+
+  .playRail .roomControls {
+    gap: 0;
+  }
+
+  .turnControls > aside > div {
+    gap: 0.125rem;
+  }
+
+  .sceneNotice {
+    inset-inline-start: calc(var(--play-width) + 1.25rem);
+    max-width: calc(100% - var(--play-width) - 2.5rem);
+  }
+
   /* On short screens the expanded library is a temporary surface. Do not put
      scene controls (including focusable buttons) on top of its scrolling area. */
   .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.sceneRail > :not(.dockError), .playRail) {
