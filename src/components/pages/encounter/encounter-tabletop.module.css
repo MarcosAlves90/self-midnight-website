@@ -229,9 +229,9 @@
 .toolProfile {
   position: absolute;
   z-index: -1;
-  inset: -1.1875rem 0;
+  inset: -2.125rem 0;
   inline-size: 100%;
-  block-size: calc(100% + 2.375rem);
+  block-size: calc(100% + 4.25rem);
   color: var(--card);
   pointer-events: none;
 }
