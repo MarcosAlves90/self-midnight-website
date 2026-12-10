@@ -450,7 +450,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const tabletop = { ...encounter, tabletop: true as const, participantUserIds: ["actor", "holder"], state, session };
   const props = consoleProps();
   const view = render(<EncounterLiveConsole {...props} encounter={tabletop} gmPrepPanel={<p>Preparação da mesa</p>} />);
-  openToolbarMenuItem("Painéis", "Sessão da mesa");
+  const panelsTrigger = openToolbarMenuItem("Painéis", "Sessão da mesa");
   const dialog = within(await screen.findByRole("dialog", { name: "Sessão da mesa" }));
   expect(dialog.queryByText("Mapas salvos")).toBeNull();
   expect(dialog.queryByRole("button", { name: "Novo mapa" })).toBeNull();
@@ -466,12 +466,14 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
   expect(dialog.getByText("Arremessar objeto", { exact: true })).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Fechar sessão da mesa" }));
+  await waitFor(() => expect(document.activeElement).toBe(panelsTrigger));
 
   const apply = vi.fn(async () => {});
   const demoralize = vi.fn(async () => {});
   view.rerender(<EncounterLiveConsole {...props} currentUserId="actor" isAdministrator={false}
     encounter={tabletop} onApplyEvent={apply} onExecuteDemoralize={demoralize} />);
-  fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+  const turnTrigger = screen.getByRole("button", { name: "Mostrar ações do turno" });
+  fireEvent.click(turnTrigger);
   const actions = within(screen.getByRole("dialog"));
   expect(actions.queryByText("Derrubar", { exact: true })).toBeNull();
 
@@ -481,6 +483,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   expect(actions.queryByText("Desmoralizar", { exact: true })).toBeNull();
   expect(actions.queryByText("Fintar", { exact: true })).toBeNull();
   fireEvent.click(actions.getByRole("button", { name: /Fechar painel do turno/ }));
+  await waitFor(() => expect(document.activeElement).toBe(turnTrigger));
   const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
   fireEvent.click(target);
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -492,6 +495,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(morale.getByRole("button", { name: /Resolver desmoraliza/ }));
   expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", targetId: "holder", leverage: 0, interaction: "understands" }));
   fireEvent.click(morale.getByRole("button", {name: /Fechar a/}));
+  await waitFor(() => expect(document.activeElement).toBe(target));
   fireEvent.contextMenu(target);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Fintar" }));
   const feint = within(await screen.findByRole("dialog", { name: "Fintar" }));
@@ -499,6 +503,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(feint.getByRole("button", {name: "Fintar"}));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "feint", actorId: "actor", targetId: "holder" }));
   fireEvent.click(feint.getByRole("button", {name: /Fechar a/}));
+  await waitFor(() => expect(document.activeElement).toBe(target));
   fireEvent.contextMenu(target);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Agarrar" }));
   const grab = within(await screen.findByRole("dialog", { name: "Agarrar" }));
@@ -507,6 +512,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(grab.getByRole("button", { name: "Agarrar" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "grab-maneuver", kind: "grab", actorId: "actor", targetId: "holder" }));
   fireEvent.click(grab.getByRole("button", {name: /Fechar a/}));
+  await waitFor(() => expect(document.activeElement).toBe(target));
   fireEvent.contextMenu(target);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Derrubar" }));
   const trip = within(await screen.findByRole("dialog", { name: "Derrubar" }));
@@ -515,6 +521,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(trip.getByRole("button", { name: "Resolver Derrubar" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "trip-maneuver", participantId: "actor", targetId: "holder" }));
   fireEvent.click(trip.getByRole("button", { name: "Fechar ação" }));
+  await waitFor(() => expect(document.activeElement).toBe(target));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Ver Holder no mapa" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Improvisar ataque" }));
   const scene = within(await screen.findByRole("dialog", { name: "Improvisar ataque" }));
