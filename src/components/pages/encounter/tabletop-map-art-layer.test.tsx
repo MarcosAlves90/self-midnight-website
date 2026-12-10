@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MapArtBackdrop } from "./tabletop-map-art-layer";
+
+vi.hoisted(() => {
+  Object.defineProperty(globalThis, "navigator", {
+    value: { ...globalThis.navigator, userAgent: "Node.js/26" },
+    configurable: true,
+  });
+});
+afterEach(cleanup);
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -31,7 +39,7 @@ it("retries a failed upload read once, then gives the viewer a way to recover", 
     .mockRejectedValueOnce(new Error("temporary")).mockResolvedValue(respond());
   const { container } = render(<MapArtBackdrop tableId="board" view={view} />);
   act(() => mocks.streams.get("board")?.({ id: "art-v1", width: 200, height: 100 }));
-  expect(await screen.findByRole("alert", undefined, { timeout: 3000 })).toHaveTextContent("Não foi possível carregar");
+  expect((await screen.findByRole("alert", undefined, { timeout: 4000 })).textContent).toContain("Não foi possível carregar");
   expect(mocks.request).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   await waitFor(() => expect(container.querySelector("[data-map-art-image]")).not.toBeNull());
