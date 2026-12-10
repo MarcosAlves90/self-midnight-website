@@ -17,7 +17,8 @@ type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
   | { action: "piece-catalog"; query: string; cursor?: string }
-  | { action: "directory" | "invite-directory"; query: string; cursor?: string }
+  | { action: "directory"; query: string; cursor?: string }
+  | { action: "invite-directory"; query: string; cursor?: string }
   | { action: "add" | "sheets"; userId: string }
   | { action: "sheet"; userId: string; characterId: string };
 
@@ -27,7 +28,10 @@ function parseInput(value: unknown): Input {
   if ((input.action === "directory" || input.action === "invite-directory" || input.action === "piece-catalog") && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
       typeof input.query === "string" && input.query.length <= 80 &&
       (input.cursor === undefined || (typeof input.cursor === "string" && /^[\w+/=-]{1,2048}$/.test(input.cursor)))) {
-    return { action: input.action, query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
+    const page = { query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
+    if (input.action === "directory") return { action: "directory", ...page };
+    if (input.action === "invite-directory") return { action: "invite-directory", ...page };
+    return { action: "piece-catalog", ...page };
   }
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
     const email = input.email.trim().toLowerCase();
