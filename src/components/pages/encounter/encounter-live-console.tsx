@@ -1145,12 +1145,27 @@ export function EncounterLiveConsole({
           />
         );
       case "vehicle-move": {
+        const pilotId = actionTurn?.actorId;
+        const active = pilotId ? encounter.state.participants[pilotId] : undefined;
+        if (!pilotId || pilotId !== actionTargetId || pilotId !== activeParticipantId ||
+            !active || !canPlayParticipant(pilotId) || !encounter.state.started ||
+            (encounter.state.actionsByParticipant[pilotId]?.move ?? 0) <= 0 ||
+            active.vehicleProfile?.kind !== "vehicle") return null;
+        return <div className="space-y-3">
+          <p className="text-sm"><strong>{active.label}</strong> · {active.vehicleLabel ?? "Veículo"}</p>
+          <EncounterVehicleMoveAction
+            key={pilotId}
+            encounter={encounter}
+            currentUserId={currentUserId}
+            participantId={pilotId}
+            isExecuting={isApplying}
+            onApplyEvent={onApplyEvent}
+          />
+        </div>;
+      }
+      case "vehicle-tools": {
         const active = activeParticipantId ? encounter.state.participants[activeParticipantId] : undefined;
-        const canPilot = canPlayEncounterParticipant(
-          active,
-          currentUserId,
-          isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId),
-        );
+        const canPilot = canPlayParticipant(activeParticipantId ?? undefined);
         return (
           <div className="space-y-5">
             <EncounterVehiclePassengerAction
@@ -1168,15 +1183,8 @@ export function EncounterLiveConsole({
               isExecuting={isApplying}
               onApplyEvent={onApplyEvent}
             />
-            {canPilot && active?.vehicleProfile?.kind === "vehicle" && (
-              <EncounterVehicleMoveAction
-                key={active.id}
-                encounter={encounter}
-                currentUserId={currentUserId}
-                participantId={active.id}
-                isExecuting={isApplying}
-                onApplyEvent={onApplyEvent}
-              />
+            {canPilot && active?.vehicleProfile?.kind === "vehicle" && encounter.state.started && (
+              <p className="text-sm text-muted-foreground">Para pilotar, abra as ações da ficha ativa ou do veículo remoto no mapa.</p>
             )}
             <EncounterVehiclePursuitAction
               encounter={encounter}
@@ -1756,7 +1764,9 @@ export function EncounterLiveConsole({
                 aria-label="Veículos"
                 onClick={(event) => {
                   actionReturnRef.current = event.currentTarget;
-                  setOpenAction("vehicle-move");
+                  setActionTargetId(undefined);
+                  setActionTurn(undefined);
+                  setOpenAction("vehicle-tools");
                 }}
               >
                 <Car aria-hidden="true" />
@@ -2134,9 +2144,7 @@ export function EncounterLiveConsole({
         >
           <SheetHeader>
             <SheetTitle>
-              {openAction === "damage" && actionTargetId ? "Atacar" : openAction === "cure" && actionTargetId ? "Curar" : openAction === "vehicle-move"
-                ? "Veículos"
-                : openAction
+              {openAction === "damage" && actionTargetId ? "Atacar" : openAction === "cure" && actionTargetId ? "Curar" : openAction
                   ? ENCOUNTER_ACTION_PANEL_LABELS[openAction]
                   : "Ação"}
             </SheetTitle>

@@ -85,7 +85,8 @@ export type EncounterActionPanel =
   | "aid"
   | "trip"
   | "finishing"
-  | "vehicle-move";
+  | "vehicle-move"
+  | "vehicle-tools";
 
 export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   Record<EncounterActionPanel, string>
@@ -110,6 +111,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   trip: "Derrubar",
   finishing: "Finalização desarmada",
   "vehicle-move": "Mover veículo",
+  "vehicle-tools": "Veículos",
 };
 
 export interface EncounterSpatialPositionProps {
@@ -781,8 +783,9 @@ export function EncounterSpatialPosition({
     ? encounter.state.participants[selectedId]
     : undefined;
   const canMoveVehicle = (participant: EncounterParticipant): boolean =>
-    encounter.state.started === true &&
+    !isApplying && encounter.state.started === true &&
     participant.id === encounter.state.activeParticipantId &&
+    (!perspectiveId || perspectiveId === participant.id) &&
     canPlay(participant) &&
     (participant.position !== undefined ||
       (participant.vehicleControlMode === "remote" &&
@@ -1463,7 +1466,7 @@ export function EncounterSpatialPosition({
       allowComplication: isGm,
       allowGmAdjudication: isGm,
       allowHeroPointRecovery,
-      allowVehicleMove: canMoveVehicle(participant),
+      allowVehicleMove: participant.vehicleControlMode !== "remote" && canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
       ...(isGm && encounter.session?.participants[participant.id]?.conditions.some(
@@ -1497,7 +1500,8 @@ export function EncounterSpatialPosition({
       } } : {}),
       onOpenAction: (action: EncounterActionPanel) => {
         selectParticipant(participant.id);
-        onOpenAction?.(action);
+        if (action === "vehicle-move") onOpenAction?.(action, participant.id, undefined, participant.id);
+        else onOpenAction?.(action);
       },
       onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
         if (!isCreatedObjectParticipant(encounter.state, participant.id))
@@ -1639,46 +1643,59 @@ export function EncounterSpatialPosition({
             if (!vehiclePosition) return null;
             const cell = getPositionCell(vehiclePosition);
             if (!cell) return null;
+            const actions: CardAction[] = !isApplying && onOpenAction && canMoveVehicle(participant) ? [{
+              id: "vehicle-move", label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"], icon: Move,
+              onSelect: () => {
+                selectParticipant(participant.id);
+                onOpenAction("vehicle-move", participant.id, undefined, participant.id);
+              },
+            }] : [];
             return (
-              <div
-                key={participant.id + ":remote-vehicle"}
-                className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
-                style={{
-                  left:
-                    visibleMap.originX +
-                    cell.column * visibleMap.cellSize +
-                    visibleMap.cellSize / 2,
-                  top:
-                    visibleMap.originY +
-                    cell.row * visibleMap.cellSize +
-                    visibleMap.cellSize / 2,
-                }}
-              >
-                <button
-                  type="button"
-                  data-encounter-token="true"
-                  className={
-                    "flex items-center justify-center rounded-full border-2 border-amber-300 bg-amber-950 text-xs font-bold text-amber-100 shadow-lg " +
-                    (selectedId === participant.id
-                      ? "ring-2 ring-amber-200"
-                      : "")
-                  }
+              <CardActionsMenu key={participant.id + ":remote-vehicle"} title="Ações do veículo" actions={actions}
+                disabled={actions.length === 0} modal={false}>
+                <div
+                  className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
                   style={{
-                    width: visibleMap.cellSize * 0.72,
-                    height: visibleMap.cellSize * 0.72,
+                    left:
+                      visibleMap.originX +
+                      cell.column * visibleMap.cellSize +
+                      visibleMap.cellSize / 2,
+                    top:
+                      visibleMap.originY +
+                      cell.row * visibleMap.cellSize +
+                      visibleMap.cellSize / 2,
                   }}
-                  aria-label={
-                    "Veículo remoto " +
-                    (participant.vehicleLabel ?? participant.label) +
-                    " de " +
-                    participant.label
-                  }
-                  aria-pressed={selectedId === participant.id}
-                  onClick={() => selectParticipant(participant.id)}
                 >
-                  V
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    data-encounter-token="true"
+                    className={
+                      "flex items-center justify-center rounded-full border-2 border-amber-300 bg-amber-950 text-xs font-bold text-amber-100 shadow-lg " +
+                      (selectedId === participant.id
+                        ? "ring-2 ring-amber-200"
+                        : "")
+                    }
+                    style={{
+                      width: visibleMap.cellSize * 0.72,
+                      height: visibleMap.cellSize * 0.72,
+                    }}
+                    aria-label={
+                      "Veículo remoto " +
+                      (participant.vehicleLabel ?? participant.label) +
+                      " de " +
+                      participant.label
+                    }
+                    aria-pressed={selectedId === participant.id}
+                    onClick={() => selectParticipant(participant.id)}
+                  >
+                    V
+                  </button>
+                  {actions.length > 0 && <span className="absolute -right-3 -top-3">
+                    <CardActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
+                      className="size-9" actions={actions} />
+                  </span>}
+                </div>
+              </CardActionsMenu>
             );
           })}
         </div>
