@@ -1,7 +1,7 @@
 .workspace {
   container-type: inline-size;
   --tabletop-gutter: 0.75rem;
-  --play-width: 6.75rem;
+  --play-width: 7.25rem;
   --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
@@ -307,6 +307,34 @@
 }
 
 @media (max-width: 1023px), (max-height: 544px) {
+  /* Reserve only the phase row for the toggle. The active actor and response
+     cue get the whole sidebar width, including on a collapsed touch layout. */
+  .playStatus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .playStatus [data-play-phase] {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding-inline-end: 2.75rem;
+  }
+
+  .playStatus [data-play-active-turn] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .playToggle {
+    position: absolute;
+    inset-block-start: 0.375rem;
+    inset-inline-end: 0.375rem;
+    inline-size: 2.75rem;
+  }
+
+  .playToggle span {
+    display: none;
+  }
   .activityCount {
     position: absolute;
     inset-block-start: 0.1rem;
