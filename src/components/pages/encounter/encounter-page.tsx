@@ -73,6 +73,7 @@ import { TableListActions } from "./table-list-actions";
 import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
+import { applyEncounterPageEvent } from "./encounter-event-application";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -241,23 +242,14 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     event: EncounterEventCommand,
   ): Promise<EncounterDocument | undefined> => {
     if (!repository || !activeEncounter) return;
-    setIsApplying(true);
-    setError(null);
-    try {
-      const updated = await repository.applyEvent(activeEncounter.id, event);
-      setEncounters((current) =>
+    return applyEncounterPageEvent(event, {
+      apply: (command) => repository.applyEvent(activeEncounter.id, command),
+      applying: setIsApplying,
+      error: setError,
+      accept: (updated) => setEncounters((current) =>
         current.map((item) => (item.id === updated.id && item.version <= updated.version ? updated : item)),
-      );
-      return updated;
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível aplicar o evento.",
-      );
-    } finally {
-      setIsApplying(false);
-    }
+      ),
+    });
   };
 
   const loadPersonalPowerOptions = useCallback(async (actorId?: string) => {

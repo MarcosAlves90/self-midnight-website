@@ -1913,14 +1913,16 @@ export function EncounterLiveConsole({
                 isApplying={isApplying}
                 onApply={onApplyEvent}
               />
-              <EncounterMoveByAction
-                key={`${encounter.id}:${encounter.state.round}:${activeParticipantId}:move-by`}
-                encounter={encounter}
-                currentUserId={currentUserId}
-                isAdministrator={isAdministrator}
-                isApplying={isApplying}
-                onApply={onApplyEvent}
-              />
+              {onApplyEventWithResult && (
+                <EncounterMoveByAction
+                  key={`${encounter.id}:${encounter.state.round}:${activeParticipantId}:move-by`}
+                  encounter={encounter}
+                  currentUserId={currentUserId}
+                  isAdministrator={isAdministrator}
+                  isApplying={isApplying}
+                  onApply={onApplyEventWithResult}
+                />
+              )}
               <EncounterDrawWeaponAction
                 encounter={encounter}
                 currentUserId={currentUserId}

@@ -55,5 +55,6 @@ describe("EncounterPage map-first composition", () => {
     expect(source).toContain("Promise<EncounterDocument | undefined>");
     expect(source).toContain("onApplyEventWithResult={applyEvent}");
     expect(source).toContain("await applyEvent(event);");
+    expect(source).toContain("return applyEncounterPageEvent(event, {");
   });
 });

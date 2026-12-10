@@ -19,13 +19,14 @@ const arrows = {
 } as const;
 
 export function EncounterAreaOriginBoard({
-  center, origin, radiusFeet, pieces, disabled, isSelectable, onSelect,
+  center, origin, radiusFeet, pieces, disabled, isSelectable, onSelect, purpose = "origin",
 }: {
   center: EncounterPosition;
   origin?: EncounterPosition;
   radiusFeet: number;
   pieces: readonly { id: string; label: string; position: EncounterPosition }[];
   disabled?: boolean;
+  purpose?: "origin" | "destination";
   isSelectable?: (point: EncounterPosition) => boolean;
   onSelect: (point: EncounterPosition) => void;
 }) {
@@ -49,13 +50,13 @@ export function EncounterAreaOriginBoard({
     requestAnimationFrame(() => board.current?.querySelector<HTMLButtonElement>('[data-area-cell="' + keyOf(next) + '"]')?.focus());
   };
   const counted = pieces.filter(({position}) => isValidEncounterPosition(position));
-  const inRange = origin ? counted.filter(({position}) => isWithinDistance(origin, position, radiusFeet)) : [];
+  const inRange = purpose === "origin" && origin ? counted.filter(({position}) => isWithinDistance(origin, position, radiusFeet)) : [];
 
   return <div className="grid gap-2">
-    <p className="text-sm font-medium">Origem no mapa</p>
+    <p className="text-sm font-medium">{purpose === "destination" ? "Destino no mapa" : "Origem no mapa"}</p>
     <p id={hint} className="text-xs text-muted-foreground">
       Selecione uma casa. Use as setas do teclado ou os botões para percorrer o mapa.
-      Cada casa mede 5 pés. Na prévia, ● está no raio e ○ está fora.
+      Cada casa mede 5 pés. {purpose === "origin" ? "Na prévia, ● está no raio e ○ está fora." : "● indica uma peça. Casas indisponíveis não podem ser selecionadas."}
     </p>
     <div className="flex flex-wrap gap-1" role="group" aria-label="Navegação da área do mapa">
       {Object.entries(arrows).map(([direction, [dx, dy]], index) => (
@@ -69,18 +70,18 @@ export function EncounterAreaOriginBoard({
         Voltar à ficha
       </Button>
     </div>
-    <div ref={board} role="group" aria-label="Casas do mapa para a origem" aria-describedby={hint}
+    <div ref={board} role="group" aria-label={purpose === "destination" ? "Casas do mapa para o destino" : "Casas do mapa para a origem"} aria-describedby={hint}
       className="grid w-full max-w-sm grid-cols-7 gap-px overflow-hidden rounded-md border bg-border">
       {Array.from({length: SIDE * SIDE}, (_, index) => {
         const point = { x: view.x + (index % SIDE - HALF) * STEP, y: view.y + (Math.floor(index / SIDE) - HALF) * STEP };
         const key = keyOf(point);
         const selected = origin && keyOf(origin) === key;
         const markers = counted.filter(({position}) => keyOf(snap(position)) === key);
-        const labels = markers.map(({label, position}) => !origin ? label : label +
+        const labels = markers.map(({label, position}) => !origin || purpose === "destination" ? label : label +
           (isWithinDistance(origin, position, radiusFeet) ? " no raio" : " fora do raio"));
         const available = isValidEncounterPosition(point);
         const selectable = available && (isSelectable?.(point) ?? true);
-        const inside = available && origin && isWithinDistance(origin, point, radiusFeet);
+        const inside = purpose === "origin" && available && origin && isWithinDistance(origin, point, radiusFeet);
         return <button type="button" key={available ? key : "outside:" + index} data-area-cell={key} aria-pressed={!!selected}
           aria-label={`Casa ${point.x}, ${point.y}${labels.length ? ": " + labels.join(", ") : ""}`}
           disabled={disabled || !available} tabIndex={key === active ? 0 : -1}
@@ -91,7 +92,7 @@ export function EncounterAreaOriginBoard({
             (selected ? "bg-primary font-bold text-primary-foreground" : inside ? "bg-primary/25 text-foreground" : "bg-background text-foreground")}>
           {markers.length ? <span aria-hidden="true" className="flex flex-wrap justify-center leading-none">
             {markers.slice(0, 3).map(({id, position}) => (
-              <span key={id}>{!origin || isWithinDistance(origin, position, radiusFeet) ? "●" : "○"}</span>
+              <span key={id}>{!origin || purpose === "destination" || isWithinDistance(origin, position, radiusFeet) ? "●" : "○"}</span>
             ))}
             {markers.length > 3 && <span>+</span>}
           </span> : selected ? "✦" : "·"}
@@ -99,7 +100,8 @@ export function EncounterAreaOriginBoard({
       })}
     </div>
     <div role="status" className="text-xs text-muted-foreground">
-      {origin ? `Raio de ${radiusFeet} pés. ${inRange.length ? "No raio: " + inRange.map(({label}) => label).join(", ") + "." : "Nenhuma peça posicionada no raio."} A mesa ainda verifica percepção e barreiras.`
+      {purpose === "destination" ? (origin ? `Destino selecionado: ${origin.x}, ${origin.y}.` : "Nenhum destino selecionado.")
+        : origin ? `Raio de ${radiusFeet} pés. ${inRange.length ? "No raio: " + inRange.map(({label}) => label).join(", ") + "." : "Nenhuma peça posicionada no raio."} A mesa ainda verifica percepção e barreiras.`
         : "Nenhuma origem selecionada."}
     </div>
   </div>;
