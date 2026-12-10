@@ -8,3 +8,13 @@ Fixtures run on RedSprite in Microsoft Edge, rendering the actual tabletop conso
 - `before-desktop.png`: original issue reproduced; clicking the loaded image leaves it unselected and no Cursor tool is shown.
 
 The replay also covered panning over art without writes, moving through a dedicated grip, context menus, drawing and pointer tool isolation, topmost image/token priority, read-only guest behavior, outside pointer release, tiny artwork, and keyboard traversal from one selected artifact to another.
+
+## Multi-touch follow-up, e908c82c
+
+The 768×900 Edge replay used native emulated touch events in the mounted console. A document capture listener verified that the browser actually delivered a pointerdown with isPrimary=false for the second contact.
+
+1. Original head: start primary on the selected image grip, add a secondary contact over a different stroke, and move only the second contact. The camera moved while the first contact still held the grip (reproduced).
+2. Follow-up: repeat with both the move and resize grips. The camera stays fixed, the image remains selected, and there are zero writes during the preview. Move/release the first contact: exactly one place-object request targets the original image, with the intended translation or size change.
+3. With the first touch outside the map, add a secondary touch on an image and release. Neither camera, selection nor persistence changes. A normal tap then selects the image again.
+4. Another token click and another artifact's keyboard focus were also exercised while the first touch held the grip; neither stole selection.
+5. Focused mounted component regression ensures a secondary pointer does not claim input or release the original pointer's ownership. Original desktop, compact viewport, role and tool checks remain applicable; no visual styles changed in this follow-up.
