@@ -31,6 +31,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const gesture = useRef<Gesture | undefined>(undefined);
   const request = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
   const label = target.kind === "stroke" ? "desenho" : "imagem";
   useEffect(() => {
     if (!preview || busy || preview.revision !== target.revision || gesture.current) return;
@@ -49,6 +51,30 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const clampAnchor = (coord: number, extent?: number) => extent === undefined ? coord : Math.max(22, Math.min(extent - 22, coord));
   const xAt = (coord: number) => clampAnchor(coord, view.viewport?.width) - left - 22;
   const yAt = (coord: number) => clampAnchor(coord, view.viewport?.height) - top - 22;
+  useEffect(() => {
+    if (!active) return;
+    const viewport = frameRef.current?.closest("[data-map-viewport]");
+    const tray = (viewport?.closest("main") ?? document).querySelector('[data-tabletop-zone="pieces"]');
+    if (!viewport || !tray) return;
+    const update = () => {
+      const board = viewport.getBoundingClientRect();
+      const measured = tray.getBoundingClientRect();
+      setTrayBox(measured.width && measured.height ? {
+        left: measured.left - board.left, right: measured.right - board.left,
+        top: measured.top - board.top, bottom: measured.bottom - board.top,
+      } : undefined);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(tray);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [active]);
+  const resizerX = clampAnchor(left + width, view.viewport?.width);
+  const resizerY = clampAnchor(top + height, view.viewport?.height);
+  const overlapsTray = trayBox && resizerX + 22 >= trayBox.left && resizerX - 22 <= trayBox.right &&
+    resizerY + 22 >= trayBox.top && resizerY - 22 <= trayBox.bottom;
+  const safeResizerY = overlapsTray ? trayBox.top - 23 : resizerY;
   const imageHandle = target.kind === "image" ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined;
 
   async function save(command: MapArtCommand) {
@@ -143,7 +169,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     {editing && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" className="absolute z-[1]"
       style={{ left, top, width, height }} onContextMenu={showMenu} />}
-    {editing && onScreen && <div data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
+    {editing && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
       className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "border border-dashed border-primary/40")}
       style={{ left, top, width, height }}
@@ -163,7 +189,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       </button>
       {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
-        style={{ left: xAt(left + width), top: yAt(top + height) }}
+        style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
         title="Arraste ou use as setas para redimensionar"
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
