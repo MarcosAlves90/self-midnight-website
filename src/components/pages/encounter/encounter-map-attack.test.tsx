@@ -105,11 +105,12 @@ it.each(["gm", "actor"])("offers a map-based hearing check only to the GM (%s)",
   render(<Map />);
   fireEvent.contextMenu(screen.getByRole("button", { name: /Mover Holder pelo mapa|Ver Holder no mapa/ }));
   if (viewer !== "gm") {
-    expect(screen.queryByRole("menuitem", { name: "Despertar" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Mestre/ })).toBeNull();
     expect(onConfirm).not.toHaveBeenCalled();
     return;
   }
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Despertar" }));
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre/ }), { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Despertar/ }));
   const button = screen.getByRole<HTMLButtonElement>("button", { name: "Testar audição" });
   expect(within(button.closest("form")!).queryByRole("spinbutton")).toBeNull();
   expect(button.disabled).toBe(true);
@@ -118,6 +119,67 @@ it.each(["gm", "actor"])("offers a map-based hearing check only to the GM (%s)",
   fireEvent.click(button);
   expect(onConfirm).toHaveBeenCalledWith({ type: "roll-wake-hearing", participantId: "holder",
     expectedVersion: 3, sourceParticipantId: "actor", subtle: false, barrier: "door" });
+});
+
+it("only lists executable condition powers of the acting sheet under Atacar", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  const open = vi.fn();
+  const power = { powerId: "snare", effectId: "affliction-effect", label: "Laço", rank: 4, eligibleTargetIds: ["holder"] };
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+    onApplyEvent={vi.fn()} onOpenAction={open}
+    conditionAttackOptions={{
+      affliction: {
+        actorId: "actor",
+        attacks: [power, { ...power, powerId: "close", label: "Toque", eligibleTargetIds: ["other"] }],
+        targets: [{ participantId: "holder" }],
+      },
+      weaken: { actorId: "holder", attacks: [power], targets: [{ participantId: "holder" }] },
+    }} />);
+  const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
+  fireEvent.contextMenu(target);
+  expect(screen.queryByRole("menuitem", { name: /Aflição/ })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: /Mestre/ })).toBeNull();
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Atacar" }), { key: "ArrowRight" });
+  expect(screen.queryByRole("menuitem", { name: /Enfraquecer/ })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: /Toque/ })).toBeNull();
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Laço · Aflição/ }));
+  expect(open).toHaveBeenCalledWith("affliction", "holder", undefined, "actor",
+    JSON.stringify(["snare", "affliction-effect", null]));
+});
+
+it("keeps authorization and clicked GM target independent of the acting sheet", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  const open = vi.fn();
+  const view = render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
+    onApplyEvent={vi.fn()} onOpenAction={open} />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Mover Holder pelo mapa" }));
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre Só GM/ }), { key: "ArrowRight" });
+  expect(screen.queryByRole("menuitem", { name: /Recuperação natural/ })).toBeNull();
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Conceder ponto heroico Só GM/ }));
+  expect(open).toHaveBeenCalledWith("hero-point-grant", "holder");
+  view.rerender(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+    onApplyEvent={vi.fn()} onOpenAction={open} />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Ver Holder no mapa" }));
+  expect(screen.queryByRole("menuitem", { name: /Mestre/ })).toBeNull();
+});
+
+it("does not silently replace a chosen power if the latest options no longer contain it", async () => {
+  const execute = vi.fn();
+  const preferred = JSON.stringify(["missing", "aflicao", null]);
+  render(<EncounterMapConditionAttack label="Aflição" actorId="actor" actorName="Actor"
+    targetId="holder" targetName="Holder" version={3} isExecuting={false} powerKey={preferred}
+    load={async () => ({
+      actorId: "actor",
+      attacks: [{ powerId: "other", effectId: "aflicao", label: "Outro poder", rank: 1 }],
+      targets: [{ participantId: "holder" }],
+    })}
+    execute={execute} />);
+  const roll = await screen.findByRole<HTMLButtonElement>("button", { name: "Rolar Aflição" });
+  await screen.findByText(/não tem um poder desse tipo disponível/);
+  expect(roll.disabled).toBe(true);
+  expect(screen.queryByText(/Outro poder/)).toBeNull();
+  fireEvent.click(roll);
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it("never substitutes a different eligible target when the selected target is missing", async () => {
@@ -260,19 +322,24 @@ it.each([["affliction", "Aflição"], ["weaken", "Enfraquecer"]] as const)(
   "locks %s to the right-clicked token and acting sheet",
   async (action, label) => {
     const open = vi.fn();
+    const power = { powerId: "test-power", effectId: action, label: "Poder", rank: 3, eligibleTargetIds: ["holder"] };
     render(<EncounterSpatialPosition encounter={fixture()} currentUserId="actor" isAdministrator={false}
-      onApplyEvent={vi.fn()} onOpenAction={open} />);
+      onApplyEvent={vi.fn()} onOpenAction={open}
+      conditionAttackOptions={{ [action]: { actorId: "actor", attacks: [power], targets: [{ participantId: "holder" }] } }} />);
     const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
     fireEvent.click(target);
-    expect(screen.queryByRole("menuitem", { name: label })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
     fireEvent.contextMenu(target);
-    fireEvent.click(await screen.findByRole("menuitem", { name: label }));
-    expect(open).toHaveBeenCalledTimes(1); expect(open).toHaveBeenCalledWith(action, "holder", undefined, "actor");
+    fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Atacar" }), { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Poder · " + label }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(action, "holder", undefined, "actor",
+      JSON.stringify(["test-power", action, null]));
   },
 );
 
 it("uses the authoritative actor, target and rank, rejects a removed target and guards rapid repeated rolls", async () => {
-  const attack = { powerId: "p1", effectId: "af1", label: "Poder do medo", rank: 9 };
+  const attack = { powerId: "p1", effectId: "af1", label: "Poder do medo", rank: 9, eligibleTargetIds: ["holder"] };
   const execute = vi.fn().mockResolvedValue({ outcome: "miss" });
   const load = vi.fn().mockResolvedValueOnce({
     actorId: "another-sheet", attacks: [attack], targets: [{ participantId: "holder" }],
@@ -425,9 +492,9 @@ it.each(["owner", "other-gm", "no-ally", "non-tabletop"] as const)("scopes token
   const target = screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ });
   fireEvent.contextMenu(target);
   if (scenario !== "owner") {
-    expect(screen.queryByRole("menuitem", { name: "Auxílio" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Ajudar" })).toBeNull();
     return;
   }
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Auxílio" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Ajudar" }));
   expect(open).toHaveBeenCalledWith("aid", "holder", undefined, "actor");
 });

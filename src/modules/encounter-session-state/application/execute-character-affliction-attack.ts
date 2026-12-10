@@ -85,6 +85,7 @@ const UNSUPPORTED_AFFLICTION_MODIFIER_IDS = [
 export type EncounterAfflictionAttackRange = "close" | "ranged";
 
 export interface EncounterAfflictionAttackOption {
+  eligibleTargetIds?: readonly string[];
   powerId: string;
   effectId: string;
   label: string;

@@ -51,6 +51,22 @@ function encounter(activeParticipantId = red.id, placed = false): EncounterDocum
   };
 }
 
+function encounterWithRecovery(activeParticipantId = red.id): EncounterDocument {
+  const ready = encounter(activeParticipantId, true);
+  let session = createSessionState();
+  for (const participantId of [red.id, blue.id]) {
+    session = applySessionEvent(session, {
+      type: "register-participant", participantId, kind: "character",
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: { id: participantId + ":fatigue", participantId,
+        conditionId: "fatigado", label: "Fatigado", components: ["condition"] },
+    }).state;
+  }
+  return { ...ready, session };
+}
+
 describe("tabletop participant ownership", () => {
   it("tells linked sheets, NPCs and scene pieces apart", () => {
     expect(getEncounterParticipantRole(red, "player")).toBe("own");
@@ -68,8 +84,8 @@ describe("tabletop participant ownership", () => {
     const onSelectParticipant = vi.fn();
     const onApplyEvent = vi.fn(async () => {});
     const view = render(
-      <EncounterSpatialPosition encounter={encounter(red.id, true)} currentUserId="player" isAdministrator={false}
-        onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} />,
+      <EncounterSpatialPosition encounter={encounterWithRecovery(red.id)} currentUserId="player" isAdministrator={false}
+        onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} onOpenAction={vi.fn()} />,
     );
     expect(screen.getByRole("button", { name: /^Ver Vermelha no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Ver Verde no mapa, seu personagem/ })).toBeTruthy();
@@ -87,16 +103,16 @@ describe("tabletop participant ownership", () => {
     expect(onApplyEvent).not.toHaveBeenCalled();
 
     view.rerender(
-      <EncounterSpatialPosition encounter={encounter(blue.id, true)} currentUserId="guest" isAdministrator={false}
-        onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} />,
+      <EncounterSpatialPosition encounter={encounterWithRecovery(blue.id)} currentUserId="guest" isAdministrator={false}
+        onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} onOpenAction={vi.fn()} />,
     );
     expect(screen.getByRole("button", { name: /^Ver Azul no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Abrir ações de Azul" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
   });
   it("keeps the focused dock action when its selected token moves out of view", () => {
-    const ready = encounter(red.id, true);
-    const props = { currentUserId: "player", isAdministrator: false, onApplyEvent: vi.fn(async () => {}) };
+    const ready = encounterWithRecovery(red.id);
+    const props = { currentUserId: "player", isAdministrator: false, onApplyEvent: vi.fn(async () => {}), onOpenAction: vi.fn() };
     const view = render(<EncounterSpatialPosition {...props} encounter={ready} />);
     const trigger = screen.getByRole("button", { name: "Abrir ações de Vermelha" });
     trigger.focus();

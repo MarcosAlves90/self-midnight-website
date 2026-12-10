@@ -1,3 +1,4 @@
+import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -433,12 +434,15 @@ export async function GET(
       );
     }
 
+    const targets = getTargetOptions(current, actorId);
     const options: EncounterWeakenAttackOptions = {
       actorId,
-      attacks: listCharacterWeakenAttackOptions(character),
+      attacks: withDirectPowerTargets(
+        listCharacterWeakenAttackOptions(character), targets, current.state, current.session, actorId, character,
+      ),
       multiattacks: listCharacterWeakenMultiattackOptions(character),
       splits: listCharacterWeakenSplitOptions(character),
-      targets: getTargetOptions(current, actorId),
+      targets,
       attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5

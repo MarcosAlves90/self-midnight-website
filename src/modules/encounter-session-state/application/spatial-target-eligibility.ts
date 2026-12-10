@@ -73,6 +73,34 @@ export function assessDirectSpatialTarget(
   }
 }
 
+/** Project target eligibility without publishing spatial penalties or hidden map details. */
+export function withDirectPowerTargets<T extends {
+  powerId: string; effectId: string; rank: number; range: "close" | "ranged"; mountedVehicleAssetId?: string;
+}>(
+  attacks: readonly T[],
+  targets: readonly { participantId: string }[],
+  state: EncounterState,
+  session: SessionState,
+  actorId: string,
+  character: { powers: readonly Power[]; advantages?: readonly AdvantageInstance[] },
+) {
+  const powers = new Map(character.powers.map((power) => [power.id, power]));
+  return attacks.map((attack) => {
+    // Mounted equipment uses a separate GM-adjudicated targeting path in the action drawer.
+    const power = attack.mountedVehicleAssetId === undefined ? powers.get(attack.powerId) : undefined;
+    const profile = power && getDirectPowerRangeProfile(power, {
+      effectId: attack.effectId, rank: attack.rank, range: attack.range === "close" ? "perto" : "distancia",
+    });
+    return {
+      ...attack,
+      eligibleTargetIds: profile ? targets.flatMap(({ participantId }) =>
+        assessDirectSpatialTarget(state, actorId, participantId, profile, character.advantages, session).status === "verified"
+          ? [participantId] : [],
+      ) : [],
+    };
+  });
+}
+
 export function assessRicochetSpatialTarget(
   state: EncounterState,
   actorId: string,
