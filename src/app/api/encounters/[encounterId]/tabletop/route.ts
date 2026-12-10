@@ -7,16 +7,20 @@ import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modul
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
 import { canManageEncounter, resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
+import { EncounterMutationBlockedError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, endTabletopCombat, joinTabletopCombat,
-  parseTabletopCommand, removeTabletop, revokeTabletopAccess, TabletopError,
+  parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
 import { verifyRequest } from "../encounter-route-support";
 
-function sheetOfferLabel(id: string, data: Record<string, unknown>): string {
+function sheetOfferPresentation(id: string, data: Record<string, unknown>) {
   const { identity } = mapFirestoreToCharacter(id, data);
-  return (identity.heroName.trim() || identity.name.trim() || "Ficha sem nome").slice(0, 120);
+  return {
+    label: (identity.heroName.trim() || identity.name.trim() || "Ficha sem nome").slice(0, 120),
+    ...(identity.profileImage ? { portrait: identity.profileImage } : {}),
+  };
 }
 
 export const runtime = "nodejs";
@@ -54,7 +58,7 @@ export async function GET(request: Request, { params }: Context) {
         return visible.flatMap((offer, index) => {
           const sheet = sheets[index];
           const data = sheet?.data();
-          return data && data.userId === offer.userId ? [{ ...offer, label: sheetOfferLabel(offer.characterId, data) }] : [];
+          return data && data.userId === offer.userId ? [{ ...offer, ...sheetOfferPresentation(offer.characterId, data) }] : [];
         });
       }, { readOnly: true });
       return NextResponse.json({ offers }, { headers: { "Cache-Control": "private, no-store" } });
@@ -189,6 +193,14 @@ export async function POST(request: Request, { params }: Context) {
         }
         updated = { ...current, version: current.version + 1, updatedAt: new Date() };
         transaction.update(ref, { version: updated.version, updatedAt: updated.updatedAt });
+      } else if (command.type === "place-existing-piece") {
+        try {
+          updated = placeExistingTabletopPiece(current, command);
+        } catch (error) {
+          if (error instanceof TabletopError) throw error;
+          throw new TabletopError(409, error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
+        }
+        transaction.update(ref, { state: updated.state, version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "add-character" || command.type === "add-offered-sheet") {
         const ownerId = command.type === "add-offered-sheet" ? command.userId : actor.uid;
         let claimedOffer;
@@ -213,9 +225,10 @@ export async function POST(request: Request, { params }: Context) {
             userId: ownerId, characterId: command.characterId,
             ...(command.type !== "add-character" || command.vehicleAssetId === undefined ? {} : { vehicleAssetId: command.vehicleAssetId }),
           }], async () => mapFirestoreToCharacter(sheet.id, sheet.data()!));
-          updated = addTabletopCharacter(current, resolved);
+          updated = addTabletopCharacter(current, resolved, command.position);
         } catch (error) {
           if (error instanceof TabletopError) throw error;
+          if (error instanceof EncounterMutationBlockedError) throw new TabletopError(409, error.message);
           throw new TabletopError(400, error instanceof Error ? error.message : "Não foi possível adicionar a ficha.");
         }
         if (adventure) {

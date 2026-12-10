@@ -187,6 +187,7 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
+  tabletopPieces?: import("./table-piece-tray").TablePieceSource;
   tabletopInventory?: React.ReactNode;
   onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
   movementAndProtection?: React.ReactNode;
@@ -750,6 +751,7 @@ export function EncounterLiveConsole({
   gmPrepPanel,
   sessionManagement,
   tabletopRoster,
+  tabletopPieces,
   tabletopInventory,
   onEndTabletopCombat,
   movementAndProtection,
@@ -2043,6 +2045,7 @@ export function EncounterLiveConsole({
           data-encounter-canvas="true"
         >
           <EncounterSpatialPosition
+            tabletopPieces={tabletopPieces}
             underFloatingControls
             key={encounter.id}
             encounter={encounter}

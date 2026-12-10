@@ -431,6 +431,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
         id: candidate.id,
         userId: candidate.userId,
         label: candidate.label,
+        ...(typeof candidate.portrait === "string" ? { portrait: candidate.portrait } : {}),
         ...(parsedNpcCampaigns.length === 0
           ? {}
           : { npcCampaigns: parsedNpcCampaigns }),

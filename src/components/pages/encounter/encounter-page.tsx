@@ -10,7 +10,7 @@ import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isLocalMode } from "@/lib/runtime-mode";
-import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
+import { createCharacterEncounterParticipantId, getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionAreaSummary,
@@ -74,6 +74,7 @@ import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { applyEncounterPageEvent } from "./encounter-event-application";
+import type { TablePieceSource } from "./table-piece-tray";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -237,6 +238,36 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
     return repository.listTabletopSheetOffers(tabletopId);
   }, [repository, tabletopId]);
+
+  const tabletopPieces = useMemo<TablePieceSource | undefined>(() => {
+    if (!repository || !tabletopId || !user || !isAdmin) return;
+    const known = new Map<string, { userId: string; characterId: string }>();
+    return {
+      async load() {
+        const [own, offers] = await Promise.all([
+          loadOwnTabletopCharacters(), isLocalMode ? [] : loadTabletopSheetOffers(),
+        ]);
+        return [...own.map(({ id, label, portrait }) => ({ userId: user.uid, characterId: id, label, portrait })),
+          ...offers.filter(({ userId }) => userId !== user.uid)].map((entry) => {
+          const id = createCharacterEncounterParticipantId(entry.userId, entry.characterId);
+          known.set(id, entry);
+          return { id, label: entry.label, image: entry.portrait };
+        });
+      },
+      async place(pieceId, position, existing) {
+        const candidate = known.get(pieceId);
+        const command = existing
+          ? { type: "place-existing-piece" as const, participantId: pieceId, position }
+          : candidate?.userId === user.uid
+            ? { type: "add-character" as const, characterId: candidate.characterId, position }
+            : candidate
+              ? { type: "add-offered-sheet" as const, userId: candidate.userId, characterId: candidate.characterId, position }
+              : null;
+        if (!command) throw new Error("A ficha n\u00e3o est\u00e1 mais dispon\u00edvel.");
+        await repository.updateTabletop(tabletopId, command);
+      },
+    };
+  }, [repository, tabletopId, user, isAdmin, loadOwnTabletopCharacters, loadTabletopSheetOffers]);
 
   const applyEvent = async (
     event: EncounterEventCommand,
@@ -961,7 +992,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
                   >
                     <SheetHeader>
                       <SheetTitle>Nova mesa</SheetTitle>
-                      <SheetDescription>Comece pelo mapa. Antes do combate, convide o grupo e adicione as fichas.</SheetDescription>
+                      <SheetDescription>Dê um nome para abrir o mapa vazio. Você pode montar a cena durante o jogo.</SheetDescription>
                     </SheetHeader>
                     <div className="px-4 pb-6">
                       {configureTabletop}
@@ -995,6 +1026,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         tabletopInventory={activeEncounter.tabletop && !isLocalMode ? (
           <TabletopNarrativeItems encounterId={activeEncounter.id} user={user} />
         ) : undefined}
+        tabletopPieces={tabletopPieces}
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
