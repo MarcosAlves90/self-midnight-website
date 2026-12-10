@@ -75,7 +75,7 @@ import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { applyEncounterPageEvent } from "./encounter-event-application";
 import { acceptTabletopCommit, reconcileTabletopSnapshot } from "./tabletop-live-state";
-import type { TablePieceSource } from "./table-piece-tray";
+import type { TablePieceCategory, TablePieceSource } from "./table-piece-tray";
 import { listTabletopSheetCatalog } from "@/lib/tabletop-account-client";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
@@ -261,7 +261,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         });
       },
       ...(!isLocalMode ? {
-        async loadPage(category, query, cursor, signal) {
+        async loadPage(category: TablePieceCategory, query: string, cursor?: string, signal?: AbortSignal) {
           if (category !== "characters") return { pieces: [] };
           const page = await listTabletopSheetCatalog(tabletopId, query, cursor, signal);
           signal?.throwIfAborted();

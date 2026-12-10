@@ -81,7 +81,8 @@ describe("table piece tray", () => {
     expect(view.load).not.toHaveBeenCalled();
     expect(tray.queryByRole("textbox")).toBeNull();
     fireEvent.click(row.getByRole("button", { name: "Anotações" }));
-    await tray.findByText("Nenhuma peça disponível nesta categoria.");
+    await act(async () => {});
+    expect(tray.getByText("Nenhuma peça disponível nesta categoria.")).toBeTruthy();
     expect(view.load).not.toHaveBeenCalled();
     fireEvent.click(row.getByRole("button", { name: "Personagens" }));
     await tray.findByRole("button", { name: "Posicionar Alfa" });
@@ -107,8 +108,11 @@ describe("table piece tray", () => {
       .mockResolvedValueOnce({ pieces: [a, b] });
     render(<TablePieceTray {...props} source={{ ...props.source, loadPage }} />);
     fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais fichas" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais fichas" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await act(async () => {});
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Posicionar Alfa, de Mesmo nome" })).toHaveLength(2));
     expect(screen.getByText(/A1B2/)).toBeTruthy();
     expect(screen.getByText(/C3D4/)).toBeTruthy();

@@ -89,7 +89,8 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
     function load(cursor?: string, wait = 0) {
       if (pending || abort.signal.aborted) return;
       pending = true;
-      timer = setTimeout(() => {
+      const run = () => {
+        if (abort.signal.aborted) return;
         setResult((previous) => ({
           scope, status: "loading",
           ...((cursor && previous?.scope === scope) ? { pieces: previous.pieces, nextCursor: cursor } : { pieces: [] }),
@@ -108,7 +109,9 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
             scope, status: "error", pieces: previous?.scope === scope ? previous.pieces : [], failedCursor: cursor,
           }));
         }).finally(() => { pending = false; });
-      }, wait);
+      };
+      if (wait > 0) timer = setTimeout(run, wait);
+      else void Promise.resolve().then(run);
     }
     action.current = load;
     load(undefined, query && source.loadPage ? 200 : 0);
