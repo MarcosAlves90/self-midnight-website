@@ -1,6 +1,14 @@
 "use client";
 
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { NativeSelect } from "@/components/ui/native-select";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import React, { useRef, useState, useCallback, useMemo, useId } from "react";
@@ -9,6 +17,7 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import { IconActionButton } from "@/components/ui/icon-action-button";
 import { BlockSettingsDialog } from "@/components/ui/block-settings-dialog";
 import SkillCard from "./skill-card";
+import { getSkillColumnTotals } from "./skill-column-totals";
 import { useSkillsContext } from "@/contexts/SkillsContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacter } from "@/contexts/CharacterContext";
@@ -156,7 +165,8 @@ function SkillsList({
     }
   }, [skills, sortOption, normalizedSearch]);
 
-  const totalSkills = skills.filter((skill) => !skill.isTemplate).length;
+  const skillTotals = useMemo(() => getSkillColumnTotals(skills), [skills]);
+  const totalSkills = skillTotals.count;
 
   const renderEditButton = () => (
     <>
@@ -441,7 +451,7 @@ function SkillsList({
         <TableBody className="divide-y divide-muted/10">
           {sortedSkills.map((skill) => (
             <SkillCard
-              key={skill.id}
+              key={JSON.stringify([selectedCharacter?.id, skill.id])}
               {...skill}
               value={skill.value ?? 0}
               others={skill.others ?? 0}
@@ -454,7 +464,48 @@ function SkillsList({
               disabled={!isEditMode}
             />
           ))}
+          {sortedSkills.length === 0 && (
+            <TableRow>
+              <TableCell
+                colSpan={4}
+                className="py-3 text-center text-sm text-muted-foreground"
+              >
+                Nenhuma perícia encontrada
+              </TableCell>
+            </TableRow>
+          )}
         </TableBody>
+        <TableFooter aria-label="Totais de perícias da ficha inteira">
+          <TableRow>
+            <th scope="row" className="px-2 py-2 text-left text-xs">
+              Total da ficha
+            </th>
+            <TableCell className="hidden sm:table-cell" />
+            <TableCell
+              aria-label={`Total de Graus: ${skillTotals.ranks ?? "Indisponível"}`}
+              className="whitespace-normal wrap-anywhere px-1 py-2 text-center tabular-nums"
+            >
+              {skillTotals.ranks ?? "—"}
+            </TableCell>
+            <TableCell
+              aria-label={`Total de Outros: ${skillTotals.others ?? "Indisponível"}`}
+              className="whitespace-normal wrap-anywhere px-1 py-2 text-center tabular-nums"
+            >
+              {skillTotals.others ?? "—"}
+            </TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell
+              colSpan={4}
+              className="whitespace-normal px-2 py-2 text-right text-xs"
+            >
+              Graus + Outros:{" "}
+              <strong className="tabular-nums">
+                {skillTotals.combined ?? "Indisponível"}
+              </strong>
+            </TableCell>
+          </TableRow>
+        </TableFooter>
       </Table>
       <SkillCheckDialog
         open={skillToCheck !== null}
@@ -476,11 +527,6 @@ function SkillsList({
         advantages={state?.advantages}
         powers={state?.powers}
       />
-      {sortedSkills.length === 0 && (
-        <div className="py-3 text-center text-sm text-muted-foreground">
-          Nenhuma perícia encontrada
-        </div>
-      )}
     </div>
   );
 }
