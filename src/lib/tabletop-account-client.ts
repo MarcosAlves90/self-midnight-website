@@ -1,6 +1,6 @@
 "use client";
 import { getAuth } from "firebase/auth";
-import type { TabletopAccount, TabletopAccountSheet, TabletopAccountSheetView } from "./tabletop-account-contract";
+import type { TabletopAccount, TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "./tabletop-account-contract";
 
 async function request<T>(encounterId: string, payload: Record<string, string>): Promise<T> {
   const token = await getAuth().currentUser?.getIdToken();
@@ -13,6 +13,10 @@ async function request<T>(encounterId: string, payload: Record<string, string>):
   const data = await response.json();
   if (!response.ok) throw new Error(data.message ?? "Não foi possível consultar a conta.");
   return data as T;
+}
+
+export function listTabletopAccounts(encounterId: string, query: string, cursor?: string) {
+  return request<TabletopAccountDirectory>(encounterId, { action: "directory", query, ...(cursor ? { cursor } : {}) });
 }
 
 export async function findTabletopAccount(encounterId: string, email: string) {

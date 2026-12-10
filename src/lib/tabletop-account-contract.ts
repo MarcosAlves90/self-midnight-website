@@ -5,6 +5,11 @@ export interface TabletopAccount {
   member: boolean;
 }
 
+export interface TabletopAccountDirectory {
+  accounts: TabletopAccount[];
+  nextCursor?: string;
+}
+
 export interface TabletopAccountSheet {
   userId: string;
   displayName: string;

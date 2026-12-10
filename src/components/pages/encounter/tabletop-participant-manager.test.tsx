@@ -10,16 +10,16 @@ vi.hoisted(() => {
   });
 });
 
-const calls = vi.hoisted(() => ({ find: vi.fn(), list: vi.fn(), open: vi.fn(), add: vi.fn() }));
+const calls = vi.hoisted(() => ({ directory: vi.fn(), list: vi.fn(), open: vi.fn(), add: vi.fn() }));
 vi.mock("@/lib/tabletop-account-client", () => ({
-  addTabletopAccount: calls.add, findTabletopAccount: calls.find,
+  addTabletopAccount: calls.add, listTabletopAccounts: calls.directory,
   listTabletopAccountSheets: calls.list, openTabletopAccountSheet: calls.open,
 }));
 
 const summary = { displayName: "Pessoa sintética", userId: "guest", identifier: "1199AACC4F", characterId: "hero", label: "Vega" };
 beforeEach(() => {
   vi.resetAllMocks();
-  calls.find.mockResolvedValue({ ...summary, member: false });
+  calls.directory.mockResolvedValue({ accounts: [{ ...summary, member: false }] });
   calls.list.mockResolvedValue([summary]);
   calls.open.mockResolvedValue({ ...summary, powerLevel: 10, attributes: [{ label: "Força", rank: 2 }], defenses: [], skills: [], powers: [], advantages: [] });
   calls.add.mockResolvedValue(true);
@@ -27,18 +27,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 async function find() {
-  const email = screen.getByLabelText("E-mail exato da conta");
-  fireEvent.change(email, { target: { value: "guest@example.test" } });
-  fireEvent.submit(email.closest("form")!);
+  const entry = await screen.findByRole("button", { name: /1199AACC4F/ });
+  fireEvent.click(entry);
   return screen.findByRole("button", { name: "Adicionar participante" });
 }
 
-it("keeps the keyboard-submittable lookup and sheet open independent of membership", async () => {
+it("lets the GM choose a listed name without email and keeps sheet access separate", async () => {
   render(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
   await find();
-  expect(calls.find).toHaveBeenCalledWith("table", "guest@example.test");
-  expect(screen.getByText("Pessoa sintética")).toBeTruthy();
-  expect(screen.getByText(/1199AACC4F/)).toBeTruthy();
+  expect(calls.directory).toHaveBeenCalledWith("table", "");
+  expect(screen.queryByLabelText(/e-mail/i)).toBeNull();
+  expect(screen.getAllByText("Pessoa sintética").length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/1199AACC4F/)).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Consultar fichas" }));
   fireEvent.click(await screen.findByRole("button", { name: "Abrir ficha de Vega" }));
   const preview = await screen.findByRole("article", { name: "Vega (somente leitura)" });
@@ -65,4 +65,19 @@ it("shows missing sheets, stale freeze, and revoke without silently placing anyt
   expect(screen.getByRole("button", { name: "Já tem acesso" })).toBeTruthy();
   view.rerender(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
   expect(screen.getByRole("button", { name: "Adicionar participante" })).toBeTruthy();
+});
+
+
+it("submits a typed name and can continue a bounded directory search", async () => {
+  calls.directory.mockResolvedValueOnce({ accounts: [] })
+    .mockResolvedValueOnce({ accounts: [], nextCursor: "next" })
+    .mockResolvedValueOnce({ accounts: [{ ...summary, member: false }] });
+  render(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
+  await screen.findByText("Nenhuma conta encontrada.");
+  const input = screen.getByLabelText("Buscar pelo nome");
+  fireEvent.change(input, { target: { value: "Pessoa" } });
+  fireEvent.submit(input.closest("form")!);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver mais contas" }));
+  await screen.findByRole("button", { name: /1199AACC4F/ });
+  expect(calls.directory).toHaveBeenLastCalledWith("table", "Pessoa", "next");
 });
