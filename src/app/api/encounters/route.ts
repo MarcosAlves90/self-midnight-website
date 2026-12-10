@@ -618,10 +618,6 @@ export async function POST(request: Request) {
     );
     const admitted = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
-      const entrantIds = document.participantUserIds.filter((uid) => uid !== user.uid);
-      const accounts = await Promise.all(entrantIds.map((uid) => assertEligibleTabletopAccount(db, transaction, uid)));
-      const participantUserIds = entrantIds.filter((_uid, index) => !accounts[index].administrator);
-      const created = { ...document, participantUserIds };
       for (const [key, expectedVersion] of observedCharacterVersions) {
         const separator = key.indexOf("/");
         await assertAccountNotUnderErasure(db, key.slice(0, separator), transaction);
@@ -683,6 +679,16 @@ export async function POST(request: Request) {
           );
         }
       }
+      // Only canonical tabletop admission distinguishes invitation membership
+      // from GM access. Do not project legacy encounter participants into it.
+      if (document.tabletop !== true) {
+        transaction.create(reference, document);
+        return document;
+      }
+      const entrantIds = document.participantUserIds.filter((uid) => uid !== user.uid);
+      const accounts = await Promise.all(entrantIds.map((uid) => assertEligibleTabletopAccount(db, transaction, uid)));
+      const participantUserIds = entrantIds.filter((_uid, index) => !accounts[index].administrator);
+      const created = { ...document, participantUserIds };
       transaction.create(reference, { ...created, verifiedPlayerMemberIds: participantUserIds });
       return created;
     });
