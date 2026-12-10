@@ -819,8 +819,10 @@ export function EncounterLiveConsole({
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
   const toolsButtonRef = useRef<HTMLButtonElement>(null);
-  const [mapArtTool, setMapArtTool] = useState<MapArtTool>(null);
-  useEffect(() => { setMapArtTool(null); }, [encounter.id]);
+  const mapArtControlsRef = useRef<HTMLDivElement>(null);
+  const [mapArtMode, setMapArtMode] = useState<{ tableId: string; tool: MapArtTool }>();
+  const mapArtTool = mapArtMode?.tableId === encounter.id ? mapArtMode.tool : null;
+  const setMapArtTool = (tool: MapArtTool) => setMapArtMode({ tableId: encounter.id, tool });
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
@@ -2068,7 +2070,7 @@ export function EncounterLiveConsole({
             </DropdownMenu>
           </div>
         </div>
-        <div className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
+        <div ref={mapArtControlsRef} className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
           {encounter.tabletop && isEncounterGm && <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool} />}
           <div className={styles.controlGroup}>
             <Button ref={toolsButtonRef} type="button" variant="ghost" className={styles.dockButton}
@@ -2091,7 +2093,7 @@ export function EncounterLiveConsole({
             mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, stopTool: () => {
               const label = mapArtTool === "draw" ? "Lápis" : "Ponteiro";
               setMapArtTool(null);
-              document.querySelector<HTMLButtonElement>('[data-tabletop-zone="tools"] button[aria-label="' + label + '"]')?.focus();
+              mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
             } } : undefined}
             underFloatingControls
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",

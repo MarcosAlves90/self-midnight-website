@@ -7,37 +7,75 @@ import type { MapArtTool } from "./tabletop-map-art-controls";
 export type MapArtView = { originX: number; originY: number; cellSize: number };
 
 function useMapArt<T>(tableId: string, id: Parameters<typeof watchMapArt>[1]) {
-  const [value, setValue] = useState<T>();
+  const [value, setValue] = useState<{ tableId: string; data: T | undefined }>();
   useEffect(() => {
     let live = true;
     let stop: (() => void) | undefined;
-    const clear = () => { if (live) setValue(undefined); };
-    void watchMapArt<T>(tableId, id, (result) => { if (live) setValue(result); }, clear)
+    const clear = () => { if (live) setValue({ tableId, data: undefined }); };
+    void watchMapArt<T>(tableId, id, (result) => { if (live) setValue({ tableId, data: result }); }, clear)
       .then((result) => { if (live) stop = result; else result(); }).catch(clear);
     return () => { live = false; stop?.(); };
   }, [id, tableId]);
-  return value;
+  return value?.tableId === tableId ? value.data : undefined;
 }
 
 export function MapArtBackdrop({ tableId, view }: { tableId: string; view: MapArtView }) {
   const image = useMapArt<MapArtImage>(tableId, "image");
-  const [source, setSource] = useState<{ id: string; url: string }>();
+  const [source, setSource] = useState<{ tableId: string; id: string; url: string; aspect: number }>();
+  const [failure, setFailure] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const id = image?.id;
+  const aspect = image ? image.height / image.width : undefined;
+  const key = tableId + ":" + id;
+
   useEffect(() => {
-    if (!id) return;
+    if (!id || aspect === undefined) return;
+    const asset = { id, aspect };
     const controller = new AbortController();
-    let objectUrl: string | undefined;
-    void requestMapArt(tableId, id, controller.signal).then((response) => response.blob()).then((blob) => {
-      if (controller.signal.aborted) return;
-      objectUrl = URL.createObjectURL(blob);
-      setSource({ id, url: objectUrl });
-    }).catch(() => undefined);
-    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [id, tableId]);
-  if (!image || source?.id !== id || !source) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function load(retrying: boolean) {
+      let url: string | undefined;
+      try {
+        const response = await requestMapArt(tableId, asset.id, controller.signal);
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        const decoded = new Image();
+        decoded.src = url;
+        await decoded.decode();
+        if (controller.signal.aborted) return;
+        setSource({ tableId, id: asset.id, url, aspect: asset.aspect });
+        url = undefined; // The source effect now owns this URL.
+        setFailure(undefined);
+      } catch {
+        if (!controller.signal.aborted) {
+          if (retrying) setFailure(key);
+          else timer = setTimeout(() => void load(true), 550);
+        }
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+      }
+    }
+    void load(false);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [aspect, id, key, retry, tableId]);
+
+  useEffect(() => () => { if (source) URL.revokeObjectURL(source.url); }, [source]);
+
+  if (!image) return null;
+  const display = source?.tableId === tableId && source.id === id ? source : undefined;
   const width = 24 * view.cellSize;
-  return <div aria-hidden="true" data-map-art-image="true" className="pointer-events-none absolute bg-contain bg-no-repeat"
-    style={{ left: view.originX, top: view.originY, width, height: width * image.height / image.width, backgroundImage: "url(" + source.url + ")" }} />;
+  return <>
+    {display && <div aria-hidden="true" data-map-art-image="true" className="pointer-events-none absolute bg-contain bg-no-repeat"
+      style={{ left: view.originX, top: view.originY, width, height: width * display.aspect, backgroundImage: "url(" + display.url + ")" }} />}
+    {failure === key && <div className="absolute left-3 top-1/2 z-40 flex max-w-[75%] items-center gap-2 rounded-md border bg-background px-2 text-xs shadow-md" data-map-control="true">
+      <span role="alert">Não foi possível carregar a imagem do mapa.</span>
+      <button type="button" className="min-h-11 shrink-0 text-primary underline focus-visible:outline-2" onClick={() => {
+        setFailure(undefined);
+        setRetry((attempt) => attempt + 1);
+      }}>Tentar novamente</button>
+    </div>}
+  </>;
 }
 
 function toPolyline(points: MapArtPoint[]) {
@@ -98,7 +136,10 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
       }
     } finally {
       requestRef.current = null;
-      if (!request.signal.aborted) setSaving(false);
+      if (!request.signal.aborted) {
+        setSaving(false);
+        setPendingStroke(undefined);
+      }
     }
   }
 
@@ -137,9 +178,6 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
   const activePointer = marker && marker.expiresAt !== expired && marker.expiresAt > Date.now() ? marker : undefined;
   const stored = useMemo(() => drawing?.strokes.map(({ id, points }) => ({ id, coordinates: toPolyline(points) })) ?? [], [drawing]);
   const awaitingStroke = pendingStroke && !stored.some(({ id }) => id === pendingStroke.id) ? pendingStroke : undefined;
-  useEffect(() => {
-    if (pendingStroke && stored.some(({ id }) => id === pendingStroke.id)) setPendingStroke(undefined);
-  }, [pendingStroke, stored]);
   const transform = "translate(" + view.originX + " " + view.originY + ") scale(" + view.cellSize + ")";
 
   return <>

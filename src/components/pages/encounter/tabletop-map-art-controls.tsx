@@ -1,6 +1,6 @@
 "use client";
 import { Crosshair, ImagePlus, Pencil, X } from "lucide-react";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { maxMapImageBytes, type MapArtCommand, type MapArtImage } from "@/lib/tabletop-map-art";
@@ -32,7 +32,7 @@ async function prepareMapImage(file: File) {
 export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
   tableId: string;
   tool: MapArtTool;
-  setTool: Dispatch<SetStateAction<MapArtTool>>;
+  setTool: (tool: MapArtTool) => void;
   disabled?: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -72,7 +72,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
 
   function toggle(next: MapArtTool) {
     setNotice(undefined);
-    setTool((previous) => previous === next ? null : next);
+    setTool(tool === next ? null : next);
   }
 
   return (
