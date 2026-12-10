@@ -100,8 +100,10 @@ export async function GET(request: Request, { params }: Context) {
     for (let offset = 0; offset < memberIds.length; offset += 100) {
       const batch = memberIds.slice(offset, offset + 100);
       const { users } = await getAdminAuth().getUsers(batch.map((uid) => ({ uid })));
-      const admins = new Set(users.filter((user) => user.customClaims?.admin === true).map((user) => user.uid));
-      guestIds.push(...batch.filter((uid) => !admins.has(uid)));
+      // Keep already-admitted disabled accounts revocable; a stale profile
+      // without an Auth record must not appear as a participant.
+      const regular = new Set(users.filter((user) => user.customClaims?.admin !== true).map((user) => user.uid));
+      guestIds.push(...batch.filter((uid) => regular.has(uid)));
     }
     const profiles = guestIds.length ? await db.getAll(
       ...guestIds.map((uid) => db.collection("users").doc(uid)),

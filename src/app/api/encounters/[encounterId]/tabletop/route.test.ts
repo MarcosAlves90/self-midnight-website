@@ -42,7 +42,7 @@ vi.mock("@/lib/firebaseAdmin", () => {
   getAdminAuth: () => ({
     getUserByEmail: state.getUserByEmail,
     getUsers: async (rows: { uid: string }[]) => ({
-      users: rows.map(({ uid }) => ({ uid, customClaims: { admin: uid === "host" || uid === "second-admin" } })),
+      users: rows.filter(({ uid }) => uid !== "missing-auth").map(({ uid }) => ({ uid, customClaims: { admin: uid === "host" || uid === "second-admin" } })),
     }),
   }),
   getAdminDb: () => ({
@@ -150,7 +150,8 @@ describe("tabletop membership", () => {
   });
 
   it("hides historical admin access from the roster and keeps independent GM access", async () => {
-    document = { ...document, participantUserIds: ["host", "second-admin", "guest"] };
+    expect((await GET(request("second-admin"), context)).status).toBe(200);
+    document = { ...document, participantUserIds: ["host", "second-admin", "guest", "missing-auth"] };
     const roster = await GET(request("second-admin"), context);
     expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "guest" }] });
     expect((await GET(request("outsider"), context)).status).toBe(403);
