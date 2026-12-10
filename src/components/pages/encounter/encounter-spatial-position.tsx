@@ -22,6 +22,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   Ban,
@@ -541,6 +542,7 @@ function EncounterToken({
   onAidTarget,
   onCloseObjectTarget,
   socialActions,
+  actionDock,
   onCureTarget,
   onWakeHearing,
   onChoosePerspective,
@@ -572,6 +574,7 @@ function EncounterToken({
   onAidTarget?: () => void;
   onCloseObjectTarget?: () => void;
   socialActions?: readonly CardAction[];
+  actionDock?: HTMLDivElement | null;
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
@@ -715,17 +718,17 @@ function EncounterToken({
             </span>
           </span>
         </button>
-        {actions.length > 0 && (
-          <span className={tray ? "shrink-0" : "absolute right-0 top-0 z-30 translate-x-1/2 -translate-y-1/2"}>
-            <CardActionsButton
-              menuTitle={menuTitle}
-              className={tray ? "size-11 sm:opacity-100" : "size-9 sm:group-focus-within:opacity-100"}
-              ariaLabel={"Abrir ações de " + participant.label}
-              actions={actions}
-              isBusy={isApplying}
-            />
-          </span>
+        {actions.length > 0 && tray && (
+          <CardActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
+            ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
         )}
+        {actions.length > 0 && !tray && actionDock && isSelected && createPortal((
+          <div className="flex min-w-0 items-center border-l border-border/70 pl-1">
+            <span className="hidden max-w-28 truncate pl-2 text-xs text-slate-100 sm:inline" title={participant.label}>{participant.label}</span>
+            <CardActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
+              ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
+          </div>
+        ), actionDock)}
       </div>
     </CardActionsMenu>
   );
@@ -795,6 +798,8 @@ export function EncounterSpatialPosition({
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
+  const [actionDock, setActionDock] = useState<HTMLDivElement | null>(null);
+  const [remoteVehicleSelected, setRemoteVehicleSelected] = useState(false);
   const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
   const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
   const selectedId =
@@ -804,6 +809,8 @@ export function EncounterSpatialPosition({
   const selectedParticipant = selectedId
     ? encounter.state.participants[selectedId]
     : undefined;
+  const remoteDockActive = remoteVehicleSelected && selectedParticipantId === selectedId &&
+    selectedParticipant?.vehicleControlMode === "remote" && selectedParticipant.vehiclePosition !== undefined;
   const canMoveVehicle = (participant: EncounterParticipant): boolean =>
     !isApplying && encounter.state.started === true &&
     participant.id === encounter.state.activeParticipantId &&
@@ -923,8 +930,9 @@ export function EncounterSpatialPosition({
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
 
-  const selectParticipant = (participantId: string) => {
+  const selectParticipant = (participantId: string, remoteVehicle = false) => {
     setSelectedParticipantId(participantId);
+    setRemoteVehicleSelected(remoteVehicle);
     if (isGm || canPlay(encounter.state.participants[participantId])) {
       onSelectParticipant?.(participantId);
     }
@@ -1491,6 +1499,7 @@ export function EncounterSpatialPosition({
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
       socialActions,
+      actionDock: remoteDockActive ? null : actionDock,
       ...(controlledSheets.length > 1 && controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => setPerspectiveChoice({ userId: currentUserId, participantId: participant.id }),
       } : {}),
@@ -1686,7 +1695,7 @@ export function EncounterSpatialPosition({
             const actions: CardAction[] = !isApplying && onOpenAction && canMoveVehicle(participant) ? [{
               id: "vehicle-move", label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"], icon: Move,
               onSelect: () => {
-                selectParticipant(participant.id);
+                selectParticipant(participant.id, true);
                 onOpenAction("vehicle-move", participant.id, undefined, participant.id);
               },
             }] : [];
@@ -1725,15 +1734,17 @@ export function EncounterSpatialPosition({
                       " de " +
                       participant.label
                     }
-                    aria-pressed={selectedId === participant.id}
-                    onClick={() => selectParticipant(participant.id)}
+                    aria-pressed={remoteDockActive && selectedId === participant.id}
+                    onClick={() => selectParticipant(participant.id, true)}
                   >
                     V
                   </button>
-                  {actions.length > 0 && <span className="absolute -right-3 -top-3">
-                    <CardActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
-                      className="size-9" actions={actions} />
-                  </span>}
+                  {actions.length > 0 && remoteDockActive && selectedId === participant.id && actionDock && createPortal((
+                    <div className="flex items-center border-l border-border/70 pl-1">
+                      <CardActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
+                        className="size-11 sm:opacity-100" actions={actions} />
+                    </div>
+                  ), actionDock)}
                 </div>
               </CardActionsMenu>
             );
@@ -1810,6 +1821,7 @@ export function EncounterSpatialPosition({
           >
             <LocateFixed className="size-4" aria-hidden="true" />
           </Button>
+          <div ref={setActionDock} className="contents" />
           <span className={`hidden items-center gap-1 px-2 text-[10px] text-slate-400 ${underFloatingControls ? "xl:flex" : "md:flex"}`}>
             <Move className="size-3" aria-hidden="true" /> Arraste para mover ·
             Ctrl/Cmd + roda para zoom

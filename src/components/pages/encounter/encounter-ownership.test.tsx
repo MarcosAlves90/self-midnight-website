@@ -73,7 +73,13 @@ describe("tabletop participant ownership", () => {
     expect(screen.getByRole("button", { name: /^Ver Vermelha no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Ver Verde no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Abrir ações de Vermelha" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Abrir ações de Verde" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abrir ações de Verde" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Ver Verde no mapa/ }));
+    const controls = screen.getByRole("group", { name: "Controles do mapa" });
+    const trigger = screen.getByRole("button", { name: "Abrir ações de Verde" });
+    expect(controls.contains(trigger)).toBe(true);
+    expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
+    onSelectParticipant.mockClear();
     expect(screen.queryByRole("button", { name: "Abrir ações de Azul" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ver Azul no mapa" }));
     expect(onSelectParticipant).not.toHaveBeenCalled();
