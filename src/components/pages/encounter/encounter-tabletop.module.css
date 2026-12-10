@@ -365,13 +365,21 @@
   }
 }
 
+@container (width < 62rem) {
+  /* Reserve the sidebar column in compact mode at tablet/landscape widths too.
+     The expanded tray temporarily takes priority over the rails. */
+  .workspace:has(.playRail) .piecesDock:not([data-tray-mode="expanded"]) {
+    inset-inline-start: calc(var(--play-width) + 1.25rem);
+  }
+
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.playRail, .toolRail) {
+    visibility: hidden;
+  }
+}
+
 @container (max-width: 41rem) {
   .piecesDock {
     inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem);
-  }
-
-  .workspace:has(.playRail) .piecesDock:not([data-tray-mode="expanded"]) {
-    inset-inline-start: calc(var(--play-width) + 1.25rem);
   }
 
   .sceneNotice {
