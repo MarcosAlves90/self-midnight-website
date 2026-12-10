@@ -1,11 +1,15 @@
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
-import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { applyEncounterEvent, getEncounterParticipantUserId, isCreatedObjectParticipant } from "@/modules/encounter-state";
 import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state";
 import { AID_SOURCE } from "@/modules/combat-actions/domain/execute-aid";
 import { expireIncomingAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { clearDeflectForIncomingTurn } from "@/modules/encounter-session-state/application/execute-deflect";
 import { expireRecoverDefenseOnIncomingTurn } from "@/modules/encounter-session-state/application/execute-encounter-recover";
 import { reconcileSensoryDefenseWindows } from "@/modules/power-uses/domain/sensory-defense-window";
+import { clearDepartedTokenLinks } from "@/modules/encounter-session-state/application/scene-summon-lifecycle";
+import { changeEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { compareInitiativeParticipants, resolveInitiativeCheck, resolveInitiativeTies, type InitiativeRoller } from "@/modules/encounter-state/domain/initiative";
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
@@ -69,6 +73,10 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
     const position = placement();
     if (position) return { type: "place-existing-piece", participantId: input.participantId, position, expectedVersion: readPlacementVersion() };
   }
+  if (input.type === "remove-piece" && id(input.participantId) &&
+      Object.keys(input).every((key) => ["type", "participantId", "expectedVersion"].includes(key)) &&
+      typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
+    return { type: "remove-piece", participantId: input.participantId, expectedVersion: input.expectedVersion };
   if (input.type === "remove-table" &&
       Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
@@ -152,7 +160,7 @@ export function revokeTabletopAccess(document: EncounterDocument, uid: string): 
     throw new TabletopError(404, "Essa conta não está na lista de acesso da mesa.");
   if (Object.values(document.state.participants).some((entry) =>
     entry.kind !== "object" && getEncounterParticipantUserId(entry) === uid))
-    throw new TabletopError(409, "Essa pessoa ainda tem uma ficha nesta mesa. Mantenha o acesso ou comece uma mesa sem essa ficha.");
+    throw new TabletopError(409, "Essa pessoa ainda tem uma ficha nesta mesa. Remova a peça antes de revogar o acesso.");
   return {
     ...document,
     participantUserIds: document.participantUserIds.filter((id) => id !== uid),
@@ -219,6 +227,73 @@ export function placeExistingTabletopPiece(
   if (error) throw new TabletopError(409, error);
   const state = applyEncounterEvent(document.state, { type: "set-position", participantId, position }).state;
   return { ...document, state, version: document.version + 1, updatedAt: new Date() };
+}
+
+/** A detached object goes back into the table's piece tray. Removing a sheet
+ * token instead releases its roster slot; the character record is not changed.
+ * Never advance a combat implicitly: the normal turn path settles timed effects. */
+export function removeTabletopPiece(
+  document: EncounterDocument,
+  { participantId: id, expectedVersion }: Extract<TabletopCommand, { type: "remove-piece" }>,
+): EncounterDocument {
+  const { state } = document;
+  if (document.version !== expectedVersion)
+    throw new TabletopError(409, "A mesa mudou. Confira a peça e tente novamente.");
+  const piece = Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
+  if (!piece || !piece.position || isCreatedObjectParticipant(state, id))
+    throw new TabletopError(409, "Esta peça não pode ser removida do mapa.");
+  assertEncounterMutationAllowed(state);
+  if (state.activeParticipantId === id)
+    throw new TabletopError(409, "Encerre o turno desta ficha antes de remover a peça.");
+  if (state.pendingDisarmCounter?.round === state.round)
+    throw new TabletopError(409, "Resolva a reação de Desarmar antes de remover uma peça.");
+  if (state.standaloneAdventure && piece.characterId)
+    throw new TabletopError(409, "A ficha permanece no histórico desta aventura.");
+  if (state.sceneSummons?.some((source) => source.casterId === id || source.token === id))
+    throw new TabletopError(409, "Encerre a invocação associada antes de remover esta peça.");
+  const apply = (updated: EncounterDocument["state"], session = document.session): EncounterDocument => ({
+    ...document, state: updated, ...(session === undefined ? {} : { session }),
+    version: document.version + 1, updatedAt: new Date(),
+  });
+  if (piece.kind === "object") {
+    const { position: _position, ...parked } = piece;
+    const blockers = state.perceptionBlockers?.filter((blocker) => blocker.participantId !== id);
+    const next = { ...state, participants: { ...state.participants, [id]: parked } };
+    if (blockers?.length) next.perceptionBlockers = blockers;
+    else delete next.perceptionBlockers;
+    return apply(next);
+  }
+
+  const omit = <T,>(rows: Readonly<Record<string, T>>) => {
+    const { [id]: _entry, ...rest } = rows;
+    return rest;
+  };
+  let released = state;
+  for (const holder of Object.values(state.participants)) {
+    if (holder.grabHold && (holder.id === id || holder.grabHold.targetId === id))
+      released = changeEncounterGrabHold(released, holder.id, null);
+  }
+  const reduced = applyEncounterEvent({ ...released, started: false, activeParticipantId: null, actionsByParticipant: {} }, {
+    type: "remove-participant", participantId: id,
+  }).state;
+  const initiativeOrder = state.initiativeOrder.filter((entry) => entry !== id);
+  const delays = state.delayedTurnsByParticipant;
+  const next = pruneEncounterConcentration(clearDepartedTokenLinks({
+    ...reduced, started: state.started, activeParticipantId: state.activeParticipantId,
+    initiativeOrder, actionsByParticipant: omit(state.actionsByParticipant),
+    ...(delays ? { delayedTurnsByParticipant: Object.fromEntries(Object.entries(omit(delays))
+      .map(([key, delay]) => [key, { ...delay, initiativeIndex: initiativeOrder.indexOf(key) }])) } : {}),
+    ...(state.surpriseRound ? { surpriseRound: { actingIds: state.surpriseRound.actingIds.filter((entry) => entry !== id) } } : {}),
+    ...(state.verifiedMovementByParticipant ? { verifiedMovementByParticipant: omit(state.verifiedMovementByParticipant) } : {}),
+    ...(state.recoverUsedByParticipant ? { recoverUsedByParticipant: omit(state.recoverUsedByParticipant) } : {}),
+  }, id));
+  if (!document.session) return apply(next);
+  const settled = reconcileSustainedEncounterEffects(next, {
+    ...document.session,
+    participants: omit(document.session.participants),
+    ...(document.session.equipmentLifecycle ? { equipmentLifecycle: omit(document.session.equipmentLifecycle) } : {}),
+  });
+  return apply(settled.encounter, settled.session);
 }
 
 export function addTabletopObject(

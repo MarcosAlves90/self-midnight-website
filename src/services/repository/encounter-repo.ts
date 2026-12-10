@@ -312,6 +312,7 @@ export type TabletopCommand =
   | { type: "place-existing-piece"; participantId: string; position: TabletopPlacement; expectedVersion: number }
   | { type: "invite"; email: string }
   | { type: "remove-table"; expectedVersion: number }
+  | { type: "remove-piece"; participantId: string; expectedVersion: number }
   | { type: "offer-sheet"; characterId: string }
   | { type: "withdraw-sheet"; characterId: string }
   | { type: "add-offered-sheet"; userId: string; characterId: string; position?: TabletopPlacement; expectedVersion?: number }

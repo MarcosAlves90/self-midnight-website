@@ -64,14 +64,14 @@ describe("canonical Mesas selection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Mesa compartilhada/ }));
     expect(await screen.findByRole("heading", { name: "Mesa compartilhada" })).toBeTruthy();
-    expect(await screen.findByRole("region", { name: "Participantes e fichas" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Contas da mesa" })).toBeTruthy();
     expect(fixture.documents.map(({ id }) => id)).toEqual(["legacy", "canonical"]);
   });
 
   it("opens a canonical table directly without showing the global selector", async () => {
     fixture.documents = [table("canonical", "Mesa compartilhada", true)];
     render(<EncounterPage initialTableId="canonical" />);
-    expect(await screen.findByRole("region", { name: "Participantes e fichas" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Contas da mesa" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Escolha uma mesa" })).toBeNull();
   });
 });

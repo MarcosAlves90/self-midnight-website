@@ -37,6 +37,7 @@ import {
   Move,
   SlidersHorizontal,
   Swords,
+  Trash2,
   UserRound,
   Shield,
   ZoomIn,
@@ -61,6 +62,7 @@ import {
 } from "@/modules/encounter-state";
 import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import tabletopStyles from "./encounter-tabletop.module.css";
 import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
@@ -136,6 +138,7 @@ export interface EncounterSpatialPositionProps {
   settingsDock?: EncounterDockPlacement;
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
   tabletopPieces?: TablePieceSource;
+  onRemoveTabletopPiece?: (participantId: string, expectedVersion: number) => Promise<void>;
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
@@ -387,6 +390,7 @@ function EncounterToken({
   actionDock,
   onCureTarget,
   onWakeHearing,
+  onRemovePiece,
   onChoosePerspective,
   perspectiveLabel,
   isPerspective,
@@ -415,6 +419,7 @@ function EncounterToken({
   actionDock?: HTMLDivElement | null;
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
+  onRemovePiece?: () => void;
   onChoosePerspective?: () => void;
   perspectiveLabel?: string;
   isPerspective: boolean;
@@ -462,17 +467,21 @@ function EncounterToken({
       id: "hero-point-recovery", label: "Recuperar com ponto heroico", icon: HeartPulse,
       onSelect: () => onOpenAction("hero-point-recovery"),
     }] : []),
-    ...(canUseGmTools ? [{
+    ...(canUseGmTools || onRemovePiece ? [{
       id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
       submenu: [
-        { id: "hero-point-grant", label: "Conceder ponto heroico", badge: "Só GM", icon: Shield,
+        ...(canUseGmTools ? [{ id: "hero-point-grant", label: "Conceder ponto heroico", badge: "Só GM", icon: Shield,
           onSelect: () => onOpenAction("hero-point-grant") },
         { id: "complication", label: "Registrar complicação ou lesão", badge: "Só GM", icon: Shield,
           onSelect: () => onOpenAction("complication") },
         { id: "gm-adjudication", label: "Adjudicação", badge: "Só GM", icon: Shield,
-          onSelect: () => onOpenAction("gm-adjudication") },
+          onSelect: () => onOpenAction("gm-adjudication") }] : []),
         ...(onWakeHearing ? [{
           id: "wake-hearing", label: "Despertar", badge: "Só GM", icon: Ear, onSelect: onWakeHearing,
+        }] : []),
+        ...(onRemovePiece ? [{
+          id: "remove-piece", label: "Remover da mesa", badge: "Só GM", icon: Trash2,
+          destructive: true, separatorBefore: canUseGmTools, disabled: isApplying, onSelect: onRemovePiece,
         }] : []),
       ],
     }] : []),
@@ -603,6 +612,7 @@ export function EncounterSpatialPosition({
   settingsDock,
   mapSettingsControl,
   tabletopPieces,
+  onRemoveTabletopPiece,
   encounter,
   currentUserId,
   isAdministrator,
@@ -654,6 +664,31 @@ export function EncounterSpatialPosition({
   const [placingBusy, setPlacingBusy] = useState(false);
   const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
+  const [removal, setRemoval] = useState<{ id: string; label: string; version: number }>();
+  const [removalError, setRemovalError] = useState("");
+  const [removalBusy, setRemovalBusy] = useState(false);
+  const [removalNotice, setRemovalNotice] = useState("");
+  const removalPending = useRef(false);
+  const removalFocus = useRef<HTMLElement | null>(null);
+  const staleRemoval = removal !== undefined && removal.version !== encounter.version;
+
+  async function confirmRemoval() {
+    if (!removal || !onRemoveTabletopPiece || staleRemoval || removalPending.current) return;
+    removalPending.current = true;
+    setRemovalBusy(true);
+    setRemovalError("");
+    try {
+      await onRemoveTabletopPiece(removal.id, removal.version);
+      setRemovalNotice(removal.label + " foi removido do mapa.");
+      removalFocus.current = null;
+      setRemoval(undefined);
+    } catch (cause) {
+      setRemovalError(cause instanceof Error ? cause.message : "Não foi possível remover a peça.");
+    } finally {
+      removalPending.current = false;
+      setRemovalBusy(false);
+    }
+  }
   const panRef = useRef<{
     pointerId: number;
     startX: number;
@@ -1498,6 +1533,15 @@ export function EncounterSpatialPosition({
       allowVehicleMove: participant.vehicleControlMode !== "remote" && canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
+      ...(isGm && onRemoveTabletopPiece && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
+        onRemovePiece: () => {
+          removalFocus.current = Array.from(viewportRef.current?.querySelectorAll<HTMLElement>("[data-encounter-participant-id]") ?? [])
+            .find((token) => token.dataset.encounterParticipantId === participant.id) ?? null;
+          setRemovalError("");
+          setRemovalNotice("");
+          setRemoval({ id: participant.id, label: form?.effectId === "morfar" ? form.alternateAppearance : participant.label, version: encounter.version });
+        },
+      } : {}),
       ...(isGm && encounter.session?.participants[participant.id]?.conditions.some(
         ({ conditionId }) => isAsleepCondition(conditionId),
       ) ? { onWakeHearing: () => onOpenAction?.("wake-hearing", participant.id) } : {}),
@@ -1545,6 +1589,30 @@ export function EncounterSpatialPosition({
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
     >
+      <p role="status" className="sr-only">{removalNotice}</p>
+      <AlertDialog open={removal !== undefined} onOpenChange={(open) => {
+        if (!open && !removalPending.current) setRemoval(undefined);
+      }}>
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto" onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const target = removalFocus.current;
+          (target?.isConnected ? target : viewportRef.current)?.focus();
+        }}>
+          <AlertDialogTitle>Remover {removal?.label} da mesa?</AlertDialogTitle>
+          <AlertDialogDescription>
+            A peça sai do mapa. A ficha original e o acesso da conta não serão apagados.
+          </AlertDialogDescription>
+          {removalError && <p className="text-sm text-destructive" role="alert">{removalError}</p>}
+          {staleRemoval && <p className="text-sm text-muted-foreground" role="status">
+            A mesa mudou. Feche este aviso e abra o menu da peça novamente.
+          </p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={removalBusy}>Cancelar</AlertDialogCancel>
+            <Button variant="destructive" className="min-h-11" disabled={staleRemoval || removalBusy || isApplying}
+              onClick={() => void confirmRemoval()}>{removalBusy ? "Removendo…" : "Remover da mesa"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <p id="encounter-map-keyboard" className="sr-only">
         Arraste o fundo para mover o mapa. No teclado, use as setas e pressione
         Home para centralizar.
@@ -1735,8 +1803,10 @@ export function EncounterSpatialPosition({
           revision={encounter.version}
           present={(isGm && tabletopPieces ? participantIds : unpositionedParticipants).flatMap((id) => {
             const piece = encounter.state.participants[id];
-            return piece ? [{ id, label: piece.label, positioned: piece.position !== undefined,
-              placeable: !isCreatedObjectParticipant(encounter.state, id), owned: isOwn(piece) }] : [];
+            if (!piece) return [];
+            const category = piece.kind === "object" ? "objects" : piece.kind === "vehicle" ? "mounts" : "characters";
+            return [{ id, label: piece.label, category, positioned: piece.position !== undefined,
+              placeable: !isCreatedObjectParticipant(encounter.state, id), owned: isOwn(piece) }];
           })}
           token={(id) => <EncounterToken {...tokenProps(encounter.state.participants[id])} tray />}
           onSelect={selectTablePiece}

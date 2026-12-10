@@ -1,8 +1,9 @@
+import { isVulnerableToFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -325,5 +326,85 @@ describe("shared tabletop roster", () => {
       { type: "add-character", characterId: "hero", userId: "victim" },
       { type: "add-character", characterId: "hero", vehicleAssetId: 42 },
     ]) expect(() => parseTabletopCommand(forged)).toThrow();
+  });
+});
+
+describe("remove a tabletop piece", () => {
+  const twoPlaced = () => {
+    const withHero = addTabletopCharacter(inviteToTabletop(empty(), "player"), {
+      userId: "player", characterId: "hero", label: "Hero", initiative: 3,
+    }, { x: 0, y: 0 });
+    return addTabletopCharacter(withHero, {
+      userId: "host", characterId: "ally", label: "Ally", initiative: 2,
+    }, { x: 10, y: 0 });
+  };
+
+  it("does not end or reshuffle combat when removing a non-active combatant", () => {
+    const table = twoPlaced();
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const second = state.initiativeOrder.find((id) => id !== state.activeParticipantId)!;
+    const result = removeTabletopPiece({ ...table, state }, { type: "remove-piece", participantId: second, expectedVersion: table.version });
+    expect(result.state.started).toBe(true);
+    expect(result.state.round).toBe(state.round);
+    expect(result.state.activeParticipantId).toBe(state.activeParticipantId);
+    expect(result.state.initiativeOrder).toEqual(state.initiativeOrder.filter((id) => id !== second));
+    expect(result.state.actionsByParticipant[second]).toBeUndefined();
+    expect(result.session?.participants[second]).toBeUndefined();
+    expect(result.participantUserIds).toEqual(["player"]);
+  });
+
+  it("does not restore a feint, set-up grant, or redirect when the same sheet comes back that round", () => {
+    const table = twoPlaced();
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const actor = state.activeParticipantId!;
+    const target = state.initiativeOrder.find((id) => id !== actor)!;
+    const targetPiece = state.participants[target];
+    const expiresAfterRound = state.round + 1;
+    const source = { ...state, participants: { ...state.participants, [actor]: {
+      ...state.participants[actor], feintManeuver: { targetId: target, expiresAfterRound },
+    } }, setUpFeints: [
+      { sourceId: actor, beneficiaryId: actor, targetId: target, expiresAfterRound },
+      { sourceId: target, beneficiaryId: actor, targetId: actor, expiresAfterRound },
+      { sourceId: actor, beneficiaryId: target, targetId: actor, expiresAfterRound },
+    ], redirectTricks: [{ tricksterId: target, opponentId: actor, attemptRound: state.round, outcome: "backfired" as const }] };
+    expect(isVulnerableToFeint(source, actor, target, false)).toBe(true);
+    const removed = removeTabletopPiece({ ...table, state: source }, {
+      type: "remove-piece", participantId: target, expectedVersion: table.version,
+    });
+    const returned = addTabletopCharacter(removed, {
+      userId: getEncounterParticipantUserId(targetPiece), characterId: targetPiece.characterId!,
+      label: targetPiece.label, initiative: targetPiece.initiative,
+    }, targetPiece.position);
+    expect(returned.state.participants[target]).toBeDefined();
+    expect(returned.state.round).toBe(state.round);
+    expect(returned.state.activeParticipantId).toBe(actor);
+    expect(returned.state.participants[actor].feintManeuver).toBeUndefined();
+    expect(returned.state.setUpFeints).toBeUndefined();
+    expect(returned.state.redirectTricks).toBeUndefined();
+    expect(isVulnerableToFeint(returned.state, actor, target)).toBe(false);
+  });
+
+  it("refuses to skip an active turn, and leaves the table untouched", () => {
+    const table = twoPlaced();
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    expect(state.activeParticipantId).not.toBeNull();
+    expect(() => removeTabletopPiece({ ...table, state }, {
+      type: "remove-piece", participantId: state.activeParticipantId!, expectedVersion: table.version,
+    })).toThrow("Encerre o turno desta ficha");
+    expect(state.initiativeOrder).toHaveLength(2);
+  });
+
+  it("keeps a manual object in the table's tray without reusing its old position", () => {
+    const table = addTabletopObject(empty(), { type: "add-object", label: "Crate", material: "wood" }, "crate");
+    const positioned = placeExistingTabletopPiece(table, {
+      type: "place-existing-piece", participantId: "crate", position: { x: 0, y: 0 }, expectedVersion: table.version,
+    });
+    const removed = removeTabletopPiece(positioned, { type: "remove-piece", participantId: "crate", expectedVersion: positioned.version });
+    expect(removed.state.participants.crate).not.toHaveProperty("position");
+    expect(removed.session!.participants.crate).toEqual(positioned.session!.participants.crate);
+    expect(() => removeTabletopPiece(removed, { type: "remove-piece", participantId: "crate", expectedVersion: removed.version })).toThrow();
+    expect(placeExistingTabletopPiece(removed, {
+      type: "place-existing-piece", participantId: "crate", position: { x: 5, y: 0 }, expectedVersion: removed.version,
+    }).state.participants.crate.position).toEqual({ x: 5, y: 0 });
   });
 });

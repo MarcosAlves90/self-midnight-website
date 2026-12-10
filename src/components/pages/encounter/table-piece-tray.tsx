@@ -1,22 +1,55 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEventHandler, type ReactNode, type Ref } from "react";
-import { ChevronDown, ChevronUp, Layers3, UserRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
+import Image from "next/image";
+import { Box, ChevronDown, ChevronUp, Layers3, StickyNote, Truck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { TabletopAccount, TabletopAccountDirectory } from "@/lib/tabletop-account-contract";
 import styles from "./encounter-tabletop.module.css";
-import { TabletopAccountPicker } from "./tabletop-account-picker";
 
-const desktopQuery = "(min-width: 640px)";
-function subscribeViewport(onChange: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(desktopQuery);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
+const categories = [
+  { id: "characters", label: "Personagens", Icon: UserRound },
+  { id: "objects", label: "Objetos", Icon: Box },
+  { id: "mounts", label: "Montarias", Icon: Truck },
+  { id: "notes", label: "Anotações", Icon: StickyNote },
+] as const;
+
+export type TablePieceCategory = (typeof categories)[number]["id"];
+export const TABLE_PIECE_MIME = "application/x-midnight-table-piece";
+const byName = new Intl.Collator("pt-BR").compare;
+const fold = (value: string) =>
+  value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+
+export interface TablePiece {
+  id: string;
+  label: string;
+  image?: string;
+  owner?: string;
+  ownerId?: string;
+  ownerCode?: string;
+  category?: TablePieceCategory;
 }
-function getDesktopViewport() { return typeof window.matchMedia === "function" && window.matchMedia(desktopQuery).matches; }
-function getServerViewport() { return false; }
+
+export function getPieceDestinationStatus(knownFootprint: boolean, error?: string): string {
+  return error ?? (knownFootprint ? "Posição disponível." : "Posição a confirmar. O tamanho da peça será verificado ao posicionar.");
+}
+
+interface PiecePage {
+  pieces: readonly TablePiece[];
+  nextCursor?: string;
+}
+
+interface PlacementControls {
+  pick: (piece: TablePiece) => void;
+  drag: (event: DragEvent, piece: TablePiece) => void;
+}
+
+export interface TablePieceSource {
+  load: () => Promise<readonly TablePiece[]>;
+  loadPage?: (category: TablePieceCategory, query: string, cursor?: string, signal?: AbortSignal) => Promise<PiecePage>;
+  renderCategory?: (category: TablePieceCategory, controls: PlacementControls) => ReactNode;
+  place: (pieceId: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => Promise<void>;
+}
 
 function getTrayPortrait(value?: string): string | undefined {
   if (!value) return;
@@ -27,103 +60,79 @@ function getTrayPortrait(value?: string): string | undefined {
   } catch { return; }
 }
 
-export const TABLE_PIECE_MIME = "application/x-midnight-table-piece";
-
-export interface TablePiece {
-  id: string;
-  label: string;
-  image?: string;
-  owner?: string;
+function mergePages(current: readonly TablePiece[], incoming: readonly TablePiece[]) {
+  const byId = new Map(current.map((piece) => [piece.id, piece]));
+  for (const piece of incoming) byId.set(piece.id, piece);
+  return [...byId.values()];
 }
 
-export function getPieceDestinationStatus(knownFootprint: boolean, error?: string): string {
-  return error ?? (knownFootprint ? "Posição disponível." : "Posição a confirmar. O tamanho da peça será verificado ao posicionar.");
-}
+type RequestResult = PiecePage & {
+  scope: object; status: "loading" | "ready" | "error";
+  failedCursor?: string;
+};
 
-export interface TablePieceSource {
-  load: () => Promise<readonly TablePiece[]>;
-  accounts?: {
-    list: (name: string, cursor?: string) => Promise<TabletopAccountDirectory>;
-    loadSheets: (account: TabletopAccount) => Promise<{ owner: string; pieces: readonly TablePiece[] }>;
-  };
-  place: (pieceId: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => Promise<void>;
-}
-
-export const PIECE_CATALOG_REFRESH_INTERVAL_MS = 750;
-
-type PieceCatalog = { source?: TablePieceSource; pieces?: readonly TablePiece[]; error?: boolean };
-
-/** A burst of encounter updates may include a sheet offer. Refresh once after the burst,
- * without starting overlapping catalog reads on every turn or token movement. */
-function usePieceCatalog(source: TablePieceSource | undefined, visible: boolean, revision: number) {
-  const [value, setValue] = useState<PieceCatalog>({});
-  const requestRefresh = useRef<((immediate?: boolean) => void) | null>(null);
-  const lastRevision = useRef(revision);
+function usePiecePages(source: TablePieceSource | undefined, category: TablePieceCategory, query: string, active: boolean) {
+  const scope = useMemo(() => ({ source, category, query, active }), [source, category, query, active]);
+  const [result, setResult] = useState<RequestResult>();
+  const action = useRef<((cursor?: string, wait?: number) => void) | null>(null);
 
   useEffect(() => {
-    if (!source || !visible) return;
-    const activeSource = source;
-    let active = true;
-    let loading = false;
-    let dirty = false;
-    let nextReadAt = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    function schedule(immediate = false) {
-      if (!active) return;
-      dirty = true;
-      if (immediate) {
-        nextReadAt = 0;
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      if (loading || timer !== undefined) return;
-      const delay = nextReadAt - Date.now();
-      if (delay > 0) {
-        timer = setTimeout(() => {
-          timer = undefined;
-          schedule();
-        }, delay);
-        return;
-      }
-      dirty = false;
-      loading = true;
-      nextReadAt = Date.now() + PIECE_CATALOG_REFRESH_INTERVAL_MS;
-      void Promise.resolve().then(() => active ? activeSource.load() : []).then(
-        (pieces) => { if (active) setValue({ source, pieces }); },
-        () => { if (active) setValue({ source, error: true }); },
-      ).finally(() => {
-        loading = false;
-        if (dirty) schedule();
+    if (!source || !active) return;
+    const loader: NonNullable<TablePieceSource["loadPage"]> = source.loadPage
+      ? source.loadPage
+      : async (currentCategory: TablePieceCategory) => ({
+        pieces: currentCategory === "characters" ? await source.load() : (await source.load()).map((piece) => ({ ...piece, category: currentCategory })),
       });
+    const abort = new AbortController();
+    let pending = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function load(cursor?: string, wait = 0) {
+      if (pending || abort.signal.aborted) return;
+      pending = true;
+      const run = () => {
+        if (abort.signal.aborted) return;
+        setResult((previous) => ({
+          scope, status: "loading",
+          ...((cursor && previous?.scope === scope) ? { pieces: previous.pieces, nextCursor: cursor } : { pieces: [] }),
+        }));
+        void Promise.resolve().then(() => {
+          abort.signal.throwIfAborted();
+          return loader(category, query, cursor, abort.signal);
+        }).then((page) => {
+          if (!abort.signal.aborted) setResult((previous) => ({
+            ...page, scope, status: "ready",
+            pieces: mergePages(cursor && previous?.scope === scope ? previous.pieces : [], page.pieces),
+            nextCursor: page.nextCursor === cursor ? undefined : page.nextCursor,
+          }));
+        }).catch(() => {
+          if (!abort.signal.aborted) setResult((previous) => ({
+            scope, status: "error", pieces: previous?.scope === scope ? previous.pieces : [], failedCursor: cursor,
+          }));
+        }).finally(() => { pending = false; });
+      };
+      if (wait > 0) timer = setTimeout(run, wait);
+      else void Promise.resolve().then(run);
     }
-    requestRefresh.current = schedule;
-    schedule(true);
+    action.current = load;
+    load(undefined, query && source.loadPage ? 200 : 0);
     return () => {
-      active = false;
+      abort.abort();
       clearTimeout(timer);
-      requestRefresh.current = null;
+      action.current = null;
     };
-  }, [source, visible]);
-
-  useEffect(() => {
-    if (lastRevision.current === revision) return;
-    lastRevision.current = revision;
-    requestRefresh.current?.();
-  }, [revision]);
+  }, [active, category, query, scope, source]);
 
   return {
-    result: value.source === source ? value : {},
-    retry() {
-      setValue({ source });
-      requestRefresh.current?.(true);
-    },
+    result: result?.scope === scope ? result : undefined,
+    load: (cursor?: string) => action.current?.(cursor),
   };
 }
 
 export function TablePieceTray({
-  source, revision, present, token, onSelect, selected, destinationLabel, destinationStatus, disabled, error, placementFeedback, placingBusy = false, onCancel, toggleRef, docked = false,
+  source, revision, present, token, onSelect, selected, renderCategory, destinationLabel, destinationStatus, disabled, error, placementFeedback, placingBusy = false, onCancel, toggleRef, docked = false,
 }: {
   source?: TablePieceSource;
+  renderCategory?: TablePieceSource["renderCategory"];
   docked?: boolean;
   toggleRef?: Ref<HTMLButtonElement>;
   revision: number;
@@ -140,69 +149,54 @@ export function TablePieceTray({
   onCancel: () => void;
 }) {
   const trayDisclosure = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<"auto" | "closed" | "compact" | "expanded">("auto");
-  const desktop = useSyncExternalStore(subscribeViewport, getDesktopViewport, getServerViewport);
-  const currentMode = mode === "auto" ? (desktop ? "compact" : "closed") : mode;
-  const isVisible = currentMode !== "closed";
+  const [mode, setMode] = useState<"closed" | "compact" | "expanded">("compact");
+  const [category, setCategory] = useState<TablePieceCategory>("characters");
   const [query, setQuery] = useState("");
-  const catalog = usePieceCatalog(source, isVisible, revision);
-  const result = catalog.result;
-  const [accountResult, setAccountResult] = useState<{ source: TablePieceSource; id: string; owner: string; pieces: readonly TablePiece[] }>();
-  const [accountProgress, setAccountProgress] = useState<{ source: TablePieceSource; id: string; phase: "loading" | "error"; message?: string }>();
-  const currentProgress = source && accountProgress?.source === source ? accountProgress : undefined;
-  const accountBusy = currentProgress?.phase === "loading";
-  const request = useRef(0);
-  useEffect(() => () => { request.current++; }, [source]);
-  const activeAccount = source && accountResult?.source === source ? accountResult : undefined;
-  const resetAccount = () => {
-    request.current++;
-    setAccountResult(undefined);
-    setAccountProgress(undefined);
-  };
-  const loadAccount = async (account: TabletopAccount) => {
-    if (!source?.accounts) return;
-    resetAccount();
-    const sequence = request.current;
-    setAccountProgress({ source, id: account.userId, phase: "loading" });
-    try {
-      const response = await source.accounts.loadSheets(account);
-      if (request.current === sequence) {
-        setAccountResult({ source, id: account.userId, ...response });
-        setAccountProgress(undefined);
-      }
-    } catch (cause) {
-      if (request.current === sequence) setAccountProgress({
-        source, id: account.userId, phase: "error", message: cause instanceof Error ? cause.message : "Não foi possível buscar as fichas.",
-      });
-    }
-  };
-  const display = isVisible ? "block" : "hidden";
-  const needle = query.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
-  const matches = ({ label, owner }: TablePiece) => currentMode !== "expanded" ||
-    [label, owner ?? ""].some((value) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").includes(needle));
-  const knownPieces = useMemo(() => {
-    const byId = new Map((result.pieces ?? []).map((piece) => [piece.id, piece]));
-    for (const piece of activeAccount?.pieces ?? []) byId.set(piece.id, piece);
-    return [...byId.values()];
-  }, [activeAccount, result.pieces]);
+  const [mountSheets, setMountSheets] = useState(false);
+  const needle = fold(query);
+  const expanded = mode === "expanded";
+  const browseSheets = category === "characters" || (category === "mounts" && mountSheets);
+  const catalog = usePiecePages(source, category, source?.loadPage ? needle : "", expanded && browseSheets);
+  const { result } = catalog;
+  const renderCustom = renderCategory ?? source?.renderCategory;
+  const matches = ({ label, owner, category: subtype }: TablePiece) => (!source || (subtype ?? "characters") === category) &&
+    (!needle || fold(label).includes(needle) || fold(owner ?? "").includes(needle));
   const presentIds = new Set(present.map(({ id }) => id));
-  const available = knownPieces.filter((piece) => matches(piece) && !presentIds.has(piece.id));
-  const placed = present.filter((piece) => matches(piece) && (currentMode === "expanded" || !piece.positioned));
-  if (!source && present.length === 0) return null;
+  const groupMap = new Map<string, { label: string; code?: string; pieces: TablePiece[] }>();
+  for (const piece of result?.pieces ?? []) {
+    if (presentIds.has(piece.id) || !matches(piece)) continue;
+    const key = piece.ownerId ?? piece.owner ?? "";
+    const group = groupMap.get(key);
+    if (group) group.pieces.push(piece);
+    else groupMap.set(key, { label: piece.owner ?? "Suas fichas", code: piece.ownerCode, pieces: [piece] });
+  }
+  const matchingNames = new Map<string, number>();
+  for (const { label } of groupMap.values()) matchingNames.set(label, (matchingNames.get(label) ?? 0) + 1);
+  const groups = [...groupMap].sort(([, a], [, b]) => byName(a.label, b.label) ||
+    (a.code ?? "").localeCompare(b.code ?? ""));
+  const placed = present.filter((piece) => matches(piece) && !piece.positioned);
+  if (!source && !present.length) return null;
 
-  const drag = (piece: TablePiece): DragEventHandler<HTMLButtonElement> => (event) => {
-    if (disabled) return;
+  const drag: PlacementControls["drag"] = (event, piece) => {
+    if (disabled) { event.preventDefault(); return; }
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData(TABLE_PIECE_MIME, revision + "|" + piece.id);
   };
   const pick = (piece: TablePiece) => {
+    if (disabled) return;
     onSelect(piece);
     setMode("closed");
   };
+  const open = (next: TablePieceCategory) => {
+    if (next !== category) { setQuery(""); setMountSheets(false); }
+    setCategory(next);
+    setMode("expanded");
+  };
+  const returnToToggle = () => trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
   return (
-    <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={currentMode}
+    <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={mode}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || (!selected && currentMode !== "expanded")) return;
+        if (event.key !== "Escape" || event.defaultPrevented || (!selected && !expanded)) return;
         event.preventDefault();
         event.stopPropagation();
         if (selected) {
@@ -210,7 +204,7 @@ export function TablePieceTray({
           return;
         }
         setMode("compact");
-        trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
+        returnToToggle();
       }}
       className={"pointer-events-auto absolute z-30 rounded-md border border-border bg-slate-950/95 shadow-xl " +
         (docked ? styles.piecesDock : "inset-x-3 bottom-[4.75rem] max-w-[36rem] sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]")}>
@@ -221,77 +215,103 @@ export function TablePieceTray({
       </div>
       <div ref={trayDisclosure} className="flex items-center justify-between gap-2 p-1">
         <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 gap-2 text-left" disabled={!!selected}
-          aria-controls="table-pieces-body"
-          aria-expanded={currentMode !== "closed"}
-          onClick={() => setMode(currentMode === "closed" ? "compact" : "closed")}>
+          aria-controls="table-pieces-body" aria-expanded={mode !== "closed"}
+          onClick={() => setMode(mode === "closed" ? "compact" : "closed")}>
           <Layers3 aria-hidden="true" /> Peças da mesa
         </Button>
-        {source && !selected && currentMode !== "closed" && (
+        {source && !selected && mode !== "closed" && (
           <Button type="button" variant="ghost" className="min-h-11"
-            aria-label={currentMode === "expanded" ? "Recolher bandeja" : "Expandir bandeja"}
-            onClick={() => { setQuery(""); setMode(currentMode === "expanded" ? "compact" : "expanded"); }}>
-            {currentMode === "expanded" ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
+            aria-label={expanded ? "Recolher bandeja" : "Expandir bandeja"}
+            onClick={() => expanded ? setMode("compact") : open(category)}>
+            {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
           </Button>
         )}
         {selected && <Button type="button" variant="outline" className="min-h-11" disabled={placingBusy} onClick={onCancel}>Cancelar</Button>}
       </div>
       {selected && !placingBusy && <p role="status" className="px-3 pb-2 text-xs">Escolha uma casa para colocar {selected.label}. No teclado, use as setas e Enter.</p>}
       {error && <p role="alert" className="px-3 pb-2 text-xs text-red-300">{error}</p>}
-      <div id="table-pieces-body" className={display + " max-h-[35svh] space-y-2 overflow-auto px-2 pb-2"}>
-        {currentMode === "expanded" && <Input aria-label="Buscar peças" placeholder="Buscar peças" value={query}
-          onChange={(event) => setQuery(event.target.value)} />}
-        {currentMode === "expanded" && source?.accounts && (
-          <div className="space-y-1.5 rounded-md border border-border p-2">
-            <p className="text-xs font-medium">Fichas de outra conta</p>
-            <TabletopAccountPicker load={source.accounts.list} selectedId={currentProgress?.id ?? activeAccount?.id}
-              disabled={disabled} onSelect={(account) => { void loadAccount(account); }}
-              onEdit={resetAccount} onSearch={resetAccount} />
-            {accountBusy && <p role="status" className="text-xs">Buscando fichas da conta.</p>}
-            {currentProgress?.phase === "error" && <p role="alert" className="text-xs text-red-300">{currentProgress.message}</p>}
-            {activeAccount && <div className="flex flex-wrap items-center justify-between gap-1">
-              <p role="status" className="text-xs text-muted-foreground break-all">
-                {activeAccount.pieces.length ? "Fichas de " + activeAccount.owner : "Nenhuma ficha disponível para " + activeAccount.owner}
-              </p>
-              <Button type="button" variant="ghost" className="min-h-11" onClick={resetAccount}>Limpar conta</Button>
-            </div>}
+      <div id="table-pieces-body" hidden={mode === "closed"} className="max-h-[35svh] space-y-2 overflow-auto px-2 pb-2">
+        {source && mode !== "closed" && (
+          <div role="group" aria-label="Categorias de peças" className="grid grid-cols-4 gap-1">
+            {categories.map(({ id, label, Icon }) => (
+              <Button key={id} type="button" variant={expanded && category === id ? "secondary" : "ghost"}
+                className="min-h-11 min-w-0 flex-col gap-0.5 px-1 py-1 text-[11px]" disabled={disabled || !!selected}
+                aria-expanded={expanded && category === id} aria-controls={expanded && category === id ? "table-pieces-category" : undefined}
+                onClick={() => open(id)}>
+                <Icon className="size-4 shrink-0" aria-hidden="true" /> {label}
+              </Button>
+            ))}
           </div>
         )}
-        {source && (
-          <div aria-label="Disponíveis">
-            <p className="px-1 text-xs text-muted-foreground">Disponíveis</p>
-            {result.error && <Button variant="ghost" onClick={catalog.retry}>Tentar carregar as fichas novamente</Button>}
-            {!result.error && !result.pieces && <p role="status" className="px-1 py-1 text-xs">Carregando fichas.</p>}
-            {result.pieces && available.length === 0 && <p className="px-1 py-1 text-xs">Nenhuma ficha disponível.</p>}
-            {available.length > 0 && <ul className={currentMode === "expanded" ? "grid gap-1 py-1 sm:grid-cols-2" : "flex gap-1 overflow-x-auto py-1"}>
-                {available.map((piece) => <li key={piece.id} className={currentMode === "expanded" ? "min-w-0" : "shrink-0"}>
-                  <Button type="button" variant="outline" disabled={disabled} draggable={!disabled}
-                    onDragStart={drag(piece)} onClick={() => pick(piece)}
-                    aria-label={`Posicionar ${piece.label}${piece.owner ? ", de " + piece.owner : ""}`} className={"min-h-11 gap-2 " + (currentMode === "expanded" ? "w-full justify-start" : "max-w-44")}>
-                    <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
-                      <UserRound className="size-4" />
-                      {getTrayPortrait(piece.image) && <span className="absolute inset-0 rounded bg-cover bg-center"
-                        style={{ backgroundImage: `url(${JSON.stringify(getTrayPortrait(piece.image))})` }} />}
-                    </span>
-                    <span className="min-w-0 text-left">
-                      <span className="block truncate">{piece.label}</span>
-                      {piece.owner && <span className="block truncate text-[11px] font-normal text-muted-foreground">{piece.owner}</span>}
-                    </span>
-                  </Button>
-                </li>)}
-              </ul>}
-          </div>
-        )}
-        {placed.length > 0 && (
+        {source && expanded && <div id="table-pieces-category" className="space-y-2">
+          {renderCustom?.(category, { pick, drag })}
+          {category === "mounts" && <div className="space-y-1 border-t border-border pt-2">
+            <Button type="button" variant="outline" className="min-h-11 w-full justify-start" aria-expanded={mountSheets}
+              aria-controls={mountSheets ? "table-pieces-sheets" : undefined}
+              onClick={() => { setMountSheets((active) => !active); setQuery(""); }}>
+              Usar uma ficha como montaria
+            </Button>
+            {mountSheets && <p className="px-1 text-xs text-muted-foreground">
+              Posiciona a ficha no mapa sem vincular um cavaleiro ou alterar suas regras.
+            </p>}
+          </div>}
+          {!browseSheets && !renderCustom && category !== "mounts" && !placed.length &&
+            <p className="px-1 py-1 text-xs">Nenhuma peça disponível nesta categoria.</p>}
+          {browseSheets && <div id="table-pieces-sheets" aria-label="Disponíveis" className="space-y-2">
+            <Input aria-label="Buscar peças" placeholder="Buscar ficha ou conta" value={query} maxLength={80}
+              onChange={(event) => setQuery(event.target.value)} />
+            {(!result || result.status === "loading") && <p role="status" className="px-1 py-1 text-xs">Carregando peças.</p>}
+            {result?.status === "error" && (
+              <div role="alert" className="px-1 text-xs">Não foi possível carregar as peças.{" "}
+                <Button variant="ghost" className="min-h-11" onClick={() => catalog.load(result.failedCursor)}>Tentar novamente</Button>
+              </div>
+            )}
+            {result?.status === "ready" && !groups.length && (
+              <p className="px-1 py-1 text-xs">{result.nextCursor
+                ? "Nenhuma ficha encontrada nesta parte da busca." : "Nenhuma ficha disponível."}</p>
+            )}
+            {groups.map(([key, group]) => (
+              <section key={key} aria-label={group.label} className="rounded-md border border-border px-2 py-1.5">
+                <h3 className="mb-1 truncate text-xs font-medium">{group.label}
+                  {group.code && (matchingNames.get(group.label) ?? 0) > 1 &&
+                    <span className="ml-1.5 text-muted-foreground">· {group.code}</span>}
+                </h3>
+                <ul className="grid gap-1 @min-[950px]:grid-cols-2">
+                  {group.pieces.slice().sort((a, b) => byName(a.label, b.label) || a.id.localeCompare(b.id))
+                    .map((piece) => {
+                    const portrait = getTrayPortrait(piece.image);
+                    return <li key={piece.id} className="min-w-0">
+                      <Button type="button" variant="outline" disabled={disabled} draggable={!disabled}
+                        onDragStart={(event) => drag(event, piece)} onClick={() => pick(piece)}
+                        aria-label={`Posicionar ${piece.label}${piece.owner ? ", de " + piece.owner : ""}`}
+                        className="min-h-11 w-full min-w-0 justify-start gap-2">
+                        <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
+                          <UserRound className="size-4" />
+                          {portrait && <Image src={portrait} alt="" width={28} height={28} unoptimized loading="lazy"
+                            className="absolute inset-0 size-7 rounded object-cover" />}
+                        </span>
+                        <span className="truncate text-left">{piece.label}</span>
+                      </Button>
+                    </li>;
+                    })}
+                </ul>
+              </section>
+            ))}
+            {result?.nextCursor && <Button variant="ghost" className="min-h-11"
+              disabled={result.status !== "ready"} onClick={() => catalog.load(result.nextCursor)}>Carregar mais fichas</Button>}
+          </div>}
+        </div>}
+        {(!source || expanded) && placed.length > 0 && (
           <div aria-label="Já na mesa">
             <p className="px-1 text-xs text-muted-foreground">Já na mesa</p>
             {!source && <p className="px-1 py-1 text-xs">O mestre posiciona estas peças na grade.</p>}
-            <ul className={currentMode === "expanded" ? "space-y-1" : "flex gap-2 overflow-x-auto py-1"}>
-              {placed.map((piece) => <li key={piece.id} className="flex shrink-0 items-center gap-2">
+            <ul className="space-y-1">
+              {placed.map((piece) => <li key={piece.id} className="flex items-center gap-2">
                 {!piece.positioned && token(piece.id)}
                 <span className="max-w-36 truncate text-xs">{piece.label}</span>
                 {piece.owned && <span className="whitespace-nowrap rounded bg-primary/15 px-1 text-[11px] text-primary">Sua ficha</span>}
                 {source && piece.placeable && !piece.positioned && <Button variant="ghost" draggable={!disabled}
-                  onDragStart={drag(piece)} onClick={() => pick(piece)} disabled={disabled}
+                  onDragStart={(event) => drag(event, piece)} onClick={() => pick(piece)} disabled={disabled}
                   aria-label={`Posicionar ${piece.label}`} className="min-h-11">Posicionar</Button>}
               </li>)}
             </ul>

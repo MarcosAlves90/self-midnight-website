@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEncounterDocument, type EncounterDocument } from "@/services/repository/encounter-repo";
 
 const mocks = vi.hoisted(() => ({
@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   auth: new Map<string, { uid: string; disabled: boolean; displayName?: string; email?: string; customClaims?: { admin: boolean } }>(),
   rows: new Map<string, Record<string, unknown>>(),
   update: vi.fn(), lookup: vi.fn(), access: vi.fn(),
-  read: vi.fn(),
+  read: vi.fn(), pageReads: vi.fn(), ownerReads: vi.fn(),
 }));
 
 vi.mock("@/lib/firebaseAdmin", () => {
@@ -24,11 +24,28 @@ vi.mock("@/lib/firebaseAdmin", () => {
   function snapshot(path: string, id: string) {
     const data = path.startsWith("users/") && path.split("/").length === 2
       ? mocks.profiles.get(id) : mocks.rows.get(path);
-    return { id, exists: data !== undefined, data: () => data };
+    return { id, ref: { path }, exists: data !== undefined, data: () => data };
   }
-  async function get(ref: { path: string; id?: string; cursor?: string; size?: number }) {
+  function collectionGroup(name: string) {
+    const build = (cursor?: string, size?: number, fields?: string[]) => ({
+      path: "group:" + name, cursor, size, fields,
+      orderBy: () => build(cursor, size, fields),
+      select: (...mask: string[]) => build(cursor, size, mask),
+      startAfter: ({ path }: { path: string }) => build(path, size, fields),
+      limit: (limit: number) => build(cursor, limit, fields),
+    });
+    return build();
+  }
+  async function get(ref: { path: string; id?: string; cursor?: string; size?: number; fields?: string[] }) {
     mocks.read(ref.path);
     if (ref.id) return snapshot(ref.path, ref.id);
+    if (ref.path === "group:characters") {
+      const page = [...mocks.rows.keys()].sort()
+        .filter((key) => key.split("/").at(-2) === "characters" && (!ref.cursor || key > ref.cursor))
+        .slice(0, ref.size);
+      mocks.pageReads(page.length, ref.fields);
+      return { docs: page.map((path) => snapshot(path, path.split("/").at(-1)!)) };
+    }
     if (ref.path === "users") return { docs: [...mocks.profiles.keys()].sort().filter((id) => !ref.cursor || id > ref.cursor)
       .slice(0, ref.size).map((id) => snapshot("users/" + id, id)) };
     const docs = Array.from(mocks.rows.keys()).filter((key) =>
@@ -47,13 +64,14 @@ vi.mock("@/lib/firebaseAdmin", () => {
         return { users: accounts.slice(offset, offset + size), pageToken: offset + size < accounts.length ? String(offset + size) : undefined };
       },
       getUser: async (uid: string) => {
+        mocks.ownerReads(uid);
         const account = mocks.auth.get(uid);
         if (account) return account;
         throw { code: "auth/user-not-found" };
       },
     }),
     getAdminDb: () => ({
-      collection,
+      collection, collectionGroup, doc: (path: string) => ({ path }),
       runTransaction: (operation: (tx: unknown) => unknown) =>
         operation({ get, getAll: (...refs: { path: string; id: string }[]) => Promise.all(refs.map(get)), update: mocks.update }),
     }),
@@ -70,6 +88,8 @@ const send = (token: string | undefined, body: unknown) => POST(new Request("htt
   body: JSON.stringify(body),
 }), ctx);
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("GM account actions", () => {
   function stored(): EncounterDocument { return mocks.rows.get(tablePath) as unknown as EncounterDocument; }
   const lookup = { action: "find", email: "guest@example.test" };
@@ -79,6 +99,7 @@ describe("GM account actions", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("FIREBASE_PRIVATE_KEY", "local test credential");
     mocks.rows.clear(); mocks.profiles.clear(); mocks.auth.clear();
     const initial = createEncounterDocument({ title: "GM table", tabletop: true, participants: [] }, "table", "gm");
     mocks.rows.set(tablePath, initial as unknown as Record<string, unknown>);
@@ -93,6 +114,68 @@ describe("GM account actions", () => {
       if (email === "guest@example.test") return mocks.auth.get("guest");
       throw { code: "auth/user-not-found" };
     });
+  });
+
+  it("projects non-member sheet previews while honoring all existing visibility rules", async () => {
+    mocks.auth.set("frozen", { uid: "frozen", disabled: true });
+    mocks.auth.set("other-gm", { uid: "other-gm", disabled: false, customClaims: { admin: true } });
+    mocks.profiles.set("other-gm", { displayName: "Mestre alternativo" });
+    mocks.rows.set("users/other-gm/folders/private", { adminHidden: true });
+    mocks.rows.set("users/other-gm/folders/inherited", { parentId: "private" });
+    for (const [uid, id, extras] of [
+      ["guest", "shown", { powers: [{ name: "private-source" }], identity: { heroName: "Lótus" } }],
+      ["other-gm", "hidden-direct", { adminHidden: true }],
+      ["other-gm", "hidden-inherited", { folderId: "inherited" }],
+      ["other-gm", "spoofed-owner", { userId: "guest" }],
+      ["frozen", "hidden-frozen", {}],
+      ["gm", "own-hidden", { adminHidden: true }],
+    ] as const) mocks.rows.set(`users/${uid}/characters/${id}`, Object.assign({ userId: uid, identity: { heroName: id } }, extras));
+    const response = await send("gm", { action: "piece-catalog", query: "" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const result = await response.json();
+    expect(result.sheets.map((row: { characterId: string }) => row.characterId).sort()).toEqual(["own-hidden", "shown"]);
+    expect(result.sheets.find((row: { characterId: string }) => row.characterId === "shown")).toMatchObject({
+      userId: "guest", displayName: "Conta de teste", label: "Lótus",
+    });
+    expect(JSON.stringify(result)).not.toMatch(/private-source|example.test|hidden-inherited|hidden-frozen/);
+    expect(mocks.pageReads).toHaveBeenCalledWith(6, expect.arrayContaining(["adminHidden", "identity.heroName"]));
+    expect(mocks.pageReads.mock.calls[0][1]).not.toContain("powers");
+    expect((await send("guest", { action: "piece-catalog", query: "" })).status).toBe(403);
+  });
+
+  it("visits one projected page for an unfiltered large catalog and ignores unrelated combat data", async () => {
+    for (let n = 0; n < 1200; n++) {
+      const id = `sheet-${String(n).padStart(4, "0")}`;
+      mocks.rows.set(`users/guest/characters/${id}`, { userId: "guest", name: id, powers: Array(40).fill("not part of response") });
+    }
+    const request = { action: "piece-catalog", query: "" };
+    const first = await (await send("gm", request)).json();
+    expect(first.sheets).toHaveLength(24);
+    expect(mocks.pageReads).toHaveBeenCalledTimes(1);
+    expect(mocks.pageReads.mock.calls[0][0]).toBe(25);
+    expect(mocks.ownerReads.mock.calls.filter(([id]) => id === "guest")).toHaveLength(1);
+    const next = await (await send("gm", { ...request, cursor: first.nextCursor })).json();
+    expect(next.sheets).toHaveLength(24);
+    expect(new Set([...first.sheets, ...next.sheets].map((row) => row.characterId)).size).toBe(48);
+    expect((await send("gm", { ...request, query: "new search", cursor: first.nextCursor })).status).toBe(400);
+    expect((await send("gm", { ...request, cursor: "invalid" })).status).toBe(400);
+  });
+
+  it("continues bounded searches through hidden-only pages without exposing path names", async () => {
+    for (let n = 0; n < 120; n++) {
+      const id = `hidden-${String(n).padStart(4, "0")}`;
+      mocks.rows.set(`users/guest/characters/${id}`, { userId: "guest", adminHidden: true, name: "Lótus" });
+    }
+    mocks.rows.set("users/guest/characters/z-match", { userId: "guest", name: "Lótus" });
+    const request = { action: "piece-catalog", query: "lotus" };
+    const first = await (await send("gm", request)).json();
+    expect(first.sheets).toEqual([]);
+    expect(mocks.pageReads).toHaveBeenCalledTimes(4);
+    expect(Buffer.from(first.nextCursor, "base64url").toString()).not.toContain("users/guest/characters");
+    const next = await (await send("gm", { ...request, cursor: first.nextCursor })).json();
+    expect(next.sheets).toEqual([expect.objectContaining({ characterId: "z-match", label: "Lótus" })]);
+    expect(next.nextCursor).toBeUndefined();
   });
 
   it("lists eligible named site accounts without exposing email or hidden lifecycle details", async () => {

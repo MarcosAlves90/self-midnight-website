@@ -4,6 +4,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter, normalizeIdentity } from "@/lib/mappers/character-mapper";
 import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, isTabletopAccountDocumentId, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
 import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
+import { listTabletopSheetCatalog } from "@/lib/tabletop-sheet-catalog";
 import { getAdvantageDefinition } from "@/modules/advantages/catalog";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { inviteToTabletop, TabletopError } from "@/services/repository/tabletop-roster";
@@ -14,6 +15,7 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
+  | { action: "piece-catalog"; query: string; cursor?: string }
   | { action: "directory"; query: string; cursor?: string }
   | { action: "add" | "sheets"; userId: string }
   | { action: "sheet"; userId: string; characterId: string };
@@ -21,10 +23,10 @@ type Input =
 function parseInput(value: unknown): Input {
   if (typeof value !== "object" || !value || Array.isArray(value)) throw new TabletopError(400, "Consulta inválida.");
   const input = value as Record<string, unknown>, keys = Object.keys(input).length;
-  if (input.action === "directory" && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
+  if ((input.action === "directory" || input.action === "piece-catalog") && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
       typeof input.query === "string" && input.query.length <= 80 &&
       (input.cursor === undefined || (typeof input.cursor === "string" && /^[\w+/=-]{1,2048}$/.test(input.cursor)))) {
-    return { action: "directory", query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
+    return { action: input.action, query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
   }
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
     const email = input.email.trim().toLowerCase();
@@ -123,6 +125,9 @@ export async function POST(request: Request, { params }: Context) {
       if (!canManageEncounter(table, actor.uid, currentActor.administrator))
         throw new TabletopError(403, "Somente um mestre pode gerenciar participantes e consultar outras fichas.");
 
+      if (input.action === "piece-catalog")
+        return listTabletopSheetCatalog(db, transaction, table.id, currentActor, input);
+
       if (input.action === "directory")
         return listEligibleAccounts(db, transaction, input, new Set([table.adminId, ...table.participantUserIds]));
 
@@ -160,7 +165,7 @@ export async function POST(request: Request, { params }: Context) {
           ? [summarize(account, entry.id, data)] : [];
       }));
       return { sheets: visible.flat().sort((a, b) => a.label.localeCompare(b.label, "pt-BR") || a.characterId.localeCompare(b.characterId)) };
-    });
+    }, input.action === "piece-catalog" ? { readOnly: true } : undefined);
     return NextResponse.json(result, { headers });
   } catch (error) {
     if (error instanceof TabletopError) return NextResponse.json({ message: error.message }, { status: error.status, headers });
