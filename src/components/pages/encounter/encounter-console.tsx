@@ -1,5 +1,7 @@
 "use client";
 
+import railStyles from "./encounter-tabletop.module.css";
+
 import { combatRoundNumber } from "@/modules/encounter-state/domain/combat-round";
 
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
@@ -1364,7 +1366,7 @@ export function EncounterTurnSidebar({
         <SheetContent
           side={rail ? "left" : "right"}
           closeLabel="Fechar painel do turno"
-          className="w-full overflow-y-auto sm:max-w-md"
+          className={(rail ? railStyles.railSheet + " " : "") + "w-full overflow-y-auto sm:max-w-md"}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             panelTrigger.current?.focus();

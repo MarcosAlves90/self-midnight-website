@@ -433,14 +433,17 @@ describe("tabletop preparation and response visibility", () => {
   it("makes the active owner's resistance immediately discoverable, without notifying other players", () => {
     const props = { ...consoleProps(), encounter: resistanceFixture(), isAdministrator: false };
     const { rerender } = render(<EncounterLiveConsole {...props} currentUserId="owner-1" />);
-    const summary = screen.getByText("Resistência disponível", { selector: "summary span" }).closest("summary");
-    expect(summary?.closest("details")?.open).toBe(false);
-    fireEvent.click(summary!);
-    expect(summary?.closest("details")?.open).toBe(true);
-    expect(screen.getByRole("region", { name: "Resistência por Esforço Extra" })).toBeDefined();
+    const trigger = screen.getByRole("button", { name: "Resistência disponível" });
+    expect(screen.getByText("Resistência disponível", { selector: "[data-play-reply-cue]" })).toBeTruthy();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(within(screen.getByRole("dialog", { name: "Atividade" }))
+      .getByRole("region", { name: "Resistência por Esforço Extra" })).toBeDefined();
 
     rerender(<EncounterLiveConsole {...props} currentUserId="caster-1" />);
-    expect(screen.queryByText("Resistência disponível", { selector: "summary span" })).toBeNull();
+    expect(trigger.getAttribute("aria-label")).toBe("Atividade");
+    expect(screen.queryByText("Resistência disponível", { selector: "[data-play-reply-cue]" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Resistência por Esforço Extra" })).toBeNull();
   });
 });
@@ -715,8 +718,11 @@ it("routes a defended-weapon reaction to the defending sheet owner, not the atta
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
   view.rerender(<EncounterLiveConsole {...props} currentUserId="holder" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
   const button = screen.getByRole("button", { name: "Travar Arma" });
-  expect(button.closest("details")).toBeTruthy();
-  expect(button.closest("details")?.querySelector("summary")?.textContent).toMatch(/dispon.vel/);
+  const activityPanel = screen.getByRole("dialog", { name: "Atividade" });
+  expect(within(activityPanel).getByRole("button", { name: "Travar Arma" })).toBe(button);
+  expect(activity.getAttribute("aria-label")).toBe("Reação disponível");
+  expect(activity.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("Reação disponível", { selector: "[data-play-reply-cue]" })).toBeTruthy();
   fireEvent.click(button);
   fireEvent.click(button);
   expect(apply).toHaveBeenCalledTimes(1);

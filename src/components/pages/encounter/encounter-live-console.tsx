@@ -1350,6 +1350,11 @@ export function EncounterLiveConsole({
               Cena aberta · sem combate
             </p>
           )}
+          {attentionLabels.length > 0 && (
+            <p data-play-reply-cue="true" className="mt-1 break-words text-xs font-medium text-primary">
+              {activityLabel}
+            </p>
+          )}
           <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
             {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 motion-safe:animate-spin" /> Salvando alterações.</>}
           </div>
@@ -1720,10 +1725,10 @@ export function EncounterLiveConsole({
               aria-label={String(activityLabel)} aria-haspopup="dialog" aria-expanded={dockPanel === "activity"}>
               <Bell aria-hidden="true" />
               {attentionLabels.length > 0 && <span aria-hidden="true" className={styles.activityCount}>{attentionLabels.length}</span>}
-              <span className={styles.controlLabel} aria-hidden="true">{activityLabel}</span>
+              <span className={styles.controlLabel} aria-hidden="true">Atividade</span>
             </Button>
             <Sheet open={dockPanel === "activity"} onOpenChange={(open) => !open && setDockPanel(null)}>
-              <SheetContent side="left" closeLabel="Fechar atividade" className="w-full overflow-y-auto sm:max-w-md"
+              <SheetContent side="left" closeLabel="Fechar atividade" className={styles.railSheet + " w-full overflow-y-auto sm:max-w-md"}
                 onCloseAutoFocus={(event) => restoreToolbarFocus(event, activityTriggerRef.current)}>
                 <SheetHeader className="pr-14">
                   <SheetTitle>Atividade</SheetTitle>
@@ -1807,7 +1812,7 @@ export function EncounterLiveConsole({
               <SheetContent
                 side="left"
                 closeLabel="Fechar preparação"
-                className="w-full overflow-y-auto sm:max-w-lg"
+                className={styles.railSheet + " w-full overflow-y-auto sm:max-w-lg"}
                 onCloseAutoFocus={(event) => {
                   if (!combatStarted) return;
                   event.preventDefault();
