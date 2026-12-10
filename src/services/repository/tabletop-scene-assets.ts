@@ -24,13 +24,19 @@ export function applyTabletopSceneAssetCommand(
     if (library.length >= LIMIT) throw new TabletopError(409, "Esta mesa atingiu o limite de peças salvas.");
     return save([...library, { ...command.draft, id: newId }]);
   }
-  if (command.type === "edit-scene-note" || command.type === "remove-scene-marker") {
+  if (command.type === "edit-scene-note" || command.type === "move-scene-marker" || command.type === "remove-scene-marker") {
     const marker = markers.find(({ id }) => id === command.markerId);
     if (!marker || (command.type === "edit-scene-note" && marker.kind !== "note"))
       throw new TabletopError(404, "Este marcador não existe nesta mesa.");
-    return save(library, command.type === "remove-scene-marker"
-      ? markers.filter(({ id }) => id !== marker.id)
-      : markers.map((entry) => entry.id === marker.id ? { ...entry, text: command.text } : entry));
+    if (command.type === "remove-scene-marker") return save(library, markers.filter(({ id }) => id !== marker.id));
+    if (command.type === "move-scene-marker") {
+      const { position } = command;
+      if (marker.position.x === position.x && marker.position.y === position.y) return document;
+      if (markers.some((entry) => entry.id !== marker.id && entry.position.x === position.x && entry.position.y === position.y))
+        throw new TabletopError(409, "Esta casa já tem um marcador.");
+      return save(library, markers.map((entry) => entry.id === marker.id ? { ...entry, position } : entry));
+    }
+    return save(library, markers.map((entry) => entry.id === marker.id ? { ...entry, text: command.text } : entry));
   }
   const markerCellInUse = markers.some(({ position }) => position.x === command.position.x && position.y === command.position.y);
   if (command.type === "place-scene-asset") {

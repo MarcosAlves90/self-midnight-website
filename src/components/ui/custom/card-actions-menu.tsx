@@ -78,7 +78,7 @@ function ActionLabel({ action }: { action: CardAction }) {
   </>;
 }
 
-function ActionMenuItems({
+export function ActionMenuItems({
   actions,
   title,
   kind,

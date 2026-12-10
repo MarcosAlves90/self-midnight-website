@@ -1,5 +1,6 @@
 "use client";
 
+import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -40,7 +41,6 @@ import {
   Move,
   SlidersHorizontal,
   Swords,
-  Trash2,
   UserRound,
   Shield,
   ZoomIn,
@@ -394,6 +394,7 @@ function EncounterToken({
   onCureTarget,
   onWakeHearing,
   onRemovePiece,
+  onMovePiece,
   onChoosePerspective,
   perspectiveLabel,
   isPerspective,
@@ -423,6 +424,7 @@ function EncounterToken({
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onRemovePiece?: () => void;
+  onMovePiece?: () => void;
   onChoosePerspective?: () => void;
   perspectiveLabel?: string;
   isPerspective: boolean;
@@ -431,7 +433,7 @@ function EncounterToken({
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = tray ? 44 : cellSize * footprint.scale;
 
-  const actions: CardAction[] = [
+  const actions: CardAction[] = canvasObjectActions([
     ...(onChoosePerspective ? [{
       id: "choose-perspective", label: "Usar esta ficha", icon: UserRound,
       onSelect: onChoosePerspective,
@@ -470,7 +472,7 @@ function EncounterToken({
       id: "hero-point-recovery", label: "Recuperar com ponto heroico", icon: HeartPulse,
       onSelect: () => onOpenAction("hero-point-recovery"),
     }] : []),
-    ...(canUseGmTools || onRemovePiece ? [{
+    ...(canUseGmTools || onWakeHearing ? [{
       id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
       submenu: [
         ...(canUseGmTools ? [{ id: "hero-point-grant", label: "Conceder ponto heroico", badge: "Só GM", icon: Shield,
@@ -482,22 +484,13 @@ function EncounterToken({
         ...(onWakeHearing ? [{
           id: "wake-hearing", label: "Despertar", badge: "Só GM", icon: Ear, onSelect: onWakeHearing,
         }] : []),
-        ...(onRemovePiece ? [{
-          id: "remove-piece", label: "Remover da mesa", badge: "Só GM", icon: Trash2,
-          destructive: true, separatorBefore: canUseGmTools, disabled: isApplying, onSelect: onRemovePiece,
-        }] : []),
       ],
     }] : []),
-  ];
+  ], { move: onMovePiece, remove: onRemovePiece, busy: isApplying });
 
   const menuTitle = perspectiveLabel ? "Perspectiva de " + perspectiveLabel : participant.label;
   return (
-    <CardActionsMenu
-      title={menuTitle}
-      actions={actions}
-      disabled={actions.length === 0}
-      modal={false}
-    >
+    <CanvasObjectMenu title={menuTitle} actions={actions}>
       <div
         className="group relative flex items-center justify-center rounded-lg"
         data-encounter-token="true"
@@ -583,7 +576,7 @@ function EncounterToken({
           </div>
         ), actionDock)}
       </div>
-    </CardActionsMenu>
+    </CanvasObjectMenu>
   );
 }
 
@@ -659,6 +652,8 @@ export function EncounterSpatialPosition({
     useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
   const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
+  const [moveCanvasPiece, setMoveCanvasPiece] = useState<{ table: string; name: string; adapter: CanvasMoveAdapter }>();
+  useEffect(() => setMoveCanvasPiece(undefined), [encounter.id]);
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
   const trayReturnRef = useRef<HTMLButtonElement>(null);
@@ -1604,6 +1599,18 @@ export function EncounterSpatialPosition({
       allowVehicleMove: participant.vehicleControlMode !== "remote" && canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
+      ...(isAdministrator && !isApplying && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
+        onMovePiece: () => {
+          if (!participant.position) return;
+          setMoveCanvasPiece({ table: encounter.id, name: participant.label, adapter: {
+            position: participant.position, step: MAP_CELL_FEET, version: encounter.version,
+            commit: async (position) => {
+              if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
+              await onApplyEvent({ type: "set-position", participantId: participant.id, position });
+            },
+          } });
+        },
+      } : {}),
       ...(isGm && onRemoveTabletopPiece && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
         onRemovePiece: () => {
           removalFocus.current = Array.from(viewportRef.current?.querySelectorAll<HTMLElement>("[data-encounter-participant-id]") ?? [])
@@ -1660,6 +1667,8 @@ export function EncounterSpatialPosition({
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
     >
+      {isAdministrator && moveCanvasPiece?.table === encounter.id && <CanvasObjectMoveDialog name={moveCanvasPiece.name}
+        move={moveCanvasPiece.adapter} currentVersion={encounter.version} close={() => setMoveCanvasPiece(undefined)} />}
       <p role="status" className="sr-only">{removalNotice}</p>
       <AlertDialog open={removal !== undefined} onOpenChange={(open) => {
         if (!open && !removalPending.current) setRemoval(undefined);
@@ -1777,15 +1786,20 @@ export function EncounterSpatialPosition({
             const top = visibleMap.originY + row * visibleMap.cellSize;
             const padding = 4;
             return <div key={encounter.id + ":" + marker.id} className="absolute z-[12]" style={{
-              left: Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - padding)),
+              left: Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding)),
               top: Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
             }}>
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
+                selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
+                select={canSelectMapArt ? () => setSelectedArt({ table: encounter.id, key: "marker:" + marker.id }) : undefined}
                 onRemoved={() => requestAnimationFrame(() => {
                   if (document.activeElement === document.body) viewportRef.current?.focus();
                 })}
                 save={updateSceneAssets && ((text, expectedVersion) => updateSceneAssets({
                   type: "edit-scene-note", markerId: marker.id, text, expectedVersion,
+                }))}
+                move={updateSceneAssets && ((position, expectedVersion) => updateSceneAssets({
+                  type: "move-scene-marker", markerId: marker.id, position, expectedVersion,
                 }))}
                 remove={updateSceneAssets && ((expectedVersion) => updateSceneAssets({
                   type: "remove-scene-marker", markerId: marker.id, expectedVersion,
