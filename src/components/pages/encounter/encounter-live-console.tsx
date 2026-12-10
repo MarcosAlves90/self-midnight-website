@@ -34,6 +34,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useEffect, useRef, useState, type Ref } from "react";
+import { TabletopMapArtControls, type MapArtTool } from "./tabletop-map-art-controls";
 import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -818,6 +819,8 @@ export function EncounterLiveConsole({
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
   const toolsButtonRef = useRef<HTMLButtonElement>(null);
+  const [mapArtTool, setMapArtTool] = useState<MapArtTool>(null);
+  useEffect(() => { setMapArtTool(null); }, [encounter.id]);
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
@@ -2066,6 +2069,7 @@ export function EncounterLiveConsole({
           </div>
         </div>
         <div className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
+          {encounter.tabletop && isEncounterGm && <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool} />}
           <div className={styles.controlGroup}>
             <Button ref={toolsButtonRef} type="button" variant="ghost" className={styles.dockButton}
               aria-label="Ferramentas" title="Ferramentas" aria-expanded={dockPanel === "tools"}
@@ -2084,6 +2088,11 @@ export function EncounterLiveConsole({
         >
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
+            mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, stopTool: () => {
+              const label = mapArtTool === "draw" ? "Lápis" : "Ponteiro";
+              setMapArtTool(null);
+              document.querySelector<HTMLButtonElement>('[data-tabletop-zone="tools"] button[aria-label="' + label + '"]')?.focus();
+            } } : undefined}
             underFloatingControls
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",
               toggle: () => openDockPanel(dockPanel === "map" ? null : "map") }}

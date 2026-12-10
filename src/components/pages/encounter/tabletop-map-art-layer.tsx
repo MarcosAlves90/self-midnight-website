@@ -1,0 +1,177 @@
+"use client";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
+import type { MapArtTool } from "./tabletop-map-art-controls";
+
+export type MapArtView = { originX: number; originY: number; cellSize: number };
+
+function useMapArt<T>(tableId: string, id: Parameters<typeof watchMapArt>[1]) {
+  const [value, setValue] = useState<T>();
+  useEffect(() => {
+    let live = true;
+    let stop: (() => void) | undefined;
+    const clear = () => { if (live) setValue(undefined); };
+    void watchMapArt<T>(tableId, id, (result) => { if (live) setValue(result); }, clear)
+      .then((result) => { if (live) stop = result; else result(); }).catch(clear);
+    return () => { live = false; stop?.(); };
+  }, [id, tableId]);
+  return value;
+}
+
+export function MapArtBackdrop({ tableId, view }: { tableId: string; view: MapArtView }) {
+  const image = useMapArt<MapArtImage>(tableId, "image");
+  const [source, setSource] = useState<{ id: string; url: string }>();
+  const id = image?.id;
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    void requestMapArt(tableId, id, controller.signal).then((response) => response.blob()).then((blob) => {
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(blob);
+      setSource({ id, url: objectUrl });
+    }).catch(() => undefined);
+    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [id, tableId]);
+  if (!image || source?.id !== id || !source) return null;
+  const width = 24 * view.cellSize;
+  return <div aria-hidden="true" data-map-art-image="true" className="pointer-events-none absolute bg-contain bg-no-repeat"
+    style={{ left: view.originX, top: view.originY, width, height: width * image.height / image.width, backgroundImage: "url(" + source.url + ")" }} />;
+}
+
+function toPolyline(points: MapArtPoint[]) {
+  return points.map(({ x, y }) => x + "," + y).join(" ");
+}
+
+export function MapArtMarks({ tableId, view, tool, stopTool }: {
+  tableId: string; view: MapArtView; tool: MapArtTool; stopTool: () => void;
+}) {
+  const drawing = useMapArt<{ strokes: MapArtStroke[] }>(tableId, "drawing");
+  const marker = useMapArt<MapArtPointer>(tableId, "pointer");
+  const [expired, setExpired] = useState<number>();
+  const [preview, setPreview] = useState<MapArtPoint[]>();
+  const pointsRef = useRef<MapArtPoint[] | undefined>(undefined);
+  const gestureRef = useRef<number | undefined>(undefined);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const [notice, setNotice] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [pendingStroke, setPendingStroke] = useState<MapArtStroke>();
+  const requestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!marker) return;
+    const timeout = setTimeout(() => setExpired(marker.expiresAt), Math.max(0, Math.min(mapPointerLifetime, marker.expiresAt - Date.now())));
+    return () => clearTimeout(timeout);
+  }, [marker]);
+  useEffect(() => {
+    if (tool) layerRef.current?.focus();
+  }, [tool]);
+  useEffect(() => () => requestRef.current?.abort(), []);
+
+  function locate(clientX: number, clientY: number) {
+    const bounds = layerRef.current?.getBoundingClientRect();
+    return bounds ? parseMapArtPoint({
+      x: (clientX - bounds.left - view.originX) / view.cellSize,
+      y: (clientY - bounds.top - view.originY) / view.cellSize,
+    }) : null;
+  }
+
+  function cancel() {
+    pointsRef.current = undefined;
+    gestureRef.current = undefined;
+    setPreview(undefined);
+  }
+
+  async function send(command: MapArtCommand) {
+    if (requestRef.current) return;
+    const request = new AbortController();
+    requestRef.current = request;
+    setSaving(true);
+    setNotice(undefined);
+    if (command.type === "stroke") setPendingStroke(command.stroke);
+    try { await requestMapArt(tableId, command, request.signal); }
+    catch (error) {
+      if (!request.signal.aborted) {
+        setNotice(error instanceof Error ? error.message : "Não foi possível marcar o mapa.");
+        setPendingStroke(undefined);
+      }
+    } finally {
+      requestRef.current = null;
+      if (!request.signal.aborted) setSaving(false);
+    }
+  }
+
+  function begin(event: PointerEvent<HTMLDivElement>) {
+    if (saving || !event.isPrimary || event.button !== 0 || gestureRef.current !== undefined) return;
+    const point = locate(event.clientX, event.clientY);
+    if (!point) return;
+    if (tool === "pointer") {
+      void send({ type: "pointer", point });
+      return;
+    }
+    gestureRef.current = event.pointerId;
+    pointsRef.current = [point];
+    setPreview(pointsRef.current);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  }
+
+  function extend(event: PointerEvent<HTMLDivElement>) {
+    const points = pointsRef.current;
+    if (gestureRef.current !== event.pointerId || !points || points.length >= maxMapStrokePoints) return;
+    const next = locate(event.clientX, event.clientY);
+    const last = points.at(-1);
+    if (!next || !last || Math.hypot(next.x - last.x, next.y - last.y) < 0.08) return;
+    pointsRef.current = [...points, next];
+    setPreview(pointsRef.current);
+  }
+
+  function finish(event: PointerEvent<HTMLDivElement>) {
+    if (gestureRef.current !== event.pointerId) return;
+    extend(event);
+    const points = pointsRef.current;
+    cancel();
+    if (points && points.length > 1) void send({ type: "stroke", stroke: { id: crypto.randomUUID(), points } });
+  }
+
+  const activePointer = marker && marker.expiresAt !== expired && marker.expiresAt > Date.now() ? marker : undefined;
+  const stored = useMemo(() => drawing?.strokes.map(({ id, points }) => ({ id, coordinates: toPolyline(points) })) ?? [], [drawing]);
+  const awaitingStroke = pendingStroke && !stored.some(({ id }) => id === pendingStroke.id) ? pendingStroke : undefined;
+  useEffect(() => {
+    if (pendingStroke && stored.some(({ id }) => id === pendingStroke.id)) setPendingStroke(undefined);
+  }, [pendingStroke, stored]);
+  const transform = "translate(" + view.originX + " " + view.originY + ") scale(" + view.cellSize + ")";
+
+  return <>
+    {(stored.length || preview?.length || awaitingStroke || activePointer) ? (
+      <svg aria-hidden="true" data-map-art-marks="true" className="pointer-events-none absolute inset-0 z-10 size-full" fill="none">
+        <g transform={transform} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+          {stored.map(({ id, coordinates }) => <polyline key={id} points={coordinates} vectorEffect="non-scaling-stroke" className="stroke-primary" />)}
+          {awaitingStroke && <polyline points={toPolyline(awaitingStroke.points)} vectorEffect="non-scaling-stroke" className="stroke-primary/70" />}
+          {preview && tool === "draw" && <polyline points={toPolyline(preview)} vectorEffect="non-scaling-stroke" className="stroke-primary/70" />}
+        </g>
+        {activePointer && <g transform={"translate(" + (activePointer.x * view.cellSize + view.originX) + "," + (activePointer.y * view.cellSize + view.originY) + ")"}>
+          <circle r="12" className="fill-background stroke-primary" strokeWidth="3" />
+          <circle r="4" className="fill-primary" />
+        </g>}
+      </svg>
+    ) : null}
+    {tool && <div
+      ref={layerRef} tabIndex={0} role="group" data-map-art-hit-area="true"
+      aria-label={tool === "draw" ? "Lápis no mapa. Esc para sair." : "Ponteiro no mapa. Enter aponta ao centro, Esc sai."}
+      className="absolute inset-0 z-30 touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      onPointerDown={begin} onPointerMove={extend} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); stopTool(); }
+        if (event.key === "Enter" && tool === "pointer") {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const point = locate(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          if (point) { event.preventDefault(); void send({ type: "pointer", point }); }
+        }
+      }}
+    />}
+    {saving && <span aria-live="polite" className="sr-only">Salvando marcação do mapa.</span>}
+    {notice && <span role="alert" className="pointer-events-none absolute bottom-20 left-3 z-30 max-w-[70%] rounded-md border bg-background p-2 text-xs">{notice}</span>}
+  </>;
+}

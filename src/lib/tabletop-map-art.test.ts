@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { maxMapStrokePoints, parseMapArtCommand, parseMapArtPoint } from "./tabletop-map-art";
+
+describe("table art contract", () => {
+  it("stabilizes world coordinates without mapping them to rounded grid cells", () => {
+    expect(parseMapArtPoint({ x: 1.519, y: -0.004 })).toEqual({ x: 1.52, y: -0 });
+    for (const x of [Infinity, NaN, "7", 2048.01]) expect(parseMapArtPoint({ x, y: 0 })).toBeNull();
+  });
+
+  it("accepts pointer and drawing commands but discards unrecognized properties", () => {
+    expect(parseMapArtCommand({ type: "pointer", point: { x: -2.12, y: 1.333 }, expiresAt: 0 })).toEqual({
+      type: "pointer", point: { x: -2.12, y: 1.33 },
+    });
+    expect(parseMapArtCommand({ type: "clear-drawing", foo: "bar" })).toEqual({ type: "clear-drawing" });
+  });
+
+  it("limits points per stroke and rejects invalid geometry", () => {
+    const points = Array.from({ length: maxMapStrokePoints }, (_, i) => ({ x: i, y: i }));
+    const stroke = { id: "map-mark", points };
+    expect(parseMapArtCommand({ type: "stroke", stroke })).toEqual({ type: "stroke", stroke });
+    for (const invalid of [points.slice(0, 1), [...points, points[0]], [points[0], { x: 0, y: Infinity }]]) {
+      expect(parseMapArtCommand({ type: "stroke", stroke: { id: stroke.id, points: invalid } })).toBeNull();
+    }
+  });
+});

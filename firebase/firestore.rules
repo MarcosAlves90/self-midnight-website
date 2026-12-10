@@ -111,6 +111,17 @@ service cloud.firestore {
         && ((isAdmin() && (resource.data.get("tabletop", false) == true || resource.data.adminId == request.auth.uid))
           || request.auth.uid in resource.data.participantUserIds);
       allow write: if false;
+
+      match /mapArt/{layerId} {
+        function canReadMapArt() {
+          let table = get(/databases/$(database)/documents/encounters/$(encounterId)).data;
+          return table.get("tabletop", false) == true && table.status == "active"
+            && (isAdmin() || request.auth.uid in table.participantUserIds);
+        }
+        // Files are served through the authenticated API, never from a public URL.
+        allow get: if request.auth != null && layerId in ["pointer", "drawing", "image"] && canReadMapArt();
+        allow list, write: if false;
+      }
     }
 
     // Adventure checks, reserves and ownership pointers are server-only.

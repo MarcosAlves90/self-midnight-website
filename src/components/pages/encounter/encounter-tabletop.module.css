@@ -139,6 +139,9 @@
 .toolRail {
   position: absolute;
   inset: 7.875rem var(--tabletop-gutter) auto auto;
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
 }
 
 .toolRail .controlLabel {
