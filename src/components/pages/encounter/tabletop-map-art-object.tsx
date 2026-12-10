@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Move } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -12,6 +12,8 @@ import type { MapArtView } from "./tabletop-map-art-layer";
 type Operation = "move" | "resize";
 type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView; capture: HTMLButtonElement };
 type Preview = { revision: number; frame: MapArtFrame };
+type ArtContextEvent = { preventDefault(): void; stopPropagation(): void };
+type ShowArtContextMenu = (event: ArtContextEvent) => void;
 
 export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, children }: {
   tableId: string;
@@ -21,7 +23,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   editing: boolean;
   selected: boolean;
   select: () => void;
-  children: (frame: MapArtFrame) => ReactNode;
+  children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
   const [preview, setPreview] = useState<Preview>();
   const [menu, setMenu] = useState(false);
@@ -93,7 +95,6 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }, [cancel, editing, onScreen, tableId, target.id, target.kind, target.revision, view.cellSize, view.originX, view.originY,
     view.viewport?.width, view.viewport?.height]);
 
-  const imageHandle = target.kind === "image" ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined;
 
   async function save(command: MapArtCommand) {
     if (request.current) return;
@@ -172,7 +173,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     setPreview({ revision: target.revision, frame: updated });
     void save({ type: "place-object", target, placement: updated });
   }
-  function showMenu(event: { preventDefault(): void; stopPropagation(): void }) {
+  function showMenu(event: ArtContextEvent) {
     event.preventDefault();
     event.stopPropagation();
     select();
@@ -182,13 +183,14 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
   return <>
-    {children(display)}
+    {children(display, showMenu)}
     {editing && onScreen && target.kind === "image" && <div
-      aria-hidden="true" data-map-art-image-surface="true" className="absolute z-[1]"
+      aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
+      className="absolute z-[1] cursor-grab"
       style={{ left, top, width, height }} onContextMenu={showMenu} />}
     {editing && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
-      className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "border border-dashed border-primary/40")}
+      className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !gesture.current) return;
@@ -197,12 +199,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       }}
       onContextMenu={showMenu}>
       <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
-        className={"pointer-events-auto absolute touch-none cursor-move rounded-md focus-visible:outline-2 focus-visible:outline-primary " +
-          (target.kind === "stroke" ? "inset-0 min-h-6 min-w-6" : "size-11 border border-primary bg-background/85")}
-        style={imageHandle}
+        className={active ? "pointer-events-auto absolute size-11 touch-none cursor-move rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
+        style={active ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined}
+        onFocus={select}
         title={target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
         onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={select}>
-        {target.kind === "image" && <span className="text-xs font-medium">IMG</span>}
+        <Move className="mx-auto size-4" aria-hidden="true" />
       </button>
       {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"

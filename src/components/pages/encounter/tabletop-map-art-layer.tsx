@@ -96,9 +96,9 @@ function toPolyline(points: MapArtPoint[]) {
   return points.map(({ x, y }) => x + "," + y).join(" ");
 }
 
-export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }: {
+export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, selected, select }: {
   tableId: string; view: MapArtView; tool: MapArtTool; stopTool: () => void;
-  selected?: string; select?: (id: string) => void;
+  editing?: boolean; selected?: string; select?: (id: string) => void;
 }) {
   const drawing = useMapArt<{ strokes: MapArtStroke[] }>(tableId, "drawing");
   const marker = useMapArt<MapArtPointer>(tableId, "pointer");
@@ -220,14 +220,17 @@ export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }:
   return <>
     {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
       target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} frame={strokeFrame(stroke)}
-      editing={tool === "edit"} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
-      {({ x, y, width, height }) => <svg aria-hidden="true" data-map-art-marks="true"
+      editing={editing} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
+      {({ x, y, width, height }, showMenu) => <svg aria-hidden="true" data-map-art-marks="true"
         className="pointer-events-none absolute z-10 overflow-visible" fill="none"
         viewBox={`${raw.x} ${raw.y} ${raw.width} ${raw.height}`}
         style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
           width: width * view.cellSize, height: height * view.cellSize }}>
         <polyline points={coordinates} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" className="stroke-primary" />
+        {editing && <polyline points={coordinates} stroke="transparent" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
+          className="cursor-grab" onContextMenu={showMenu} />}
       </svg>}
     </EditableMapArt>)}
     {(preview?.length || awaitingStroke || activePointer) ? (
