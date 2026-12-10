@@ -1,5 +1,6 @@
 "use client";
 
+import { canOpenMapSceneObject } from "./encounter-scene-object-action";
 import { canOpenMapAid } from "./encounter-aid-action";
 import { canOpenMapTrip } from "./encounter-trip-action";
 import { canOpenMapFinishing } from "./encounter-map-finishing";
@@ -82,6 +83,7 @@ export type EncounterActionPanel =
   | "team-weaken"
   | "affliction"
   | "weaken"
+  | "scene-object-close"
   | "aid"
   | "trip"
   | "finishing"
@@ -107,6 +109,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "team-weaken": "Team Attack · Enfraquecer",
   affliction: "Aflição",
   weaken: "Enfraquecer",
+  "scene-object-close": "Improvisar ataque",
   aid: "Auxílio",
   trip: "Derrubar",
   finishing: "Finalização desarmada",
@@ -527,6 +530,7 @@ function EncounterToken({
   onFinishTarget,
   onTripTarget,
   onAidTarget,
+  onCloseObjectTarget,
   onCureTarget,
   onWakeHearing,
   onChoosePerspective,
@@ -556,6 +560,7 @@ function EncounterToken({
   onFinishTarget?: () => void;
   onTripTarget?: () => void;
   onAidTarget?: () => void;
+  onCloseObjectTarget?: () => void;
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
@@ -583,6 +588,10 @@ function EncounterToken({
       id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
       onSelect: () => onConditionAttack(action),
     })) : []),
+    ...(onCloseObjectTarget && !tray ? [{
+      id: "close-object-target", label: ENCOUNTER_ACTION_PANEL_LABELS["scene-object-close"], icon: Swords,
+      onSelect: onCloseObjectTarget,
+    }] : []),
     ...(onAidTarget && !tray ? [{
       id: "aid-target", label: ENCOUNTER_ACTION_PANEL_LABELS.aid, icon: Hand,
       onSelect: onAidTarget,
@@ -1478,6 +1487,11 @@ export function EncounterSpatialPosition({
       }, onConditionAttack: (action: "affliction" | "weaken") => {
         selectParticipant(participant.id);
         onOpenAction?.(action, participant.id, undefined, activeId);
+      } } : {}),
+      ...(onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
+          encounter.tabletop && canOpenMapSceneObject(encounter, activeId, participant.id) ? { onCloseObjectTarget: () => {
+        selectParticipant(participant.id);
+        onOpenAction?.("scene-object-close", participant.id, undefined, activeId);
       } } : {}),
       ...(onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
           encounter.tabletop && canOpenMapAid(encounter, activeId, participant.id) ? { onAidTarget: () => {
