@@ -26,6 +26,7 @@ it("selects the clicked grid cell and shows which pieces are in the actual radiu
       pieces={[
         { id: "inside", label: "Perto", position: { x: 10, y: 0 } },
         { id: "outside", label: "Longe", position: { x: 15, y: 10 } },
+        { id: "off-grid", label: "Na borda", position: { x: 12, y: 0 } },
       ]}
       onSelect={(point) => { onSelect(point); setOrigin(point); }} />;
   }
@@ -37,6 +38,8 @@ it("selects the clicked grid cell and shows which pieces are in the actual radiu
   expect(onSelect).toHaveBeenCalledWith({ x: 0, y: 0 });
   expect(screen.getByRole("status").textContent).toContain("No raio: Perto.");
   expect(screen.getByRole("status").textContent).not.toContain("Longe");
+  expect(screen.getByRole("status").textContent).not.toContain("Na borda");
+  expect(within(group).getByRole("button", { name: "Casa 10, 0: Perto no raio, Na borda fora do raio" }).textContent).toContain("●○");
   expect(screen.getByRole("status").textContent).toContain("percepção e barreiras");
 });
 

@@ -54,7 +54,7 @@ export function EncounterAreaOriginBoard({
     <p className="text-sm font-medium">Origem no mapa</p>
     <p id={hint} className="text-xs text-muted-foreground">
       Selecione uma casa. Use as setas do teclado ou os botões para percorrer o mapa.
-      Cada casa mede 5 pés.
+      Cada casa mede 5 pés. Na prévia, ● está no raio e ○ está fora.
     </p>
     <div className="flex flex-wrap gap-1" role="group" aria-label="Navegação da área do mapa">
       {Object.entries(arrows).map(([direction, [dx, dy]], index) => (
@@ -74,17 +74,24 @@ export function EncounterAreaOriginBoard({
         const point = { x: view.x + (index % SIDE - HALF) * STEP, y: view.y + (Math.floor(index / SIDE) - HALF) * STEP };
         const key = keyOf(point);
         const selected = origin && keyOf(origin) === key;
-        const names = counted.filter(({position}) => keyOf(snap(position)) === key).map(({label}) => label);
+        const markers = counted.filter(({position}) => keyOf(snap(position)) === key);
+        const labels = markers.map(({label, position}) => !origin ? label : label +
+          (isWithinDistance(origin, position, radiusFeet) ? " no raio" : " fora do raio"));
         const available = isValidEncounterPosition(point);
         const inside = available && origin && isWithinDistance(origin, point, radiusFeet);
         return <button type="button" key={available ? key : "outside:" + index} data-area-cell={key} aria-pressed={!!selected}
-          aria-label={`Casa ${point.x}, ${point.y}${names.length ? ": " + names.join(", ") : ""}`}
+          aria-label={`Casa ${point.x}, ${point.y}${labels.length ? ": " + labels.join(", ") : ""}`}
           disabled={disabled || !available} tabIndex={key === active ? 0 : -1}
           onFocus={() => setActive(key)} onKeyDown={(event) => handleKeyDown(event, point)}
           onClick={() => onSelect(point)}
           className={"relative grid aspect-square min-w-0 place-items-center text-xs outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
             (selected ? "bg-primary font-bold text-primary-foreground" : inside ? "bg-primary/25 text-foreground" : "bg-background text-foreground")}>
-          {selected ? "✦" : names.length ? names.length > 1 ? names.length : "●" : "·"}
+          {markers.length ? <span aria-hidden="true" className="flex flex-wrap justify-center leading-none">
+            {markers.slice(0, 3).map(({id, position}) => (
+              <span key={id}>{!origin || isWithinDistance(origin, position, radiusFeet) ? "●" : "○"}</span>
+            ))}
+            {markers.length > 3 && <span>+</span>}
+          </span> : selected ? "✦" : "·"}
         </button>;
       })}
     </div>
