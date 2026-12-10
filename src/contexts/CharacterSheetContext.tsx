@@ -1,5 +1,7 @@
 "use client";
 
+import { isDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
+
 import React, {
   createContext,
   useContext,
@@ -537,6 +539,7 @@ export function CharacterSheetProvider({
             fortitude: prev.defenses?.fortitude ?? 0,
             resistencia: prev.defenses?.resistencia ?? 0,
             vontade: prev.defenses?.vontade ?? 0,
+          ...(prev.defenses?.manualBonuses ? { manualBonuses: prev.defenses.manualBonuses } : {}),
           },
           skills: prev.skills,
           advantages: prev.advantages,
@@ -562,6 +565,7 @@ export function CharacterSheetProvider({
               fortitude: prev.defenses?.fortitude ?? 0,
               resistencia: prev.defenses?.resistencia ?? 0,
               vontade: prev.defenses?.vontade ?? 0,
+          ...(prev.defenses?.manualBonuses ? { manualBonuses: prev.defenses.manualBonuses } : {}),
             },
             skills: prev.skills,
             advantages: prev.advantages,
@@ -658,6 +662,7 @@ export function CharacterSheetProvider({
             fortitude: prev.defenses?.fortitude ?? 0,
             resistencia: prev.defenses?.resistencia ?? 0,
             vontade: prev.defenses?.vontade ?? 0,
+          ...(prev.defenses?.manualBonuses ? { manualBonuses: prev.defenses.manualBonuses } : {}),
           },
           skills: nextSkills,
           advantages: prev.advantages,
@@ -680,6 +685,7 @@ export function CharacterSheetProvider({
               fortitude: prev.defenses?.fortitude ?? 0,
               resistencia: prev.defenses?.resistencia ?? 0,
               vontade: prev.defenses?.vontade ?? 0,
+          ...(prev.defenses?.manualBonuses ? { manualBonuses: prev.defenses.manualBonuses } : {}),
             },
             skills: prev.skills,
             advantages: prev.advantages,
@@ -863,6 +869,7 @@ export function CharacterSheetProvider({
         if (!prev) return prev;
         const nextDefenses =
           typeof updater === "function" ? updater(prev.defenses) : updater;
+        if (nextDefenses?.manualBonuses !== undefined && !isDefenseManualBonuses(nextDefenses.manualBonuses)) return prev;
 
         return applyListSectionUpdate(
           prev.defenses,
@@ -960,6 +967,7 @@ export function CharacterSheetProvider({
         fortitude: state.defenses?.fortitude ?? 0,
         resistencia: state.defenses?.resistencia ?? 0,
         vontade: state.defenses?.vontade ?? 0,
+        ...(state.defenses?.manualBonuses ? { manualBonuses: state.defenses.manualBonuses } : {}),
       },
       skills: state.skills,
       advantages: state.advantages,

@@ -64,7 +64,7 @@ function readOnlyView(account: Account, characterId: string, data: Record<string
     attributes: sheet.attributes.map(({ name, value }) => ({ label: name, rank: value })),
     skills: sheet.skills.filter(({ value, others }) => value || others)
       .map(({ name, value, others }) => ({ label: name, rank: (value ?? 0) + (others ?? 0) })),
-    defenses: Object.entries(sheet.defenses ?? {}).map(([label, rank]) => ({ label, rank })),
+    defenses: Object.entries(sheet.defenses ?? {}).flatMap(([label, rank]) => typeof rank === "number" ? [{ label, rank }] : []),
     powers: sheet.powers.map(({ name }) => name).filter((name): name is string => typeof name === "string"),
     advantages: sheet.advantages.flatMap(({ advantageId, ranks }) => {
       const entry = getAdvantageDefinition(advantageId);

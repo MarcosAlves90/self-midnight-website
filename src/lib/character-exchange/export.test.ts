@@ -19,6 +19,30 @@ it("lists omitted nested power images without exposing their URLs or modifying s
 import { parseCharacterPack } from "./parse";
 import { serializeCharacterPack } from "./serialize";
 
+it("round-trips signed defense adjustments and rejects malformed portable bonuses", () => {
+  const adjustments = { esquiva: -2, resistencia: 3 };
+  const portableFixture = {
+    ...fixtureCharacter,
+    identity: { ...fixtureCharacter.identity, profileImage: "" },
+    skills: [{ ...fixtureCharacter.skills[0], id: "ATLETISMO" }],
+  };
+  const sheet = { ...portableFixture, defenses: { ...portableFixture.defenses!, manualBonuses: adjustments } };
+  const pack = exportCharacterPack({ characters: [sheet], folders: [] });
+  const imported = parseCharacterPack(JSON.stringify(pack));
+  if (!imported.ok) throw new Error(JSON.stringify(imported.errors));
+  expect(imported.plan.characters[0].data.defenses).toEqual(sheet.defenses);
+  expect(pack.characters[0].defenses?.manualBonuses).not.toBe(adjustments);
+  const old = parseCharacterPack(JSON.stringify(exportCharacterPack({ characters: [portableFixture], folders: [] })));
+  if (!old.ok) throw new Error(JSON.stringify(old.errors));
+  expect(old.plan.characters[0].data.defenses?.manualBonuses).toBeUndefined();
+  for (const manualBonuses of [{ esquiva: "2" }, { esquiva: 1.5 }, { vigor: 1 }, { vontade: -10000 }]) {
+    const invalid = { ...pack, characters: [{ ...pack.characters[0], defenses: { ...pack.characters[0].defenses, manualBonuses } }] };
+    const result = parseCharacterPack(JSON.stringify(invalid));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.map((error) => error.path)).toContain("characters[0].defenses.manualBonuses");
+  }
+});
+
 const folders: Folder[] = [
   {
     id: "root-folder",

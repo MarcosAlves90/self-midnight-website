@@ -158,7 +158,10 @@ function exportCharacter(
       ? {}
       : { constructProfile: structuredClone(character.constructProfile) }),
     status: { ...character.status },
-    ...(character.defenses ? { defenses: { ...character.defenses } } : {}),
+    ...(character.defenses ? { defenses: {
+      ...character.defenses,
+      ...(character.defenses.manualBonuses ? { manualBonuses: { ...character.defenses.manualBonuses } } : {}),
+    } } : {}),
     customDescriptors: [...character.customDescriptors],
   };
 }

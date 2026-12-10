@@ -13,12 +13,17 @@ export const CHARACTER_DEFENSE_IDS = [
 export const PURCHASABLE_DEFENSE_IDS = CHARACTER_DEFENSE_IDS.filter((id) => id !== "resistencia");
 
 export type CharacterDefenseId = (typeof CHARACTER_DEFENSE_IDS)[number];
+export type DefenseManualBonuses = Partial<Record<CharacterDefenseId, number>>;
+export type CharacterDefenseValues = Record<CharacterDefenseId, number> & {
+  /** Persistent custom adjustments, excluded from purchased rank and PP accounting. */
+  manualBonuses?: DefenseManualBonuses;
+};
 
 export interface CharacterDefenseProjectionInput {
   /** For active attack targets only; ordinary ratings and Dodge resistance omit it. */
   activeDefenseCircumstance?: number;
   attributes: readonly { id: string; value: number }[];
-  defenses?: Partial<Record<CharacterDefenseId, number>>;
+  defenses?: Partial<CharacterDefenseValues>;
   powers?: readonly Power[];
   advantages?: readonly AdvantageInstance[];
   session?: SessionState;
@@ -32,6 +37,7 @@ export interface ProjectedCharacterDefense {
   attributeId: string;
   base: number;
   invested: number;
+  manualBonus: number;
   /** Lost ranks of the underlying ability; the session ledger stores PP. */
   weakened: number;
   absentAbilities?: readonly AbsentAbilityId[];

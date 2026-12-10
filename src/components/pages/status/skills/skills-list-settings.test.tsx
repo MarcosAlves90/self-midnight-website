@@ -495,3 +495,77 @@ describe("comparative checks from the skills block", () => {
     expect(mocks.rollDice).not.toHaveBeenCalled();
   });
 });
+
+it("exposes the full long name without rolling or requiring edit rights", async () => {
+  const previous = mocks.skills;
+  const longName =
+    "Investigação documental de arquivos históricos de uma especialização";
+  mocks.skills = [{ ...previous[0], name: longName }];
+  try {
+    render(<SkillsList />);
+    const trigger = screen.getByRole("button", { name: longName });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: longName });
+    expect(
+      within(dialog).getByRole("heading", { name: longName }),
+    ).toBeTruthy();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+    expect(mocks.updateSkill).not.toHaveBeenCalled();
+  } finally {
+    mocks.skills = previous;
+  }
+});
+
+it("keeps whole-sheet totals with no matches and updates them when the sheet changes", () => {
+  const previous = mocks.skills;
+  mocks.skills = [
+    { ...previous[0], value: 4, others: 2 },
+    {
+      ...previous[0],
+      id: "PERCEPCAO",
+      name: "Percepção",
+      value: 2,
+      others: -1,
+    },
+    { ...previous[0], id: "custom-1", name: "Arquivo", value: 1, others: 3 },
+  ];
+  try {
+    const { rerender } = render(<SkillsList />);
+    const total = () =>
+      screen.getByRole("rowgroup", {
+        name: "Totais de perícias da ficha inteira",
+      });
+    expect(
+      within(total()).getByRole("cell", { name: "Total de Graus: 7" }),
+    ).toBeTruthy();
+    expect(
+      within(total()).getByRole("cell", { name: "Total de Outros: 4" }),
+    ).toBeTruthy();
+    expect(total().textContent).toContain("Graus + Outros: 11");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Buscar e ordenar perícias" }),
+    );
+    const search = screen.getByRole("textbox", { name: "Buscar perícias" });
+    fireEvent.change(search, { target: { value: "arquivo" } });
+    expect(total().textContent).toContain("Graus + Outros: 11");
+    fireEvent.change(search, { target: { value: "sem correspondência" } });
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Ordenar perícias" }),
+      { target: { value: "others-desc" } },
+    );
+    expect(screen.getByText("Nenhuma perícia encontrada")).toBeTruthy();
+    expect(total().textContent).toContain("Graus + Outros: 11");
+    mocks.skills = [{ ...previous[0], value: 1, others: -2 }];
+    mocks.selectedCharacterId = "hero-2";
+    rerender(<SkillsList />);
+    expect(total().textContent).toContain("Graus + Outros: -1");
+    mocks.skills = [];
+    rerender(<SkillsList />);
+    expect(total().textContent).toContain("Graus + Outros: 0");
+  } finally {
+    mocks.skills = previous;
+  }
+});
