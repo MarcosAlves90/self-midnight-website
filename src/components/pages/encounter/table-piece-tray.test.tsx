@@ -47,14 +47,14 @@ describe("table piece tray", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("exposes the dragged identity without adding a piece until the map handles a destination", async () => {
+  it("exposes a versioned drag identity without adding a piece until the map handles a destination", async () => {
     const { props, onSelect } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Peças da mesa" }));
     const button = await screen.findByRole("button", { name: "Posicionar Alfa" });
     const setData = vi.fn();
     fireEvent.dragStart(button, { dataTransfer: { effectAllowed: "", setData } });
     fireEvent.dragEnd(button);
-    expect(setData).toHaveBeenCalledWith(TABLE_PIECE_MIME, "own");
+    expect(setData).toHaveBeenCalledWith(TABLE_PIECE_MIME, "1|own");
     expect(onSelect).not.toHaveBeenCalled();
     expect(props.source.place).not.toHaveBeenCalled();
   });
