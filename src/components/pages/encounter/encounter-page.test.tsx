@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import nextConfig from "../../../../next.config";
 
 const source = readFileSync(
   new URL("./encounter-page.tsx", import.meta.url),
@@ -22,6 +23,20 @@ describe("EncounterPage map-first composition", () => {
     expect(live).toBeGreaterThan(creation);
     expect(live).toBeGreaterThan(management);
     expect(source).not.toContain("onConfigureAnother=");
+  });
+
+  it("redirects retired dashboard links and rejects old maps before selection", async () => {
+    const redirects = await nextConfig.redirects?.();
+    expect(redirects).toEqual(expect.arrayContaining(
+      ["encontro", "encontros", "campanha", "campanhas"].map((route) => ({
+        source: "/dashboard/" + route + "/:path*",
+        destination: "/dashboard/mesas",
+        permanent: false,
+      })),
+    ));
+    expect(source).toContain("setEncounters(nextEncounters.filter((encounter) => encounter.tabletop === true))");
+    expect(source).toContain("const activeEncounter = encounters.find");
+    expect(source).toContain("!activeEncounter");
   });
 
   it("shows a tabletop empty state and opens setup separately", () => {

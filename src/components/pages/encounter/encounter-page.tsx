@@ -115,7 +115,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     const unsubscribe = repository.onAvailableEncounters(
       (nextEncounters) => {
         if (!subscribed) return;
-        setEncounters(nextEncounters);
+        setEncounters(nextEncounters.filter((encounter) => encounter.tabletop === true));
         setLoadedUserId(user.uid);
         setSubscriptionStatus("ready");
         setError(null);
@@ -174,7 +174,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     setIsCreating(true);
     setError(null);
     try {
-      const created = await repository.createEncounter({ ...input, prepareInitiative: true });
+      const created = await repository.createEncounter({ ...input, tabletop: true });
       setEncounters((current) => [
         created,
         ...current.filter((item) => item.id !== created.id),
@@ -989,13 +989,13 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
-        onEndTabletopCombat={activeEncounter.tabletop && canReferee && repository ? async (expectedVersion) => {
+        onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
         } : undefined}
-        tabletopInventory={activeEncounter.tabletop && !isLocalMode ? (
+        tabletopInventory={!isLocalMode ? (
           <TabletopNarrativeItems encounterId={activeEncounter.id} user={user} />
         ) : undefined}
-        tabletopRoster={activeEncounter.tabletop && repository ? (
+        tabletopRoster={repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
             loadOffers={loadTabletopSheetOffers}
@@ -1091,7 +1091,6 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         error={error}
         isAdministrator={canReferee}
         isApplying={isApplying}
-        isDuplicating={isDuplicating}
         onApplyEvent={async (event) => {
           await applyEvent(event);
         }}
