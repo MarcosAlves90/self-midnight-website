@@ -35,7 +35,7 @@ describe("table piece tray", () => {
     cleanup();
     render(<TablePieceTray {...props} selected={options[0]} destinationLabel={destination}
       destinationStatus={getPieceDestinationStatus(false)} />);
-    const liveText = screen.getByRole("status").textContent;
+    const liveText = screen.getByText(destination).closest('[role="status"]')?.textContent;
     expect(liveText).toContain(destination);
     expect(liveText).toContain("Posição a confirmar");
     expect(liveText).not.toContain("Posição disponível");
