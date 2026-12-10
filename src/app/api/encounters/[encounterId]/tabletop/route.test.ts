@@ -5,6 +5,7 @@ import { createEncounterDocument } from "@/services/repository/encounter-repo";
 
 const state = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
+  eligible: vi.fn(),
   get: vi.fn(),
   update: vi.fn(),
   userGet: vi.fn(),
@@ -62,6 +63,8 @@ vi.mock("@/lib/account-erasure-write-guard", () => ({
   assertAccountsNotUnderErasure: vi.fn(),
 }));
 
+vi.mock("@/lib/tabletop-account-access", () => ({ assertEligibleTabletopAccount: state.eligible }));
+
 import { GET, POST } from "./route";
 
 const context = { params: Promise.resolve({ encounterId: "table" }) };
@@ -76,6 +79,7 @@ describe("tabletop membership", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    state.eligible.mockResolvedValue(undefined);
     state.offers.clear();
     state.records.clear();
     document = createEncounterDocument({ title: "Table", tabletop: true, participants: [] }, "table", "host");
@@ -94,6 +98,7 @@ describe("tabletop membership", () => {
     state.getUserByEmail.mockResolvedValueOnce({ uid: "stable-guest", disabled: false, emailVerified: true });
     const invited = await POST(request("host", { type: "invite", email: "before@example.test" }), context);
     expect(invited.status).toBe(200);
+    expect(state.eligible).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ update: state.update }), "stable-guest");
     expect(document.participantUserIds).toEqual(["stable-guest"]);
 
     state.getUserByEmail.mockRejectedValue({ code: "auth/user-not-found" });
