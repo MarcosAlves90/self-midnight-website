@@ -112,8 +112,8 @@ const moves = [
   { label: "Direita", icon: ArrowRight, dx: 1, dy: 0 },
 ] as const;
 
-export function CanvasObjectMoveDialog({ name, move, currentVersion, close }: {
-  name: string; move: CanvasMoveAdapter; currentVersion: number; close: () => void;
+export function CanvasObjectMoveDialog({ name, move, currentVersion, close, onRestoreFocus }: {
+  name: string; move: CanvasMoveAdapter; currentVersion: number; close: () => void; onRestoreFocus?: () => void;
 }) {
   const [offset, setOffset] = useState<CanvasObjectPosition>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
@@ -141,7 +141,8 @@ export function CanvasObjectMoveDialog({ name, move, currentVersion, close }: {
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto" showCloseButton={!busy}
       onCloseAutoFocus={(event) => {
-        if (move.restoreFocus) { event.preventDefault(); move.restoreFocus(); }
+        const restore = onRestoreFocus ?? move.restoreFocus;
+        if (restore) { event.preventDefault(); restore(); }
       }}
       onKeyDown={(event) => event.stopPropagation()}>
       <DialogTitle>Mover {name}</DialogTitle>

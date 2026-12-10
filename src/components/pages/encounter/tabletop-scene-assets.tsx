@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
 import { Box, NotebookPen, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -156,6 +156,16 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   const [removalVersion, setRemovalVersion] = useState<number>();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const markerSurface = useRef<HTMLButtonElement>(null);
+  const markerViewport = useRef<HTMLElement | null>(null);
+  const setMarkerSurface = useCallback((node: HTMLButtonElement | null) => {
+    markerSurface.current = node;
+    if (node) markerViewport.current = node.closest<HTMLElement>("[data-map-viewport]");
+  }, []);
+  const restoreMarkerFocus = useCallback(() => {
+    const target = markerSurface.current;
+    const fallback = markerViewport.current;
+    (target?.isConnected ? target : fallback?.isConnected ? fallback : null)?.focus({ preventScroll: true });
+  }, []);
   const confirmRemove = removalVersion !== undefined;
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
@@ -175,11 +185,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     icon: Icon, onSelect: openDetails,
   }], {
     busy,
-    move: move ? () => {
-      const viewport = markerSurface.current?.closest<HTMLElement>("[data-map-viewport]");
-      setMoveRequest({ position: marker.position, step: 5, version, commit: move,
-        restoreFocus: () => (markerSurface.current?.isConnected ? markerSurface.current : viewport)?.focus({ preventScroll: true }) });
-    } : undefined,
+    move: move ? () => setMoveRequest({ position: marker.position, step: 5, version, commit: move }) : undefined,
     remove: remove ? () => {
       setValue(note?.text ?? "");
       setLoadedText(note?.text ?? "");
@@ -198,7 +204,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     <CanvasObjectMenu title={label} actions={actions}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
     <DialogTrigger asChild>
-      <Button ref={markerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label}
+      <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label}
         aria-pressed={select ? Boolean(selected) : undefined}
         onPointerDown={onPointerDown}
         onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
@@ -243,5 +249,5 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
         </Button>}
       </DialogFooter>
     </DialogContent>
-  </Dialog>{moveRequest && move && <CanvasObjectMoveDialog name={label} move={moveRequest} currentVersion={version} close={() => setMoveRequest(undefined)} />}</>;
+  </Dialog>{moveRequest && move && <CanvasObjectMoveDialog name={label} move={moveRequest} currentVersion={version} onRestoreFocus={restoreMarkerFocus} close={() => setMoveRequest(undefined)} />}</>;
 }

@@ -90,4 +90,19 @@ describe("scene assets UI", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /remover/i })).toBeNull();
   });
+  it("returns keyboard focus to the same placed marker after cancelling a move", async () => {
+    const move = vi.fn().mockResolvedValue(undefined);
+    render(<div data-map-viewport="true" tabIndex={0}><SceneMarkerControl version={3} move={move}
+      marker={{ id: "focus-note", kind: "note", color: "yellow", position: { x: 5, y: 5 }, text: "Bilhete de foco" }} /></div>);
+    const marker = screen.getByRole("button", { name: "Anotação: Bilhete de foco" });
+    fireEvent.contextMenu(marker);
+    const master = await screen.findByRole("menuitem", { name: /Mestre/ });
+    master.focus();
+    fireEvent.keyDown(master, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Mover/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Direita" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(document.activeElement).toBe(marker));
+    expect(move).not.toHaveBeenCalled();
+  });
 });
