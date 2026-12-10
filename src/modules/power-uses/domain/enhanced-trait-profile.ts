@@ -1,3 +1,4 @@
+import { findBuildTrait, readEnhancedBuildRows } from "@/modules/powers/domain/enhanced-trait-build";
 import { CARACTERISTICA_CATEGORIES } from "@/lib/powers/effect-constants";
 import { getPowerEffectProfile, type Power } from "../../powers";
 
@@ -5,9 +6,9 @@ export type EnhancedTraitKind = "ability" | "defense" | "skill";
 
 export interface EnhancedTraitSource {
   powerId: string;
-  kind: EnhancedTraitKind;
-  pointsPerRank: 2 | 1 | 0.5;
-  additions: readonly { traitId: string; rank: number }[];
+  kind: EnhancedTraitKind | "mixed";
+  pointsPerRank: 2 | 1 | 0.5 | 0;
+  additions: readonly { traitId: string; rank: number; kind?: EnhancedTraitKind }[];
 }
 
 const initialKinds = { habilidades: "ability", defesas: "defense", pericias: "skill" } as const;
@@ -28,6 +29,26 @@ export function readBasicEnhancedTraitSource(power: Power): EnhancedTraitSource 
   if (power.effects.length !== 1 || power.effects[0].id !== effectId ||
     power.modifiers.length || power.alternatives?.length || power.primaryArrangementName !== undefined) return;
   const options = power.effectOptions?.[effectId];
+  if (options?.enhancedTraitRows !== undefined) {
+    let profile;
+    try { profile = getPowerEffectProfile(power, effectId); } catch { return; }
+    if (profile.action !== "livre" || profile.range !== "pessoal" || profile.duration !== "sustentado") return;
+    const rows = readEnhancedBuildRows(options);
+    if (!rows) return;
+    const changes = rows.flatMap(({ traitId, rank, reductions }) => [
+      { traitId, rank },
+      ...reductions.map((loss) => ({ traitId: loss.traitId, rank: -loss.rank })),
+    ]);
+    const additions: EnhancedTraitSource["additions"][number][] = [];
+    if (changes.length > 24) return;
+    for (const change of changes) {
+      const trait = findBuildTrait(change.traitId);
+      if (!trait || trait.kind === "advantage" || trait.specialty ||
+          !isSupportedEnhancedTrait(trait.kind, trait.id)) return;
+      additions.push({ ...change, kind: trait.kind });
+    }
+    return { powerId: power.id, kind: "mixed", pointsPerRank: 0, additions };
+  }
   if (!options || Object.keys(power.effectOptions ?? {}).length !== 1 ||
     Object.keys(options).some((key) => !["rank", "selections", "ppCost", "sub"].includes(key))) return;
   try {
@@ -62,5 +83,5 @@ export function readBasicEnhancedTraitSource(power: Power): EnhancedTraitSource 
 export function equalEnhancedTraitAllocation(left: EnhancedTraitSource, right: EnhancedTraitSource): boolean {
   return left.powerId === right.powerId && left.kind === right.kind &&
     left.pointsPerRank === right.pointsPerRank && left.additions.length === right.additions.length &&
-    left.additions.every((entry) => right.additions.some(({ traitId, rank }) => entry.traitId === traitId && entry.rank === rank));
+    left.additions.every((entry) => right.additions.some(({ traitId, rank, kind }) => entry.traitId === traitId && entry.rank === rank && entry.kind === kind));
 }

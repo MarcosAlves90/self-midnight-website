@@ -110,18 +110,32 @@ export function executeEnhancedTrait(
   const source = powers.length === 1 ? readBasicEnhancedTraitSource(powers[0]) : undefined;
   if (!source || !canSustainEnhancedTrait(current, participantId, powerId, encounter.nullifySuppressions))
     throw new Error("A fonte de Característica Aumentada não está disponível.");
-  if (source.kind === "ability" && source.additions.some(({ traitId }) =>
-      row.absentAbilities?.some((ability) => ability === traitId)))
+  const kindOf = (entry: typeof source.additions[number]) => source.kind === "mixed" ? entry.kind : source.kind;
+  if (source.additions.some((entry) => kindOf(entry) === "ability" &&
+      row.absentAbilities?.some((ability) => ability === entry.traitId)))
     throw new Error("Este perfil não restaura uma habilidade ausente.");
   const size = getSessionPersonalSizeProjection(current, participantId);
-  if (size && source.additions.some(({ traitId }) => (source.kind === "ability" &&
+  if (size && source.additions.some((entry) => {
+      const { traitId } = entry;
+      const kind = kindOf(entry);
+      return (kind === "ability" &&
       ((traitId === "FOR" && size.strength !== 0) || (traitId === "VIG" && size.stamina !== 0))) ||
-      (source.kind === "defense" && ((traitId === "ESQUIVA" && size.dodge !== 0) || (traitId === "APARAR" && size.parry !== 0))) ||
-      (source.kind === "skill" && ((traitId === "FURTIVIDADE" && size.stealth !== 0) || (traitId === "INTIMIDACAO" && size.intimidation !== 0)))))
+      (kind === "defense" && ((traitId === "ESQUIVA" && size.dodge !== 0) || (traitId === "APARAR" && size.parry !== 0))) ||
+      (kind === "skill" && ((traitId === "FURTIVIDADE" && size.stealth !== 0) || (traitId === "INTIMIDACAO" && size.intimidation !== 0)));
+  }))
     throw new Error("Esse traço já está sob um efeito de tamanho.");
   if (operation === "activate" && saved) throw new Error("A Característica Aumentada já está ativa.");
   if (operation === "maintain" && (!saved || !equalEnhancedTraitAllocation(saved, source)))
     throw new Error("A fonte ativa mudou ou não foi mantida.");
+  for (const change of source.additions) {
+    if (change.rank >= 0) continue;
+    if (kindOf(change) === "ability" &&
+        (character.attributes.find(({ id }) => id === change.traitId)?.value ?? -5) + change.rank < -5)
+      throw new Error("Esta redução deixaria uma habilidade ausente. Combine a aplicação com o mestre.");
+    if (kindOf(change) === "skill" &&
+        (character.skills.find(({ id }) => id === change.traitId)?.value ?? 0) + change.rank < 0)
+      throw new Error("A ficha não tem graduações suficientes na perícia reduzida.");
+  }
   const planned = setEnhancedTraitSources(current, participantId, [
     ...effects.filter((effect) => effect !== saved), { ...source, maintainedRound: encounter.round },
   ]);

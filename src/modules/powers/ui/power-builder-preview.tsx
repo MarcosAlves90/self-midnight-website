@@ -14,6 +14,7 @@ import {
   getPowerModifierCostPerRankDomain,
   isRemovableModifier,
   getPowerModifierIsFlatDomain,
+  getEnhancedTraitCostBreakdown,
   getPowerModifierRankDomain,
 } from "../domain/power-cost";
 
@@ -148,6 +149,17 @@ export const PowerBuilderPreview = memo(
       ],
     );
 
+    const enhancedCosts = selectedEffects.flatMap(
+      (effect) =>
+        getEnhancedTraitCostBreakdown(
+          effect,
+          power.effectOptions?.[effect.id] ?? {},
+          selectedModifierInstances.filter(
+            (entry) =>
+              !isArray || entry.modifierId !== DYNAMIC_ALTERNATE_MODIFIER_ID,
+          ),
+        ) ?? [],
+    );
     const totalCost = calculateCost();
     const grossCost = calculatePowerTotalCostDomain({
       ...power,
@@ -163,6 +175,10 @@ export const PowerBuilderPreview = memo(
           power.rank,
         )
       : 0;
+    const otherEffectCost =
+      grossCost -
+      arrayFees -
+      enhancedCosts.reduce((sum, row) => sum + row.total, 0);
 
     return (
       <div className={cn("min-w-0 space-y-3", className)}>
@@ -176,25 +192,50 @@ export const PowerBuilderPreview = memo(
           </CardHeader>
           <CardContent className="px-3 sm:px-4">
             <dl className="space-y-2 text-sm tabular-nums">
-              <div className="flex justify-between gap-2 text-muted-foreground">
-                <dt>Base ({selectedEffects.length} efeitos)</dt>
-                <dd className="shrink-0">{baseCost} PP</dd>
-              </div>
-              {selectedModifierInstances.length > 0 && (
+              {enhancedCosts.length > 0 &&
+                enhancedCosts.map((entry) => (
+                  <div
+                    className="flex justify-between gap-2"
+                    key={entry.traitId}
+                  >
+                    <dt>{entry.label}</dt>
+                    <dd className="shrink-0">
+                      {entry.gross} PP
+                      {entry.discount > 0 && " − " + entry.discount + " PP"}
+                      {entry.flat !== 0 &&
+                        " (" + entry.flat + " PP fixos)"} = {entry.total} PP
+                    </dd>
+                  </div>
+                ))}
+              {enhancedCosts.length === 0 && (
                 <>
-                  <div className="flex justify-between gap-2">
-                    <dt>Extras por graduação</dt>
-                    <dd className="shrink-0">+{extrasCost} PP</dd>
+                  <div className="flex justify-between gap-2 text-muted-foreground">
+                    <dt>Base ({selectedEffects.length} efeitos)</dt>
+                    <dd className="shrink-0">{baseCost} PP</dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt>Falhas por graduação</dt>
-                    <dd className="shrink-0">{flawsCost} PP</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt>Modificadores fixos</dt>
-                    <dd className="shrink-0">{flatCost} PP</dd>
-                  </div>
+                  {selectedModifierInstances.length > 0 && (
+                    <>
+                      <div className="flex justify-between gap-2">
+                        <dt>Extras por graduação</dt>
+                        <dd className="shrink-0">+{extrasCost} PP</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt>Falhas por graduação</dt>
+                        <dd className="shrink-0">{flawsCost} PP</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt>Modificadores fixos</dt>
+                        <dd className="shrink-0">{flatCost} PP</dd>
+                      </div>
+                    </>
+                  )}
                 </>
+              )}
+              {enhancedCosts.length > 0 && otherEffectCost > 0 && (
+                <div className="flex justify-between gap-2 text-muted-foreground">
+                  <dt>Outros efeitos e ajustes</dt>
+                  <dd>{otherEffectCost} PP</dd>
+                </div>
               )}
               {arrayFees > 0 && (
                 <div className="flex justify-between gap-2">

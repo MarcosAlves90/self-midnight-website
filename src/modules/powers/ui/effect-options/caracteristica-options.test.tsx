@@ -1,0 +1,35 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, expect, it } from "vitest";
+import type { EffectOptions } from "../types";
+import { CaracteristicaOptions } from "./caracteristica-options";
+
+afterEach(cleanup);
+
+function Harness({ initial = {} }: { initial?: EffectOptions }) {
+  const [options, setOptions] = useState(initial);
+  return <CaracteristicaOptions options={options} rank={3} onChange={setOptions} />;
+}
+
+it("adds a skill without dropping a previous ability and links a real reduction", () => {
+  render(<Harness initial={{ selections: { FOR: 3 }, ppCost: 2 }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar característica" }));
+  const first = screen.getByRole("group", { name: "Aumento 1" });
+  const second = screen.getByRole("group", { name: "Aumento 2" });
+  fireEvent.change(within(second).getByLabelText("Característica"), { target: { value: "INTIMIDACAO" } });
+  expect(within(first).getByLabelText("Característica")).toHaveValue("FOR");
+  expect(within(second).getByLabelText("Característica")).toHaveValue("INTIMIDACAO");
+  fireEvent.click(within(first).getByRole("button", { name: "Adicionar redução" }));
+  fireEvent.change(within(first).getByLabelText("Característica diminuída"), { target: { value: "VIG" } });
+  expect(within(first).getByText(/Redução fixa: −2 PP/)).toBeInTheDocument();
+  expect(within(second).queryByRole("option", { name: "Vigor" })).toBeNull();
+});
+
+it("asks for a specialty on advantages whose scope requires a choice", () => {
+  render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar característica" }));
+  fireEvent.change(screen.getByLabelText("Característica"), { target: { value: "esforco_supremo" } });
+  expect(screen.getByLabelText("Especialidade ou uso")).toBeRequired();
+  expect(screen.getByLabelText("Graduação")).toHaveValue(1);
+});

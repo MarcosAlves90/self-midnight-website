@@ -1,3 +1,11 @@
+import {
+  ENHANCED_TRAIT_ID,
+  REDUCED_TRAIT_ID,
+  findBuildTrait,
+  getReducedTraitDiscount,
+  priceEnhancedRank,
+  readEnhancedBuildRows,
+} from "./enhanced-trait-build";
 import type {
   Effect,
   EffectOptions,
@@ -143,6 +151,71 @@ export const getPowerModifierCostPerRankDomain = (
   return pricing.costPerRank;
 };
 
+/** A new row is one separately priced enhancement. Modifier scope and the flat
+ * loss stay inside that row; the floor never subsidizes the next effect. */
+export function getEnhancedTraitCostBreakdown(
+  effect: Effect,
+  options: EffectOptions,
+  modifiers: readonly ModifierInstance[],
+) {
+  if (effect.id !== ENHANCED_TRAIT_ID) return;
+  const rows = readEnhancedBuildRows(options);
+  if (!rows) return;
+  const relevant = modifiers.filter(
+    (entry) =>
+      !isRemovableModifier(entry) &&
+      entry.modifierId !== REDUCED_TRAIT_ID &&
+      doesModifierApplyToEffectDomain(entry, effect.id),
+  );
+  return rows.map((row, index) => {
+    const trait = findBuildTrait(row.traitId)!;
+    const applicable = relevant.filter((entry) => {
+      const target = entry.options?.enhancedTraitId;
+      return typeof target === "string" && target
+        ? target === row.traitId
+        : !getPowerModifierIsFlatDomain(effect, entry) || index === 0;
+    });
+    const ranked = applicable.filter(
+      (entry) => !getPowerModifierIsFlatDomain(effect, entry),
+    );
+    const price = Array.from({ length: row.rank }, (_, rankIndex) => {
+      const step = ranked.reduce((sum, entry) => {
+        const configuredRank = entry.options?.rank;
+        const scopeCap =
+          getPowerModifierRankBasisDomain(effect, entry) !== "effect" &&
+          typeof entry.options?.enhancedTraitId === "string" &&
+          entry.options.enhancedTraitId !== "" &&
+          typeof configuredRank === "number"
+            ? configuredRank
+            : row.rank;
+        return rankIndex < scopeCap
+          ? sum + getPowerModifierCostPerRankDomain(effect, options, entry)
+          : sum;
+      }, 0);
+      return priceEnhancedRank(trait.cost, 1, step);
+    }).reduce((sum, cost) => sum + cost, 0);
+    const flat = applicable
+      .filter((entry) => getPowerModifierIsFlatDomain(effect, entry))
+      .reduce(
+        (total, entry) =>
+          total + getPowerModifierCostPerRankDomain(effect, options, entry),
+        0,
+      );
+    const discount = getReducedTraitDiscount(row);
+    const gross = Math.ceil(
+      price - Number.EPSILON * Math.max(1, price) * row.rank,
+    );
+    return {
+      traitId: row.traitId,
+      label: trait.label,
+      gross,
+      discount,
+      flat,
+      total: Math.max(1, gross + flat - discount),
+    };
+  });
+}
+
 export const calculatePowerCostDomain = (
   selectedEffects: Effect[],
   selectedModifierInstances: ModifierInstance[],
@@ -157,6 +230,21 @@ export const calculatePowerCostDomain = (
   );
   const effectsCost = selectedEffects.reduce((acc, effect) => {
     const opts = effectOptions[effect.id] || {};
+    const traitCosts = getEnhancedTraitCostBreakdown(
+      effect,
+      opts,
+      normalModifiers.filter(
+        (entry) =>
+          !getPowerModifierIsFlatDomain(effect, entry) ||
+          selectedEffects.find(
+            (candidate) =>
+              getPowerModifierIsFlatDomain(candidate, entry) &&
+              doesModifierApplyToEffectDomain(entry, candidate.id),
+          ) === effect,
+      ),
+    );
+    if (traitCosts)
+      return acc + traitCosts.reduce((sum, row) => sum + row.total, 0);
     const effectRank = opts.rank ?? fallbackRank;
     const effectBaseCost =
       typeof opts.ppCost === "number" ? opts.ppCost : effect.baseCost;
@@ -201,7 +289,12 @@ export const calculatePowerCostDomain = (
           getPowerModifierIsFlatDomain(candidate, inst) &&
           doesModifierApplyToEffectDomain(inst, candidate.id),
       );
-      if (effect === undefined) return [];
+      if (
+        effect === undefined ||
+        (effect.id === ENHANCED_TRAIT_ID &&
+          readEnhancedBuildRows(effectOptions[effect.id] ?? {}))
+      )
+        return [];
       return [
         getPowerModifierCostPerRankDomain(
           effect,

@@ -30,6 +30,7 @@ import {
   ModifierInstance,
 } from "./types";
 import { Plus, Trash2, Search, Minus, X } from "lucide-react";
+import { ENHANCED_TRAIT_ID, REDUCED_TRAIT_ID, findBuildTrait } from "../domain/enhanced-trait-build";
 import { filterModifiersForEffectAction } from "../application/modifier-filter";
 import {
   getModifierEffectPricingDomain,
@@ -98,7 +99,7 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
     const indexedFlaws = useMemo<IndexedModifier[]>(
       () =>
         availableFlaws
-          .filter(({ id }) => id !== REMOVABLE_MODIFIER_ID)
+          .filter(({ id }) => id !== REMOVABLE_MODIFIER_ID && id !== REDUCED_TRAIT_ID)
           .map((modifier) => ({
             ...modifier,
             searchName: modifier.name.toLowerCase(),
@@ -427,16 +428,23 @@ const SelectedModifierRow = memo(
     onRemove,
     onUpdateModifierOptions,
   }: SelectedModifierRowProps) => {
+    const traitRows = effect.id === ENHANCED_TRAIT_ID ? effectOptions.enhancedTraitRows : undefined;
+    const traitScope = typeof inst.options?.enhancedTraitId === "string" ? inst.options.enhancedTraitId : "";
+    const scopedRow = traitRows?.find(({ traitId }) => traitId === traitScope);
+    const condition = typeof inst.options?.enhancedTraitCondition === "string" ? inst.options.enhancedTraitCondition : "";
     const isExtra = inst.modifier.type === "extra";
     const isPerRank = !getPowerModifierIsFlatDomain(effect, inst);
     const isEffectRankPriced =
       getPowerModifierRankBasisDomain(effect, inst) === "effect";
-    const modifierRank = getPowerModifierRankDomain(
+    const baseModifierRank = getPowerModifierRankDomain(
       effect,
       effectOptions,
       inst,
       effectRank,
     );
+    const modifierRank = traitRows?.length
+      ? scopedRow ? Math.min(scopedRow.rank, baseModifierRank) : traitRows.reduce((sum, row) => sum + row.rank, 0)
+      : baseModifierRank;
     const areaShape =
       inst.options?.areaShape === "line" ||
       inst.options?.areaShape === "cone" ||
@@ -493,9 +501,9 @@ const SelectedModifierRow = memo(
     const handleIncrease = useCallback(() => {
       onUpdateModifierOptions(inst.id, {
         ...(inst.options || {}),
-        rank: modifierRank + 1,
+        rank: scopedRow ? Math.min(scopedRow.rank, modifierRank + 1) : modifierRank + 1,
       });
-    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions]);
+    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions, scopedRow]);
 
     const handleRemove = useCallback(() => {
       onRemove(inst.id);
@@ -512,6 +520,30 @@ const SelectedModifierRow = memo(
               {isPerRank ? "Por graduação" : "Ponto fixo"}
             </span>
           </div>
+          {traitRows?.length && inst.modifierId !== REDUCED_TRAIT_ID ? <>
+            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+              Aplicar modificador a
+              <NativeSelect value={traitScope} className="h-11 w-full min-w-0"
+                onChange={(event) => {
+                  const next = traitRows.find(({ traitId }) => traitId === event.target.value);
+                  onUpdateModifierOptions(inst.id, { ...inst.options, enhancedTraitId: event.target.value,
+                    rank: next?.rank ?? effectRank });
+                }}>
+                <option value="">{isPerRank ? "Todos os aumentos" : "Primeiro aumento (uma vez)"}</option>
+                {traitScope && !scopedRow && <option value={traitScope}>Aumento removido — escolha outro</option>}
+                {traitRows.map(({ traitId }) => <option key={traitId} value={traitId}>{findBuildTrait(traitId)?.label ?? traitId}</option>)}
+              </NativeSelect>
+            </label>
+            {inst.modifierId === "limitado" && <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+              Condição de uso
+              <Input value={condition} maxLength={120} placeholder="Ex.: apenas à noite"
+                onChange={(event) => onUpdateModifierOptions(inst.id, { ...inst.options, enhancedTraitCondition: event.target.value })} />
+              <span className="text-xs">O mestre decide se a limitação é significativa e como aplicá-la na Mesa.</span>
+            </label>}
+          </> : null}
+          {traitRows?.length && inst.modifierId === REDUCED_TRAIT_ID ? <p className="text-sm text-muted-foreground">
+            Remova esta falha antiga e registre a perda real em Configurações específicas para salvar.
+          </p> : null}
           {inst.modifierId === "fonte" && (
             <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
               Fonte
@@ -635,7 +667,7 @@ const SelectedModifierRow = memo(
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          {isPerRank && isEffectRankPriced && (
+          {isPerRank && (isEffectRankPriced || (traitRows && !scopedRow)) && (
             <span
               className="text-sm text-muted-foreground"
               title="Calculado pela graduação do efeito"
@@ -643,7 +675,7 @@ const SelectedModifierRow = memo(
               G {modifierRank}
             </span>
           )}
-          {isPerRank && !isEffectRankPriced && (
+          {isPerRank && !isEffectRankPriced && (!traitRows || !!scopedRow) && (
             <div className="flex items-center gap-1">
               <Button
                 type="button"

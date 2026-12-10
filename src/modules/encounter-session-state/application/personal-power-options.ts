@@ -39,7 +39,7 @@ export function listPersonalPowerOptions(state: EncounterState, session: Session
     if (size) return [{ powerId: power.id, name: power.name, kind: "manage-personal-size", hint: `${size.effect === "crescimento" ? "Crescimento" : "Encolhimento"} ${size.rank}` }];
     const enhanced = readBasicEnhancedTraitSource(power);
     if (enhanced) return [{ powerId: power.id, name: power.name, kind: "manage-enhanced-trait",
-      hint: enhanced.additions.map(({ traitId, rank }) => `+${rank} ${traitId}`).join(", ") }];
+      hint: enhanced.additions.map(({ traitId, rank }) => `${rank > 0 ? "+" : ""}${rank} ${traitId}`).join(", ") }];
     const deflect = readBasicDeflectSource(power);
     if (deflect) return [{ powerId: power.id, name: power.name, kind: "prepare-deflect", hint: `Deflexão ${deflect.rank} · ação padrão` }];
     const form = readBasicPersonalFormSource(power);

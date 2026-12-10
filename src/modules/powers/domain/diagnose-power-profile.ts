@@ -1,3 +1,5 @@
+import { getAdvantageDefinition, getAdvantageRankLimit } from "@/modules/advantages/catalog";
+import { ENHANCED_TRAIT_ID, findBuildTrait, readEnhancedBuildRows } from "./enhanced-trait-build";
 import { getHandbookEffect } from "./handbook-effect-catalog";
 import { auditHandbookRankPrice } from "./handbook-price-breakdown";
 import { getHandbookModifierDefinition, getHandbookModifierRuntime } from "./handbook-modifier-catalog";
@@ -87,6 +89,26 @@ function diagnoseProfile(
               : "A aplicação do limite de NP depende de como este efeito é usado.",
         });
       }
+    }
+    if (effect.id === ENHANCED_TRAIT_ID && power.effectOptions?.[effect.id]?.enhancedTraitRows !== undefined) {
+      const rows = readEnhancedBuildRows(power.effectOptions[effect.id]);
+      if (!rows) {
+        emit("not-evaluable", "Confira características, graduações e especialidades, sem repetir a mesma perda.");
+      } else {
+        emit("partial", "Cada aumento tem seu próprio custo e suas reduções vinculadas.");
+        for (const row of rows) {
+          if (findBuildTrait(row.traitId)?.kind !== "advantage") continue;
+          const definition = getAdvantageDefinition(row.traitId);
+          const cap = definition && getAdvantageRankLimit(definition, powerLevel);
+          if (cap !== undefined && row.rank > cap)
+            emit("not-evaluable", `${definition?.name ?? row.traitId} excede o limite de ${cap} graduações.`);
+        }
+        if (power.modifiers.length || power.effects.length > 1 || power.alternatives?.length ||
+            power.primaryArrangementName !== undefined || rows.some((row) => row.specialty !== undefined || findBuildTrait(row.traitId)?.kind === "advantage" ||
+              row.reductions.some((change) => findBuildTrait(change.traitId)?.kind === "advantage")))
+          emit("gm", "Este conjunto exige aplicação manual na Mesa. Uma condição como Limitado precisa de decisão do mestre.");
+      }
+      continue;
     }
     const pricing = entry.price;
     const chosenCost = power.effectOptions?.[effect.id]?.ppCost;
