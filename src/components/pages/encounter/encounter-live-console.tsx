@@ -929,6 +929,19 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "feint-target":
+      case "demoralize-target": {
+        if (!encounter.tabletop || !actionTargetId || !actionTurn || !canPlayParticipant(actionTurn.actorId)) return null;
+        const locked = { actorId: actionTurn.actorId, targetId: actionTargetId };
+        const key = JSON.stringify([encounter.id, actionTurn.round, locked.actorId, locked.targetId]);
+        return openAction === "feint-target" ? (
+          <EncounterFeintAction key={key} encounter={encounter} locked={locked}
+            currentUserId={currentUserId} isAdministrator={isEncounterGm} isApplying={isApplying} onApply={onApplyEvent} />
+        ) : onExecuteDemoralize ? (
+          <EncounterDemoralizeAction key={key} encounter={encounter} locked={locked}
+            refereeOptions={isEncounterGm} isApplying={isApplying} onExecute={onExecuteDemoralize} />
+        ) : null;
+      }
       case "scene-object-close":
         return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
           <EncounterSceneObjectAction
@@ -1494,7 +1507,7 @@ export function EncounterLiveConsole({
                   {isEncounterGm && (
                     <EncounterToolGroup title="Ajustes da sessão" restrictedTo="Mestre">
                       {gmPrepPanel}
-                      {onExecuteDemoralize && canPlayParticipant(activeParticipantId ?? undefined) && (
+                      {!encounter.tabletop && onExecuteDemoralize && canPlayParticipant(activeParticipantId ?? undefined) && (
                         <EncounterDemoralizeAction
                           key={encounter.id}
                           encounter={encounter}
@@ -1903,15 +1916,6 @@ export function EncounterLiveConsole({
                     onApplyEvent={onApplyEvent}
                     canPlayParticipant={canPlayParticipant}
                   />
-                  {onExecuteDemoralize && (
-                    <EncounterDemoralizeAction
-                      key={`${encounter.id}:${activeParticipantId}:demoralize`}
-                      encounter={encounter}
-                      isApplying={isApplying}
-                      onExecute={onExecuteDemoralize}
-                      refereeOptions={false}
-                    />
-                  )}
                 </>
               )}
               <EncounterDefendAction
@@ -1928,14 +1932,14 @@ export function EncounterLiveConsole({
                 isApplying={isApplying}
                 onApply={onApplyEvent}
               />
-              <EncounterFeintAction
+              {!encounter.tabletop && <EncounterFeintAction
                 key={`${encounter.id}:${activeParticipantId}`}
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}
                 isApplying={isApplying}
                 onApply={onApplyEvent}
-              />
+              />}
               <EncounterGrabAction
                 key={`${encounter.id}:${activeParticipantId}:grab`}
                 onLoadPowers={onLoadPersonalPowerOptions}
@@ -2038,6 +2042,7 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
+            allowDemoralize={!!onExecuteDemoralize}
             ordinaryCureTargetIds={contextualCureOptions?.cures.length
               ? new Set(contextualCureOptions.targets.map(({ participantId }) => participantId))
               : undefined}
