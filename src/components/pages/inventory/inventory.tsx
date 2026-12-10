@@ -2,12 +2,13 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Building2,
   CarFront,
   Cpu,
-  Package,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   Trash2,
@@ -15,12 +16,23 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  InventoryImage,
+  InventoryImageFields,
+  readInventoryView,
+  subscribeInventoryView,
+  setInventoryView,
+  type ImageDraft,
+  type InventoryView,
+  emptyImageDraft,
+  resolveInventoryImage,
+} from "./inventory-media";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeading } from "@/components/ui/page-heading";
@@ -99,6 +111,19 @@ const HEADQUARTERS_SIZE_OPTIONS: readonly {
 export default function Inventory() {
   const { state, buildReport, isReady, isSyncing, updateAssets } =
     useCharacterSheet();
+  const view = useSyncExternalStore(
+    subscribeInventoryView,
+    readInventoryView,
+    () => "table" as const,
+  );
+  const [query, setQuery] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [image, setImage] = useState<ImageDraft>(emptyImageDraft);
+  const [imageError, setImageError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const focusAfterClose = useRef<HTMLElement | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<AssetDraft>(() => createEmptyAssetDraft());
   const [errors, setErrors] = useState<AssetDraftErrors>({});
@@ -126,19 +151,57 @@ export default function Inventory() {
   }, [assets]);
   const equipmentBudget = buildReport?.equipmentBudget;
 
+  const visible = useMemo(() => {
+    const terms = searchable(query).split(/\s+/).filter(Boolean);
+    return !terms.length
+      ? assets
+      : assets.filter((item) => {
+          const haystack = searchable(
+            [
+              item.name,
+              item.notes,
+              ...(item.descriptors ?? []),
+              ...(item.linkedPowerIds ?? []).map((id) => powerNames.get(id)),
+              item.kind === "equipment"
+                ? "Equipamentos"
+                : "Dispositivos ligados a poderes",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          );
+          return terms.every((term) => haystack.includes(term));
+        });
+  }, [assets, powerNames, query]);
+  const referencedVehicleIds = useMemo(
+    () =>
+      new Set(
+        assets.flatMap((item) =>
+          item.alternateVehicle
+            ? [item.alternateVehicle.baseVehicleAssetId]
+            : [],
+        ),
+      ),
+    [assets],
+  );
+  const spent = equipmentBudget?.spent ?? 0;
+  const allowance = equipmentBudget?.allowance ?? 0;
+
   if (!isReady || !state) return <InventorySkeleton />;
 
   const resetForm = () => {
     setEditingId(null);
+    setImage(emptyImageDraft);
+    setImageError("");
     setDraft(createEmptyAssetDraft());
     setErrors({});
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (savingRef.current) return;
     if (editingId && campaignManagedAssetIds.has(editingId)) {
       setErrors({
-        name: "Este ativo está gerenciado pelo rateio de uma campanha.",
+        name: "Este item é gerenciado pelo rateio de uma campanha.",
       });
       return;
     }
@@ -150,20 +213,43 @@ export default function Inventory() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
+    const previousAsset = assets.find((item) => item.id === editingId);
+    savingRef.current = true;
+    setSaving(true);
+    setImageError("");
+    let imageUrl: string | undefined;
+    try {
+      imageUrl = await resolveInventoryImage(image, previousAsset?.imageUrl);
+    } catch (error) {
+      setImageError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível salvar a imagem.",
+      );
+      return;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
     const asset = createCharacterAssetFromDraft(
       draft,
       editingId ?? createClientAssetId(),
     );
+    const finalAsset = imageUrl ? { ...asset, imageUrl } : asset;
     updateAssets((previous) =>
       editingId
-        ? previous.map((item) => (item.id === editingId ? asset : item))
-        : [...previous, asset],
+        ? previous.map((item) => (item.id === editingId ? finalAsset : item))
+        : [...previous, finalAsset],
     );
-    resetForm();
+    setFormOpen(false);
   };
 
-  const handleEdit = (asset: CharacterAsset) => {
+  const handleEdit = (asset: CharacterAsset, trigger: HTMLElement) => {
     if (campaignManagedAssetIds.has(asset.id)) return;
+    focusAfterClose.current = trigger;
+    setImage(emptyImageDraft);
+    setImageError("");
+    setFormOpen(true);
     setEditingId(asset.id);
     setDraft(assetToDraft(asset));
     setErrors({});
@@ -318,79 +404,162 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
-      <PageHeading
-        id="inventory-heading"
-        title="Inventário"
-        description="Equipamentos comuns e dispositivos vinculados aos poderes desta ficha."
-        busy={isSyncing}
-      />
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card>
-          <CardHeader className="border-b">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <Package className="size-5" aria-hidden="true" />
-                  Bens registrados
-                </CardTitle>
-                <CardDescription>
-                  {assets.length === 0
-                    ? "Nenhum item foi registrado ainda."
-                    : `${assets.length} ${assets.length === 1 ? "item registrado" : "itens registrados"}.`}
-                </CardDescription>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeading
+          id="inventory-heading"
+          title="Inventário"
+          description={`${spent} de ${allowance} pontos de equipamento usados`}
+          busy={isSyncing}
+        />
+        <Button
+          ref={addButton}
+          type="button"
+          className="min-h-11 md:min-h-9"
+          onClick={(event) => {
+            resetForm();
+            focusAfterClose.current = event.currentTarget;
+            setFormOpen(true);
+          }}
+        >
+          <Plus aria-hidden="true" /> Adicionar item
+        </Button>
+      </div>
+      {spent > allowance && (
+        <p role="status" className="text-sm text-destructive">
+          O custo dos equipamentos excede a vantagem Equipamento.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Input
+          type="search"
+          aria-label="Buscar itens"
+          placeholder="Buscar itens"
+          className="w-full sm:max-w-xs"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div
+          role="group"
+          aria-label="Visualização do inventário"
+          className="flex gap-1 rounded-md border p-1"
+        >
+          <Button
+            type="button"
+            size="sm"
+            className="min-h-11 md:min-h-8"
+            variant={view === "table" ? "secondary" : "ghost"}
+            aria-pressed={view === "table"}
+            onClick={() => setInventoryView("table")}
+          >
+            <List aria-hidden="true" /> Tabela
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="min-h-11 md:min-h-8"
+            variant={view === "cards" ? "secondary" : "ghost"}
+            aria-pressed={view === "cards"}
+            onClick={() => setInventoryView("cards")}
+          >
+            <LayoutGrid aria-hidden="true" /> Cards
+          </Button>
+        </div>
+      </div>
+      {visible.length === 0 && (
+        <p
+          role="status"
+          className="rounded-md border border-dashed p-5 text-sm text-muted-foreground"
+        >
+          {assets.length === 0
+            ? "O inventário está vazio. Use Adicionar item para começar."
+            : "Nenhum item corresponde à busca."}
+        </p>
+      )}
+      {(["equipment", "device"] as const).map((kind) => {
+        const items = visible.filter((asset) => asset.kind === kind);
+        if (!items.length) return null;
+        return (
+          <section
+            key={kind}
+            aria-labelledby={`inventory-${kind}`}
+            className="space-y-2"
+          >
+            <h2 id={`inventory-${kind}`} className="text-sm font-semibold">
+              {kind === "equipment"
+                ? "Equipamentos"
+                : "Dispositivos ligados a poderes"}
+              <span className="ml-2 font-normal text-muted-foreground">
+                {items.length}
+              </span>
+            </h2>
+            {view === "table" && (
+              <div
+                aria-hidden="true"
+                className="hidden grid-cols-[minmax(0,1fr)_5rem_8rem] items-center gap-2 px-3 text-xs text-muted-foreground md:grid"
+              >
+                <span>Item</span>
+                <span>Custo</span>
+                <span>Ações</span>
               </div>
-              <Button type="button" variant="outline" onClick={resetForm}>
-                <Plus aria-hidden="true" /> Novo ativo
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 pt-6">
-            {assets.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-                Use o formulário ao lado para adicionar um equipamento ou
-                dispositivo.
-              </div>
-            ) : (
-              assets.map((asset) => (
-                <AssetRow
-                  key={asset.id}
-                  asset={asset}
-                  powerNames={powerNames}
-                  alternateBaseName={
-                    asset.alternateVehicle
-                      ? assetNames.get(
-                          asset.alternateVehicle.baseVehicleAssetId,
-                        )
-                      : undefined
-                  }
-                  onEdit={() => handleEdit(asset)}
-                  onRemove={() => handleRemove(asset.id)}
-                  readOnly={campaignManagedAssetIds.has(asset.id)}
-                  removeDisabled={assets.some(
-                    (candidate) =>
-                      candidate.alternateVehicle?.baseVehicleAssetId ===
-                      asset.id,
-                  )}
-                />
-              ))
             )}
-          </CardContent>
-        </Card>
+            <ul
+              className={
+                view === "cards"
+                  ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3"
+                  : "divide-y rounded-md border"
+              }
+            >
+              {items.map((asset) => (
+                <li key={asset.id} className="min-w-0">
+                  <AssetRow
+                    asset={asset}
+                    view={view}
+                    powerNames={powerNames}
+                    alternateBaseName={
+                      asset.alternateVehicle
+                        ? assetNames.get(
+                            asset.alternateVehicle.baseVehicleAssetId,
+                          )
+                        : undefined
+                    }
+                    onEdit={(trigger) => handleEdit(asset, trigger)}
+                    onRemove={() => handleRemove(asset.id)}
+                    readOnly={campaignManagedAssetIds.has(asset.id)}
+                    removeDisabled={referencedVehicleIds.has(asset.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle>
-              {editingId ? "Editar ativo" : "Adicionar ativo"}
-            </CardTitle>
-            <CardDescription>
-              {editingId
-                ? "Atualize os dados e salve a alteração."
-                : "Registre um item comprado ou um dispositivo com poderes."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <form className="space-y-4" onSubmit={handleSubmit}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!savingRef.current) setFormOpen(open);
+        }}
+      >
+        <DialogContent
+          className="max-h-[90dvh] overflow-y-auto p-4 sm:p-6"
+          showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = focusAfterClose.current;
+            if (trigger?.isConnected) trigger.focus();
+            else addButton.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {editingId ? "Editar item" : "Adicionar item"}
+            </DialogTitle>
+            <DialogDescription>
+              Equipamentos e dispositivos desta ficha.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            <fieldset disabled={saving} className="min-w-0 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="asset-name">Nome</Label>
                 <Input
@@ -436,9 +605,10 @@ export default function Inventory() {
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={draft.deviceIndestructible === true}
-                      onCheckedChange={(state) => setDraft((previous) => ({
+                      onCheckedChange={(state) =>
+                        setDraft((previous) => ({
                           ...previous,
-                          deviceIndestructible: (state === true),
+                          deviceIndestructible: state === true,
                         }))
                       }
                     />
@@ -488,8 +658,8 @@ export default function Inventory() {
                     }}
                     className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
                   >
-                    <option value="equipment">Equipment</option>
-                    <option value="device">Device</option>
+                    <option value="equipment">Equipamento</option>
+                    <option value="device">Dispositivo</option>
                   </NativeSelect>
                 </div>
                 <div className="space-y-2">
@@ -524,8 +694,25 @@ export default function Inventory() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="asset-descriptors">Descritores</Label>
+              <InventoryImageFields
+                draft={image}
+                onChange={(value) => {
+                  setImage(value);
+                  setImageError("");
+                }}
+                currentUrl={
+                  assets.find((asset) => asset.id === editingId)?.imageUrl
+                }
+                error={imageError}
+              />
+
+              <details className="space-y-2 rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Descritores
+                </summary>
+                <Label className="sr-only" htmlFor="asset-descriptors">
+                  Descritores
+                </Label>
                 <Input
                   id="asset-descriptors"
                   value={draft.descriptors}
@@ -537,13 +724,21 @@ export default function Inventory() {
                   }
                   placeholder="Separe por vírgulas"
                 />
-              </div>
+              </details>
 
               {draft.kind === "equipment" && (
-                <fieldset className="space-y-3 rounded-md border p-3">
-                  <legend className="px-1 text-sm font-medium">
-                    Perfil operacional
-                  </legend>
+                <details
+                  open={
+                    profileChoice !== "none" ||
+                    Boolean(errors.profile || errors.alternateVehicle)
+                      ? true
+                      : undefined
+                  }
+                  className="space-y-3 rounded-md border p-3"
+                >
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Opções de equipamento
+                  </summary>
                   <div className="space-y-2">
                     <Label htmlFor="asset-profile-kind">Perfil</Label>
                     <NativeSelect
@@ -574,7 +769,7 @@ export default function Inventory() {
                   {draft.preservedProfile?.sessionPreset && (
                     <p className="text-sm text-muted-foreground">
                       Perfil do Handbook, com custo fixo. Marque o equipamento
-                      como pronto no Encontro para utilizá-lo.
+                      como pronto na Mesa para utilizá-lo.
                     </p>
                   )}
                   {draft.preservedProfile &&
@@ -668,7 +863,7 @@ export default function Inventory() {
                           <p className="text-xs text-muted-foreground">
                             O custo normal não pode superar o veículo-base. Cada
                             veículo adicional válido conta como 1 ponto de
-                            Equipment.
+                            equipamento.
                           </p>
                         </>
                       )}
@@ -685,7 +880,7 @@ export default function Inventory() {
                     />
                   )}
                   {errors.profile && <FieldError message={errors.profile} />}
-                </fieldset>
+                </details>
               )}
 
               {draft.kind === "device" && (
@@ -735,73 +930,41 @@ export default function Inventory() {
                   rows={4}
                 />
               </div>
-
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                {editingId && (
-                  <Button type="button" variant="outline" onClick={resetForm}>
-                    Cancelar
-                  </Button>
-                )}
-                <Button type="submit">
-                  {editingId ? "Salvar ativo" : "Adicionar ativo"}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Orçamento de Equipment</CardTitle>
-          <CardDescription>
-            Cinco pontos de equipamento por graduação da vantagem Equipment.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          <BudgetMetric
-            label="Graduações"
-            value={equipmentBudget?.equipmentAdvantageRanks ?? 0}
-          />
-          <BudgetMetric
-            label="Disponível"
-            value={equipmentBudget?.allowance ?? 0}
-          />
-          <BudgetMetric
-            label="Gasto"
-            value={
-              equipmentBudget?.spent ??
-              equipmentAssets.reduce(
-                (total, asset) => total + asset.pointCost,
-                0,
-              )
-            }
-          />
-          <div className="sm:col-span-3 rounded-md border p-3 text-sm">
-            <span className="text-muted-foreground">Saldo: </span>
-            <strong
-              className={
-                (equipmentBudget?.remaining ?? 0) < 0
-                  ? "text-destructive"
-                  : "text-foreground"
-              }
-            >
-              {equipmentBudget?.remaining ?? 0} pontos
-            </strong>
-            {(equipmentBudget?.remaining ?? 0) < 0 && (
-              <p className="mt-1 text-destructive">
-                O custo dos equipamentos excede a vantagem Equipment.
-              </p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </fieldset>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setFormOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving
+                  ? "Enviando imagem…"
+                  : editingId
+                    ? "Salvar item"
+                    : "Adicionar item"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
+const searchable = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("pt-BR")
+    .trim();
+
 function AssetRow({
   asset,
+  view,
   powerNames,
   alternateBaseName,
   onEdit,
@@ -810,9 +973,10 @@ function AssetRow({
   removeDisabled = false,
 }: {
   asset: CharacterAsset;
+  view: InventoryView;
   powerNames: ReadonlyMap<string, string>;
   alternateBaseName?: string;
-  onEdit: () => void;
+  onEdit: (trigger: HTMLElement) => void;
   onRemove: () => void;
   readOnly?: boolean;
   removeDisabled?: boolean;
@@ -822,25 +986,37 @@ function AssetRow({
   );
 
   return (
-    <article className="rounded-lg border p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="rounded-md bg-muted p-2" aria-hidden="true">
+    <article className={view === "cards" ? "rounded-md border p-3" : "p-3"}>
+      <div
+        className={
+          view === "cards"
+            ? "flex flex-wrap items-start gap-2"
+            : "flex flex-wrap items-center gap-2 md:grid md:grid-cols-[minmax(0,1fr)_5rem_8rem]"
+        }
+      >
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <InventoryImage
+            url={asset.imageUrl}
+            className={view === "cards" ? "size-14" : "size-9"}
+          >
             {asset.kind === "device" ? (
               <Cpu className="size-4" />
             ) : (
               <Wrench className="size-4" />
             )}
-          </div>
-          <div className="min-w-0">
-            <h3 className="truncate font-medium">{asset.name}</h3>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              {asset.kind === "device" ? "Device" : "Equipment"} ·{" "}
-              {asset.pointCost}{" "}
-              {asset.kind === "device" ? "PP" : "pontos de equipamento"}
-            </p>
+          </InventoryImage>
+          <div className="min-w-0 flex-1">
+            <h3 className="break-words text-sm font-medium">{asset.name}</h3>
+            {asset.notes && (
+              <p className="line-clamp-1 break-words text-xs text-muted-foreground">
+                {asset.notes}
+              </p>
+            )}
           </div>
         </div>
+        <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">
+          {asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
+        </span>
         {readOnly ? (
           <span className="shrink-0 rounded-full border px-2 py-1 text-xs text-muted-foreground">
             Gerenciado pela campanha
@@ -851,7 +1027,8 @@ function AssetRow({
               type="button"
               variant="ghost"
               size="icon"
-              onClick={onEdit}
+              className="size-11 md:size-9"
+              onClick={(event) => onEdit(event.currentTarget)}
               aria-label={`Editar ${asset.name}`}
             >
               <Pencil aria-hidden="true" />
@@ -860,6 +1037,7 @@ function AssetRow({
               type="button"
               variant="ghost"
               size="icon"
+              className="size-11 md:size-9"
               onClick={onRemove}
               disabled={removeDisabled}
               title={
@@ -874,53 +1052,68 @@ function AssetRow({
           </div>
         )}
       </div>
-      {asset.descriptors && asset.descriptors.length > 0 && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          {asset.descriptors.join(" · ")}
-        </p>
-      )}
-      {asset.profile?.kind === "vehicle" && (
-        <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-          <CarFront className="size-4" aria-hidden="true" />
-          Veículo · {asset.profile.size} · modos:{" "}
-          {asset.profile.speed.map((movement) => movement.mode).join(", ")}
-        </p>
-      )}
-      {asset.alternateVehicle && (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Veículo alternativo de{" "}
-          {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
-          {asset.alternateVehicle.fullPointCost} EP
-        </p>
-      )}
-      {asset.campaignVehicleCostShare && (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Cota de Equipment: {asset.campaignVehicleCostShare.contributionPoints}{" "}
-          de {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos ·
-          compartilhado com a campanha.
-        </p>
-      )}
-      {asset.campaignVehicleContribution && (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Contribuição de {asset.campaignVehicleContribution.contributionPoints}{" "}
-          pontos para {asset.name}.
-        </p>
-      )}
-      {asset.profile?.kind === "headquarters" && (
-        <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-          <Building2 className="size-4" aria-hidden="true" />
-          Quartel-general · {asset.profile.size} · Toughness{" "}
-          {asset.profile.toughness}
-        </p>
-      )}
-      {linkedPowers.length > 0 && (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Poderes: {linkedPowers.join(", ")}
-        </p>
-      )}
-      {asset.notes && (
-        <p className="mt-2 whitespace-pre-wrap text-sm">{asset.notes}</p>
-      )}
+      {asset.notes ||
+      asset.descriptors?.length ||
+      asset.profile ||
+      asset.alternateVehicle ||
+      linkedPowers.length ||
+      asset.campaignVehicleContribution ||
+      asset.campaignVehicleCostShare ? (
+        <details className="mt-1 pl-1">
+          <summary className="w-fit cursor-pointer py-1 text-xs text-muted-foreground">
+            Detalhes<span className="sr-only"> de {asset.name}</span>
+          </summary>
+          {asset.descriptors && asset.descriptors.length > 0 && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {asset.descriptors.join(" · ")}
+            </p>
+          )}
+          {asset.profile?.kind === "vehicle" && (
+            <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+              <CarFront className="size-4" aria-hidden="true" />
+              Veículo · {asset.profile.size} · modos:{" "}
+              {asset.profile.speed.map((movement) => movement.mode).join(", ")}
+            </p>
+          )}
+          {asset.alternateVehicle && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Veículo alternativo de{" "}
+              {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
+              {asset.alternateVehicle.fullPointCost} EP
+            </p>
+          )}
+          {asset.campaignVehicleCostShare && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Cota de equipamento:{" "}
+              {asset.campaignVehicleCostShare.contributionPoints} de{" "}
+              {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos ·
+              compartilhado com a campanha.
+            </p>
+          )}
+          {asset.campaignVehicleContribution && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Contribuição de{" "}
+              {asset.campaignVehicleContribution.contributionPoints} pontos para{" "}
+              {asset.name}.
+            </p>
+          )}
+          {asset.profile?.kind === "headquarters" && (
+            <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+              <Building2 className="size-4" aria-hidden="true" />
+              Quartel-general · {asset.profile.size} · Toughness{" "}
+              {asset.profile.toughness}
+            </p>
+          )}
+          {linkedPowers.length > 0 && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Poderes: {linkedPowers.join(", ")}
+            </p>
+          )}
+          {asset.notes && (
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm">{asset.notes}</p>
+          )}
+        </details>
+      ) : null}
     </article>
   );
 }
@@ -1225,17 +1418,6 @@ function VehicleNumberField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-    </div>
-  );
-}
-
-function BudgetMetric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-md border p-3">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
     </div>
   );
 }

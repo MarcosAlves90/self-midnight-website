@@ -122,6 +122,7 @@ export interface CampaignVehicleContribution {
 }
 
 export interface CharacterAsset {
+  imageUrl?: string;
   id: string;
   name: string;
   kind: CharacterAssetKind;

@@ -18,6 +18,7 @@ const dataImage = /^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+={0,2
 const folders: Readonly<Record<string, AccountMediaScope>> = {
   "midnight-blue/avatars": "avatar",
   "midnight-blue/characters": "character",
+  "midnight-blue/inventory": "inventory-item",
   "midnight-blue/powers": "shared-power",
 };
 

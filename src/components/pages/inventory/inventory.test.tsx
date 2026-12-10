@@ -84,18 +84,21 @@ vi.mock("@/contexts/CharacterSheetContext", () => ({
 import Inventory from "./inventory";
 
 describe("Inventory", () => {
-  it("renders the asset list, linked power and equipment ledger", () => {
+  it("renders compact grouped rows, details and equipment points without opening the form", () => {
     const markup = renderToStaticMarkup(<Inventory />);
     const source = readFileSync(
       new URL("./inventory.tsx", import.meta.url),
       "utf8",
     );
 
-    expect(markup).toContain("Bens registrados");
+    expect(markup).toContain("Equipamentos");
+    expect(markup).toContain("Dispositivos ligados a poderes");
+    expect(markup).toContain("Tabela");
+    expect(markup).toContain("Cards");
     expect(markup).toContain("Exotraje");
     expect(markup).toContain("Poderes: Rajada ígnea");
-    expect(markup).toContain("Orçamento de Equipment");
-    expect(markup).toContain('id="asset-name"');
+    expect(markup).toContain("0 de 10 pontos de equipamento usados");
+    expect(markup).not.toContain('id="asset-name"');
     expect(markup).toContain("Veículo");
     expect(markup).toContain("ground");
     expect(markup).toContain("Base da equipe");
