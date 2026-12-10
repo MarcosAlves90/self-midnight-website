@@ -93,3 +93,43 @@ it("validates the active alternate rather than the inactive primary before incre
   ] };
   expect(() => executeEnhancedTrait(alternate, session, 4, command, character)).toThrow(/Nível de Poder de um ataque direto/);
 });
+
+it("applies mixed increases and the linked reduction atomically and clears just that source", () => {
+  const { encounter, actor, session } = disarmFixture();
+  const original = JSON.stringify(actor.attributes);
+  const form = {
+    ...source("strength", "FOR", 3),
+    effectOptions: { [effectId]: { rank: 3, enhancedTraitRows: [
+      { traitId: "FOR", rank: 2, reductions: [{ traitId: "VIG", rank: 1 }] },
+      { traitId: "INTIMIDACAO", rank: 1, reductions: [] },
+    ] } },
+  };
+  const character = { ...actor, powers: [form, source("other", "PRE", 1)] };
+  const ready = executeEnhancedTrait(encounter, session, 4, activate, character);
+  const alongside = executeEnhancedTrait(ready.encounter, ready.session, 4, { ...activate, powerId: "other" }, character);
+  const restored = JSON.parse(JSON.stringify(alongside.session));
+  expect(getEnhancedTraitRank(restored, "actor", "ability", "FOR")).toBe(2);
+  expect(getEnhancedTraitRank(restored, "actor", "ability", "VIG")).toBe(-1);
+  expect(getEnhancedTraitRank(restored, "actor", "skill", "INTIMIDACAO")).toBe(1);
+  const ended = executeEnhancedTrait(alongside.encounter, restored, 4, { ...activate, operation: "end" }, character);
+  expect(getEnhancedTraitRank(ended.session, "actor", "ability", "FOR")).toBe(0);
+  expect(getEnhancedTraitRank(ended.session, "actor", "ability", "VIG")).toBe(0);
+  expect(getEnhancedTraitRank(ended.session, "actor", "skill", "INTIMIDACAO")).toBe(0);
+  expect(getEnhancedTraitRank(ended.session, "actor", "ability", "PRE")).toBe(1);
+  expect(JSON.stringify(character.attributes)).toBe(original);
+});
+
+it("does not automate an unadjudicated Limited condition", () => {
+  const { encounter, actor, session } = disarmFixture();
+  const form = {
+    ...source("strength", "FOR", 3),
+    modifiers: [{ id: "night", modifierId: "limitado", modifier: {
+      id: "limitado", name: "Limitado", type: "falha" as const, costPerRank: -1, description: "",
+    }, options: { enhancedTraitCondition: "Apenas à noite" } }],
+    effectOptions: { [effectId]: { rank: 3, enhancedTraitRows: [
+      { traitId: "FOR", rank: 3, reductions: [{ traitId: "VIG", rank: 1 }] },
+    ] } },
+  };
+  expect(() => executeEnhancedTrait(encounter, session, 4, activate, { ...actor, powers: [form] }))
+    .toThrow(/não está disponível/);
+});

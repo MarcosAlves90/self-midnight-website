@@ -89,13 +89,18 @@ onde o mínimo de 1 PP é aplicado.
 
 ## Situação no MidNight
 
-O editor atual não aceita, no mesmo efeito, selecionar características de
-categorias diferentes. Também há casos em que Diminuída é tratada como
-um desconto fixo de 1 PP, sem considerar qual valor foi perdido. A ativação
-automática em Mesas só atende ao subconjunto básico de Característica
-Aumentada; não presuma que a combinação com Limitado, Diminuída ou
-características de categorias diferentes seja aplicada no mapa. Esta
-documentação não muda regras, cálculos nem fichas existentes.
+Na ficha, use **Adicionar característica** para reunir aumentos de famílias
+diferentes. Cada linha é precificada separadamente. Use **Adicionar redução**
+na linha correspondente para vincular a perda a um único aumento. As fichas
+antigas sem uma perda identificada não recebem um novo desconto automático.
+
+Em Mesas, aumentos pessoais sustentados de habilidades, defesas e perícias
+comuns aplicam juntos os ganhos e as reduções vinculadas. Quando o poder
+termina, a ficha volta aos valores anteriores sem mudar os valores comprados.
+Vantagens, especialidades que exigem interpretação e efeitos modificados
+continuam manuais na Mesa. A condição de **Limitado** é registrada na ficha,
+mas nem a aceitação do desconto nem a condição durante o jogo são julgadas
+automaticamente.
 
 ## Fonte
 
