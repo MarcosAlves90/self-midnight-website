@@ -280,6 +280,7 @@ export interface EncounterDocument {
   title: string;
   participantUserIds: readonly string[];
   tabletop?: true;
+  hiddenFromOtherAdmins?: true;
   state: EncounterState;
   session?: SessionState;
   vehicleCollisionLedger?: Readonly<

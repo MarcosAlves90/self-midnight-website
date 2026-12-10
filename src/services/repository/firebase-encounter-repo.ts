@@ -133,6 +133,7 @@ function mapDocument(
         )
       : [],
     ...(data.tabletop === true ? { tabletop: true as const } : {}),
+    ...(data.tabletop === true && data.hiddenFromOtherAdmins === true ? { hiddenFromOtherAdmins: true as const } : {}),
     state: data.state as EncounterDocument["state"],
     ...(data.session === undefined
       ? {}

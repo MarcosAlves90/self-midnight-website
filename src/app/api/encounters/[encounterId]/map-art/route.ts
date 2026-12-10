@@ -5,14 +5,28 @@ import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
 import { artImages, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, minMapPointerInterval, parseMapArtCommand, placeStroke, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
+import { readPrivateTableAccess } from "../../private-table-access";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ encounterId: string }> };
 type Actor = NonNullable<Awaited<ReturnType<typeof verifyRequest>>>;
 
-function assertAccess(table: FirebaseFirestore.DocumentSnapshot, actor: Actor, write: boolean) {
+async function assertAccess(
+  db: FirebaseFirestore.Firestore,
+  transaction: FirebaseFirestore.Transaction,
+  table: FirebaseFirestore.DocumentSnapshot,
+  actor: Actor,
+  write: boolean,
+) {
   const data = table.data();
   if (data?.tabletop !== true || data.status !== "active") throw new EncounterRouteHttpError(404, "Mesa indisponível.");
+  const privateAccess = await readPrivateTableAccess(db, transaction, data, actor.uid);
+  if (privateAccess !== null) {
+    if (privateAccess === "unavailable" || (write && privateAccess !== "owner-gm")) {
+      throw new EncounterRouteHttpError(404, "Mesa indisponível.");
+    }
+    return;
+  }
   if (!actor.isAdministrator && (write || !Array.isArray(data.participantUserIds) || !data.participantUserIds.includes(actor.uid))) {
     throw new EncounterRouteHttpError(403, "Você não tem acesso a esta ferramenta.");
   }
@@ -63,7 +77,7 @@ export async function GET(request: Request, { params }: Context) {
     if (!id || !/^[a-zA-Z0-9-]{1,80}$/.test(id)) throw new EncounterRouteHttpError(404, "Imagem não encontrada.");
     const art = table.collection("mapArt");
     const image = await db.runTransaction(async (transaction) => {
-      assertAccess(await transaction.get(table), actor, false);
+      await assertAccess(db, transaction, await transaction.get(table), actor, false);
       const metadata = (await transaction.get(art.doc("image"))).data() as MapArtImage | MapArtImageManifest | undefined;
       if (!artImages(metadata).some((entry) => entry.id === id)) return undefined;
       const file = (await transaction.get(art.doc("imageFile-" + id))).data();
@@ -91,7 +105,8 @@ export async function POST(request: Request, { params }: Context) {
     const imageFile = art.doc("imageFile"), imageInfo = art.doc("image");
     const mime = request.headers.get("content-type")?.split(";")[0];
     if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp") {
-      assertAccess(await table.get(), actor, true);
+      await db.runTransaction(async transaction =>
+        assertAccess(db, transaction, await transaction.get(table), actor, true), { readOnly: true });
       const original = await readBody(request, maxMapImageBytes);
       let normalized;
       try {
@@ -105,7 +120,7 @@ export async function POST(request: Request, { params }: Context) {
       const id = randomUUID();
       await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
-        assertAccess(await transaction.get(table), actor, true);
+        await assertAccess(db, transaction, await transaction.get(table), actor, true);
         const metadata = (await transaction.get(imageInfo)).data() as MapArtImage | MapArtImageManifest | undefined;
         const images = artImages(metadata);
         if (images.length >= maxMapImages) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de imagens. Remova uma antes de adicionar outra.");
@@ -125,7 +140,7 @@ export async function POST(request: Request, { params }: Context) {
       if (!command) throw new EncounterRouteHttpError(400, "Comando de mapa inválido.");
       await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
-        assertAccess(await transaction.get(table), actor, true);
+        await assertAccess(db, transaction, await transaction.get(table), actor, true);
         switch (command.type) {
           case "pointer": {
             const last = (await transaction.get(pointer)).data()?.expiresAt ?? 0;

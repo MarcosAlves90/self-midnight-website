@@ -1,0 +1,28 @@
+import type { Firestore, Transaction } from "firebase-admin/firestore";
+import { resolveTableAccess, type TableAccess } from "@/modules/encounter-state/domain/table-access";
+import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
+import { TabletopError } from "@/services/repository/tabletop-roster";
+
+/** Null means this is not a private tabletop, so preserve its existing policy. */
+export async function readPrivateTableAccess(
+  db: Firestore,
+  transaction: Transaction,
+  table: FirebaseFirestore.DocumentData | undefined,
+  uid: string,
+): Promise<TableAccess | null> {
+  if (table?.tabletop !== true || table.hiddenFromOtherAdmins !== true) return null;
+
+  try {
+    const account = await assertEligibleTabletopAccount(db, transaction, uid);
+    return resolveTableAccess({
+      adminId: typeof table.adminId === "string" ? table.adminId : "",
+      participantUserIds: Array.isArray(table.participantUserIds)
+        ? table.participantUserIds.filter((value: unknown): value is string => typeof value === "string")
+        : [],
+      hiddenFromOtherAdmins: true,
+    }, { uid, isAdministrator: account.administrator, isEligible: true });
+  } catch (error) {
+    if (error instanceof TabletopError) return "unavailable";
+    throw error;
+  }
+}
