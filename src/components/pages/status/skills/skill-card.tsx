@@ -238,7 +238,7 @@ function SkillCard({
       className={`group hover:bg-muted/50 transition-colors border-b border-muted/20 last:border-0`}
     >
       <td
-        className={`px-1 align-middle border-l-2 sm:px-2 ${colorClasses.border}`}
+        className={`px-1 py-0.5 align-middle border-l-2 sm:px-2 ${colorClasses.border}`}
       >
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 sm:gap-x-2">
           <div className="flex min-w-0 items-center">
