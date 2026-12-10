@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
+import { getPieceDestinationStatus, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
 
 // Preserve the jsdom user agent in React after the shared Web Locks shim.
 vi.hoisted(() => {
@@ -29,6 +29,20 @@ const mount = (load = vi.fn(async () => options)) => {
 };
 
 describe("table piece tray", () => {
+  it("keeps availability provisional for a sheet without a known footprint", () => {
+    const destination = "Coluna 1, linha 2.";
+    const { props } = mount();
+    cleanup();
+    render(<TablePieceTray {...props} selected={options[0]} destinationLabel={destination}
+      destinationStatus={getPieceDestinationStatus(false)} />);
+    const liveText = screen.getByRole("status").textContent;
+    expect(liveText).toContain(destination);
+    expect(liveText).toContain("Posição a confirmar");
+    expect(liveText).not.toContain("Posição disponível");
+    expect(getPieceDestinationStatus(true)).toBe("Posição disponível.");
+    expect(getPieceDestinationStatus(false, "Esta posição está ocupada.")).toBe("Esta posição está ocupada.");
+  });
+
   it("starts closed at a narrow width, accent-folds expanded search, and keeps separate piece groups", async () => {
     const { load, onSelect } = mount();
     const toggle = screen.getByRole("button", { name: "Peças da mesa" });

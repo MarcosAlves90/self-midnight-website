@@ -60,7 +60,7 @@ import {
 } from "@/modules/encounter-state";
 import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
-import { TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
+import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -983,6 +983,9 @@ export function EncounterSpatialPosition({
     x: placementCell.column * MAP_CELL_FEET, y: placementCell.row * MAP_CELL_FEET,
   }, placingPiece.id) : undefined;
 
+  const knownFootprint = placingPiece !== undefined && Object.hasOwn(encounter.state.participants, placingPiece.id);
+  const destinationStatus = placementCell && placingPiece ? getPieceDestinationStatus(knownFootprint, previewError) : undefined;
+
   function clearPiecePlacement() {
     setPlacingPiece(undefined);
     setPlacementCell(undefined);
@@ -1700,7 +1703,7 @@ export function EncounterSpatialPosition({
           }}
         >
           {placingPiece && placementCell && (
-            <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : "border-primary bg-primary/20")}
+            <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : knownFootprint ? "border-primary bg-primary/20" : "border-dashed border-muted-foreground bg-muted/20")}
               style={{ left: visibleMap.originX + placementCell.column * visibleMap.cellSize,
                 top: visibleMap.originY + placementCell.row * visibleMap.cellSize,
                 width: visibleMap.cellSize, height: visibleMap.cellSize }} />
@@ -1874,7 +1877,8 @@ export function EncounterSpatialPosition({
           onSelect={selectTablePiece}
           selected={placingPiece}
           destinationLabel={placementCell && placingPiece ? "Coluna " + placementCell.column +
-            ", linha " + placementCell.row + ". " + (previewError ?? "Posição disponível.") : undefined}
+            ", linha " + placementCell.row + ". " : undefined}
+          destinationStatus={destinationStatus}
           error={placementError}
           onCancel={clearPiecePlacement}
           disabled={isApplying || placingBusy}
