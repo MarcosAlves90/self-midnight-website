@@ -129,6 +129,33 @@ it("never substitutes a different eligible target when the selected target is mi
   expect(onExecute).not.toHaveBeenCalled();
 });
 
+it("hides target attacks and stops an open attack after a synchronized stun", async () => {
+  const ready = { ...fixture(), tabletop: true };
+  const onExecute = vi.fn();
+  const onOpenAction = vi.fn();
+  const stunned = { ...ready, version: 4,
+    session: applySessionEvent(ready.session!, {
+      type: "apply-condition",
+      condition: { id: "stun", participantId: "actor", conditionId: "atordoado", label: "Atordoado", components: ["action"] },
+    }).state,
+  };
+  const view = render(<EncounterDamageAction encounter={ready} currentUserId="actor"
+    preferredTargetId="holder" onLoadOptions={async () => choices()} onExecute={onExecute} />);
+  expect(await screen.findByRole("button", { name: "Rolar ataque" })).toBeTruthy();
+  view.rerender(<EncounterDamageAction encounter={stunned} currentUserId="actor"
+    preferredTargetId="holder" onLoadOptions={async () => choices()} onExecute={onExecute} />);
+  expect(screen.queryByRole("button", { name: "Rolar ataque" })).toBeNull();
+  expect(screen.getByText(/Uma condição impede esta ficha de agir/)).toBeTruthy();
+  expect(onExecute).not.toHaveBeenCalled();
+  view.rerender(<EncounterSpatialPosition encounter={stunned} currentUserId="actor" isAdministrator={false}
+    isApplying={false} onApplyEvent={vi.fn()} onOpenAction={onOpenAction} allowDemoralize />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Ver Holder no mapa" }));
+  for (const name of ["Atacar", "Fintar", "Desmoralizar", "Causar Aflição", "Enfraquecer"]) {
+    expect(screen.queryByRole("menuitem", { name })).toBeNull();
+  }
+  expect(onOpenAction).not.toHaveBeenCalled();
+});
+
 it("prevents submitting a melee option when map positions are out of reach", async () => {
   const onExecute = vi.fn();
   const encounter = fixture();

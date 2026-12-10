@@ -1461,11 +1461,11 @@ export function EncounterSpatialPosition({
       !!actor?.characterId && !!participant.characterId &&
       participant.kind !== "object" && !participant.vehicleProfile &&
       encounter.session?.participants[participant.id]?.kind === "character" &&
+      getSessionActionRestriction(encounter.session, activeId) !== "stunned" &&
       (encounter.state.actionsByParticipant[activeId]?.standard ?? 0) > 0;
     const canTarget = canTargetFromPerspective && eligibleTurnActor === activeId;
     const socialActions: CardAction[] = [];
     if (onOpenAction && encounter.tabletop && canTargetFromPerspective && activeId && maneuverTurnActor === activeId && activeId !== participant.id &&
-        encounter.session && getSessionActionRestriction(encounter.session, activeId) !== "stunned" &&
         !encounter.state.interposeWindow) {
       const socialChoices = ["feint-target", ...(allowDemoralize ? ["demoralize-target" as const] : [])] as const;
       for (const id of socialChoices) socialActions.push({

@@ -1,5 +1,6 @@
 "use client";
 
+import { getSessionActionRestriction } from "@/modules/session-state";
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -296,8 +297,10 @@ export function EncounterDamageAction({
       ? 0
       : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
         0);
+  const mustSkipAction = !!encounter.session && actorParticipantId !== null &&
+    getSessionActionRestriction(encounter.session, actorParticipantId) === "stunned";
   const canAttack =
-    encounter.session !== undefined && isActiveUser && standardActions > 0;
+    encounter.session !== undefined && isActiveUser && standardActions > 0 && !mustSkipAction;
 
   const load = async () => {
     setLoadState("loading");
@@ -1261,7 +1264,7 @@ export function EncounterDamageAction({
           <p role="status" className="text-sm text-muted-foreground">Sua ficha não tem um ataque de Dano direto disponível.</p>
         ))}
         {!canAttack && !lastSummary && (
-          <p role="status" className="text-sm text-muted-foreground">Você precisa estar no seu turno e ter uma ação padrão disponível.</p>
+          <p role="status" className="text-sm text-muted-foreground">{mustSkipAction ? "Uma condição impede esta ficha de agir." : "Você precisa estar no seu turno e ter uma ação padrão disponível."}</p>
         )}
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
         {result && (
