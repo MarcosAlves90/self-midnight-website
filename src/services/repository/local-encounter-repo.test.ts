@@ -356,6 +356,24 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
+  it("rejects a second canvas reposition based on the same stale board", async () => {
+    const userId = "canvas-owner";
+    const characterId = await new LocalCharacterRepository(userId).saveCharacter(complicationCharacterData(userId));
+    const first = new LocalEncounterRepository("canvas-gm", true);
+    const second = new LocalEncounterRepository("canvas-gm", true);
+    const initial = await first.createEncounter({ title: "Canvas race", participants: [{ userId, characterId }] });
+    const participantId = initial.state.initiativeOrder[0]!;
+    const base = { type: "set-position" as const, participantId, expectedVersion: initial.version };
+    const outcomes = await Promise.allSettled([
+      first.applyEvent(initial.id, { ...base, position: { x: 5, y: 0 } }),
+      second.applyEvent(initial.id, { ...base, position: { x: 10, y: 0 } }),
+    ]);
+    const winner = outcomes.find((result) => result.status === "fulfilled");
+    const rejected = outcomes.find((result) => result.status === "rejected");
+    expect(winner?.value.version).toBe(initial.version + 1);
+    expect(rejected?.reason).toEqual(new Error("A mesa mudou. Selecione a peça novamente."));
+  });
+
   it("serializes competing GM teleports, debiting movement without granting a player control", async () => {
     const userId = "owner-teleporting";
     const characters = new LocalCharacterRepository(userId);
