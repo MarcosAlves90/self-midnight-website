@@ -346,6 +346,8 @@ export function usePowerBuilder(editingPower?: Power) {
     [
       alternatives,
       primaryArrangementName,
+      primaryArrangementDescriptors,
+      effectDescriptors,
       selectedEffects,
       selectedModifierInstances,
       effectOptions,
