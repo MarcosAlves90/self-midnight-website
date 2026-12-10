@@ -3,7 +3,7 @@ import { createEncounterDocument, type EncounterDocument } from "@/services/repo
 
 const mocks = vi.hoisted(() => ({
   profiles: new Map<string, Record<string, unknown>>(),
-  auth: new Map<string, { uid: string; disabled: boolean; customClaims?: { admin: boolean } }>(),
+  auth: new Map<string, { uid: string; disabled: boolean; displayName?: string; email?: string; customClaims?: { admin: boolean } }>(),
   rows: new Map<string, Record<string, unknown>>(),
   update: vi.fn(), lookup: vi.fn(), access: vi.fn(),
   read: vi.fn(),
@@ -11,7 +11,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/firebaseAdmin", () => {
   function collection(path: string) {
-    return { path, doc: (id: string) => {
+    const query = (cursor?: string, size?: number) => ({
+      path, cursor, size,
+      orderBy: () => query(cursor, size), select: () => query(cursor, size),
+      startAfter: (value: string) => query(value, size), limit: (value: number) => query(cursor, value),
+    });
+    return { ...query(), doc: (id: string) => {
       const key = path + "/" + id;
       return { id, path: key, collection: (child: string) => collection(key + "/" + child) };
     }};
@@ -21,9 +26,11 @@ vi.mock("@/lib/firebaseAdmin", () => {
       ? mocks.profiles.get(id) : mocks.rows.get(path);
     return { id, exists: data !== undefined, data: () => data };
   }
-  async function get(ref: { path: string; id?: string }) {
+  async function get(ref: { path: string; id?: string; cursor?: string; size?: number }) {
     mocks.read(ref.path);
     if (ref.id) return snapshot(ref.path, ref.id);
+    if (ref.path === "users") return { docs: [...mocks.profiles.keys()].sort().filter((id) => !ref.cursor || id > ref.cursor)
+      .slice(0, ref.size).map((id) => snapshot("users/" + id, id)) };
     const docs = Array.from(mocks.rows.keys()).filter((key) =>
       key.startsWith(ref.path + "/") && !key.slice(ref.path.length + 1).includes("/"))
       .map((key) => snapshot(key, key.split("/").at(-1)!));
@@ -33,6 +40,12 @@ vi.mock("@/lib/firebaseAdmin", () => {
     verifyIdToken: (token: string) => mocks.access(token),
     getAdminAuth: () => ({
       getUserByEmail: mocks.lookup,
+      listUsers: async (size: number, token?: string) => {
+        const offset = token ? Number(token) : 0;
+        if (!Number.isSafeInteger(offset)) throw { code: "auth/invalid-page-token" };
+        const accounts = [...mocks.auth.values()].sort((a, b) => a.uid.localeCompare(b.uid));
+        return { users: accounts.slice(offset, offset + size), pageToken: offset + size < accounts.length ? String(offset + size) : undefined };
+      },
       getUser: async (uid: string) => {
         const account = mocks.auth.get(uid);
         if (account) return account;
@@ -80,6 +93,64 @@ describe("GM account actions", () => {
       if (email === "guest@example.test") return mocks.auth.get("guest");
       throw { code: "auth/user-not-found" };
     });
+  });
+
+  it("lists eligible named site accounts without exposing email or hidden lifecycle details", async () => {
+    for (const [id, displayName] of [["active", "Álvaro"], ["locked", "Álvaro"], ["alias", "person@example.test"], ["missing", "Álvaro"]]) {
+      mocks.profiles.set(id, { displayName, email: "private@example.test", privateMarker: "secret" });
+      if (id !== "missing") mocks.auth.set(id, { uid: id, disabled: id === "locked" });
+    }
+    const command = { action: "directory", query: "alvaro" };
+    const response = await send("gm", command);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ accounts: [{ userId: "active", displayName: "Álvaro", identifier: expect.any(String), member: false }] });
+    const all = await (await send("gm", { ...command, query: "" })).json();
+    expect(all.accounts.map((entry: { userId: string }) => entry.userId).sort()).toEqual(["active", "alias", "gm", "guest"]);
+    expect(JSON.stringify(all)).not.toContain("@");
+    expect(await (await send("gm", { ...command, cursor: "bad/path" })).status).toBe(400);
+    expect(await (await send("gm", { ...command, cursor: "invalid" })).status).toBe(400);
+    expect(await (await send("guest", command)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("uses a cursor to reach additional eligible profiles without repeating previous results", async () => {
+    for (let i = 0; i < 18; i++) {
+      const id = "a" + String(i).padStart(2, "0");
+      mocks.profiles.set(id, { displayName: "Nome repetido" });
+      mocks.auth.set(id, { uid: id, disabled: false });
+    }
+    const request = { action: "directory", query: "nome" };
+    const first = await (await send("gm", request)).json();
+    const second = await (await send("gm", { ...request, cursor: first.nextCursor })).json();
+    expect(first.accounts).toHaveLength(12);
+    expect(second.accounts).toHaveLength(6);
+    expect(new Set([...first.accounts, ...second.accounts].map((entry) => entry.identifier)).size).toBe(18);
+    expect(second.nextCursor).toBeUndefined();
+  });
+
+  it("finds a name past the first Auth page on one search submission", async () => {
+    for (let i = 0; i < 14; i++) {
+      const uid = "a" + String(i).padStart(2, "0");
+      mocks.auth.set(uid, { uid, disabled: false, displayName: "Other player" });
+    }
+    mocks.auth.set("z", { uid: "z", disabled: false, displayName: "Álvaro Teste" });
+    const result = await (await send("gm", { action: "directory", query: "alvaro teste" })).json();
+    expect(result).toEqual({ accounts: [{ userId: "z", displayName: "Álvaro Teste", identifier: expect.any(String), member: false }] });
+  });
+
+  it("preserves continuation when the bounded search finds no match", async () => {
+    for (let i = 0; i < 50; i++) {
+      const uid = "a" + String(i).padStart(2, "0");
+      mocks.auth.set(uid, { uid, disabled: false, displayName: "Other player" });
+    }
+    mocks.auth.set("z", { uid: "z", disabled: false, displayName: "Somente na última página" });
+    const request = { action: "directory", query: "ultima pagina" };
+    const first = await (await send("gm", request)).json();
+    expect(first).toEqual({ accounts: [], nextCursor: "48" });
+    const next = await (await send("gm", { ...request, cursor: first.nextCursor })).json();
+    expect(next.accounts.map((entry: { userId: string }) => entry.userId)).toEqual(["z"]);
+    expect(next.nextCursor).toBeUndefined();
   });
 
   it("looks up exact account with minimal output, adds without a sheet, and never changes initiative", async () => {
@@ -186,9 +257,11 @@ describe("GM account actions", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
-  it("adds a real active Auth account even before it creates a profile", async () => {
+  it("finds by name and adds a live Auth account even before it creates a profile", async () => {
     mocks.profiles.delete("guest");
-    expect((await send("gm", lookup)).status).toBe(200);
+    mocks.auth.set("guest", { uid: "guest", disabled: false, displayName: "Regina Ávila", email: "guest@example.test" });
+    const directory = await (await send("gm", { action: "directory", query: "avila" })).json();
+    expect(directory).toEqual({ accounts: [{ userId: "guest", displayName: "Regina Ávila", identifier: expect.any(String), member: false }] });
     expect(await (await send("gm", add)).json()).toEqual({ added: true });
     expect(stored().participantUserIds).toEqual(["guest"]);
   });

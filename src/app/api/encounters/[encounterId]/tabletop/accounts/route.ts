@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter, normalizeIdentity } from "@/lib/mappers/character-mapper";
 import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, isTabletopAccountDocumentId, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
-import type { TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
+import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
 import { getAdvantageDefinition } from "@/modules/advantages/catalog";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { inviteToTabletop, TabletopError } from "@/services/repository/tabletop-roster";
@@ -13,12 +14,18 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
+  | { action: "directory"; query: string; cursor?: string }
   | { action: "add" | "sheets"; userId: string }
   | { action: "sheet"; userId: string; characterId: string };
 
 function parseInput(value: unknown): Input {
   if (typeof value !== "object" || !value || Array.isArray(value)) throw new TabletopError(400, "Consulta inválida.");
   const input = value as Record<string, unknown>, keys = Object.keys(input).length;
+  if (input.action === "directory" && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
+      typeof input.query === "string" && input.query.length <= 80 &&
+      (input.cursor === undefined || (typeof input.cursor === "string" && /^[\w+/=-]{1,2048}$/.test(input.cursor)))) {
+    return { action: "directory", query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
+  }
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
     const email = input.email.trim().toLowerCase();
     if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { action: "find", email };
@@ -58,6 +65,42 @@ function readOnlyView(account: Account, characterId: string, data: Record<string
   };
 }
 
+const DIRECTORY_PAGE_SIZE = 12;
+const MAX_EMPTY_SEARCH_PAGES = 4;
+const fold = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+
+async function listEligibleAccounts(
+  db: Firestore, tx: Transaction, input: Extract<Input, { action: "directory" }>, members: ReadonlySet<string>,
+): Promise<TabletopAccountDirectory> {
+  const needle = fold(input.query);
+  let cursor = input.cursor;
+  // Search past empty Auth pages without turning a single request into an unbounded account scan.
+  for (let scanned = 0; scanned < (needle ? MAX_EMPTY_SEARCH_PAGES : 1); scanned++) {
+    const { users, pageToken } = await getAdminAuth().listUsers(DIRECTORY_PAGE_SIZE, cursor).catch((error: { code?: string }) => {
+      if (error.code === "auth/invalid-page-token") throw new TabletopError(400, "Página de contas inválida.");
+      throw error;
+    });
+    const rows = await Promise.all(users.map(async ({ uid, disabled }) => {
+      if (disabled || !isTabletopAccountDocumentId(uid)) return null;
+      try {
+        const { userId, displayName, identifier } = await assertEligibleTabletopAccount(db, tx, uid);
+        const name = displayName.includes("@") ? "Conta do MidNight" : displayName;
+        return fold(name).includes(needle) ? { userId, displayName: name, identifier, member: members.has(userId) } : null;
+      } catch (error) {
+        if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
+        return null;
+      }
+    }));
+    const accounts = rows.filter((row) => row !== null);
+    if (accounts.length || !pageToken) {
+      accounts.sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR") || a.identifier.localeCompare(b.identifier));
+      return { accounts, ...(pageToken ? { nextCursor: pageToken } : {}) };
+    }
+    cursor = pageToken;
+  }
+  return { accounts: [], ...(cursor ? { nextCursor: cursor } : {}) };
+}
+
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function POST(request: Request, { params }: Context) {
@@ -79,6 +122,9 @@ export async function POST(request: Request, { params }: Context) {
       const currentActor = await assertEligibleTabletopAccount(db, transaction, actor.uid);
       if (!canManageEncounter(table, actor.uid, currentActor.administrator))
         throw new TabletopError(403, "Somente um mestre pode gerenciar participantes e consultar outras fichas.");
+
+      if (input.action === "directory")
+        return listEligibleAccounts(db, transaction, input, new Set([table.adminId, ...table.participantUserIds]));
 
       const resolveEmail = async (email: string) => {
         try { return (await getAdminAuth().getUserByEmail(email)).uid; }
