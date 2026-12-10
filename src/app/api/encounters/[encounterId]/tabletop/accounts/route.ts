@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { FieldPath, type Firestore, type Transaction } from "firebase-admin/firestore";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter, normalizeIdentity } from "@/lib/mappers/character-mapper";
 import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, isTabletopAccountDocumentId, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
@@ -23,7 +23,7 @@ function parseInput(value: unknown): Input {
   const input = value as Record<string, unknown>, keys = Object.keys(input).length;
   if (input.action === "directory" && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
       typeof input.query === "string" && input.query.length <= 80 &&
-      (input.cursor === undefined || isTabletopAccountDocumentId(input.cursor))) {
+      (input.cursor === undefined || (typeof input.cursor === "string" && /^[\w+/=-]{1,2048}$/.test(input.cursor)))) {
     return { action: "directory", query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
   }
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
@@ -65,36 +65,34 @@ function readOnlyView(account: Account, characterId: string, data: Record<string
   };
 }
 
-const SCAN_LIMIT = 60;
-const RESULT_LIMIT = 12;
+const DIRECTORY_PAGE_SIZE = 12;
 const fold = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
 async function listEligibleAccounts(
   db: Firestore, tx: Transaction, input: Extract<Input, { action: "directory" }>, members: ReadonlySet<string>,
 ): Promise<TabletopAccountDirectory> {
-  // Existing profiles have no normalized-name index. Keep each scan bounded and resumable.
-  let page = db.collection("users").orderBy(FieldPath.documentId()).select("displayName", "disabled");
-  if (input.cursor) page = page.startAfter(input.cursor);
-  const { docs } = await tx.get(page.limit(SCAN_LIMIT + 1));
+  // Auth is authoritative even when the site profile has not been created yet.
+  const { users, pageToken } = await getAdminAuth().listUsers(DIRECTORY_PAGE_SIZE, input.cursor).catch((error: { code?: string }) => {
+    if (error.code === "auth/invalid-page-token") throw new TabletopError(400, "Página de contas inválida.");
+    throw error;
+  });
   const needle = fold(input.query);
-  const accounts: TabletopAccountDirectory["accounts"] = [];
-  let examined = 0;
-  while (examined < Math.min(SCAN_LIMIT, docs.length) && accounts.length < RESULT_LIMIT) {
-    const row = docs[examined++];
-    const data = row.data();
-    const name = typeof data.displayName === "string" ? data.displayName.trim().slice(0, 80) : "";
-    // Directory projections never include contact addresses (even if stored as a display name).
-    if (!name || name.includes("@") || data.disabled === true || !fold(name).includes(needle)) continue;
+  const rows = await Promise.all(users.map(async ({ uid, disabled }) => {
+    if (disabled || !isTabletopAccountDocumentId(uid)) return null;
     try {
-      const { userId, displayName, identifier } = await assertEligibleTabletopAccount(db, tx, row.id);
-      if (displayName.includes("@")) continue;
-      accounts.push({ userId, displayName, identifier, member: members.has(userId) });
+      const { userId, displayName, identifier } = await assertEligibleTabletopAccount(db, tx, uid);
+      // Use a safe label even when the account has no suitable public name.
+      const name = displayName.includes("@") ? "Conta do MidNight" : displayName;
+      if (!fold(name).includes(needle)) return null;
+      return { userId, displayName: name, identifier, member: members.has(userId) };
     } catch (error) {
       if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
+      return null;
     }
-  }
+  }));
+  const accounts = rows.filter((row) => row !== null);
   accounts.sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR") || a.identifier.localeCompare(b.identifier));
-  return { accounts, ...(examined && examined < docs.length ? { nextCursor: docs[examined - 1].id } : {}) };
+  return { accounts, ...(pageToken ? { nextCursor: pageToken } : {}) };
 }
 
 const headers = { "Cache-Control": "private, no-store" };

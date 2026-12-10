@@ -3,7 +3,7 @@ import { createEncounterDocument, type EncounterDocument } from "@/services/repo
 
 const mocks = vi.hoisted(() => ({
   profiles: new Map<string, Record<string, unknown>>(),
-  auth: new Map<string, { uid: string; disabled: boolean; customClaims?: { admin: boolean } }>(),
+  auth: new Map<string, { uid: string; disabled: boolean; displayName?: string; email?: string; customClaims?: { admin: boolean } }>(),
   rows: new Map<string, Record<string, unknown>>(),
   update: vi.fn(), lookup: vi.fn(), access: vi.fn(),
   read: vi.fn(),
@@ -40,6 +40,12 @@ vi.mock("@/lib/firebaseAdmin", () => {
     verifyIdToken: (token: string) => mocks.access(token),
     getAdminAuth: () => ({
       getUserByEmail: mocks.lookup,
+      listUsers: async (size: number, token?: string) => {
+        const offset = token ? Number(token) : 0;
+        if (!Number.isSafeInteger(offset)) throw { code: "auth/invalid-page-token" };
+        const accounts = [...mocks.auth.values()].sort((a, b) => a.uid.localeCompare(b.uid));
+        return { users: accounts.slice(offset, offset + size), pageToken: offset + size < accounts.length ? String(offset + size) : undefined };
+      },
       getUser: async (uid: string) => {
         const account = mocks.auth.get(uid);
         if (account) return account;
@@ -100,8 +106,10 @@ describe("GM account actions", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ accounts: [{ userId: "active", displayName: "Álvaro", identifier: expect.any(String), member: false }] });
     const all = await (await send("gm", { ...command, query: "" })).json();
-    expect(all.accounts.map((entry: { userId: string }) => entry.userId)).toEqual(["active", "guest"]);
+    expect(all.accounts.map((entry: { userId: string }) => entry.userId).sort()).toEqual(["active", "alias", "gm", "guest"]);
+    expect(JSON.stringify(all)).not.toContain("@");
     expect(await (await send("gm", { ...command, cursor: "bad/path" })).status).toBe(400);
+    expect(await (await send("gm", { ...command, cursor: "invalid" })).status).toBe(400);
     expect(await (await send("guest", command)).status).toBe(403);
     expect(mocks.update).not.toHaveBeenCalled();
   });
@@ -225,9 +233,11 @@ describe("GM account actions", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
-  it("adds a real active Auth account even before it creates a profile", async () => {
+  it("finds by name and adds a live Auth account even before it creates a profile", async () => {
     mocks.profiles.delete("guest");
-    expect((await send("gm", lookup)).status).toBe(200);
+    mocks.auth.set("guest", { uid: "guest", disabled: false, displayName: "Regina Ávila", email: "guest@example.test" });
+    const directory = await (await send("gm", { action: "directory", query: "avila" })).json();
+    expect(directory).toEqual({ accounts: [{ userId: "guest", displayName: "Regina Ávila", identifier: expect.any(String), member: false }] });
     expect(await (await send("gm", add)).json()).toEqual({ added: true });
     expect(stored().participantUserIds).toEqual(["guest"]);
   });
