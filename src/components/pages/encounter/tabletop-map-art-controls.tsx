@@ -1,5 +1,5 @@
 "use client";
-import { Crosshair, ImagePlus, Pencil, X } from "lucide-react";
+import { Crosshair, ImagePlus, MousePointer2, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,7 +7,7 @@ import { maxMapImageBytes } from "@/lib/tabletop-map-art";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import styles from "./encounter-tabletop.module.css";
 
-export type MapArtTool = "draw" | "pointer" | "edit" | null;
+export type MapArtTool = "draw" | "pointer" | null;
 
 async function prepareMapImage(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
@@ -70,9 +70,14 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
 
   return (
     <div className={styles.toolSurface} role="group" aria-label="Desenho e imagem do mapa">
-      <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 78 320" preserveAspectRatio="none">
-        <path fill="currentColor" stroke="var(--border)" strokeWidth="1" vectorEffect="non-scaling-stroke" d="M78 0C78 18 65 32 47 32H29C13 32 0 45 0 63V257C0 275 13 288 29 288H47C65 288 78 302 78 320" />
+      <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 68 280" preserveAspectRatio="none">
+        <path fill="currentColor" d="M68 0C68 14 57 24 43 24H25C11 24 0 35 0 50V230C0 245 11 256 25 256H43C57 256 68 266 68 280" />
       </svg>
+      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="cursor"
+        aria-label="Cursor" title="Cursor: selecione peças, imagens e desenhos ou arraste o mapa" aria-pressed={tool === null}
+        onClick={() => toggle(null)}>
+        <span className={styles.toolIcon} aria-hidden="true"><MousePointer2 /></span><span aria-hidden="true">Cursor</span>
+      </Button>
       <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="pointer"
         aria-label="Ponteiro" title="Ponteiro" aria-pressed={tool === "pointer"} disabled={disabled || !!busy} onClick={() => toggle("pointer")}>
         <span className={styles.toolIcon} aria-hidden="true"><Crosshair /></span><span aria-hidden="true">Ponteiro</span>
@@ -83,15 +88,12 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="image" data-art-editing={tool === "edit" || undefined} disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
+          <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="image" disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
             <span className={styles.toolIcon} aria-hidden="true"><ImagePlus /></span><span aria-hidden="true">Imagem</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="left" collisionPadding={8}>
           <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
-          <DropdownMenuItem className="min-h-11" disabled={disabled} onSelect={() => toggle("edit")}>
-            {tool === "edit" ? "Sair da edição de elementos" : "Editar desenhos e imagens"}
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <input type="file" ref={fileInput} hidden accept="image/jpeg,image/png,image/webp" aria-label="Arquivo da imagem do mapa" onChange={(event) => {

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
-import { EditableMapArt } from "./tabletop-map-art-object";
+import { EditableMapArt, type MapArtPointerOwnership } from "./tabletop-map-art-object";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 
 export type MapArtView = { originX: number; originY: number; cellSize: number; viewport?: { width: number; height: number } };
@@ -20,17 +20,17 @@ function useMapArt<T>(tableId: string, id: Parameters<typeof watchMapArt>[1]) {
   return value?.tableId === tableId ? value.data : undefined;
 }
 
-export function MapArtBackdrop({ tableId, view, editing = false, selected, select }: {
-  tableId: string; view: MapArtView; editing?: boolean; selected?: string; select?: (id: string) => void;
+export function MapArtBackdrop({ tableId, view, editing = false, selected, select, pointerOwnership }: {
+  tableId: string; view: MapArtView; editing?: boolean; selected?: string; select?: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
 }) {
   const metadata = useMapArt<MapArtImage | MapArtImageManifest>(tableId, "image");
   return <>{artImages(metadata).map((image) => <MapArtImageAsset key={image.id}
-    tableId={tableId} view={view} image={image} editing={editing} selected={selected === image.id}
+    tableId={tableId} view={view} image={image} editing={editing} selected={selected === image.id} pointerOwnership={pointerOwnership}
     select={() => select?.(image.id)} />)}</>;
 }
 
-function MapArtImageAsset({ tableId, view, image, editing, selected, select }: {
-  tableId: string; view: MapArtView; image: MapArtImage; editing: boolean; selected: boolean; select: () => void;
+function MapArtImageAsset({ tableId, view, image, editing, selected, select, pointerOwnership }: {
+  tableId: string; view: MapArtView; image: MapArtImage; editing: boolean; selected: boolean; select: () => void; pointerOwnership?: MapArtPointerOwnership;
 }) {
   const [source, setSource] = useState<{ tableId: string; id: string; url: string; aspect: number }>();
   const [failure, setFailure] = useState<string>();
@@ -77,7 +77,7 @@ function MapArtImageAsset({ tableId, view, image, editing, selected, select }: {
 
   return <>
     {display && <EditableMapArt tableId={tableId} view={view} frame={imageFrame(image)} editing={editing} selected={selected}
-      select={select} target={{ kind: "image", id: image.id, revision: image.revision ?? 0 }}>
+      select={select} pointerOwnership={pointerOwnership} target={{ kind: "image", id: image.id, revision: image.revision ?? 0 }}>
       {({ x, y, width, height }) => <div aria-hidden="true" data-map-art-image="true" className="pointer-events-none absolute bg-contain bg-no-repeat"
         style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
           width: width * view.cellSize, height: height * view.cellSize, backgroundImage: "url(" + display.url + ")" }} />}
@@ -96,9 +96,9 @@ function toPolyline(points: MapArtPoint[]) {
   return points.map(({ x, y }) => x + "," + y).join(" ");
 }
 
-export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }: {
+export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, selected, select, pointerOwnership }: {
   tableId: string; view: MapArtView; tool: MapArtTool; stopTool: () => void;
-  selected?: string; select?: (id: string) => void;
+  editing?: boolean; selected?: string; select?: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
 }) {
   const drawing = useMapArt<{ strokes: MapArtStroke[] }>(tableId, "drawing");
   const marker = useMapArt<MapArtPointer>(tableId, "pointer");
@@ -220,14 +220,17 @@ export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }:
   return <>
     {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
       target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} frame={strokeFrame(stroke)}
-      editing={tool === "edit"} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
-      {({ x, y, width, height }) => <svg aria-hidden="true" data-map-art-marks="true"
+      editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
+      {({ x, y, width, height }, showMenu) => <svg aria-hidden="true" data-map-art-marks="true"
         className="pointer-events-none absolute z-10 overflow-visible" fill="none"
         viewBox={`${raw.x} ${raw.y} ${raw.width} ${raw.height}`}
         style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
           width: width * view.cellSize, height: height * view.cellSize }}>
         <polyline points={coordinates} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" className="stroke-primary" />
+        {editing && <polyline points={coordinates} stroke="transparent" strokeWidth={Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
+          className="cursor-grab" onContextMenu={showMenu} />}
       </svg>}
     </EditableMapArt>)}
     {(preview?.length || awaitingStroke || activePointer) ? (

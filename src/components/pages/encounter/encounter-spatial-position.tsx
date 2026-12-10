@@ -1,5 +1,6 @@
 "use client";
 
+import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { canOpenMapGrab } from "./encounter-grab-action";
@@ -664,6 +665,7 @@ export function EncounterSpatialPosition({
   const [placingPiece, setPlacingPiece] = useState<TablePiece & { expectedVersion: number }>();
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
+  const canSelectMapArt = isGm && !placingPiece && mapArt?.tool === null;
   const activeMapTool = !placingPiece && (mapArt?.tool === "draw" || mapArt?.tool === "pointer") ? mapArt.tool : null;
   const [placingBusy, setPlacingBusy] = useState(false);
   const [placementFeedback, setPlacementFeedback] = useState<string>();
@@ -699,8 +701,19 @@ export function EncounterSpatialPosition({
     startY: number;
     offsetX: number;
     offsetY: number;
+    artKey?: string;
+    travelled: boolean;
   } | null>(null);
   const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
+  const artPointer = useRef<number | null>(null);
+  const artPointerOwnership = useMemo<MapArtPointerOwnership>(() => ({
+    claim(pointerId) {
+      if (artPointer.current !== null || panRef.current || tokenDragRef.current) return null;
+      artPointer.current = pointerId;
+      return () => { if (artPointer.current === pointerId) artPointer.current = null; };
+    },
+    hasOwner: () => artPointer.current !== null,
+  }), []);
   const panFrame = useRef<number | null>(null);
   const pendingPan = useRef<Pick<MapCamera, "offsetX" | "offsetY"> | null>(null);
   useEffect(() => () => {
@@ -843,6 +856,8 @@ export function EncounterSpatialPosition({
   }, []);
 
   const selectParticipant = (participantId: string, remoteVehicle = false) => {
+    if (artPointerOwnership.hasOwner()) return;
+    setSelectedArt(undefined);
     setSelectedParticipantId(participantId);
     setRemoteVehicleSelected(remoteVehicle);
     if (isGm || canPlay(encounter.state.participants[participantId])) {
@@ -959,14 +974,19 @@ export function EncounterSpatialPosition({
     });
   }
 
+  const mapArtKey = (target: EventTarget | null) => target instanceof Element
+    ? target.closest("[data-art-select-key]")?.getAttribute("data-art-select-key") ?? undefined
+    : undefined;
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       offsetX: camera.offsetX,
       offsetY: camera.offsetY,
+      artKey: canSelectMapArt ? mapArtKey(event.target) : undefined,
+      travelled: false,
     };
     setIsPanning(true);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -976,7 +996,7 @@ export function EncounterSpatialPosition({
     event: ReactPointerEvent<HTMLButtonElement>,
     participantId: string,
   ) => {
-    if (activeMapTool || panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
+    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
     const participant = encounter.state.participants[participantId];
     if (!participant) return;
     const startCell = participant.position
@@ -1027,6 +1047,8 @@ export function EncounterSpatialPosition({
 
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) >= 4) pan.travelled = true;
+    if (pan.artKey && !pan.travelled) return;
     pendingPan.current = {
       offsetX: pan.offsetX + event.clientX - pan.startX,
       offsetY: pan.offsetY + event.clientY - pan.startY,
@@ -1099,6 +1121,14 @@ export function EncounterSpatialPosition({
       }
       return;
     }
+    const pan = panRef.current;
+    if (canSelectMapArt && pan?.pointerId === event.pointerId && !pan.travelled &&
+        Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) < 4) {
+      const viewport = viewportRef.current;
+      const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+      const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
+      setSelectedArt(key && key === pan.artKey ? { table: encounter.id, key } : undefined);
+    }
     stopPanning(event.pointerId);
   };
 
@@ -1112,7 +1142,7 @@ export function EncounterSpatialPosition({
 
   const handleWheel = useCallback((event: WheelEvent) => {
     if (!event.ctrlKey && !event.metaKey) return;
-    if (activeMapTool) {
+    if (activeMapTool || artPointerOwnership.hasOwner()) {
       event.preventDefault();
       return;
     }
@@ -1141,7 +1171,7 @@ export function EncounterSpatialPosition({
           pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
       };
     });
-  }, [activeMapTool, flushPan]);
+  }, [activeMapTool, artPointerOwnership, flushPan]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -1165,7 +1195,7 @@ export function EncounterSpatialPosition({
   };
 
   const handleMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (mapArt?.tool === "edit" && event.key === "Escape" && !event.defaultPrevented) {
+    if (mapArt && canSelectMapArt && selectedArt?.table === encounter.id && event.key === "Escape" && !event.defaultPrevented) {
       const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
       if (!insidePopup) {
         event.preventDefault();
@@ -1175,7 +1205,7 @@ export function EncounterSpatialPosition({
       }
     }
     if (
-      activeMapTool ||
+      activeMapTool || artPointerOwnership.hasOwner() ||
       event.target !== event.currentTarget ||
       event.ctrlKey ||
       event.metaKey ||
@@ -1692,7 +1722,7 @@ export function EncounterSpatialPosition({
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
-        {mapArt && <MapArtBackdrop tableId={encounter.id} view={artView} editing={isGm && !placingPiece && mapArt.tool === "edit"}
+        {mapArt && <MapArtBackdrop tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
           selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
           select={(id) => setSelectedArt({ table: encounter.id, key: "image:" + id })} />}
         <div
@@ -1707,7 +1737,7 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
-          {mapArt && <MapArtMarks tableId={encounter.id} view={artView} tool={isGm ? (activeMapTool ?? (!placingPiece && mapArt.tool === "edit" ? "edit" : null)) : null} stopTool={mapArt.stopTool}
+          {mapArt && <MapArtMarks tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (

@@ -2127,7 +2127,7 @@ export function EncounterLiveConsole({
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
             mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, stopTool: () => {
-              const label = mapArtTool === "draw" ? "Lápis" : mapArtTool === "edit" ? "Imagem e desenhos" : "Ponteiro";
+              const label = mapArtTool === "draw" ? "Lápis" : mapArtTool === "pointer" ? "Ponteiro" : "Cursor";
               setMapArtTool(null);
               mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
             } } : undefined}
