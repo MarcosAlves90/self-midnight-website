@@ -143,8 +143,27 @@
   inset: auto var(--tabletop-gutter) var(--tabletop-bottom) auto;
 }
 
+.selectionDock {
+  position: absolute;
+  inset: 4.25rem var(--tabletop-gutter) auto auto;
+  pointer-events: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 26%);
+}
+
+.selectionDock:empty {
+  display: none;
+}
+
+.selectionDock > div {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+
 .piecesDock {
-  inset: auto 16.75rem var(--tabletop-bottom) 4.625rem;
+  inset: auto 14rem var(--tabletop-bottom) 4.625rem;
   max-width: 36rem;
   margin-inline: auto;
 }
@@ -177,7 +196,7 @@
 
 @container (min-width: 62rem) {
   .piecesDock {
-    inset-inline-start: 16.75rem;
+    inset-inline-start: 14rem;
   }
 }
 

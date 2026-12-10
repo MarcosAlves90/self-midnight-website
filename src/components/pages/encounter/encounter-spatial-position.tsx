@@ -1766,12 +1766,14 @@ export function EncounterSpatialPosition({
             aria-expanded={mapSettingsControl.open} onClick={mapSettingsControl.toggle}>
             <SlidersHorizontal className="size-4" aria-hidden="true" />
           </Button>}
-          <div ref={setActionDock} className="contents" />
+          {!underFloatingControls && <div ref={setActionDock} className="contents" />}
           {!underFloatingControls && <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
             <Move className="size-3" aria-hidden="true" /> Arraste para mover · Ctrl/Cmd + roda para zoom
           </span>}
         </div>
 
+        {underFloatingControls && <div ref={setActionDock} className={tabletopStyles.selectionDock}
+          data-map-control="true" data-tabletop-zone="selection" />}
         <EncounterMapSettings dock={settingsDock}>
           <div className="space-y-4 p-3">
             {validationError && (
