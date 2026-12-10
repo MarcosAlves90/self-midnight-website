@@ -77,29 +77,32 @@ export function TablePieceTray({
   }, [source, isVisible, revision, attempt]);
   const [accountEmail, setAccountEmail] = useState("");
   const [accountResult, setAccountResult] = useState<{ source: TablePieceSource; owner: string; pieces: readonly TablePiece[] }>();
-  const [accountError, setAccountError] = useState("");
-  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountProgress, setAccountProgress] = useState<{ source: TablePieceSource; phase: "loading" | "error"; message?: string }>();
+  const currentProgress = source && accountProgress?.source === source ? accountProgress : undefined;
+  const accountBusy = currentProgress?.phase === "loading";
   const request = useRef(0);
   useEffect(() => () => { request.current++; }, [source]);
   const activeAccount = source && accountResult?.source === source ? accountResult : undefined;
   const resetAccount = () => {
     request.current++;
     setAccountResult(undefined);
-    setAccountError("");
-    setAccountBusy(false);
+    setAccountProgress(undefined);
   };
   const lookupAccount = async () => {
     if (!source?.lookupAccount) return;
     resetAccount();
     const sequence = request.current;
-    setAccountBusy(true);
+    setAccountProgress({ source, phase: "loading" });
     try {
       const response = await source.lookupAccount(accountEmail.trim());
-      if (request.current === sequence) setAccountResult({ source, ...response });
+      if (request.current === sequence) {
+        setAccountResult({ source, ...response });
+        setAccountProgress(undefined);
+      }
     } catch (cause) {
-      if (request.current === sequence) setAccountError(cause instanceof Error ? cause.message : "Não foi possível buscar a conta.");
-    } finally {
-      if (request.current === sequence) setAccountBusy(false);
+      if (request.current === sequence) setAccountProgress({
+        source, phase: "error", message: cause instanceof Error ? cause.message : "Não foi possível buscar a conta.",
+      });
     }
   };
   const display = isVisible ? "block" : "hidden";
@@ -160,7 +163,7 @@ export function TablePieceTray({
               <Button type="submit" variant="secondary" className="min-h-11" disabled={accountBusy || disabled}>Buscar conta</Button>
             </form>
             {accountBusy && <p role="status" className="text-xs">Buscando fichas da conta.</p>}
-            {accountError && <p role="alert" className="text-xs text-red-300">{accountError}</p>}
+            {currentProgress?.phase === "error" && <p role="alert" className="text-xs text-red-300">{currentProgress.message}</p>}
             {activeAccount && <div className="flex flex-wrap items-center justify-between gap-1">
               <p role="status" className="text-xs text-muted-foreground break-all">
                 {activeAccount.pieces.length ? "Fichas de " + activeAccount.owner : "Nenhuma ficha disponível para " + activeAccount.owner}
