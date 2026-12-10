@@ -2314,4 +2314,16 @@ it("reconciles over-cap surviving traits on hosted turn expiry and authorized re
   expect(getEnhancedTraitRank(persisted, "actor", "defense", "APARAR")).toBe(0);
   expect(getEnhancedTraitRank(persisted, "actor", "ability", "VIG")).toBe(0);
   expect(getEnhancedTraitRank(persisted, "actor", "ability", "INT")).toBe(1);
+
+  // Replay a raw stale session against the persisted completed-turn ledger.
+  const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+  adminFirestore.setStoredDocument({ ...patch, id: "encounter-1", adminId: "gm",
+    participantUserIds: ["actor", "holder"], status: "active", tabletop: true, session: stale,
+    createdAt: new Date(), updatedAt: new Date(), title: "Trait expiry" });
+  const response = await read();
+  expect(response.status).toBe(200);
+  const replayed = (await response.json()).encounter.session;
+  expect(getEnhancedTraitRank(replayed, "actor", "ability", "VIG")).toBe(0);
+  expect(getEnhancedTraitRank(replayed, "actor", "defense", "APARAR")).toBe(0);
+  expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
 });

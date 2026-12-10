@@ -86,6 +86,7 @@ export function reconcileSessionEnhancedTraits(
   session: SessionState, options: {
     currentRound: number;
     completedOwnTurn?: { participantId: string; round: number };
+    completedTurnRounds?: Readonly<Record<string, number>>;
     suppressions?: readonly NullifySuppression[];
   },
 ): SessionState {
@@ -93,10 +94,11 @@ export function reconcileSessionEnhancedTraits(
   for (const [actorId, row] of Object.entries(session.participants)) {
     if (row.kind !== "character" || !row.activeEnhancedTraits?.length) continue;
     const keep = row.activeEnhancedTraits.filter((source) => {
-      const completedRound = options.completedOwnTurn?.participantId === actorId ? options.completedOwnTurn.round : undefined;
+      const completedRound = Math.max(options.completedTurnRounds?.[actorId] ?? 0,
+        options.completedOwnTurn?.participantId === actorId ? options.completedOwnTurn.round : 0);
       return Number.isSafeInteger(source.maintainedRound) && source.maintainedRound > 0 &&
         options.currentRound >= source.maintainedRound && options.currentRound <= source.maintainedRound + 1 &&
-        (completedRound === undefined || completedRound <= source.maintainedRound) &&
+        completedRound <= source.maintainedRound &&
         canSustainEnhancedTrait(session, actorId, source.powerId, options.suppressions);
     });
     if (keep.length !== row.activeEnhancedTraits.length) next = setEnhancedTraitSources(next, actorId, keep);

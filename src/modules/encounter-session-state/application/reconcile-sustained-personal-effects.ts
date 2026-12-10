@@ -42,7 +42,8 @@ export function rehydrateEnhancedTraits(
   loadSheet: (participantId: string) => CharacterDocument | null,
 ) {
   if (!Object.values(session.participants).some((row) => row.activeEnhancedTraits?.length)) return session;
-  const options = { currentRound: encounter.round, suppressions: encounter.nullifySuppressions };
+  const options = { currentRound: encounter.round, suppressions: encounter.nullifySuppressions,
+    completedTurnRounds: encounter.completedTurnRoundByParticipant };
   let settled = reconcileSessionEnhancedTraits(reconcileSessionPersonalSize(session, options), options);
   for (const [id, row] of Object.entries(settled.participants)) {
     if (!row.activeEnhancedTraits?.length) continue;
