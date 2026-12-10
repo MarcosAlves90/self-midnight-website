@@ -1300,41 +1300,6 @@ export function EncounterLiveConsole({
     >
       <div className={styles.floatingDock} data-encounter-controls="true">
         <div className={styles.topbar} role="group" aria-label="Controles da mesa">
-          <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
-            {onViewTableList && <div className={styles.controlGroup}>
-              <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
-                onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
-                <Layers aria-hidden="true" /><span className={styles.controlLabel}>Mesas</span>
-              </Button>
-            </div>}
-          {(tabletopInventory || hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
-            <div className={styles.controlGroup}>
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button ref={sceneMenuRef} type="button" variant="ghost" className={styles.dockButton} aria-label="Cena" title="Cena">
-                    <Shapes aria-hidden="true" /> <span className={styles.controlLabel}>Cena</span> <ChevronDown aria-hidden="true" className="size-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
-                  className="data-[state=closed]:animate-none">
-                  {tabletopInventory && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("inventory"))}>
-                    <Package aria-hidden="true" /> Itens da mesa
-                  </DropdownMenuItem>}
-                  {(hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
-                    <DropdownMenuItem className="min-h-11" disabled={isApplying} onSelect={() => handoffMenu(() => {
-                      actionReturnRef.current = sceneMenuRef.current;
-                      setActionTargetId(undefined);
-                      setActionTurn(undefined);
-                      setOpenAction("vehicle-tools");
-                    })}>
-                      <Car aria-hidden="true" /> Veículos
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-          </div>
           <div className={styles.roomControls} role="group" aria-label="Pessoas e atividade" data-tabletop-zone="room">
             {tabletopRoster && (
               <div className={styles.controlGroup}>
@@ -1427,6 +1392,41 @@ export function EncounterLiveConsole({
                 isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
               </section>}
             </details>
+          </div>
+          <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
+            {onViewTableList && <div className={styles.controlGroup}>
+              <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
+                onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
+                <Layers aria-hidden="true" /><span className={styles.controlLabel}>Mesas</span>
+              </Button>
+            </div>}
+          {(tabletopInventory || hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
+            <div className={styles.controlGroup}>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button ref={sceneMenuRef} type="button" variant="ghost" className={styles.dockButton} aria-label="Cena" title="Cena">
+                    <Shapes aria-hidden="true" /> <span className={styles.controlLabel}>Cena</span> <ChevronDown aria-hidden="true" className="size-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+                  className="data-[state=closed]:animate-none">
+                  {tabletopInventory && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("inventory"))}>
+                    <Package aria-hidden="true" /> Itens da mesa
+                  </DropdownMenuItem>}
+                  {(hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
+                    <DropdownMenuItem className="min-h-11" disabled={isApplying} onSelect={() => handoffMenu(() => {
+                      actionReturnRef.current = sceneMenuRef.current;
+                      setActionTargetId(undefined);
+                      setActionTurn(undefined);
+                      setOpenAction("vehicle-tools");
+                    })}>
+                      <Car aria-hidden="true" /> Veículos
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
           </div>
         </div>
         <div className={styles.sceneRail} data-tabletop-zone="scene">
