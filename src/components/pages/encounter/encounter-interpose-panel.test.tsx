@@ -7,7 +7,7 @@ vi.hoisted(() => {
 });
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
-import type { InterposeWindow } from "@/modules/encounter-session-state/application/interpose-damage";
+import { EFFECTS } from "@/lib/powers/effects";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterInterposePanel } from "./encounter-interpose-panel";
 
@@ -15,10 +15,21 @@ afterEach(cleanup);
 
 function activeWindow(): EncounterDocument {
   const { encounter: state, session } = disarmFixture();
+  const effect = EFFECTS.find(({ id }) => id === "dano")!;
   state.interposeWindow = {
     id: "window", round: state.round, eligibleIds: ["holder"],
-    hit: { actorId: "actor", targetId: "actor", attackTotal: 17 },
-  } as InterposeWindow;
+    hit: {
+      actorId: "actor", targetId: "protected", powerId: "strike", effectId: effect.id,
+      attackTotal: 17, defenseClass: 12, outcome: "hit", criticalHit: false,
+      target: { damage: 0, damageResistancePenalty: 0, conditions: [] },
+    },
+    use: {
+      power: { id: "strike", name: "Strike", rank: 3, effects: [effect], descriptors: [], modifiers: [] },
+      actorId: "actor", targetId: "protected", modifiers: [],
+      rule: { effectId: effect.id, actionType: "standard" },
+      targetDefense: { label: "Aparar", value: 2, kind: "defesa" },
+    },
+  };
   return { id: "table", title: "Table", version: 7, state, session, tabletop: true,
     adminId: "gm", participantUserIds: ["actor","holder"], status: "active", createdAt: new Date(0), updatedAt: new Date(0) };
 }
