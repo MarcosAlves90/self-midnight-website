@@ -78,7 +78,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
   return (
     <div className={styles.toolSurface} role="group" aria-label="Desenho e imagem do mapa">
       <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 78 320" preserveAspectRatio="none">
-        <path fill="currentColor" d="M78 0C78 18 65 32 47 32H29C13 32 0 45 0 63V257C0 275 13 288 29 288H47C65 288 78 302 78 320Z" />
+        <path fill="currentColor" stroke="var(--border)" strokeWidth="1" vectorEffect="non-scaling-stroke" d="M78 0C78 18 65 32 47 32H29C13 32 0 45 0 63V257C0 275 13 288 29 288H47C65 288 78 302 78 320" />
       </svg>
       <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="pointer"
         aria-label="Ponteiro" title="Ponteiro" aria-pressed={tool === "pointer"} disabled={disabled || !!busy} onClick={() => toggle("pointer")}>
