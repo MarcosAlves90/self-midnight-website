@@ -46,7 +46,13 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterVehicleDeployment");
     expect(source).toContain("hasAlternateVehicleDeployments");
     expect(source).toContain("hasEncounterVehicleParticipants");
-    expect(source).toContain('setOpenAction("vehicle-move")');
+    expect(source).toContain('setOpenAction("vehicle-tools")');
+    const pilotAction = source.indexOf('case "vehicle-move":');
+    const tooling = source.indexOf('case "vehicle-tools":');
+    expect(pilotAction).toBeGreaterThan(-1);
+    expect(tooling).toBeGreaterThan(pilotAction);
+    expect(source.slice(pilotAction, tooling)).toContain("<EncounterVehicleMoveAction");
+    expect(source.slice(tooling)).not.toContain("<EncounterVehicleMoveAction");
     expect(source).toContain('case "vehicle-move"');
     expect(source).toContain("selectedParticipantId");
   });
