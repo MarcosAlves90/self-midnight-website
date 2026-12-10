@@ -1,15 +1,55 @@
 export const maxMapImageBytes = 768 * 1024;
 export const maxMapStrokePoints = 96;
 export const maxMapStrokes = 100;
+export const maxMapImages = 8;
+export const minMapImageWidth = 0.01;
 export const mapPointerLifetime = 2500;
 export const minMapPointerInterval = 600;
 export type MapArtPoint = { x: number; y: number };
-export type MapArtStroke = { id: string; points: MapArtPoint[] };
+export type MapArtFrame = MapArtPoint & { width: number; height: number };
+export type MapArtPlacement = MapArtPoint & { width: number };
+export type MapArtStroke = { id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number };
+export type MapArtTarget = { kind: "stroke" | "image"; id: string; revision: number };
 export type MapArtPointer = MapArtPoint & { expiresAt: number };
-export type MapArtImage = { id: string; width: number; height: number };
+export type MapArtImage = { id: string; width: number; height: number; placement?: MapArtPlacement; revision?: number };
+export type MapArtImageManifest = { images: MapArtImage[] };
+export function artImages(data?: MapArtImage | MapArtImageManifest): MapArtImage[] {
+  if (!data) return [];
+  return "images" in data ? data.images : [data];
+}
+export function imageFrame(image: MapArtImage): MapArtFrame {
+  const placement = image.placement ?? { x: 0, y: 0, width: 24 };
+  return { ...placement, height: placement.width * image.height / image.width };
+}
+export function rawStrokeFrame(stroke: MapArtStroke): MapArtFrame {
+  const x = Math.min(...stroke.points.map((p) => p.x));
+  const y = Math.min(...stroke.points.map((p) => p.y));
+  return {
+    x, y,
+    width: Math.max(0.25, Math.max(...stroke.points.map((p) => p.x)) - x),
+    height: Math.max(0.25, Math.max(...stroke.points.map((p) => p.y)) - y),
+  };
+}
+export function strokeFrame(stroke: MapArtStroke): MapArtFrame {
+  const raw = rawStrokeFrame(stroke);
+  if (!stroke.placement) return raw;
+  return { ...stroke.placement, height: stroke.placement.width * raw.height / raw.width };
+}
+export function placeStroke(stroke: MapArtStroke, placement: MapArtPlacement): MapArtStroke | null {
+  const old = rawStrokeFrame(stroke);
+  const ratio = placement.width / old.width;
+  const points = stroke.points.map(({ x, y }) => parseMapArtPoint({
+    x: placement.x + (x - old.x) * ratio,
+    y: placement.y + (y - old.y) * ratio,
+  }));
+  return points.every((point): point is MapArtPoint => point !== null)
+    ? { ...stroke, revision: (stroke.revision ?? 0) + 1, placement } : null;
+}
 export type MapArtCommand =
   | { type: "pointer"; point: MapArtPoint }
   | { type: "stroke"; stroke: MapArtStroke }
+  | { type: "place-object"; target: MapArtTarget; placement: MapArtPlacement }
+  | { type: "delete-object"; target: MapArtTarget }
   | { type: "clear-drawing" }
   | { type: "remove-image" };
 
@@ -19,6 +59,14 @@ export function parseMapArtPoint(value: unknown): MapArtPoint | null {
   if (typeof x !== "number" || typeof y !== "number" ||
       !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 2048 || Math.abs(y) > 2048) return null;
   return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+}
+
+function parseTarget(value: unknown): MapArtTarget | null {
+  if (!value || typeof value !== "object") return null;
+  const { kind, id, revision } = value as Partial<MapArtTarget>;
+  return (kind === "stroke" || kind === "image") && typeof id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(id) &&
+    typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER
+    ? { kind, id, revision } : null;
 }
 
 export function parseMapArtCommand(value: unknown): MapArtCommand | null {
@@ -35,6 +83,15 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
     const points = stroke.points.map(parseMapArtPoint);
     return points.every((point): point is MapArtPoint => point !== null)
       ? { type: "stroke", stroke: { id: stroke.id, points } } : null;
+  }
+  if (command.type === "delete-object" || command.type === "place-object") {
+    const target = parseTarget(command.target);
+    if (!target) return null;
+    if (command.type === "delete-object") return { type: command.type, target };
+    const point = parseMapArtPoint(command.placement);
+    const width = (command.placement as Partial<MapArtPlacement> | null)?.width;
+    if (!point || typeof width !== "number" || !Number.isFinite(width) || width < (target.kind === "image" ? minMapImageWidth : 0.25) || width > 4096) return null;
+    return { type: command.type, target, placement: { ...point, width: Math.round(width * 10000) / 10000 } };
   }
   return command.type === "clear-drawing" || command.type === "remove-image" ? { type: command.type } : null;
 }

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
-import { mapPointerLifetime, maxMapImageBytes, maxMapStrokes, minMapPointerInterval, parseMapArtCommand, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { artImages, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, minMapPointerInterval, parseMapArtCommand, placeStroke, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
 
 export const runtime = "nodejs";
@@ -44,6 +44,14 @@ async function readBody(request: Request, limit: number) {
   return Buffer.concat(chunks, total);
 }
 
+function currentObject<T extends { id: string; revision?: number }>(objects: T[], target: MapArtTarget) {
+  const found = objects.find(({ id }) => id === target.id);
+  if (!found || (found.revision ?? 0) !== target.revision) {
+    throw new EncounterRouteHttpError(409, "Este elemento mudou. Selecione-o novamente.");
+  }
+  return found;
+}
+
 export async function GET(request: Request, { params }: Context) {
   const actor = await verifyRequest(request);
   if (!actor) return failure(new EncounterRouteHttpError(401, "Sessão inválida."));
@@ -51,11 +59,17 @@ export async function GET(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const table = db.collection("encounters").doc(encounterId);
+    const id = new URL(request.url).searchParams.get("id");
+    if (!id || !/^[a-zA-Z0-9-]{1,80}$/.test(id)) throw new EncounterRouteHttpError(404, "Imagem não encontrada.");
+    const art = table.collection("mapArt");
     const image = await db.runTransaction(async (transaction) => {
       assertAccess(await transaction.get(table), actor, false);
-      return (await transaction.get(table.collection("mapArt").doc("imageFile"))).data();
+      const metadata = (await transaction.get(art.doc("image"))).data() as MapArtImage | MapArtImageManifest | undefined;
+      if (!artImages(metadata).some((entry) => entry.id === id)) return undefined;
+      const file = (await transaction.get(art.doc("imageFile-" + id))).data();
+      return file ?? (await transaction.get(art.doc("imageFile"))).data();
     }, { readOnly: true });
-    if (!image || image.id !== new URL(request.url).searchParams.get("id") || !Buffer.isBuffer(image.bytes)) {
+    if (!image || image.id !== id || !Buffer.isBuffer(image.bytes)) {
       throw new EncounterRouteHttpError(404, "Imagem do mapa não encontrada.");
     }
     return new Response(new Uint8Array(image.bytes), { headers: {
@@ -92,8 +106,15 @@ export async function POST(request: Request, { params }: Context) {
       await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
         assertAccess(await transaction.get(table), actor, true);
-        transaction.set(imageFile, { id, bytes: normalized.data });
-        transaction.set(imageInfo, { id, width: normalized.info.width, height: normalized.info.height });
+        const metadata = (await transaction.get(imageInfo)).data() as MapArtImage | MapArtImageManifest | undefined;
+        const images = artImages(metadata);
+        if (images.length >= maxMapImages) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de imagens. Remova uma antes de adicionar outra.");
+        const width = Math.min(24, 24 * normalized.info.width / normalized.info.height);
+        transaction.set(art.doc("imageFile-" + id), { id, bytes: normalized.data });
+        transaction.set(imageInfo, { images: [...images, {
+          id, width: normalized.info.width, height: normalized.info.height, revision: 0,
+          placement: { x: images.length, y: images.length, width },
+        }] });
       });
     } else {
       if (mime !== "application/json") throw new EncounterRouteHttpError(415, "Formato de arquivo não suportado.");
@@ -121,7 +142,42 @@ export async function POST(request: Request, { params }: Context) {
             return;
           }
           case "clear-drawing": transaction.delete(drawing); return;
-          case "remove-image": transaction.delete(imageFile); transaction.delete(imageInfo); return;
+          case "remove-image": {
+            // Old clients may remove their singleton but never erase the new image manifest.
+            const data = (await transaction.get(imageInfo)).data();
+            if (data && !("images" in data)) {
+              transaction.delete(imageFile);
+              transaction.delete(imageInfo);
+            }
+            return;
+          }
+          case "place-object":
+          case "delete-object": {
+            if (command.target.kind === "stroke") {
+              const strokes = ((await transaction.get(drawing)).data()?.strokes ?? []) as MapArtStroke[];
+              const current = currentObject(strokes, command.target);
+              const next = command.type === "place-object" ? placeStroke(current, command.placement) : null;
+              if (command.type === "place-object" && !next) throw new EncounterRouteHttpError(400, "O desenho ficaria fora dos limites.");
+              transaction.set(drawing, { strokes: strokes.flatMap((stroke) => stroke === current ? next ? [next] : [] : [stroke]) });
+              return;
+            }
+            const images = artImages((await transaction.get(imageInfo)).data() as MapArtImage | MapArtImageManifest | undefined);
+            const current = currentObject(images, command.target);
+            if (command.type === "place-object") {
+              const next = { ...current, placement: command.placement, revision: (current.revision ?? 0) + 1 };
+              const frame = imageFrame(next);
+              if (frame.x + frame.width > 4096 || frame.y + frame.height > 4096 || frame.height > 4096) {
+                throw new EncounterRouteHttpError(400, "A imagem ficaria fora dos limites.");
+              }
+              transaction.set(imageInfo, { images: images.map((image) => image === current ? next : image) });
+            } else {
+              const legacy = (await transaction.get(imageFile)).data();
+              if (legacy?.id === current.id) transaction.delete(imageFile);
+              transaction.delete(art.doc("imageFile-" + current.id));
+              transaction.set(imageInfo, { images: images.filter((image) => image !== current) });
+            }
+            return;
+          }
         }
       });
     }

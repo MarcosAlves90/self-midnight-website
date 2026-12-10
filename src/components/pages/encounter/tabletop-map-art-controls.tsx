@@ -3,11 +3,11 @@ import { Crosshair, ImagePlus, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { maxMapImageBytes, type MapArtCommand, type MapArtImage } from "@/lib/tabletop-map-art";
-import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
+import { maxMapImageBytes } from "@/lib/tabletop-map-art";
+import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import styles from "./encounter-tabletop.module.css";
 
-export type MapArtTool = "draw" | "pointer" | null;
+export type MapArtTool = "draw" | "pointer" | "edit" | null;
 
 async function prepareMapImage(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
@@ -37,29 +37,22 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef<AbortController | null>(null);
-  const [busy, setBusy] = useState<"preparing" | "sending" | "updating" | null>(null);
-  const [image, setImage] = useState<MapArtImage>();
+  const [busy, setBusy] = useState<"preparing" | "sending" | null>(null);
   const [notice, setNotice] = useState<{ label: string; error?: true }>();
-  useEffect(() => {
-    let live = true;
-    let stop: (() => void) | undefined;
-    void watchMapArt<MapArtImage>(tableId, "image", (value) => { if (live) setImage(value); }, () => { if (live) setImage(undefined); })
-      .then((value) => { if (live) stop = value; else value(); }).catch(() => undefined);
-    return () => { live = false; stop?.(); current.current?.abort(); current.current = null; };
-  }, [tableId]);
+  useEffect(() => () => { current.current?.abort(); current.current = null; }, [tableId]);
 
-  async function update(input: File | MapArtCommand) {
+  async function update(input: File) {
     if (current.current) return;
     const request = new AbortController();
     current.current = request;
     setNotice(undefined);
-    setBusy(input instanceof File ? "preparing" : "updating");
+    setBusy("preparing");
     try {
-      const body = input instanceof File ? await prepareMapImage(input) : input;
+      const body = await prepareMapImage(input);
       if (request.signal.aborted) return;
-      if (input instanceof File) setBusy("sending");
+      setBusy("sending");
       await requestMapArt(tableId, body, request.signal);
-      if (!request.signal.aborted) setNotice({ label: input instanceof File ? "Imagem atualizada." : "Mapa atualizado." });
+      if (!request.signal.aborted) setNotice({ label: "Imagem adicionada perto do centro do grid." });
     } catch (error) {
       if (!request.signal.aborted) setNotice({ error: true, label: error instanceof Error ? error.message : "Não foi possível atualizar o mapa." });
     } finally {
@@ -87,14 +80,15 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" className={styles.dockButton} disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
+          <Button type="button" variant={tool === "edit" ? "secondary" : "ghost"} className={styles.dockButton} disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
             <ImagePlus aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="left" collisionPadding={8}>
-          <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>{image ? "Substituir imagem" : "Adicionar imagem do mapa"}</DropdownMenuItem>
-          {image && <DropdownMenuItem className="min-h-11" onSelect={() => void update({ type: "remove-image" })}>Remover imagem</DropdownMenuItem>}
-          <DropdownMenuItem className="min-h-11" onSelect={() => void update({ type: "clear-drawing" })}>Limpar desenhos</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-11" disabled={disabled} onSelect={() => toggle("edit")}>
+            {tool === "edit" ? "Sair da edição de elementos" : "Editar desenhos e imagens"}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <input type="file" ref={fileInput} hidden accept="image/jpeg,image/png,image/webp" aria-label="Arquivo da imagem do mapa" onChange={(event) => {
