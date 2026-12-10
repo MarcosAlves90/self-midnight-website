@@ -826,9 +826,9 @@ export function EncounterLiveConsole({
     setDockPanel(null);
     panelsMenuRef.current?.focus();
   };
-  const restoreToolbarFocus = (trigger: { current: HTMLButtonElement | null }) => (event: Event) => {
+  const restoreToolbarFocus = (event: Event, trigger: HTMLButtonElement | null) => {
     event.preventDefault();
-    trigger.current?.focus();
+    trigger?.focus();
   };
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [initiativeDraft, setInitiativeDraft] = useState(EMPTY_INITIATIVE_DRAFT);
@@ -1374,7 +1374,7 @@ export function EncounterLiveConsole({
 
         {tabletopRoster && <Sheet open={dockPanel === "roster"} onOpenChange={(open) => setDockPanel(open ? "roster" : null)}>
           <SheetContent side="right" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg"
-            onCloseAutoFocus={restoreToolbarFocus(sceneMenuRef)}>
+            onCloseAutoFocus={(event) => restoreToolbarFocus(event, sceneMenuRef.current)}>
             <SheetHeader>
               <SheetTitle>Participantes e fichas</SheetTitle>
               <SheetDescription>Gerencie quem participa da mesa e as fichas disponíveis para jogar.</SheetDescription>
@@ -1384,7 +1384,7 @@ export function EncounterLiveConsole({
         </Sheet>}
         {tabletopInventory && <Sheet open={dockPanel === "inventory"} onOpenChange={(open) => setDockPanel(open ? "inventory" : null)}>
           <SheetContent side="right" closeLabel="Fechar itens" className="w-full overflow-y-auto sm:max-w-lg"
-            onCloseAutoFocus={restoreToolbarFocus(sceneMenuRef)}>
+            onCloseAutoFocus={(event) => restoreToolbarFocus(event, sceneMenuRef.current)}>
             <SheetHeader>
               <SheetTitle>Itens da mesa</SheetTitle>
               <SheetDescription>Ofereça ou receba itens da história.</SheetDescription>
@@ -1396,7 +1396,7 @@ export function EncounterLiveConsole({
               <SheetContent
                 side="right"
                 closeLabel="Fechar sessão da mesa"
-                onCloseAutoFocus={restoreToolbarFocus(panelsMenuRef)}
+                onCloseAutoFocus={(event) => restoreToolbarFocus(event, panelsMenuRef.current)}
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
                 <SheetHeader className="pr-14">
