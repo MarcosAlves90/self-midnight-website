@@ -125,13 +125,14 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
       "effectId",
       "geometry",
       "perception",
+      "expectedVersion",
     ]);
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error(
         "A Aflição em Área por Percepção contém campos não permitidos",
       );
     }
-    if (Object.keys(input).length !== allowedFields.size) {
+    if (Object.keys(input).filter((key) => key !== "expectedVersion").length !== allowedFields.size - 1) {
       throw new Error(
         "A Aflição em Área por Percepção exige modo, poder, efeito, geometria e percepção",
       );
@@ -196,7 +197,12 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
         targetPointPerceived: true as const,
       };
     });
+    const version = input.expectedVersion;
+    if (version !== undefined && (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1)) {
+      throw new Error("Versão da mesa inválida.");
+    }
     const areaInput: ExecuteEncounterAfflictionAreaInput = {
+      ...(version === undefined ? {} : { expectedVersion: version }),
       mode: "area-perception",
       powerId: requiredText(
         input.powerId,
@@ -671,28 +677,11 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
 
-    // Firestore may retry the callback; this direct path caches rolls lazily
-    // so validation failures do not consume dice and retries stay deterministic.
+    // Area and ordinary attacks draw lazily; Firestore retries reuse dice.
+    const stableAreaAfflictionRoller = createStableD20RollerFactory();
     const stableDirectAfflictionRoller = createStableD20RollerFactory();
     const stableMultiSplitAfflictionRoller = createStableD20RollerFactory();
-    const isDirectAffliction =
-      input.mode === undefined || input.mode === "single";
-    const isLazyMultiSplitAffliction =
-      input.mode === "multiattack" || input.mode === "split";
-    const checkRolls =
-      isDirectAffliction || isLazyMultiSplitAffliction
-        ? []
-        : Array.from(
-            {
-              length:
-                input.mode === "area-perception"
-                  ? input.perception.targetEvidence.length
-                  : input.mode === "multiattack" || input.mode === "split"
-                    ? input.targetIds.length * 2
-                    : 2,
-            },
-            randomD20,
-          );
+    const checkRolls = input.mode === "secondary" ? Array.from({ length: 2 }, randomD20) : [];
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -835,7 +824,7 @@ export async function POST(
               actorCharacter,
               targetCharacters,
             },
-            fixedRoller(checkRolls),
+            stableAreaAfflictionRoller(),
           );
         } catch (cause) {
           throw new EncounterAfflictionHttpError(

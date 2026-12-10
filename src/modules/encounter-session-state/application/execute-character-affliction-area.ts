@@ -50,6 +50,7 @@ export interface EncounterAfflictionAreaOption {
   rank: number;
   range: "perception";
   areaShape: "burst";
+  radiusFeet: number;
   perceptionSense: string;
   perceptionBlockMode: EncounterAfflictionAreaBlockMode;
   resistance: AfflictionResistance;
@@ -242,6 +243,7 @@ export function listCharacterAfflictionAreaOptions(
           rank: area.profile.rank,
           range: "perception",
           areaShape: "burst",
+          radiusFeet: getBurstAreaDistanceFeet(countModifierApplications(power.modifiers, effect.id, AREA_MODIFIER_ID) - 1),
           perceptionSense: area.perceptionSense,
           perceptionBlockMode: area.perceptionBlockMode,
           resistance: save,

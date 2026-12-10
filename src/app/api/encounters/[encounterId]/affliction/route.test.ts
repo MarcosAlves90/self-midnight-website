@@ -51,13 +51,14 @@ describe("character Multiattack Affliction route", () => {
 
   it("exposes the bounded Area Perception bridge without client targeting mechanics", () => {
     expect(source).toMatch(
-      /new Set\(\[\s*"mode",\s*"powerId",\s*"effectId",\s*"geometry",\s*"perception",?\s*\]\)/,
+      /new Set\(\[\s*"mode",\s*"powerId",\s*"effectId",\s*"geometry",\s*"perception",\s*"expectedVersion",?\s*\]\)/,
     );
     expect(source).toContain('mode: "area-perception"');
     expect(source).toContain("executeCharacterAfflictionArea(");
     expect(source).toContain("listCharacterAfflictionAreaOptions");
     expect(source).toContain("targetEvidence");
     expect(source).toContain("isValidEncounterPosition");
+    expect(source).toContain("stableAreaAfflictionRoller()");
     expect(source).toContain("fixedRoller(checkRolls)");
     expect(source).not.toMatch(/targetIds\s*:\s*input\./);
     expect(source).not.toMatch(/attackBonus\s*:/);

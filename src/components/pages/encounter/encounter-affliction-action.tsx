@@ -2,6 +2,8 @@
 
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 
+import { EncounterAreaOriginBoard } from "./encounter-area-origin-board";
+import type { EncounterPosition } from "@/modules/encounter-state/domain/types";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SpatialAssessmentNote, areaTargetStatus } from "./spatial-result-label";
@@ -9,7 +11,7 @@ import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tr
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
 import { getEncounterActorParticipantId } from "./encounter-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionAreaSummary,
@@ -155,8 +157,8 @@ export function EncounterAfflictionAction({
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
-  const [originX, setOriginX] = useState(0);
-  const [originY, setOriginY] = useState(0);
+  const [chosenOrigin, setChosenOrigin] = useState<{ key: string; point: EncounterPosition }>();
+  const [optionsVersion, setOptionsVersion] = useState<number>();
   const [lastSummary, setLastSummary] =
     useState<EncounterAfflictionSummary | null>(null);
 
@@ -174,13 +176,17 @@ export function EncounterAfflictionAction({
   const canAfflict =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 
+  const pendingOptions = useRef(0);
   const load = async () => {
+    const request = ++pendingOptions.current;
     setLoadState("loading");
     setLoadError(null);
     setActionError(null);
     try {
       const next = await onLoadOptions();
+      if (request !== pendingOptions.current) return;
       setOptions(next);
+      setOptionsVersion(encounter.version);
       setSelectedPowerAttackPenalty(next.activePowerAttackPenalty ?? 0);
       setSelectedAttackKey((current) => {
         const availableKeys = [
@@ -226,6 +232,7 @@ export function EncounterAfflictionAction({
       setSelectedTargetRanks([]);
       setLoadState("ready");
     } catch (cause) {
+      if (request !== pendingOptions.current) return;
       setOptions(null);
       setLoadError(errorMessage(cause));
       setLoadState("error");
@@ -244,6 +251,7 @@ export function EncounterAfflictionAction({
       return;
     }
     void load();
+    return () => { pendingOptions.current += 1; };
     // The page provides a repository boundary. Encounter identity/version is
     // the observable invalidation contract for attack options.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,6 +278,13 @@ export function EncounterAfflictionAction({
     (attack) =>
       `area:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const actorPosition = actorParticipantId ? encounter.state.participants[actorParticipantId]?.position : undefined;
+  const originKey = JSON.stringify([encounter.id, encounter.version, actorParticipantId, selectedAttackKey]);
+  const origin = chosenOrigin?.key === originKey ? chosenOrigin.point : undefined;
+  const areaPieces = (options?.areaTargets ?? []).flatMap(({ participantId, label }) => {
+    const position = encounter.state.participants[participantId]?.position;
+    return position ? [{ id: participantId, label, position }] : [];
+  });
   const activePowerAttackPenalty = options?.activePowerAttackPenalty;
   const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
   const selectedPowerRank =
@@ -320,8 +335,8 @@ export function EncounterAfflictionAction({
       (selectedArea !== undefined &&
         options !== null &&
         options.areaTargets.length > 0 &&
-        Number.isSafeInteger(originX) &&
-        Number.isSafeInteger(originY))) &&
+        !!actorPosition && !!origin && options.actorId === actorParticipantId &&
+        optionsVersion === encounter.version)) &&
     !isExecuting;
 
   const routineAvailable = canSubmit && !!actorParticipantId && selectedAttack !== undefined && selectedAttack.mountedVehicleAssetId === undefined &&
@@ -340,14 +355,15 @@ export function EncounterAfflictionAction({
       return;
     setActionError(null);
     try {
-      const summary = selectedArea
+      const summary = selectedArea && origin
         ? await onExecute({
             mode: "area-perception",
+            expectedVersion: encounter.version,
             powerId: selectedArea.powerId,
             effectId: selectedArea.effectId,
             geometry: {
               shape: "burst",
-              origin: { x: originX, y: originY },
+              origin,
             },
             perception: {
               sense: selectedArea.perceptionSense,
@@ -607,62 +623,29 @@ export function EncounterAfflictionAction({
                         key={`area:${attack.powerId}:${attack.effectId}`}
                         value={`area:${attack.powerId}:${attack.effectId}`}
                       >
-                        {attack.label} · rank {attack.rank} · Área Burst · Range
+                        {attack.label} · graduação {attack.rank} · Explosão por
                         Perception · {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
                   </NativeSelect>
                 </div>
                 {selectedArea ? (
-                  <div className="space-y-3 rounded-md border border-dashed p-3">
+                  <div className="space-y-3 rounded-md border border-dashed p-3 sm:col-span-2">
                     <p className="text-sm font-medium">
-                      Área Burst por Range Perception
+                      Explosão por Percepção
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Sentido: {selectedArea.perceptionSense}.{" "}
                       {selectedArea.perceptionBlockMode === "cover"
                         ? "Cobertura total"
                         : "Ocultação"}{" "}
-                      é avaliada pelo servidor; sem teste de ataque ou Dodge.
+                      é verificada pela mesa. Não há teste de ataque nem de Esquiva.
                     </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label htmlFor="encounter-affliction-area-origin-x">
-                          Origem X
-                        </Label>
-                        <Input
-                          id="encounter-affliction-area-origin-x"
-                          type="number"
-                          step={1}
-                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                          value={originX}
-                          disabled={isExecuting}
-                          onChange={(event) =>
-                            setOriginX(Number(event.target.value))
-                          }
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="encounter-affliction-area-origin-y">
-                          Origem Y
-                        </Label>
-                        <Input
-                          id="encounter-affliction-area-origin-y"
-                          type="number"
-                          step={1}
-                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                          value={originY}
-                          disabled={isExecuting}
-                          onChange={(event) =>
-                            setOriginY(Number(event.target.value))
-                          }
-                        />
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      O servidor deriva os participantes na explosão de 30 pés e
-                      executa um salvamento normal por alvo selecionado.
-                    </p>
+                    {actorPosition ? <EncounterAreaOriginBoard
+                      key={originKey} center={actorPosition} origin={origin}
+                      radiusFeet={selectedArea.radiusFeet} pieces={areaPieces} disabled={isExecuting}
+                      onSelect={(point) => setChosenOrigin({ key: originKey, point })}
+                    /> : <p role="status" className="text-sm">Coloque sua ficha no mapa primeiro.</p>}
                   </div>
                 ) : selectedMultiattack || selectedSplit ? (
                   <div className="space-y-2">
@@ -884,7 +867,7 @@ export function EncounterAfflictionAction({
               </Button>}
               <p className="text-xs text-muted-foreground">
                 Esta fatia cobre Aflição standard, corpo a corpo ou à distância,
-                incluindo Efeito Secundário e Área Burst por Range Perception
+                incluindo Efeito Secundário e Explosão por Percepção
                 quando o poder atende ao contrato. Condições de primeiro e
                 segundo grau tentam recuperação automaticamente ao fim do turno
                 do alvo. Variantes de Área diferentes de Burst por Range
