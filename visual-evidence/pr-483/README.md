@@ -1,5 +1,9 @@
-# PR 483 — tabletop object contract, partial
+# PR #483 — canvas management (draft, desktop evidence)
 
-`note-shared-menu-desktop.png` is an initial 1440×900 Microsoft Edge capture of the actual tabletop console on RedSprite, using synthetic account and scene fixtures, before integrated marker dragging. The note right-click opened the shared token-style Mestre menu. Using Mover and selecting one cell to the right kept the old position until confirmation, then updated it through the actual scene-asset repository code in the fixture.
+RedSprite Windows / Edge, 1440 × 900. The fixture mounts the actual `EncounterLiveConsole` from `60e88d2666efdf3af8cf1cc93af285fe599da07e` with synthetic tabletop state, in-memory encounter and marker handlers, and a stubbed map-art transport. It is not a live account or Firebase proof.
 
-Scope: a synthetic single browser view, not a live Firebase deployment or cross-client synchronization check. The first replay ran past the note scenario and stopped because the test fixture did not yet supply the token remove callback. A later full replay was paused to avoid paging on RedSprite. No phone, remote vehicle, locked-object, two-client, combat/rider, overlap chooser, or busy-board timing evidence is claimed here.
+- **Note:** right-click → Mestre → Mover → Confirmar moves only after confirmation. Drag → Escape → release reverts the preview without a position change; a separate intended drag commits.
+- **Token:** the standard context groups Move and Remove under Mestre.
+- **Image:** context shows the same management group. Canceling a proposed move sends no art write.
+- **Overlap:** Ajustes do mapa → Selecionar peça sobreposta lists the currently mounted kinds; selecting an image exposes its existing controls and does not write.
+- **Limits:** opening image actions immediately after Escape from nested token actions can leave both menu trees visible; explicitly clicking outside before changing context closed the previous menu in this run. Hosted role/race/reload and physical mobile are not represented. Published code and issue remain draft/open.
