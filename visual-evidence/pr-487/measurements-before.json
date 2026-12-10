@@ -1,0 +1,46 @@
+[
+  {
+    "width": 1440,
+    "view": {
+      "row": 56.5,
+      "roll": 44
+    },
+    "edit": {
+      "row": 56.5,
+      "roll": 44
+    }
+  },
+  {
+    "width": 768,
+    "view": {
+      "row": 56.5,
+      "roll": 44
+    },
+    "edit": {
+      "row": 56.5,
+      "roll": 44
+    }
+  },
+  {
+    "width": 390,
+    "view": {
+      "row": 56.5,
+      "roll": 44
+    },
+    "edit": {
+      "row": 56.5,
+      "roll": 44
+    }
+  },
+  {
+    "width": 320,
+    "view": {
+      "row": 56.5,
+      "roll": 44
+    },
+    "edit": {
+      "row": 56.5,
+      "roll": 44
+    }
+  }
+]
