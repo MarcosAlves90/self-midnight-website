@@ -455,6 +455,14 @@ function parseEquipmentLifecycleEvent(
   return parsed;
 }
 
+/** Only the Mesas flow can create new records; the shared draft parser alone is not an admission policy. */
+export function parseCreateTabletopInput(body: unknown) {
+  if (!isRecord(body) || body.tabletop !== true) {
+    throw new Error("Crie uma mesa pelo fluxo de Mesas; encontros legados não podem ser criados.");
+  }
+  return { ...parseCreateEncounterInput(body), tabletop: true as const };
+}
+
 export function parseCreateEncounterInput(body: unknown): {
   title: string;
   participants: readonly EncounterParticipantDraft[];

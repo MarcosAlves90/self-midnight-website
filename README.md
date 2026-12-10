@@ -18,6 +18,15 @@ The project offers a digital hub for campaigns in the _MidNight Blue_ universe, 
 
 - [Enhanced Trait, Reduced Trait, and Limited (Portuguese)](public/rules/enhanced-trait.md)
 
+## Tabletop rollout
+
+**Mesas** is the only playable tabletop workspace. Old campaign and encounter
+dashboard links redirect to the table selector. Records without the tabletop
+flag are retained in storage but are not listed or playable from Mesas; opening
+their ID is treated the same as opening an unavailable table. This rollout
+does not migrate or delete stored records. The global selector remains the
+place to create, clone, and delete canonical tables.
+
 ## Stack
 
 - **Next.js 16** (App Router) + **React 19**

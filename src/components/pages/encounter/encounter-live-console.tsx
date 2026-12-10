@@ -32,7 +32,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
-import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -184,7 +184,6 @@ import { canPlayEncounterParticipant } from "./encounter-ui";
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
   encounter: EncounterDocument;
-  availableMaps?: readonly EncounterDocument[];
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
@@ -199,7 +198,6 @@ export interface EncounterLiveConsoleProps {
   error?: string | null;
   isAdministrator: boolean;
   isApplying?: boolean;
-  isDuplicating?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onApplyEventWithResult: (
     event: EncounterEventCommand,
@@ -275,10 +273,7 @@ export interface EncounterLiveConsoleProps {
     input: ExecuteEncounterTeamWeakenInput,
   ) => Promise<EncounterTeamWeakenSummary>;
   mapsButtonRef?: Ref<HTMLButtonElement>;
-  onSelectMap?: (mapId: string) => void;
   onViewTableList?: () => void;
-  onDuplicateMap?: (title: string) => Promise<void>;
-  onConfigureAnother?: () => void;
 }
 
 interface EncounterStandUpActionProps {
@@ -752,7 +747,6 @@ function EncounterActionError({ message }: Readonly<{ message: string }>) {
 export function EncounterLiveConsole({
   currentUserId,
   encounter,
-  availableMaps,
   gmPrepPanel,
   sessionManagement,
   tabletopRoster,
@@ -767,7 +761,6 @@ export function EncounterLiveConsole({
   error,
   isAdministrator,
   isApplying = false,
-  isDuplicating = false,
   onApplyEvent,
   onApplyEventWithResult,
   onInterpose,
@@ -806,10 +799,7 @@ export function EncounterLiveConsole({
   onLoadTeamWeakenAttackOptions,
   onExecuteTeamWeakenAttack,
   mapsButtonRef,
-  onSelectMap,
   onViewTableList,
-  onDuplicateMap,
-  onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const [sessionOpen, setSessionOpen] = useState(false);
   const [preparationOpen, setPreparationOpen] = useState(false);
@@ -830,9 +820,6 @@ export function EncounterLiveConsole({
     setActionTargetId(undefined);
     setActionTurn(undefined);
   }
-  const [duplicateTitle, setDuplicateTitle] = useState("");
-  const [duplicateError, setDuplicateError] = useState("");
-  const configuringFromSession = useRef(false);
   const mapSectionRef = useRef<HTMLElement>(null);
   const actionReturnRef = useRef<HTMLElement | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
@@ -930,28 +917,10 @@ export function EncounterLiveConsole({
       participant.vehicleAssetId !== undefined &&
       participant.vehicleProfile?.kind === "vehicle",
   );
-  const maps =
-    availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
   const regenerationStatuses = getRegenerationStatuses(encounter);
   const automaticFirstParticipant = encounter.state.initiativeOrder
     .map((participantId) => encounter.state.participants[participantId])
     .find((participant) => participant?.initiativeCheckSkipped === true);
-  const submitDuplicate = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!onDuplicateMap || isDuplicating) return;
-    setDuplicateError("");
-    const title = duplicateTitle.trim() || `${encounter.title} — cópia`;
-    void onDuplicateMap(title)
-      .then(() => setDuplicateTitle(""))
-      .catch((cause: unknown) =>
-        setDuplicateError(
-          cause instanceof Error
-            ? cause.message
-            : "Não foi possível duplicar o mapa. Tente novamente.",
-        ),
-      );
-  };
-
   const renderActionPanel = () => {
     if (!openAction) return null;
 
@@ -1362,28 +1331,22 @@ export function EncounterLiveConsole({
                   type="button"
                   variant="ghost"
                   className={styles.dockButton}
-                  title={encounter.tabletop ? "Sessão da mesa" : "Mapas e sessão"}
-                  aria-label={encounter.tabletop ? "Sessão da mesa" : "Mapas e sessão"}
+                  title="Sessão da mesa"
+                  aria-label="Sessão da mesa"
                 >
                   <Layers aria-hidden="true" />
-                  <span className={styles.dockLabel}>{encounter.tabletop ? "Sessão" : "Mapas e sessão"}</span>
+                  <span className={styles.dockLabel}>Sessão</span>
                 </Button>
               </SheetTrigger>
               <SheetContent
                 side="right"
-                closeLabel={encounter.tabletop ? "Fechar sessão da mesa" : "Fechar mapas e sessão"}
-                onCloseAutoFocus={(event) => {
-                  if (configuringFromSession.current) {
-                    configuringFromSession.current = false;
-                    event.preventDefault();
-                  }
-                }}
+                closeLabel="Fechar sessão da mesa"
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
                 <SheetHeader className="pr-14">
-                  <SheetTitle>{encounter.tabletop ? "Sessão da mesa" : "Mapas e sessão"}</SheetTitle>
+                  <SheetTitle>Sessão da mesa</SheetTitle>
                   <SheetDescription>
-                    {encounter.tabletop ? "Consulte as regras e os ajustes da sessão." : "Consulte os mapas da sessão."}
+                    Consulte as regras e os ajustes da sessão.
                   </SheetDescription>
                 </SheetHeader>
                 {error && (
@@ -1392,115 +1355,6 @@ export function EncounterLiveConsole({
                   </div>
                 )}
                 <div className="space-y-4 px-4 pb-6">
-                  {!encounter.tabletop && <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-base font-semibold">Mapas salvos</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Escolha a mesa que você quer abrir.
-                      </p>
-                    </div>
-                    {onConfigureAnother && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={isDuplicating}
-                        onClick={() => {
-                          configuringFromSession.current = true;
-                          setSessionOpen(false);
-                          onConfigureAnother();
-                        }}
-                      >
-                        Novo mapa
-                      </Button>
-                    )}
-                  </div>
-                  {isEncounterGm && onDuplicateMap && (
-                    <form
-                      className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
-                      onSubmit={submitDuplicate}
-                    >
-                      <EncounterGmBadge />
-                      <label htmlFor="duplicate-map-title" className="sr-only">
-                        Nome do mapa duplicado
-                      </label>
-                      <Input
-                        id="duplicate-map-title"
-                        value={duplicateTitle}
-                        onChange={(event) => {
-                          setDuplicateTitle(event.target.value);
-                          setDuplicateError("");
-                        }}
-                        aria-invalid={duplicateError ? true : undefined}
-                        aria-describedby={
-                          duplicateError ? "duplicate-map-error" : undefined
-                        }
-                        placeholder={`${encounter.title} — cópia`}
-                        disabled={isDuplicating}
-                        className="min-h-11 min-w-0 flex-1"
-                      />
-                      <Button
-                        type="submit"
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={isDuplicating}
-                      >
-                        {isDuplicating ? "Duplicando…" : encounter.tabletop ? "Duplicar com participantes" : "Duplicar mapa"}
-                      </Button>
-                    </form>
-                  )}
-                  {duplicateError && (
-                    <p
-                      id="duplicate-map-error"
-                      role="alert"
-                      className="break-words rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
-                    >
-                      {duplicateError}
-                    </p>
-                  )}
-                  <div
-                    className="grid gap-2 sm:grid-cols-2"
-                    role="group"
-                    aria-label="Selecionar mapa salvo"
-                  >
-                    {maps.map((map) => {
-                      const isCurrent = map.id === encounter.id;
-                      return (
-                        <button
-                          key={map.id}
-                          type="button"
-                          aria-pressed={isCurrent}
-                          disabled={isDuplicating}
-                          className={
-                            "min-h-11 min-w-0 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 " +
-                            (isCurrent
-                              ? "border-primary bg-primary/10"
-                              : "border-border hover:border-primary/50")
-                          }
-                          onClick={() => {
-                            if (!isCurrent) onSelectMap?.(map.id);
-                            setSessionOpen(false);
-                          }}
-                        >
-                          <span className="block break-words text-sm font-medium">
-                            {map.title}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {map.adminId === currentUserId ? "Sua mesa" : "Compartilhada"} · {map.state.initiativeOrder.length}{" "}
-                            {map.state.initiativeOrder.length === 1
-                              ? "participante"
-                              : "participantes"}{" "}
-                            ·{" "}
-                            {map.state.started
-                              ? "Rodada " + combatRoundNumber(map.state)
-                              : "Sem combate"}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  </>}
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos" restrictedTo="Admin">
                       {sessionManagement}

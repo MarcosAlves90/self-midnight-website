@@ -12,18 +12,11 @@ const source = readFileSync(
 type FormComponent = (props: Record<string, unknown>) => unknown;
 
 describe("EncounterLiveConsole", () => {
-  it("keeps persisted encounters available as independently selectable maps", () => {
-    expect(source).toContain("availableMaps");
-    expect(source).toContain("Mapas salvos");
-    expect(source).toContain("onSelectMap");
-    expect(source).toContain("map.id");
-  });
-
-  it("exposes an administrator map snapshot duplication surface", () => {
-    expect(source).toContain("onDuplicateMap");
-    expect(source).toContain("duplicate-map-title");
-    expect(source).toContain("Duplicar mapa");
-    expect(source).toContain("Duplicando…");
+  it("keeps table selection and duplication out of the session sheet", () => {
+    expect(source).not.toContain("Mapas salvos");
+    expect(source).not.toContain("Mapas e sessão");
+    expect(source).not.toContain("onDuplicateMap");
+    expect(source).toContain('aria-label="Sessão da mesa"');
   });
 
   it("keeps the map primary and mounts action surfaces on demand", () => {
@@ -33,8 +26,6 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterTurnSidebar");
     expect(source).toContain('data-encounter-controls="true"');
     expect(source).toContain("<SheetTrigger");
-    expect(source).toContain("Mapas e sessão");
-    expect(source).toContain("aria-pressed={isCurrent}");
     expect(source).toContain("key={encounter.id}");
     expect(source).not.toContain("sessão compartilhada · tempo real");
     expect(source).toContain("renderActionPanel");
