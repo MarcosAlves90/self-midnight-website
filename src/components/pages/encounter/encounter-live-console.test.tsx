@@ -119,7 +119,7 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("EncounterHeroPointGrantAction");
     expect(source).toContain('case "hero-point-grant"');
     expect(source).toContain("onExecuteHeroPointGrant");
-    expect(source).toContain("if (!isAdministrator) return null");
+    expect(source).toMatch(/case "hero-point-grant":\s*if \(!isEncounterGm\) return null/);
   });
 
   it("mounts Hero Point recovery for the selected encounter participant", () => {
