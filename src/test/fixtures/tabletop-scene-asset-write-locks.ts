@@ -16,6 +16,7 @@ export function sceneAssetWrites(expectedVersion: number): TabletopSceneAssetCom
     { expectedVersion, type: "place-scene-note", color: "yellow", position: { x: 5, y: 5 } },
     { expectedVersion, type: "place-scene-asset", assetId: "mount", position: { x: 10, y: 10 } },
     { expectedVersion, type: "edit-scene-note", markerId: "note", text: "Nova entrada" },
+    { expectedVersion, type: "move-scene-marker", markerId: "note", position: { x: 15, y: 5 } },
     { expectedVersion, type: "remove-scene-marker", markerId: "note" },
   ];
 }

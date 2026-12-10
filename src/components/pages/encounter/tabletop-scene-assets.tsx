@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
 import { Box, NotebookPen, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -138,7 +138,7 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, save, move, remove, onRemoved, select, selected }: {
+export function SceneMarkerControl({ marker, mountLabel, version, save, move, remove, onRemoved, select, selected, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
@@ -148,6 +148,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   onRemoved?: () => void;
   select?: () => void;
   selected?: boolean;
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
@@ -194,8 +195,9 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     <DialogTrigger asChild>
       <Button type="button" data-map-control="true" variant="outline" aria-label={label}
         aria-pressed={select ? Boolean(selected) : undefined}
+        onPointerDown={onPointerDown}
         onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
-        className={"h-auto justify-start px-2 text-xs shadow-md" + (selected ? " ring-2 ring-primary" : "")}
+        className={"h-auto justify-start px-2 text-xs shadow-md" + (onPointerDown ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
         style={{ maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX, ...color?.style }}>
         <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
       </Button>

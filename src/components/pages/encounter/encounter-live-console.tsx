@@ -2142,6 +2142,7 @@ export function EncounterLiveConsole({
             isAdministrator={isAdministrator}
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
+            onConfirmCanvasPosition={onApplyEventWithResult}
             onSelectParticipant={setSelectedParticipantId}
             allowDemoralize={!!onExecuteDemoralize}
             conditionAttackOptions={conditionAttackOptions}

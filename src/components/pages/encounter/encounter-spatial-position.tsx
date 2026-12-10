@@ -147,6 +147,7 @@ export interface EncounterSpatialPositionProps {
   isAdministrator: boolean;
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
+  onConfirmCanvasPosition?: (event: Extract<EncounterEventCommand, { type: "set-position" }>) => Promise<EncounterDocument | undefined>;
   onSelectParticipant?: (participantId: string) => void;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string, attackKey?: string) => void;
   allowDemoralize?: boolean;
@@ -193,18 +194,17 @@ interface VisibleSquareMap {
   lastRow: number;
 }
 
-interface TokenDragPreview {
-  participantId: string;
-  column: number;
-  row: number;
-}
-
-interface ActiveTokenDrag extends TokenDragPreview {
+type CanvasGridTarget = { participantId: string; marker?: never } | {
+  participantId?: never;
+  marker: { id: string; tableId: string; version: number };
+};
+type TokenDragPreview = CanvasGridTarget & { column: number; row: number };
+type ActiveTokenDrag = TokenDragPreview & {
   pointerId: number;
   captureTarget: HTMLButtonElement;
   startX: number;
   startY: number;
-}
+};
 
 const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
   id: "",
@@ -614,6 +614,7 @@ export function EncounterSpatialPosition({
   isAdministrator,
   isApplying = false,
   onApplyEvent,
+  onConfirmCanvasPosition,
   onSelectParticipant,
   ordinaryCureTargetIds,
   conditionAttackOptions,
@@ -700,6 +701,8 @@ export function EncounterSpatialPosition({
     travelled: boolean;
   } | null>(null);
   const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
+  const markerMovePending = useRef(false);
+  const [markerMoveError, setMarkerMoveError] = useState<{ tableId: string; label: string }>();
   const artPointer = useRef<number | null>(null);
   const artPointerOwnership = useMemo<MapArtPointerOwnership>(() => ({
     claim(pointerId) {
@@ -804,7 +807,7 @@ export function EncounterSpatialPosition({
     [camera, viewportSize],
   );
   const artView = useMemo(() => ({ ...visibleMap, viewport: viewportSize }), [visibleMap, viewportSize]);
-  const draggedParticipant = tokenDragPreview
+  const draggedParticipant = tokenDragPreview?.participantId
     ? encounter.state.participants[tokenDragPreview.participantId]
     : undefined;
   const draggedFootprint = draggedParticipant
@@ -987,36 +990,38 @@ export function EncounterSpatialPosition({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  const beginGridDrag = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    startCell: { column: number; row: number },
+    target: CanvasGridTarget,
+  ) => {
+    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current ||
+        tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying || placingPiece) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    const preview = { ...target, column: startCell.column, row: startCell.row };
+    tokenDragRef.current = {
+      ...preview,
+      pointerId: event.pointerId, captureTarget: event.currentTarget, startX: event.clientX, startY: event.clientY,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      tokenDragRef.current = null;
+      return false;
+    }
+    setTokenDragPreview(preview);
+    return true;
+  };
+
   const handleTokenPointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>,
     participantId: string,
   ) => {
-    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
     const participant = encounter.state.participants[participantId];
     if (!participant) return;
-    const startCell = participant.position
-      ? getPositionCell(participant.position)
-      : getPointerCell(event.clientX, event.clientY);
-    if (!startCell) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    tokenDragRef.current = {
-      participantId,
-      pointerId: event.pointerId,
-      column: startCell.column,
-      row: startCell.row,
-      captureTarget: event.currentTarget,
-      startX: event.clientX,
-      startY: event.clientY,
-    };
-    setTokenDragPreview({
-      participantId,
-      column: startCell.column,
-      row: startCell.row,
-    });
-    selectParticipant(participantId);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const start = participant.position ? getPositionCell(participant.position) : getPointerCell(event.clientX, event.clientY);
+    if (start && beginGridDrag(event, start, { participantId })) selectParticipant(participantId);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1033,7 +1038,7 @@ export function EncounterSpatialPosition({
       tokenDrag.column = nextCell.column;
       tokenDrag.row = nextCell.row;
       setTokenDragPreview({
-        participantId: tokenDrag.participantId,
+        ...(tokenDrag.marker ? { marker: tokenDrag.marker } : { participantId: tokenDrag.participantId }),
         column: nextCell.column,
         row: nextCell.row,
       });
@@ -1102,10 +1107,24 @@ export function EncounterSpatialPosition({
       // not a release over the piece tray, another control, or outside the board.
       if (!viewport?.contains(hit ?? null) || !cell ||
           Math.hypot(event.clientX - tokenDrag.startX, event.clientY - tokenDrag.startY) < 4) return;
-      const participant = encounter.state.participants[tokenDrag.participantId];
-      const previousPosition = participant?.position;
       const nextX = cell.column * MAP_CELL_FEET;
       const nextY = cell.row * MAP_CELL_FEET;
+      if (tokenDrag.marker) {
+        const { id, tableId, version } = tokenDrag.marker;
+        if (!updateSceneAssets || markerMovePending.current || tableId !== encounter.id) return;
+        if (version !== encounter.version) { setMarkerMoveError({ tableId, label: "A cena mudou. Selecione a peça novamente." }); return; }
+        const marker = sceneAssets?.markers.find((entry) => entry.id === id);
+        if (!marker || (marker.position.x === nextX && marker.position.y === nextY)) return;
+        markerMovePending.current = true;
+        setMarkerMoveError(undefined);
+        void updateSceneAssets({ type: "move-scene-marker", markerId: id, expectedVersion: version, position: { x: nextX, y: nextY } })
+          .then(() => setPlacementFeedback("Posição atualizada."))
+          .catch((cause) => setMarkerMoveError({ tableId, label: cause instanceof Error ? cause.message : "Não foi possível mover a peça." }))
+          .finally(() => { markerMovePending.current = false; });
+        return;
+      }
+      const participant = encounter.state.participants[tokenDrag.participantId];
+      const previousPosition = participant?.position;
       if (
         participant &&
         (!previousPosition ||
@@ -1137,7 +1156,7 @@ export function EncounterSpatialPosition({
 
   const handleWheel = useCallback((event: WheelEvent) => {
     if (!event.ctrlKey && !event.metaKey) return;
-    if (activeMapTool || artPointerOwnership.hasOwner()) {
+    if (activeMapTool || artPointerOwnership.hasOwner() || tokenDragRef.current) {
       event.preventDefault();
       return;
     }
@@ -1190,6 +1209,11 @@ export function EncounterSpatialPosition({
   };
 
   const handleMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && tokenDragRef.current) {
+      event.preventDefault();
+      clearTokenDrag(tokenDragRef.current.pointerId);
+      return;
+    }
     if (mapArt && canSelectMapArt && selectedArt?.table === encounter.id && event.key === "Escape" && !event.defaultPrevented) {
       const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
       if (!insidePopup) {
@@ -1599,14 +1623,17 @@ export function EncounterSpatialPosition({
       allowVehicleMove: participant.vehicleControlMode !== "remote" && canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
-      ...(isAdministrator && !isApplying && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
+      ...(onConfirmCanvasPosition && isAdministrator && !isApplying && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
         onMovePiece: () => {
           if (!participant.position) return;
           setMoveCanvasPiece({ table: encounter.id, name: participant.label, adapter: {
             position: participant.position, step: MAP_CELL_FEET, version: encounter.version,
             commit: async (position) => {
               if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
-              await onApplyEvent({ type: "set-position", participantId: participant.id, position });
+              const updated = await onConfirmCanvasPosition({ type: "set-position", participantId: participant.id, position });
+              const applied = updated?.state.participants[participant.id]?.position;
+              if (!applied || applied.x !== position.x || applied.y !== position.y)
+                throw new Error("A posição não foi confirmada pela mesa.");
             },
           } });
         },
@@ -1670,6 +1697,7 @@ export function EncounterSpatialPosition({
       {isAdministrator && moveCanvasPiece?.table === encounter.id && <CanvasObjectMoveDialog name={moveCanvasPiece.name}
         move={moveCanvasPiece.adapter} currentVersion={encounter.version} close={() => setMoveCanvasPiece(undefined)} />}
       <p role="status" className="sr-only">{removalNotice}</p>
+      {markerMoveError?.tableId === encounter.id && <p role="alert" className="absolute bottom-20 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-sm">{markerMoveError.label}</p>}
       <AlertDialog open={removal !== undefined} onOpenChange={(open) => {
         if (!open && !removalPending.current) setRemoval(undefined);
       }}>
@@ -1777,7 +1805,8 @@ export function EncounterSpatialPosition({
           )}
 
           {sceneAssets?.markers.map((marker) => {
-            const { column, row } = getPositionCell(marker.position);
+            const preview = tokenDragPreview?.marker?.id === marker.id ? tokenDragPreview : undefined;
+            const { column, row } = preview ?? getPositionCell(marker.position);
             if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
                 row < visibleMap.firstRow || row > visibleMap.lastRow) return null;
             const mountLabel = marker.kind === "mount"
@@ -1791,7 +1820,13 @@ export function EncounterSpatialPosition({
             }}>
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
                 selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
-                select={canSelectMapArt ? () => setSelectedArt({ table: encounter.id, key: "marker:" + marker.id }) : undefined}
+                select={canSelectMapArt ? () => { if (!artPointerOwnership.hasOwner()) setSelectedArt({ table: encounter.id, key: "marker:" + marker.id }); } : undefined}
+                onPointerDown={canSelectMapArt && updateSceneAssets ? (event) => {
+                  if (markerMovePending.current) return;
+                  if (beginGridDrag(event, getPositionCell(marker.position), {
+                    marker: { id: marker.id, tableId: encounter.id, version: encounter.version },
+                  })) setSelectedArt({ table: encounter.id, key: "marker:" + marker.id });
+                } : undefined}
                 onRemoved={() => requestAnimationFrame(() => {
                   if (document.activeElement === document.body) viewportRef.current?.focus();
                 })}
