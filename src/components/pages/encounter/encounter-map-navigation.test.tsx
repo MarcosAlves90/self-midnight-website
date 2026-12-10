@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -77,6 +78,62 @@ describe("map navigation", () => {
       fireEvent.keyDown(viewport, { key: "ArrowDown", ctrlKey: true }),
     ).toBe(true);
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("coalesces high-frequency pointer moves and commits the last one on release", () => {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let frameId = 0;
+    const schedule = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.set(++frameId, callback);
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      callbacks.delete(id);
+    });
+    const apply = vi.fn(async () => {});
+    try {
+      const { container, unmount } = render(
+        <EncounterSpatialPosition encounter={encounter} currentUserId="gm"
+          isAdministrator onApplyEvent={apply} />,
+      );
+      const viewport = screen.getByRole("group", { name: /interativa do mapa/ });
+      Object.assign(viewport, {
+        setPointerCapture: vi.fn(), hasPointerCapture: () => true, releasePointerCapture: vi.fn(),
+      });
+      const event = (type: string, clientX: number, id = 11) => fireEvent(
+        viewport, Object.assign(new MouseEvent(type, { bubbles: true, clientX, button: 0 }), { pointerId: id }),
+      );
+      const grid = container.querySelector<HTMLElement>("[data-map-grid]")!;
+      const before = parseFloat(grid.style.backgroundPosition);
+      event("pointerdown", 10);
+      event("pointermove", 20);
+      event("pointerdown", 999, 12);
+      event("pointermove", 110);
+      event("pointermove", 999, 12);
+      expect(schedule).toHaveBeenCalledTimes(1);
+      expect(parseFloat(grid.style.backgroundPosition)).toBe(before);
+      act(() => {
+        const callback = callbacks.get(1)!;
+        callbacks.delete(1);
+        callback(16);
+      });
+      expect(parseFloat(grid.style.backgroundPosition)).toBe(before + 100);
+      event("pointermove", 235);
+      event("pointerup", 235);
+      expect(cancel).toHaveBeenCalledWith(2);
+      expect(callbacks.size).toBe(0);
+      expect(parseFloat(grid.style.backgroundPosition)).toBe(before + 225);
+      expect(apply).not.toHaveBeenCalled();
+
+      event("pointerdown", 235);
+      event("pointermove", 400);
+      unmount();
+      expect(cancel).toHaveBeenCalledWith(3);
+      expect(callbacks.size).toBe(0);
+    } finally {
+      schedule.mockRestore();
+      cancel.mockRestore();
+    }
   });
 
   it("does not intercept browser scrolling for an ordinary mouse wheel", () => {

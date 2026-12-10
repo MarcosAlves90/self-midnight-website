@@ -6,13 +6,13 @@ export function isCreatedObjectParticipant(state: EncounterState, id: string): b
     (state.sustainedObjectEffects?.some((effect) => effect.kind === "created" && effect.objectId === id) ?? false);
 }
 
-export function listCreatedObjectParticipantIds(state: EncounterState): string[] {
+export function listCreatedObjectParticipantIds(state: Pick<EncounterState, "participants" | "sustainedObjectEffects">): string[] {
   return (state.sustainedObjectEffects ?? []).flatMap((effect) =>
     effect.kind === "created" && Object.hasOwn(state.participants, effect.objectId) &&
       state.participants[effect.objectId].kind === "object" ? [effect.objectId] : []);
 }
 
-export function listEncounterMapParticipantIds(state: EncounterState): readonly string[] {
+export function listEncounterMapParticipantIds(state: Pick<EncounterState, "participants" | "initiativeOrder" | "sustainedObjectEffects">): readonly string[] {
   return state.initiativeOrder.length > 0
     ? [...state.initiativeOrder, ...listCreatedObjectParticipantIds(state)]
     : Object.keys(state.participants);
