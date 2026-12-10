@@ -1,6 +1,7 @@
 .workspace {
   container-type: inline-size;
   --tabletop-gutter: 0.75rem;
+  --play-width: 3rem;
   --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
@@ -17,7 +18,7 @@
   inset: var(--tabletop-gutter) var(--tabletop-gutter) auto;
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.25rem;
   pointer-events: none;
 }
@@ -31,18 +32,16 @@
 
 .sceneRail {
   position: absolute;
-  inset: 4.25rem auto auto var(--tabletop-gutter);
+  inset: var(--tabletop-gutter) auto auto calc(var(--play-width) + 1.15rem);
   display: grid;
   justify-items: start;
   gap: 0.5rem;
-  width: min(32rem, calc(100% - var(--tabletop-gutter) - 4.25rem));
+  width: min(32rem, calc(100% - var(--play-width) - 10rem));
   pointer-events: none;
 }
 
 .scene,
 .controlGroup,
-.activityDock,
-.activityPanel,
 .turnControls > aside,
 .turnControls > button:not([data-primary-turn-control]),
 .dockError {
@@ -91,12 +90,47 @@
 }
 
 .roomControls {
-  position: relative;
+  flex-direction: column;
+  align-items: stretch;
 }
 
-.activityTrigger {
+.playRail {
+  position: absolute;
+  z-index: 1;
+  inset: var(--tabletop-gutter) auto auto var(--tabletop-gutter);
+  width: var(--play-width);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.playRail .dockButton {
   position: relative;
-  min-width: 2.75rem;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.playRail .dockButton > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playRail .controlGroup {
+  width: 100%;
+}
+
+.playRail [data-play-compact] {
+  display: none;
+}
+
+/* The common sheet's corner icon remains intact, with a touch-sized hit area. */
+.railSheet > button:last-child {
+  display: grid;
+  place-items: center;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
 }
 
 .activityCount {
@@ -112,19 +146,6 @@
   padding-inline: 0.15rem;
 }
 
-.activityPanel {
-  position: absolute;
-  inset: calc(100% + 0.5rem) auto auto 0;
-  width: min(25rem, calc(100cqi - 1.5rem));
-  max-height: min(50dvh, 32rem);
-  background: var(--background);
-}
-
-.extras {
-  position: absolute;
-  inset: auto auto var(--tabletop-bottom) var(--tabletop-gutter);
-}
-
 .panelDock {
   position: absolute;
   z-index: 2;
@@ -132,8 +153,8 @@
 }
 
 .panelDock[data-position="tools"] {
-  inset: 7.875rem 4.25rem auto auto;
-  max-width: calc(100cqi - 5rem);
+  inset: var(--tabletop-gutter) auto auto calc(var(--play-width) + 1.25rem);
+  max-width: calc(100cqi - var(--play-width) - 2rem);
 }
 
 .toolRail {
@@ -191,11 +212,9 @@
 
 .turnControls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
-  max-width: 100%;
 }
 
 .turnControls > aside {
@@ -210,6 +229,10 @@
 }
 
 @container (min-width: 62rem) {
+  .sceneRail {
+    inset-block-start: 4.25rem;
+  }
+
   .selectionDock {
     inset: var(--tabletop-gutter) auto auto 50%;
     transform: translateX(-50%);
@@ -220,20 +243,38 @@
   }
 }
 
-@container (max-width: 47rem) {
+@media (min-width: 1024px) and (min-height: 545px) {
+  .workspace {
+    --play-width: 10rem;
+  }
+}
+
+@media (max-width: 1023px), (max-height: 544px) {
   .activityCount {
     position: absolute;
     inset-block-start: 0.1rem;
     inset-inline-end: 0.1rem;
   }
 
-  .controlLabel,
-  .activityLabel {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .playRail .dockButton,
+  .playRail [data-turn-control="true"] {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.175rem;
+    padding-inline: 0;
+  }
+
+  .playRail .controlLabel,
+  .playRail [data-play-rail-label],
+  .topbar .controlLabel,
+  .sceneControls .dockButton > svg:nth-of-type(2) {
+    display: none;
+  }
+
+  .playRail [data-play-compact] {
+    display: block;
+    font-size: 0.625rem;
+    line-height: 1;
     white-space: nowrap;
   }
 }
@@ -241,6 +282,10 @@
 @container (max-width: 41rem) {
   .piecesDock {
     inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem);
+  }
+
+  .piecesDock:not([data-tray-mode="expanded"]) {
+    inset-inline-start: calc(var(--play-width) + 1.25rem);
   }
 
   .sceneNotice {
@@ -263,9 +308,38 @@
     min-height: 16rem;
   }
 
+  /* Short landscape viewports keep the full rail reachable. Compact the
+     group spacing before allowing the rail to scroll independently. */
+  .playRail {
+    max-height: calc(100% - var(--tabletop-gutter) - var(--tabletop-bottom));
+    align-content: start;
+    gap: 0.125rem;
+    overflow: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .playRail .controlGroup,
+  .turnControls > aside {
+    padding: 0;
+  }
+
+  .playRail .roomControls {
+    gap: 0;
+  }
+
+  .turnControls > aside > div {
+    gap: 0.125rem;
+  }
+
+  .sceneNotice {
+    inset-inline-start: calc(var(--play-width) + 1.25rem);
+    max-width: calc(100% - var(--play-width) - 2.5rem);
+  }
+
   /* On short screens the expanded library is a temporary surface. Do not put
      scene controls (including focusable buttons) on top of its scrolling area. */
-  .workspace:has(.piecesDock[data-tray-mode="expanded"]) .sceneRail > :not(.dockError) {
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.sceneRail > :not(.dockError), .playRail) {
     visibility: hidden;
   }
 
@@ -273,7 +347,5 @@
     max-height: clamp(2.75rem, calc(100svh - 14.5rem), 35svh);
   }
 
-  .activityPanel {
-    max-height: min(45dvh, 20rem);
-  }
+
 }
