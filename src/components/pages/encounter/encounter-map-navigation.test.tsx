@@ -489,7 +489,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const grab = within(await screen.findByRole("dialog", { name: "Agarrar" }));
   expect(grab.queryByRole("combobox")).toBeNull();
   expect(grab.getByText("Alvo: Holder")).toBeTruthy();
-  fireEvent.click(grab.getByRole("button", { name: "Agarrar", exact: true }));
+  fireEvent.click(grab.getByRole("button", { name: "Agarrar" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "grab-maneuver", kind: "grab", actorId: "actor", targetId: "holder" }));
   fireEvent.click(grab.getByRole("button", {name: /Fechar a/}));
   fireEvent.contextMenu(target);
