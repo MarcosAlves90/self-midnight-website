@@ -25,8 +25,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  AlertTriangle,
-  Ban,
   Ear,
   Hand,
   HeartPulse,
@@ -35,8 +33,7 @@ import {
   SlidersHorizontal,
   Swords,
   UserRound,
-  Users,
-  WandSparkles,
+  Shield,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -71,11 +68,12 @@ import {
   type CardAction,
 } from "@/components/ui/custom/card-actions-menu";
 
+import { conditionAttackKey, listTokenAttackChoices, type MapConditionAttackOptions } from "./encounter-token-attack-choices";
+
 export type EncounterActionPanel =
   | "damage"
   | "wake-hearing"
   | "cure"
-  | "natural-damage-recovery"
   | "hero-point-recovery"
   | "complication"
   | "hero-point-grant"
@@ -104,7 +102,6 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   damage: "Dano",
   "wake-hearing": "Despertar",
   cure: "Cura",
-  "natural-damage-recovery": "Recuperação natural de Dano",
   "hero-point-recovery": "Recuperação com Hero Point",
   complication: "Complicação / lesão duradoura",
   "hero-point-grant": "Concessão de Hero Point",
@@ -137,9 +134,10 @@ export interface EncounterSpatialPositionProps {
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
-  onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string) => void;
+  onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string, attackKey?: string) => void;
   allowDemoralize?: boolean;
   ordinaryCureTargetIds?: ReadonlySet<string>;
+  conditionAttackOptions?: MapConditionAttackOptions;
 }
 
 interface PositionDraft {
@@ -357,167 +355,6 @@ function fitParticipantCamera(
 
 export { getVisibleSquareMap, getPositionCell, fitParticipantCamera };
 
-function createTokenActions(
-  onOpenAction: (action: EncounterActionPanel) => void,
-  allowPlayerActions = false,
-  allowNaturalDamageRecovery = false,
-  allowComplication = false,
-  allowVehicleMove = false,
-  allowHeroPointRecovery = false,
-  allowGmAdjudication = false,
-): CardAction[] {
-  const nullifyActions: CardAction[] = [
-    {
-      id: "nullify",
-      label: ENCOUNTER_ACTION_PANEL_LABELS.nullify,
-      icon: Ban,
-      onSelect: () => onOpenAction("nullify"),
-    },
-    {
-      id: "nullify-area",
-      label: ENCOUNTER_ACTION_PANEL_LABELS["nullify-area"],
-      icon: Ban,
-      onSelect: () => onOpenAction("nullify-area"),
-    },
-    {
-      id: "nullify-simultaneous",
-      label: ENCOUNTER_ACTION_PANEL_LABELS["nullify-simultaneous"],
-      icon: Ban,
-      onSelect: () => onOpenAction("nullify-simultaneous"),
-    },
-  ];
-  const teamAttackActions: CardAction[] = [
-    {
-      id: "team-damage",
-      label: ENCOUNTER_ACTION_PANEL_LABELS["team-damage"],
-      icon: Users,
-      onSelect: () => onOpenAction("team-damage"),
-    },
-    {
-      id: "team-affliction",
-      label: ENCOUNTER_ACTION_PANEL_LABELS["team-affliction"],
-      icon: Users,
-      onSelect: () => onOpenAction("team-affliction"),
-    },
-    {
-      id: "team-weaken",
-      label: ENCOUNTER_ACTION_PANEL_LABELS["team-weaken"],
-      icon: Users,
-      onSelect: () => onOpenAction("team-weaken"),
-    },
-  ];
-
-  return [
-    ...(allowVehicleMove
-      ? [
-          {
-            id: "vehicle-move",
-            label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"],
-            icon: Move,
-            onSelect: () => onOpenAction("vehicle-move"),
-            separatorBefore: true,
-          } satisfies CardAction,
-        ]
-      : []),
-    ...(allowPlayerActions
-      ? [
-          {
-            id: "damage",
-            label: ENCOUNTER_ACTION_PANEL_LABELS.damage,
-            icon: Swords,
-            onSelect: () => onOpenAction("damage"),
-          },
-          {
-            id: "cure",
-            label: ENCOUNTER_ACTION_PANEL_LABELS.cure,
-            icon: HeartPulse,
-            onSelect: () => onOpenAction("cure"),
-          },
-        ]
-      : []),
-    ...(allowNaturalDamageRecovery
-      ? [
-          {
-            id: "natural-damage-recovery",
-            label: ENCOUNTER_ACTION_PANEL_LABELS["natural-damage-recovery"],
-            icon: HeartPulse,
-            onSelect: () => onOpenAction("natural-damage-recovery"),
-          } satisfies CardAction,
-        ]
-      : []),
-    ...(allowHeroPointRecovery
-      ? [
-          {
-            id: "hero-point-recovery",
-            label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-recovery"],
-            icon: HeartPulse,
-            onSelect: () => onOpenAction("hero-point-recovery"),
-            separatorBefore: true,
-          } satisfies CardAction,
-        ]
-      : []),
-    ...(allowComplication
-      ? [
-          {
-            id: "complication",
-            label: ENCOUNTER_ACTION_PANEL_LABELS.complication,
-            icon: AlertTriangle,
-            onSelect: () => onOpenAction("complication"),
-            separatorBefore: true,
-          } satisfies CardAction,
-          {
-            id: "hero-point-grant",
-            label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"],
-            icon: HeartPulse,
-            onSelect: () => onOpenAction("hero-point-grant"),
-          } satisfies CardAction,
-        ]
-      : []),
-    ...(allowGmAdjudication
-      ? [
-          {
-            id: "gm-adjudication",
-            label: ENCOUNTER_ACTION_PANEL_LABELS["gm-adjudication"],
-            icon: AlertTriangle,
-            onSelect: () => onOpenAction("gm-adjudication"),
-            separatorBefore: true,
-          } satisfies CardAction,
-        ]
-      : []),
-    ...(allowPlayerActions
-      ? [
-          {
-            id: "affliction",
-            label: ENCOUNTER_ACTION_PANEL_LABELS.affliction,
-            icon: WandSparkles,
-            onSelect: () => onOpenAction("affliction"),
-            separatorBefore: true,
-          },
-          {
-            id: "weaken",
-            label: ENCOUNTER_ACTION_PANEL_LABELS.weaken,
-            icon: WandSparkles,
-            onSelect: () => onOpenAction("weaken"),
-          },
-          {
-            id: "nullify-group",
-            label: "Nulificar",
-            icon: Ban,
-            submenu: nullifyActions,
-            separatorBefore: true,
-          },
-          {
-            id: "team-attack-group",
-            label: "Team Attack",
-            icon: Users,
-            submenu: teamAttackActions,
-            separatorBefore: true,
-          },
-        ]
-      : []),
-  ];
-}
-
 function EncounterToken({
   participant,
   cellSize,
@@ -525,19 +362,15 @@ function EncounterToken({
   isApplying,
   canDrag,
   isOwn,
-  allowPlayerActions,
   onSelect,
   onOpenAction,
   onPointerDown,
   isDragging,
-  allowNaturalDamageRecovery,
-  allowComplication,
+  canUseGmTools,
   allowVehicleMove,
   allowHeroPointRecovery,
-  allowGmAdjudication,
   passengerCarrierLabel,
-  onAttackTarget,
-  onConditionAttack,
+  attackChoices,
   onFinishTarget,
   onTripTarget,
   onAidTarget,
@@ -557,19 +390,15 @@ function EncounterToken({
   isApplying: boolean;
   canDrag: boolean;
   isOwn: boolean;
-  allowPlayerActions: boolean;
   onSelect: () => void;
   onOpenAction: (action: EncounterActionPanel) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   isDragging: boolean;
-  allowNaturalDamageRecovery: boolean;
-  allowComplication: boolean;
+  canUseGmTools: boolean;
   allowVehicleMove: boolean;
   allowHeroPointRecovery: boolean;
-  allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
-  onAttackTarget?: () => void;
-  onConditionAttack?: (action: "affliction" | "weaken") => void;
+  attackChoices: CardAction[];
   onFinishTarget?: () => void;
   onTripTarget?: () => void;
   onAidTarget?: () => void;
@@ -585,31 +414,24 @@ function EncounterToken({
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = tray ? 44 : cellSize * footprint.scale;
-  const openAction = (action: EncounterActionPanel) => {
-    onSelect();
-    onOpenAction(action);
-  };
 
   const actions: CardAction[] = [
     ...(onChoosePerspective ? [{
       id: "choose-perspective", label: "Usar esta ficha", icon: UserRound,
       onSelect: onChoosePerspective,
     }] : []),
-    ...(onAttackTarget && !tray ? [{
-      id: "attack-target", label: "Atacar", icon: Swords,
-      onSelect: onAttackTarget,
-    }] : []),
-    ...(onConditionAttack && !tray ? (["affliction", "weaken"] as const).map((action) => ({
-      id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
-      onSelect: () => onConditionAttack(action),
-    })) : []),
+    ...(!tray && attackChoices.length > 0 ? [
+      attackChoices.length === 1 && attackChoices[0].id === "attack-damage"
+        ? { ...attackChoices[0], label: "Atacar" }
+        : { id: "attack", label: "Atacar", icon: Swords, submenu: attackChoices },
+    ] : []),
     ...(socialActions ?? []),
     ...(onCloseObjectTarget && !tray ? [{
       id: "close-object-target", label: ENCOUNTER_ACTION_PANEL_LABELS["scene-object-close"], icon: Swords,
       onSelect: onCloseObjectTarget,
     }] : []),
     ...(onAidTarget && !tray ? [{
-      id: "aid-target", label: ENCOUNTER_ACTION_PANEL_LABELS.aid, icon: Hand,
+      id: "aid-target", label: "Ajudar", icon: Hand,
       onSelect: onAidTarget,
     }] : []),
     ...(onTripTarget && !tray ? [{
@@ -624,21 +446,31 @@ function EncounterToken({
       id: "cure-target", label: isPerspective ? "Curar a si mesmo" : "Curar", icon: HeartPulse,
       onSelect: onCureTarget,
     }] : []),
-    ...(onWakeHearing ? [{
-      id: "wake-hearing", label: "Despertar", icon: Ear, onSelect: onWakeHearing,
+    ...(allowVehicleMove ? [{
+      id: "vehicle-move", label: "Mover veículo", icon: Move,
+      onSelect: () => onOpenAction("vehicle-move"),
     }] : []),
-    ...createTokenActions(
-      openAction,
-      allowPlayerActions,
-      allowNaturalDamageRecovery,
-      allowComplication,
-      allowVehicleMove,
-      allowHeroPointRecovery,
-      allowGmAdjudication,
-    ),
+    ...(allowHeroPointRecovery ? [{
+      id: "hero-point-recovery", label: "Recuperar com ponto heroico", icon: HeartPulse,
+      onSelect: () => onOpenAction("hero-point-recovery"),
+    }] : []),
+    ...(canUseGmTools ? [{
+      id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
+      submenu: [
+        { id: "hero-point-grant", label: "Conceder ponto heroico", badge: "Só GM", icon: Shield,
+          onSelect: () => onOpenAction("hero-point-grant") },
+        { id: "complication", label: "Registrar complicação ou lesão", badge: "Só GM", icon: Shield,
+          onSelect: () => onOpenAction("complication") },
+        { id: "gm-adjudication", label: "Adjudicação", badge: "Só GM", icon: Shield,
+          onSelect: () => onOpenAction("gm-adjudication") },
+        ...(onWakeHearing ? [{
+          id: "wake-hearing", label: "Despertar", badge: "Só GM", icon: Ear, onSelect: onWakeHearing,
+        }] : []),
+      ],
+    }] : []),
   ];
 
-  const menuTitle = perspectiveLabel ? "Perspectiva de " + perspectiveLabel : "Ações de " + participant.label;
+  const menuTitle = perspectiveLabel ? "Perspectiva de " + perspectiveLabel : participant.label;
   return (
     <CardActionsMenu
       title={menuTitle}
@@ -745,6 +577,7 @@ export function EncounterSpatialPosition({
   onApplyEvent,
   onSelectParticipant,
   ordinaryCureTargetIds,
+  conditionAttackOptions,
   allowDemoralize,
   onOpenAction,
 }: EncounterSpatialPositionProps) {
@@ -1589,12 +1422,20 @@ export function EncounterSpatialPosition({
       ...(controlledSheets.length > 1 && controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => setPerspectiveChoice({ userId: currentUserId, participantId: participant.id }),
       } : {}),
-      allowPlayerActions: encounter.state.started &&
-        encounter.state.activeParticipantId === participant.id &&
-        canPlay(participant) && (!perspectiveId || perspectiveId === participant.id),
-      allowNaturalDamageRecovery: isGm,
-      allowComplication: isGm,
-      allowGmAdjudication: isGm,
+      canUseGmTools: Boolean(onOpenAction && isGm && participant.kind !== "object" &&
+        sessionParticipant?.kind === "character"),
+      attackChoices: canTarget && activeId !== participant.id
+        ? listTokenAttackChoices(conditionAttackOptions, activeId, participant.id).map(({ action, power }) => ({
+          id: power ? action + conditionAttackKey(power) : "attack-damage",
+          label: power ? `${power.label} · ${ENCOUNTER_ACTION_PANEL_LABELS[action]}` : "Dano",
+          icon: Swords,
+          onSelect: () => {
+            selectParticipant(participant.id);
+            if (power) onOpenAction?.(action, participant.id, undefined, activeId, conditionAttackKey(power));
+            else onOpenAction?.(action, participant.id, undefined, activeId);
+          },
+        }))
+        : [],
       allowHeroPointRecovery,
       allowVehicleMove: participant.vehicleControlMode !== "remote" && canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
@@ -1602,13 +1443,6 @@ export function EncounterSpatialPosition({
       ...(isGm && encounter.session?.participants[participant.id]?.conditions.some(
         ({ conditionId }) => isAsleepCondition(conditionId),
       ) ? { onWakeHearing: () => onOpenAction?.("wake-hearing", participant.id) } : {}),
-      ...(canTarget && activeId !== participant.id ? { onAttackTarget: () => {
-        selectParticipant(participant.id);
-        onOpenAction?.("damage", participant.id, undefined, activeId);
-      }, onConditionAttack: (action: "affliction" | "weaken") => {
-        selectParticipant(participant.id);
-        onOpenAction?.(action, participant.id, undefined, activeId);
-      } } : {}),
       ...(onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
           encounter.tabletop && canOpenMapSceneObject(encounter, activeId, participant.id) ? { onCloseObjectTarget: () => {
         selectParticipant(participant.id);
@@ -1636,7 +1470,7 @@ export function EncounterSpatialPosition({
       onOpenAction: (action: EncounterActionPanel) => {
         selectParticipant(participant.id);
         if (action === "vehicle-move") onOpenAction?.(action, participant.id, undefined, participant.id);
-        else onOpenAction?.(action);
+        else onOpenAction?.(action, participant.id);
       },
       onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
         if (!isCreatedObjectParticipant(encounter.state, participant.id))

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
-import { assessAreaSpatialTarget, assessDirectSpatialTarget } from "./spatial-target-eligibility";
+import { assessAreaSpatialTarget, assessDirectSpatialTarget, withDirectPowerTargets } from "./spatial-target-eligibility";
+
+import { disarmFixture } from "./unarmed-disarm.test-fixture";
 
 function fixture() {
   let state = createEncounterState("space");
@@ -26,6 +28,33 @@ describe("shared spatial decisions", () => {
     expect(assessDirectSpatialTarget(fixture(), "actor", "missing", ranged, [])).toMatchObject({ status: "awaiting-map", legacyFallback: false });
     expect(assessDirectSpatialTarget(fixture(), "actor", "target", { ...ranged, range: "close" }, [])).toMatchObject({ status: "outside-range" });
     expect(assessDirectSpatialTarget(fixture(), "actor", "target", ranged, [])).toMatchObject({ status: "verified", attackPenalty: -2 });
+  });
+
+  it("lists eligible target IDs per sheet effect, not per encounter member", () => {
+    let state = fixture();
+    for (const [id, x] of [["adjacent", 5], ["far", 101]] as const) {
+      state = applyEncounterEvent(state, {
+        type: "add-participant", participant: { id, label: id, initiative: 1, position: { x, y: 0 } },
+      }).state;
+    }
+    const powers = ["affliction", "weaken"].map((id) => ({ id, name: id, rank: 1, effects: [], modifiers: [], descriptors: [] }));
+    const attacks = [
+      { powerId: "affliction", effectId: "aflicao", rank: 1, range: "close" as const },
+      { powerId: "weaken", effectId: "enfraquecer", rank: 1, range: "ranged" as const },
+      { powerId: "missing-power", effectId: "aflicao", rank: 1, range: "ranged" as const },
+    ];
+    const { session } = disarmFixture();
+    const targets = ["adjacent", "target", "far", "missing"].map((participantId) => ({ participantId }));
+    const result = withDirectPowerTargets(attacks, targets, state, session, "actor", { powers });
+    expect(result.map(({ eligibleTargetIds }) => eligibleTargetIds)).toEqual([
+      ["adjacent"], ["adjacent", "target"], [],
+    ]);
+    const blocked = applyEncounterEvent(state, {
+      type: "add-line-of-effect-blocker",
+      blocker: { id: "wall", start: { x: 15, y: -1 }, end: { x: 15, y: 1 } },
+    }).state;
+    expect(withDirectPowerTargets(attacks, targets, blocked, session, "actor", { powers })
+      .map(({ eligibleTargetIds }) => eligibleTargetIds)).toEqual([["adjacent"], ["adjacent"], []]);
   });
 
   it("only leaves range to the GM in an uncharted legacy encounter", () => {

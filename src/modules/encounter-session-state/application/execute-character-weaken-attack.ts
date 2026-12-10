@@ -67,6 +67,7 @@ const UNSUPPORTED_WEAKEN_MODIFIER_IDS = [
 export type EncounterWeakenAttackRange = "close" | "ranged";
 
 export interface EncounterWeakenAttackOption {
+  eligibleTargetIds?: readonly string[];
   powerId: string;
   effectId: string;
   label: string;
