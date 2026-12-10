@@ -1,0 +1,7 @@
+# Multi-account local smoke
+
+Exact runtime source: e27557c61ef25038b95ea95c2c8947f5cc2ee684. RedSprite ran four isolated Microsoft Edge browser contexts against Firebase Auth and Firestore v1.22.0 emulators on localhost. The browser used the actual Firebase encounter repository and SDK; an isolated loopback HTTP bridge hosted the actual create/discovery/tabletop/accounts/duplicate route handlers. No provider, production users, cloud service, or production Firebase configuration was used.
+
+With server privacy writes disabled, the owner, another administrator, and invited member saw the shared table; the outsider did not. Private creation and visibility changes were refused. After enabling the setting **only inside this fixture**, only the owner could hide the table. It disappeared from the previously connected other-admin session without interrupting the invitee. A private clone retained membership and privacy. A real scene-object change by the owner propagated to the invitee; the invitee could not apply the GM change. The owner reopened the original shared table; the other administrator saw it again, while the clone stayed hidden.
+
+The screenshots show a minimal synthetic roster/list harness, not the application's production visual layout. See the enclosing visual evidence for actual component rendering. This validates hosted-style app/SDK/rules interaction on localhost, not production rollout order, deployment configuration, existing clients, or provider consoles.
