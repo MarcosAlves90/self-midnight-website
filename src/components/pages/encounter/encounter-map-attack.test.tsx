@@ -500,34 +500,43 @@ it.each(["owner", "other-gm", "no-ally", "non-tabletop"] as const)("scopes token
 });
 
 
-it("removes only the piece named in the GM menu and handles stale confirmations", async () => {
+async function openHolderRemoval() {
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Mover Holder pelo mapa" }));
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre Só GM/ }), { key: "ArrowRight" });
+  const option = await screen.findByRole("menuitem", { name: /Remover da mesa/ });
+  expect(option.textContent).toContain("Só GM");
+  expect(option.dataset.variant === "destructive" || option.querySelector(".text-destructive")).toBeTruthy();
+  fireEvent.click(option);
+  return screen.findByRole("alertdialog", { name: "Remover Holder da mesa?" });
+}
+
+it("removes only the piece named in the GM menu after explicit confirmation", async () => {
   const encounter: EncounterDocument = { ...fixture(), tabletop: true };
   const remove = vi.fn().mockResolvedValue(undefined);
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
+    onApplyEvent={vi.fn()} onRemoveTabletopPiece={remove} onOpenAction={vi.fn()} />);
+  const confirmed = await openHolderRemoval();
+  expect(confirmed.textContent).toContain("A ficha original e o acesso da conta não serão apagados.");
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmed).getByRole("button", { name: "Remover da mesa" }));
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledWith("holder", 3);
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(await screen.findByText("Holder foi removido do mapa.")).toBeTruthy();
+});
+
+it("blocks a confirmation once the map revision changes and restores focus on cancel", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  const remove = vi.fn();
   const map = (state: EncounterDocument) => <EncounterSpatialPosition encounter={state} currentUserId="gm" isAdministrator
     onApplyEvent={vi.fn()} onRemoveTabletopPiece={remove} onOpenAction={vi.fn()} />;
   const view = render(map(encounter));
-
-  async function openRemoval() {
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Mover Holder pelo mapa" }));
-    fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre Só GM/ }), { key: "ArrowRight" });
-    const option = await screen.findByRole("menuitem", { name: /Remover da mesa Só GM/ });
-    expect(option.dataset.variant === "destructive" || option.querySelector(".text-destructive")).toBeTruthy();
-    fireEvent.click(option);
-    return screen.findByRole("alertdialog", { name: "Remover Holder da mesa?" });
-  }
-
-  const original = await openRemoval();
-  expect(original.textContent).toContain("A ficha original e o acesso da conta não serão apagados.");
-  expect(remove).not.toHaveBeenCalled();
+  const original = await openHolderRemoval();
   view.rerender(map({ ...encounter, version: 4 }));
   expect((within(original).getByRole("button", { name: "Remover da mesa" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(within(original).getByRole("button", { name: "Cancelar" }));
-  const confirmed = await openRemoval();
-  fireEvent.click(within(confirmed).getByRole("button", { name: "Remover da mesa" }));
-  expect(remove).toHaveBeenCalledTimes(1);
-  expect(remove).toHaveBeenCalledWith("holder", 4);
-  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(await screen.findByText("Holder foi removido do mapa.")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mover Holder pelo mapa" })));
+  expect(remove).not.toHaveBeenCalled();
 });
 
 it("does not show removal to a player who owns the piece", () => {
