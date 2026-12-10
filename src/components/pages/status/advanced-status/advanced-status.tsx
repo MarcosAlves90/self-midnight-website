@@ -155,31 +155,33 @@ function DefenseCard({
           <span className="text-xs font-medium text-foreground">{title}</span>
         )}
       </div>
-      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 tabular-nums">
-        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-          <span>{attributeAbbrev}</span>
-          <span className="font-mono text-foreground text-xs">
-            {attributeValue}
-          </span>
+      <div className="ml-auto grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <span>{attributeAbbrev}</span>
+            <span className="font-mono text-foreground text-xs">
+              {attributeValue}
+            </span>
+          </div>
+          <div className="h-3 w-px bg-border/50" />
+          <FormInput
+            id={pointsId}
+            name={attributeAbbrev}
+            type="number"
+            value={inputValue}
+            onChange={(e) => onInputChange?.(e.target.value)}
+            onBlur={onBlur}
+            onKeyDown={onKeyDown}
+            disabled={!isEditMode}
+            aria-label={`Pontos de defesa: ${title}`}
+            aria-describedby={adjustmentHelpId}
+            className="w-10 h-5 text-center text-xs font-mono bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none p-0"
+            placeholder="0"
+          />
+          <div className="h-3 w-px bg-border/50" />
+          {manualBonus && <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus} />}
         </div>
-        <div className="h-3 w-px bg-border/50" />
-        <FormInput
-          id={pointsId}
-          name={attributeAbbrev}
-          type="number"
-          value={inputValue}
-          onChange={(e) => onInputChange?.(e.target.value)}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
-          disabled={!isEditMode}
-          aria-label={`Pontos de defesa: ${title}`}
-          aria-describedby={adjustmentHelpId}
-          className="w-10 h-5 text-center text-xs font-mono bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none p-0"
-          placeholder="0"
-        />
-        <div className="h-3 w-px bg-border/50" />
-        {manualBonus && <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus} />}
-        <span className="min-w-6 break-all text-right text-sm font-semibold text-foreground">
+        <span className="min-w-6 break-all pt-0.5 text-right text-sm font-semibold text-foreground">
           {total}
         </span>
       </div>
