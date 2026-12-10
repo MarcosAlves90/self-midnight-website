@@ -130,9 +130,19 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     setPreview({ revision: target.revision, frame: updated });
     void save({ type: "place-object", target, placement: updated });
   }
+  function showMenu(event: { preventDefault(): void; stopPropagation(): void }) {
+    event.preventDefault();
+    event.stopPropagation();
+    select();
+    setMenu(true);
+  }
+
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancel, onPointerCancel: cancel };
   return <>
     {children(display)}
+    {editing && onScreen && target.kind === "image" && <div
+      aria-hidden="true" data-map-art-image-surface="true" className="absolute z-[1]"
+      style={{ left, top, width, height }} onContextMenu={showMenu} />}
     {editing && onScreen && <div data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
       className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "border border-dashed border-primary/40")}
@@ -142,17 +152,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         event.stopPropagation();
         cancel();
       }}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        select();
-        setMenu(true);
-      }}>
+      onContextMenu={showMenu}>
       <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
         className={"pointer-events-auto absolute touch-none cursor-move rounded-md focus-visible:outline-2 focus-visible:outline-primary " +
           (target.kind === "stroke" ? "inset-0 min-h-6 min-w-6" : "size-11 border border-primary bg-background/85")}
         style={imageHandle}
-        title="Arraste ou use as setas para mover"
+        title={target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
         onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={select}>
         {target.kind === "image" && <span className="text-xs font-medium">IMG</span>}
       </button>
