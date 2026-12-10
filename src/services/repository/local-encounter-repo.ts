@@ -2705,6 +2705,9 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterAfflictionAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+      throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
+    }
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
 
@@ -2910,6 +2913,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("Manobra não disponível no ataque montado.");
     if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
       throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
+    if (input.expectedVersion !== undefined && encountersById.get(encounterId)?.version !== input.expectedVersion) {
+      throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
+    }
     const result = executeCharacterAfflictionAttack(current.state, session, {
       ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
       actorId,
@@ -3222,6 +3228,9 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterWeakenAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+      throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
+    }
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
 
@@ -3306,6 +3315,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("O encontro mudou. Confirme a manobra novamente.");
     if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
       throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
+    if (input.expectedVersion !== undefined && encountersById.get(encounterId)?.version !== input.expectedVersion) {
+      throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
+    }
     const result = executeCharacterWeakenAttack(current.state, session, {
       ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
       actorId,

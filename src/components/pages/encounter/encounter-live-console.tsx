@@ -154,6 +154,7 @@ import { EncounterMinionClassification, EncounterTakedownAction } from "./encoun
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
+import { EncounterMapConditionAttack } from "./encounter-map-condition-attack";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
@@ -1074,7 +1075,23 @@ export function EncounterLiveConsole({
           />
         );
       case "affliction":
-        return (
+      case "weaken":
+        if (actionTargetId && actionTurn) {
+          const isAffliction = openAction === "affliction";
+          return <EncounterMapConditionAttack
+            key={JSON.stringify([openAction, encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            label={ENCOUNTER_ACTION_PANEL_LABELS[openAction]}
+            actorId={actionTurn.actorId}
+            actorName={encounter.state.participants[actionTurn.actorId]?.label ?? "Ficha ativa"}
+            targetId={actionTargetId}
+            targetName={encounter.state.participants[actionTargetId]?.label}
+            version={encounter.version}
+            isExecuting={isApplying}
+            load={isAffliction ? onLoadAfflictionAttackOptions : onLoadWeakenAttackOptions}
+            execute={isAffliction ? onExecuteAfflictionAttack : onExecuteWeakenAttack}
+          />;
+        }
+        return openAction === "affliction" ? (
           <EncounterAfflictionAction
             key={`${encounter.state.round}:${encounter.state.activeParticipantId}`}
             encounter={encounter}
@@ -1083,9 +1100,7 @@ export function EncounterLiveConsole({
             onLoadOptions={onLoadAfflictionAttackOptions}
             onExecute={onExecuteAfflictionAttack}
           />
-        );
-      case "weaken":
-        return (
+        ) : (
           <EncounterWeakenAction
             key={`${encounter.state.round}:${encounter.state.activeParticipantId}`}
             encounter={encounter}

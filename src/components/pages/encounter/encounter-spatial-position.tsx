@@ -510,6 +510,7 @@ function EncounterToken({
   allowGmAdjudication,
   passengerCarrierLabel,
   onAttackTarget,
+  onConditionAttack,
   onCureTarget,
   onWakeHearing,
   onChoosePerspective,
@@ -535,6 +536,7 @@ function EncounterToken({
   allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
   onAttackTarget?: () => void;
+  onConditionAttack?: (action: "affliction" | "weaken") => void;
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
@@ -558,6 +560,10 @@ function EncounterToken({
       id: "attack-target", label: "Atacar", icon: Swords,
       onSelect: onAttackTarget,
     }] : []),
+    ...(onConditionAttack && !tray ? (["affliction", "weaken"] as const).map((action) => ({
+      id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
+      onSelect: () => onConditionAttack(action),
+    })) : []),
     ...(onCureTarget && !tray ? [{
       id: "cure-target", label: isPerspective ? "Curar a si mesmo" : "Curar", icon: HeartPulse,
       onSelect: onCureTarget,
@@ -1435,6 +1441,9 @@ export function EncounterSpatialPosition({
       ...(canTarget && activeId !== participant.id ? { onAttackTarget: () => {
         selectParticipant(participant.id);
         onOpenAction?.("damage", participant.id, undefined, activeId);
+      }, onConditionAttack: (action: "affliction" | "weaken") => {
+        selectParticipant(participant.id);
+        onOpenAction?.(action, participant.id, undefined, activeId);
       } } : {}),
       ...(canTarget && ordinaryCureTargetIds?.has(participant.id) ? { onCureTarget: () => {
         selectParticipant(participant.id);

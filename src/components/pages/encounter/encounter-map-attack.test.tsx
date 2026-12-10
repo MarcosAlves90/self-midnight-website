@@ -13,6 +13,7 @@ import { disarmFixture } from "@/modules/encounter-session-state/application/una
 import type { EncounterDamageAttackOptions, EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterSpatialPosition } from "./encounter-spatial-position";
+import { EncounterMapConditionAttack } from "./encounter-map-condition-attack";
 import { EncounterMapCureAction } from "./encounter-map-cure-action";
 import { listCharacterCureOptions } from "@/modules/encounter-session-state/application/execute-character-cure";
 import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
@@ -224,4 +225,50 @@ it("submits neither stale nor repeated Cure and binds the valid action to versio
   expect(execute).toHaveBeenCalledWith({
     powerId: "aid-1", effectId: "cura", targetId: "holder", expectedVersion: 3,
   });
+});
+
+it.each([["affliction", "Aflição"], ["weaken", "Enfraquecer"]] as const)(
+  "locks %s to the right-clicked token and acting sheet",
+  async (action, label) => {
+    const open = vi.fn();
+    render(<EncounterSpatialPosition encounter={fixture()} currentUserId="actor" isAdministrator={false}
+      onApplyEvent={vi.fn()} onOpenAction={open} />);
+    const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
+    fireEvent.click(target);
+    expect(screen.queryByRole("menuitem", { name: label })).toBeNull();
+    fireEvent.contextMenu(target);
+    fireEvent.click(await screen.findByRole("menuitem", { name: label }));
+    expect(open).toHaveBeenCalledTimes(1); expect(open).toHaveBeenCalledWith(action, "holder", undefined, "actor");
+  },
+);
+
+it("uses the authoritative actor, target and rank, rejects a removed target and guards rapid repeated rolls", async () => {
+  const attack = { powerId: "p1", effectId: "af1", label: "Poder do medo", rank: 9 };
+  const execute = vi.fn().mockResolvedValue({ outcome: "miss" });
+  const load = vi.fn().mockResolvedValueOnce({
+    actorId: "another-sheet", attacks: [attack], targets: [{ participantId: "holder" }],
+  }).mockResolvedValue({
+    actorId: "actor", attacks: [attack], targets: [{ participantId: "holder" }],
+  });
+  const props = { actorId: "actor", actorName: "Actor", targetId: "holder", targetName: "Holder",
+    label: "Aflição", isExecuting: false, load, execute };
+  const view = render(<EncounterMapConditionAttack {...props} version={3} />);
+  await screen.findByText(/não tem um poder/);
+  const roll = screen.getByRole<HTMLButtonElement>("button", { name: "Rolar Aflição" });
+  expect(roll.disabled).toBe(true);
+  view.rerender(<EncounterMapConditionAttack {...props} version={4} />);
+  await screen.findByText("Poder do medo · graduação 9");
+  expect(roll.disabled).toBe(false);
+  view.rerender(<EncounterMapConditionAttack {...props} version={5} targetName={undefined} />);
+  expect(await screen.findByText("Esse alvo não está mais na mesa.")).toBeDefined();
+  fireEvent.click(roll);
+  expect(execute).not.toHaveBeenCalled();
+  view.rerender(<EncounterMapConditionAttack {...props} version={6} />);
+  await screen.findByText("Poder do medo · graduação 9");
+  fireEvent.click(roll);
+  fireEvent.click(roll);
+  expect(execute).toHaveBeenCalledTimes(1); expect(execute).toHaveBeenCalledWith({
+    powerId: "p1", effectId: "af1", targetId: "holder", expectedVersion: 6,
+  });
+  await screen.findByText("O ataque errou o alvo.");
 });
