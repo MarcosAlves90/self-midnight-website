@@ -1,3 +1,4 @@
+import { privateTableAccountIsBlocked, privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import { createHash } from "node:crypto";
 import type { UserRecord } from "firebase-admin/auth";
@@ -13,7 +14,12 @@ export function isTabletopAccountDocumentId(value: unknown): value is string {
     !Array.from(value).some((character) => character.charCodeAt(0) < 32);
 }
 
-export async function assertEligibleTabletopAccount(db: Firestore, transaction: Transaction, uid: string) {
+export async function assertEligibleTabletopAccount(
+  db: Firestore,
+  transaction: Transaction,
+  uid: string,
+  enforcePrivateLifecycle = false,
+) {
   if (!isTabletopAccountDocumentId(uid)) throw new TabletopError(400, "Conta inválida.");
   const unavailable = () => new TabletopError(409, "Esta conta está congelada ou indisponível no momento.");
   const missing = () => new TabletopError(404, "Conta não encontrada no MidNight.");
@@ -24,11 +30,16 @@ export async function assertEligibleTabletopAccount(db: Firestore, transaction: 
     db.collection("users").doc(uid),
   );
   if (transition.exists || profile.data()?.disabled === true) throw unavailable();
+  const privateRole = enforcePrivateLifecycle
+    ? (await transaction.get(privateTableAccountRole(db, uid))).data()
+    : undefined;
+  if (privateTableAccountIsBlocked(privateRole)) throw unavailable();
   const auth = await getAdminAuth().getUser(uid).catch((error: { code?: string }) => {
     if (error.code === "auth/user-not-found") throw missing();
     throw error;
   });
-  if (auth.disabled) throw unavailable();
+  if (auth.disabled || (typeof privateRole?.admin === "boolean" && privateRole.admin !== (auth.customClaims?.admin === true)))
+    throw unavailable();
   return formatTabletopAccount(auth, profile.data());
 }
 

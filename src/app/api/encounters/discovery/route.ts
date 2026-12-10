@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   try {
     const db = getAdminDb();
     const tableIds = await db.runTransaction(async transaction => {
-      const account = await assertEligibleTabletopAccount(db, transaction, identity.uid);
+      const account = await assertEligibleTabletopAccount(db, transaction, identity.uid, true);
       return discoverTableIds(db, transaction, {
         uid: account.userId,
         isAdministrator: account.administrator,

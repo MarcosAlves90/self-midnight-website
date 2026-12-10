@@ -1,3 +1,4 @@
+import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -623,7 +624,7 @@ export async function POST(request: Request) {
     const admitted = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       if (input.hiddenFromOtherAdmins) {
-        const owner = await assertEligibleTabletopAccount(db, transaction, user.uid);
+        const owner = await assertEligibleTabletopAccount(db, transaction, user.uid, true);
         if (!owner.administrator) throw new Error("Sua conta não pode criar uma mesa privada.");
       }
       for (const [key, expectedVersion] of observedCharacterVersions) {
@@ -697,7 +698,7 @@ export async function POST(request: Request) {
       const accounts = await Promise.all(entrantIds.map((uid) => assertEligibleTabletopAccount(db, transaction, uid)));
       const participantUserIds = entrantIds.filter((_uid, index) => !accounts[index].administrator);
       const created = { ...document, participantUserIds };
-      if (input.hiddenFromOtherAdmins) transaction.set(db.collection("privateTableAccountRoles").doc(user.uid), {
+      if (input.hiddenFromOtherAdmins) transaction.set(privateTableAccountRole(db, user.uid), {
         admin: true, disabled: false, blocked: false,
       });
       transaction.create(reference, { ...created, verifiedPlayerMemberIds: participantUserIds });

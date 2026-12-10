@@ -140,6 +140,8 @@ service cloud.firestore {
         && accountAllowsWrites(uid)
         && !role.get("blocked", false)
         && !role.get("disabled", false)
+        && !role.get("deletionPending", false)
+        && !role.get("deleted", false)
         && ((isAdmin() && table.adminId == uid && role.get("admin", false))
           || (!isAdmin() && !role.get("admin", false) && uid in table.participantUserIds));
     }

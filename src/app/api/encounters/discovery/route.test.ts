@@ -37,7 +37,7 @@ describe("authenticated table discovery route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(db.runTransaction).toHaveBeenCalledWith(expect.any(Function), { readOnly: true });
-    expect(mocks.assertEligibleTabletopAccount).toHaveBeenCalledWith(db, tx, "visitor");
+    expect(mocks.assertEligibleTabletopAccount).toHaveBeenCalledWith(db, tx, "visitor", true);
     expect(mocks.discoverTableIds).toHaveBeenCalledWith(db, tx, {
       uid: "visitor", isAdministrator: false, isEligible: true,
     });

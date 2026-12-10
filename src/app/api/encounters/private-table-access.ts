@@ -13,7 +13,7 @@ export async function readPrivateTableAccess(
   if (table?.tabletop !== true || table.hiddenFromOtherAdmins !== true) return null;
 
   try {
-    const account = await assertEligibleTabletopAccount(db, transaction, uid);
+    const account = await assertEligibleTabletopAccount(db, transaction, uid, true);
     return resolveTableAccess({
       adminId: typeof table.adminId === "string" ? table.adminId : "",
       participantUserIds: Array.isArray(table.participantUserIds)

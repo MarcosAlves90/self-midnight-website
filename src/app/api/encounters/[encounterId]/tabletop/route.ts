@@ -1,3 +1,4 @@
+import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertTableAccess } from "../../private-table-access";
 import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
 import { isTabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
@@ -179,7 +180,7 @@ export async function POST(request: Request, { params }: Context) {
       if (command.type === "set-visibility") {
         if (process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true")
           throw new TabletopError(409, "Configurações de privacidade indisponíveis.");
-        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid, true);
         if (!manager.administrator || current.adminId !== actor.uid)
           throw new TabletopError(403, "Somente o dono da mesa pode mudar a visibilidade.");
         if (command.hiddenFromOtherAdmins) {
@@ -192,7 +193,7 @@ export async function POST(request: Request, { params }: Context) {
         }
         updated = changeTableVisibility(current, command);
         if (updated !== current && command.hiddenFromOtherAdmins)
-          transaction.set(db.collection("privateTableAccountRoles").doc(actor.uid), { admin: true, disabled: false, blocked: false });
+          transaction.set(privateTableAccountRole(db, actor.uid), { admin: true, disabled: false, blocked: false });
         if (updated !== current) transaction.update(ref, {
           hiddenFromOtherAdmins: command.hiddenFromOtherAdmins,
           version: updated.version,

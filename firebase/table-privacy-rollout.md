@@ -24,6 +24,10 @@ The draft includes authenticated server-only discovery, scoped listeners, route 
 
 ## Rollback and recovery
 
+An administrative deletion writes a durable private-table denial before the provider call. A confirmed provider deletion retains a minimal server-only tombstone; it is not removed when the temporary administrative fence is released. If the provider outcome is uncertain, leave deletion pending and retry the same DELETE to reconcile. A PATCH can never clear pending or completed deletion. Do not reuse the deleted account UID.
+
+A failed role or freeze change retains the blocked marker, even when a failed demotion has restored its original rows. While blocked, private Firestore reads, direct API operations, and discovery deny access; failing discovery clears previously displayed tables. An authorized administrator must retry or explicitly reconcile the intended role and freeze status through PATCH. Only a successful request with a fresh provider read can clear that marker. Do not edit lifecycle markers manually.
+
 If the owner becomes ineligible, the table stays hidden. Recovery is an operator-approved ownership repair using the authoritative administrative path after confirming an eligible owner and recording the change. Never temporarily re-open the table as a recovery step. Do not roll back to rules or a backend that expose hidden documents. Keep tightened authorization in force when hiding the control; if necessary, disable the affected surfaces until a compatible version is deployed. Do not reset visibility or delete persisted records in bulk.
 
 ## Required evidence

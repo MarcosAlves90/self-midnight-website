@@ -1,3 +1,4 @@
+import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { withAccountAdministrativeFence } from "@/lib/account-erasure-write-guard";
 import { demoteTabletopAdministrator } from "@/lib/tabletop-membership";
 import { NextResponse } from "next/server";
@@ -38,11 +39,16 @@ export async function PATCH(
     const { isAdmin, disabled } = await req.json();
     const updates: Record<string, boolean> = {};
 
-    await withAccountAdministrativeFence(adminDb, userId, async () => {
+    const updated = await withAccountAdministrativeFence(adminDb, userId, async () => {
       const changingRole = typeof isAdmin === "boolean" || typeof disabled === "boolean";
-      const tableRole = adminDb.collection("privateTableAccountRoles").doc(userId);
+      const tableRole = privateTableAccountRole(adminDb, userId);
       // Leave the mirror blocked if an authoritative privilege change fails.
-      if (changingRole) await tableRole.set({ blocked: true }, { merge: true });
+      if (changingRole) {
+        const existing = (await tableRole.get()).data();
+        if (existing?.deletionPending === true || existing?.deleted === true)
+          return false;
+        await tableRole.set({ blocked: true }, { merge: true });
+      }
 
       // 1. Atualizar Custom Claims e Firestore para Admin
       if (typeof isAdmin === "boolean") {
@@ -64,22 +70,23 @@ export async function PATCH(
         updates.disabled = disabled;
       }
 
-      if (Object.keys(updates).length > 0) {
-        await adminDb
-          .collection("users")
-          .doc(userId)
-          .set(updates, { merge: true });
-      }
       if (changingRole) {
         const currentRole = await adminAuth.getUser(userId);
-        await tableRole.set({
-          admin: currentRole.customClaims?.admin === true,
-          disabled: currentRole.disabled === true,
-          blocked: false,
-        });
+        const admin = currentRole.customClaims?.admin === true;
+        const accountDisabled = currentRole.disabled === true;
+        if ((typeof isAdmin === "boolean" && admin !== isAdmin) ||
+            (typeof disabled === "boolean" && accountDisabled !== disabled)) {
+          throw new Error("O provedor ainda não confirmou a alteração da conta.");
+        }
+        await adminDb.collection("users").doc(userId).set(updates, { merge: true });
+        await tableRole.set({ admin, disabled: accountDisabled, blocked: false });
       }
+      return true;
     });
 
+    if (!updated) {
+      return NextResponse.json({ message: "A conta está excluída ou com exclusão pendente." }, { status: 409 });
+    }
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[AdminAPI] Error updating user:", error);
@@ -107,8 +114,13 @@ export async function DELETE(
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
     await withAccountAdministrativeFence(adminDb, userId, async () => {
-      // 1. Excluir do Firebase Auth
-      await adminAuth.deleteUser(userId);
+      const tableRole = privateTableAccountRole(adminDb, userId);
+      // Keep a durable denial through provider uncertainty and expired fences.
+      await tableRole.set({ blocked: true, deletionPending: true }, { merge: true });
+      await adminAuth.deleteUser(userId).catch((error: unknown) => {
+        if (!error || typeof error !== "object" || !("code" in error) || error.code !== "auth/user-not-found") throw error;
+      });
+      await tableRole.set({ admin: false, disabled: true, blocked: true, deletionPending: false, deleted: true });
 
       // 2. Excluir dados do Firestore (recursivo)
       const userRef = adminDb.collection("users").doc(userId);

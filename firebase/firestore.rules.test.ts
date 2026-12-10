@@ -8,9 +8,20 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, or, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimMediaDeletion, finalizeMediaUpload, reserveMediaUpload } from "../src/lib/account-erasure-media-store";
 import { readInventoryMedia, writeInventoryItem } from "../src/lib/inventory-item-write";
+
+import { DELETE as deleteAccount, PATCH as patchAccount } from "../src/app/api/admin/users/[userId]/route";
+import { GET as discover } from "../src/app/api/encounters/discovery/route";
+import { readPrivateTableAccess } from "../src/app/api/encounters/private-table-access";
+
+const backend = vi.hoisted(() => ({
+  getAdminAuth: vi.fn(),
+  getAdminDb: vi.fn(),
+  verifyIdToken: vi.fn(),
+}));
+vi.mock("@/lib/firebaseAdmin", () => backend);
 
 const projectId = "demo-midnight";
 const firestoreEmulatorAvailable = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -259,6 +270,149 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertSucceeds(getDoc(doc(player, base)));
     await row.update({ participantUserIds: ["gm"], version: 4 });
     await assertFails(getDoc(doc(player, base)));
+  }, 25_000);
+
+  async function privateLifecycleFixture() {
+    const db = adminServer();
+    const paths = {
+      base: "encounters/lifecycle-table",
+      drawing: "encounters/lifecycle-table/mapArt/drawing",
+    };
+    const table = db.doc(paths.base);
+    await table.set({
+      adminId: "host", tabletop: true, participantUserIds: ["player", "legacy-admin"],
+      verifiedPlayerMemberIds: ["player"], version: 1, status: "active", hiddenFromOtherAdmins: true,
+    });
+    await db.doc(paths.drawing).set({ sample: true });
+    await db.doc("privateTableAccountRoles/host").set({ admin: true });
+    await db.doc("privateTableAccountRoles/legacy-admin").set({ admin: true });
+    const identities = new Map([
+      ["host", { uid: "host", disabled: false, customClaims: { admin: true } }],
+      ["player", { uid: "player", disabled: false, customClaims: { admin: false } }],
+      ["legacy-admin", { uid: "legacy-admin", disabled: false, customClaims: { admin: true } }],
+    ]);
+
+    const notFound = () => Object.assign(new Error("Synthetic account absent"), { code: "auth/user-not-found" });
+    const auth = {
+      getUser: vi.fn(async (uid: string) => {
+        const identity = identities.get(uid);
+        if (!identity) throw notFound();
+        return identity;
+      }),
+      setCustomUserClaims: vi.fn(async (uid: string, claims: { admin: boolean }) => {
+        const identity = identities.get(uid);
+        if (!identity) throw notFound();
+        identities.set(uid, { ...identity, customClaims: claims });
+      }),
+      updateUser: vi.fn(async (uid: string, { disabled }: { disabled: boolean }) => {
+        const identity = identities.get(uid);
+        if (!identity) throw notFound();
+        identities.set(uid, { ...identity, disabled });
+      }),
+      deleteUser: vi.fn(async (uid: string) => {
+        if (!identities.delete(uid)) throw notFound();
+      }),
+    };
+    backend.getAdminDb.mockReturnValue(db);
+    backend.getAdminAuth.mockReturnValue(auth);
+    backend.verifyIdToken.mockImplementation(async (uid: string) =>
+      ({ uid, admin: uid === "operator" || uid === "host" || uid === "legacy-admin" }));
+    const context = (uid: string) => ({ params: Promise.resolve({ userId: uid }) });
+    const adminRequest = (method: "PATCH" | "DELETE", change?: object) => new Request("http://localhost/admin/users", {
+      method, headers: { authorization: "Bearer operator", "content-type": "application/json" },
+      ...(change ? { body: JSON.stringify(change) } : {}),
+    });
+    return {
+      db, paths, table, auth,
+      role: async (uid: string) => (await db.doc("privateTableAccountRoles/" + uid).get()).data(),
+      fenced: async (uid: string) => (await db.doc("privateAccountPrivilegeMutations/" + uid).get()).exists,
+      patch: (uid: string, change: object) => patchAccount(adminRequest("PATCH", change), context(uid)),
+      remove: (uid: string) => deleteAccount(adminRequest("DELETE"), context(uid)),
+      discover: (uid: string) => discover(new Request("http://localhost/encounters/discovery", {
+        headers: { authorization: "Bearer " + uid },
+      })),
+      access: (uid: string) => db.runTransaction(async tx =>
+        readPrivateTableAccess(db, tx, (await tx.get(table)).data(), uid), { readOnly: true }),
+    };
+  }
+
+  it("durably revokes a deleted owner and invited member through the supported admin route", async () => {
+    const f = await privateLifecycleFixture();
+    const host = testEnvironment!.authenticatedContext("host", { admin: true }).firestore();
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    for (const [uid, client] of [["player", player], ["host", host]] as const) {
+      for (const path of Object.values(f.paths)) await assertSucceeds(getDoc(doc(client, path)));
+      expect((await f.remove(uid)).status).toBe(200);
+      expect(await f.fenced(uid)).toBe(false);
+      expect(await f.role(uid)).toMatchObject({ blocked: true, deletionPending: false, deleted: true });
+      expect(await f.access(uid)).toBe("unavailable");
+      expect((await f.discover(uid)).status).toBe(403);
+      for (const path of Object.values(f.paths)) await assertFails(getDoc(doc(client, path)));
+    }
+    expect((await f.table.get()).data()).toMatchObject({ adminId: "host", participantUserIds: ["player", "legacy-admin"] });
+  });
+
+  it("stays unavailable after an uncertain deletion, with recovery only through idempotent deletion", async () => {
+    const f = await privateLifecycleFixture();
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    f.auth.deleteUser.mockRejectedValueOnce(new Error("Synthetic provider timeout"));
+    expect((await f.remove("player")).status).toBe(500);
+    expect(await f.fenced("player")).toBe(false);
+    expect(await f.role("player")).toMatchObject({ blocked: true, deletionPending: true });
+    expect(await f.access("player")).toBe("unavailable");
+    expect((await f.discover("player")).status).toBe(403);
+    for (const path of Object.values(f.paths)) await assertFails(getDoc(doc(player, path)));
+    expect((await f.patch("player", { disabled: false })).status).toBe(409);
+    expect((await f.remove("player")).status).toBe(200);
+    expect((await f.remove("player")).status).toBe(200);
+    expect(await f.role("player")).toMatchObject({ deleted: true, deletionPending: false, blocked: true });
+  });
+
+  it("uses the same fail-closed recovery for a rolled-back demotion; a confirmed retry restores correct roles", async () => {
+    const f = await privateLifecycleFixture();
+    const host = testEnvironment!.authenticatedContext("host", { admin: true }).firestore();
+    // The owner also has a historical non-verified membership on a different table.
+    const legacy = f.db.doc("encounters/legacy-admin-row");
+    await legacy.set({ adminId: "another", tabletop: true, participantUserIds: ["host"], version: 1 });
+    f.auth.setCustomUserClaims.mockRejectedValueOnce(new Error("Synthetic provider rejected demotion"));
+    expect((await f.patch("host", { isAdmin: false })).status).toBe(500);
+    expect((await legacy.get()).data()?.participantUserIds).toEqual(["host"]);
+    expect(await f.fenced("host")).toBe(false);
+    expect(await f.role("host")).toMatchObject({ blocked: true });
+    expect(await f.access("host")).toBe("unavailable");
+    expect((await f.discover("host")).status).toBe(403);
+    for (const path of Object.values(f.paths)) await assertFails(getDoc(doc(host, path)));
+
+    expect((await f.patch("host", { isAdmin: true })).status).toBe(200);
+    expect(await f.role("host")).toEqual({ admin: true, disabled: false, blocked: false });
+    expect(await f.access("host")).toBe("owner-gm");
+    expect(await (await f.discover("host")).json()).toMatchObject({
+      tableIds: expect.arrayContaining(["lifecycle-table"]),
+    });
+    for (const path of Object.values(f.paths)) await assertSucceeds(getDoc(doc(host, path)));
+
+    expect((await f.patch("host", { isAdmin: false })).status).toBe(200);
+    expect((await legacy.get()).data()?.participantUserIds).toEqual([]);
+    expect(await f.role("host")).toEqual({ admin: false, disabled: false, blocked: false });
+    expect(await f.access("host")).toBe("unavailable");
+    expect(await (await f.discover("host")).json()).toEqual({ tableIds: [] });
+    for (const path of Object.values(f.paths)) await assertFails(getDoc(doc(host, path)));
+
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    // Even a successful provider call is not enough without matching readback.
+    f.auth.updateUser.mockResolvedValueOnce(undefined);
+    expect((await f.patch("player", { disabled: true })).status).toBe(500);
+    expect(await f.role("player")).toMatchObject({ blocked: true });
+    expect(await f.access("player")).toBe("unavailable");
+    expect((await f.discover("player")).status).toBe(403);
+    for (const path of Object.values(f.paths)) await assertFails(getDoc(doc(player, path)));
+    expect((await f.patch("player", { disabled: true })).status).toBe(200);
+    expect(await f.access("player")).toBe("unavailable");
+    expect((await f.discover("player")).status).toBe(403);
+    for (const path of Object.values(f.paths)) await assertFails(getDoc(doc(player, path)));
+    expect((await f.patch("player", { disabled: false })).status).toBe(200);
+    expect(await f.access("player")).toBe("player");
+    for (const path of Object.values(f.paths)) await assertSucceeds(getDoc(doc(player, path)));
   }, 25_000);
 
   it("isolates table art by membership and keeps binary files server-only", async () => {

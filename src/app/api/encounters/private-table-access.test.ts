@@ -44,7 +44,7 @@ describe("private tabletop operation guard", () => {
   it("uses the current account role, ignoring a stale administrator membership", async () => {
     eligibility.mockResolvedValueOnce({ administrator: true });
     expect(await readPrivateTableAccess(db, transaction, hidden, "visitor")).toBe("unavailable");
-    expect(eligibility).toHaveBeenCalledWith(db, transaction, "visitor");
+    expect(eligibility).toHaveBeenCalledWith(db, transaction, "visitor", true);
     eligibility.mockResolvedValueOnce({ administrator: true });
     expect(await readPrivateTableAccess(db, transaction, hidden, "owner")).toBe("owner-gm");
     eligibility.mockResolvedValueOnce({ administrator: false });
