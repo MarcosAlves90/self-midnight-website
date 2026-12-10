@@ -81,7 +81,7 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
     const loader: NonNullable<TablePieceSource["loadPage"]> = source.loadPage
       ? source.loadPage
       : async (currentCategory: TablePieceCategory) => ({
-        pieces: currentCategory === "characters" ? await source.load() : [],
+        pieces: currentCategory === "characters" ? await source.load() : (await source.load()).map((piece) => ({ ...piece, category: currentCategory })),
       });
     const abort = new AbortController();
     let pending = false;
@@ -152,9 +152,11 @@ export function TablePieceTray({
   const [mode, setMode] = useState<"closed" | "compact" | "expanded">("compact");
   const [category, setCategory] = useState<TablePieceCategory>("characters");
   const [query, setQuery] = useState("");
+  const [mountSheets, setMountSheets] = useState(false);
   const needle = fold(query);
   const expanded = mode === "expanded";
-  const catalog = usePiecePages(source, category, source?.loadPage ? needle : "", expanded);
+  const browseSheets = category === "characters" || (category === "mounts" && mountSheets);
+  const catalog = usePiecePages(source, category, source?.loadPage ? needle : "", expanded && browseSheets);
   const { result } = catalog;
   const renderCustom = renderCategory ?? source?.renderCategory;
   const matches = ({ label, owner, category: subtype }: TablePiece) => (subtype ?? "characters") === category &&
@@ -186,7 +188,7 @@ export function TablePieceTray({
     setMode("closed");
   };
   const open = (next: TablePieceCategory) => {
-    if (next !== category) setQuery("");
+    if (next !== category) { setQuery(""); setMountSheets(false); }
     setCategory(next);
     setMode("expanded");
   };
@@ -243,20 +245,30 @@ export function TablePieceTray({
         )}
         {source && expanded && <div id="table-pieces-category" className="space-y-2">
           {renderCustom?.(category, { pick, drag })}
-          {(category === "characters" || (result && result.pieces.length > 0)) &&
+          {category === "mounts" && <div className="space-y-1 border-t border-border pt-2">
+            <Button type="button" variant="outline" className="min-h-11 w-full justify-start" aria-expanded={mountSheets}
+              aria-controls={mountSheets ? "table-pieces-sheets" : undefined}
+              onClick={() => { setMountSheets((active) => !active); setQuery(""); }}>
+              Usar uma ficha como montaria
+            </Button>
+            {mountSheets && <p className="px-1 text-xs text-muted-foreground">
+              Posiciona a ficha no mapa sem vincular um cavaleiro ou alterar suas regras.
+            </p>}
+          </div>}
+          {!browseSheets && !renderCustom && category !== "mounts" &&
+            <p className="px-1 py-1 text-xs">Nenhuma peça disponível nesta categoria.</p>}
+          {browseSheets && <div id="table-pieces-sheets" aria-label="Disponíveis" className="space-y-2">
             <Input aria-label="Buscar peças" placeholder="Buscar ficha ou conta" value={query} maxLength={80}
-              onChange={(event) => setQuery(event.target.value)} />}
-          <div aria-label="Disponíveis" className="space-y-2">
+              onChange={(event) => setQuery(event.target.value)} />
             {(!result || result.status === "loading") && <p role="status" className="px-1 py-1 text-xs">Carregando peças.</p>}
             {result?.status === "error" && (
               <div role="alert" className="px-1 text-xs">Não foi possível carregar as peças.{" "}
                 <Button variant="ghost" className="min-h-11" onClick={() => catalog.load(result.failedCursor)}>Tentar novamente</Button>
               </div>
             )}
-            {result?.status === "ready" && !groups.length && (category === "characters" || !renderCustom) && (
-              <p className="px-1 py-1 text-xs">{category === "characters"
-                ? (result.nextCursor ? "Nenhuma ficha encontrada nesta parte da busca." : "Nenhuma ficha disponível.")
-                : "Nenhuma peça disponível nesta categoria."}</p>
+            {result?.status === "ready" && !groups.length && (
+              <p className="px-1 py-1 text-xs">{result.nextCursor
+                ? "Nenhuma ficha encontrada nesta parte da busca." : "Nenhuma ficha disponível."}</p>
             )}
             {groups.map(([key, group]) => (
               <section key={key} aria-label={group.label} className="rounded-md border border-border px-2 py-1.5">
@@ -287,7 +299,7 @@ export function TablePieceTray({
             ))}
             {result?.nextCursor && <Button variant="ghost" className="min-h-11"
               disabled={result.status !== "ready"} onClick={() => catalog.load(result.nextCursor)}>Carregar mais fichas</Button>}
-          </div>
+          </div>}
         </div>}
         {(!source || expanded) && placed.length > 0 && (
           <div aria-label="Já na mesa">

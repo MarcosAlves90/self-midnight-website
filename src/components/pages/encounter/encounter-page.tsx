@@ -267,14 +267,14 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       },
       ...(!isLocalMode ? {
         async loadPage(category: TablePieceCategory, query: string, cursor?: string, signal?: AbortSignal) {
-          if (category !== "characters") return { pieces: [] };
+          if (category !== "characters" && category !== "mounts") return { pieces: [] };
           const page = await listTabletopSheetCatalog(tabletopId, query, cursor, signal);
           signal?.throwIfAborted();
           if (!cursor) known.clear();
           return { nextCursor: page.nextCursor, pieces: page.sheets.map((sheet) => {
             const id = createCharacterEncounterParticipantId(sheet.userId, sheet.characterId);
             known.set(id, { userId: sheet.userId, characterId: sheet.characterId });
-            return { id, label: sheet.label, image: sheet.portrait, ownerId: sheet.userId,
+            return { id, category, label: sheet.label, image: sheet.portrait, ownerId: sheet.userId,
               owner: sheet.displayName, ownerCode: sheet.identifier };
           }) };
         },

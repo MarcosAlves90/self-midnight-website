@@ -141,6 +141,25 @@ describe("table piece tray", () => {
     expect(current).toBeTruthy();
   });
 
+  it("only opens the authorized sheet catalog for mounts after explicit selection", async () => {
+    const { props } = mount();
+    cleanup();
+    const mountPiece = { category: "mounts" as const, id: "creature", label: "Corcel" };
+    const loadPage = vi.fn(async () => ({ pieces: [mountPiece] }));
+    render(<TablePieceTray {...props} source={{ ...props.source, loadPage }}
+      renderCategory={(category) => category === "mounts" ? <button>Criar montaria simples</button> : null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Montarias" }));
+    expect(screen.getByRole("button", { name: "Criar montaria simples" })).toBeTruthy();
+    expect(loadPage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Usar uma ficha como montaria" }));
+    await act(async () => {});
+    expect(loadPage.mock.calls).toHaveLength(1);
+    expect(loadPage).toHaveBeenCalledWith("mounts", "", undefined, expect.any(AbortSignal));
+    expect(screen.getByText(/sem vincular um cavaleiro/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Posicionar Corcel" }));
+    expect(props.onSelect).toHaveBeenCalledWith(mountPiece);
+  });
+
   it("exposes a versioned drag identity without adding a piece until the map handles a destination", async () => {
     const { props, onSelect } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
