@@ -1,3 +1,4 @@
+import { assertPrivateTableAccess } from "../../private-table-access";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -116,7 +117,9 @@ export async function GET(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     return await db.runTransaction(async (tx) => {
-      const map = readMap(await tx.get(db.collection("encounters").doc(encounterId)));
+      const table = await tx.get(db.collection("encounters").doc(encounterId));
+      await assertPrivateTableAccess(db, tx, table.data(), user, () => new EncounterRouteHttpError(404, "Mapa não encontrado."));
+      const map = readMap(table);
       verifyMembership(map, user.uid);
       const binding = (await tx.get(db.collection("standaloneAdventureMaps").doc(encounterId))).data() as AdventureReference | undefined;
       const selection = binding ?? (map.adminId === user.uid
@@ -133,6 +136,7 @@ export async function GET(request: Request, { params }: Context) {
       const activeMap = map.adminId === user.uid && !data.ended && data.session.activeEncounterId !== map.id
         ? await tx.get(db.collection("encounters").doc(data.session.activeEncounterId))
         : undefined;
+      if (activeMap) await assertPrivateTableAccess(db, tx, activeMap.data(), user, () => new EncounterRouteHttpError(404, "Mapa não encontrado."));
       const source = activeMap?.exists ? readMap(activeMap) : undefined;
       const activeMapVersion = source?.adminId === user.uid ? source.version : undefined;
       const participantId = new URL(request.url).searchParams.get("participant");
@@ -161,10 +165,14 @@ export async function POST(request: Request, { params }: Context) {
     const bindingRef = db.collection("standaloneAdventureMaps").doc(encounterId);
     const legacyRef = db.collection("encounterLuck").doc(encounterId);
     const result = await db.runTransaction(async (tx) => {
-      const map = readMap(await tx.get(mapRef));
+      const table = await tx.get(mapRef);
+      await assertPrivateTableAccess(db, tx, table.data(), user, () => new EncounterRouteHttpError(404, "Mapa não encontrado."), table.data()?.adminId === user.uid);
+      const map = readMap(table);
       verifyMembership(map, user.uid);
       const gm = map.adminId === user.uid;
       const playerCommand = command.action === "roll-check" || command.action === "keep" || command.action === "luck";
+      if (map.hiddenFromOtherAdmins && !map.state.standaloneAdventure)
+        throw new EncounterRouteHttpError(409, "Não é possível vincular uma mesa oculta à aventura.");
       if (!gm && !playerCommand) throw new EncounterRouteHttpError(403, "Somente o mestre pode gerenciar a aventura.");
       const activeRef = db.collection("standaloneAdventureActive").doc(map.adminId);
       if ((map.status !== "active" && command.action !== "end") || !map.session || map.state.interposeWindow)
@@ -295,7 +303,9 @@ export async function POST(request: Request, { params }: Context) {
       }
       if (command.action !== "activate-map") throw new EncounterRouteHttpError(400, "Ação da aventura inválida.");
       const previousRef = db.collection("encounters").doc(data.session.activeEncounterId);
-      const previous = previousRef.id === map.id ? map : readMap(await tx.get(previousRef));
+      const previousSnapshot = previousRef.id === map.id ? table : await tx.get(previousRef);
+      await assertPrivateTableAccess(db, tx, previousSnapshot.data(), user, () => new EncounterRouteHttpError(404, "Mapa não encontrado."), true);
+      const previous = previousRef.id === map.id ? map : readMap(previousSnapshot);
       if (previous.state.interposeWindow) throw new EncounterRouteHttpError(409, "Resolva a reação no mapa anterior.");
       await assertAccountsNotUnderErasure(db, [previous.adminId, ...previous.participantUserIds], tx);
       const observed = observeMapRound(data, previous);

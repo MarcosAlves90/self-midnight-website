@@ -1,3 +1,4 @@
+import { assertPrivateTableAccess } from "../../private-table-access";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { expandDeviceArrayLinks } from "@/modules/asset-uses/domain/array-device-links";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
@@ -117,6 +118,7 @@ export async function GET(
     const stored = await db.collection("encounters").doc(encounterId).get();
     const raw = stored.data();
     if (!raw) throw new EncounterRouteHttpError(404, "Encontro não encontrado");
+    await assertPrivateTableAccess(db, undefined, raw, actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado"));
     const current = mapStoredEncounter(stored.id, raw);
     assertAdministrator(current, actor.uid, "consultar Devices", actor.isAdministrator);
     const character = await linkedCharacterReference(
@@ -203,6 +205,7 @@ export async function POST(
       const raw = stored.data();
       if (!raw)
         throw new EncounterRouteHttpError(404, "Encontro não encontrado");
+      await assertPrivateTableAccess(db, transaction, raw, actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado"));
       const current = mapStoredEncounter(stored.id, raw);
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       assertAdministrator(current, actor.uid, "adjudicar Devices", actor.isAdministrator);

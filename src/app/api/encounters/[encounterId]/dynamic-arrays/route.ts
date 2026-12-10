@@ -1,3 +1,4 @@
+import { assertPrivateTableAccess } from "../../private-table-access";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
@@ -73,6 +74,7 @@ export async function GET(request: Request, context: Context) {
     const db = getAdminDb();
     const stored = await db.collection("encounters").doc(encounterId).get();
     if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
+    await assertPrivateTableAccess(db, undefined, stored.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."));
     const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
     const actor = actorFor(doc, uid);
     const snapshot = await db
@@ -112,6 +114,7 @@ export async function POST(request: Request, context: Context) {
       await assertAccountNotUnderErasure(db, uid, tx);
       const stored = await tx.get(ref);
       if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
+      await assertPrivateTableAccess(db, tx, stored.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."));
       const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
       await assertAccountsNotUnderErasure(db, doc.participantUserIds, tx);
       const actor = actorFor(doc, uid);

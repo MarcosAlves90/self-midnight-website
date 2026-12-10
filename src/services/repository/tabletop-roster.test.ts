@@ -2,8 +2,8 @@ import { isVulnerableToFeint } from "@/modules/encounter-state/domain/feint-mane
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
-import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess } from "./tabletop-roster";
+import { canManageEncounter, createEncounterDocument, duplicateEncounterDocument } from "./encounter-repo";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -19,6 +19,25 @@ describe("shared tabletop roster", () => {
     expect(canManageEncounter(table, "host", false)).toBe(false);
     expect(canManageEncounter(table, "site-admin", true)).toBe(true);
     expect(canManageEncounter({ adminId: "host" }, "host", false)).toBe(false);
+  });
+
+  it("lets only the owner change visibility and retains privacy when cloning", () => {
+    const table = inviteToTabletop(empty(), "player");
+    const command = { type: "set-visibility", hiddenFromOtherAdmins: true, expectedVersion: table.version } as const;
+    expect(parseTabletopCommand(command)).toEqual(command);
+    expect(() => assertTabletopCommand(table, "other-admin", command, true)).toThrow();
+    expect(() => assertTabletopCommand(table, "host", command, true)).not.toThrow();
+    const privateTable = changeTableVisibility(table, command);
+    expect(privateTable.hiddenFromOtherAdmins).toBe(true);
+    expect(privateTable.participantUserIds).toEqual(["player"]);
+    expect(privateTable.state).toBe(table.state);
+    expect(() => changeTableVisibility(privateTable, command)).toThrow();
+    const clone = duplicateEncounterDocument(privateTable, "clone", { title: "Clone" });
+    expect(clone.hiddenFromOtherAdmins).toBe(true);
+    expect(clone.adminId).toBe("host");
+    expect(changeTableVisibility(privateTable, {
+      ...command, expectedVersion: privateTable.version, hiddenFromOtherAdmins: false,
+    }).hiddenFromOtherAdmins).toBeUndefined();
   });
 
   it("separates access from combatants and keeps invitations idempotent", () => {

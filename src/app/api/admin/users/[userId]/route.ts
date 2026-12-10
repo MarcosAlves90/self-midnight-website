@@ -38,6 +38,11 @@ export async function PATCH(
     const updates: Record<string, boolean> = {};
 
     await withAccountAdministrativeFence(adminDb, userId, async () => {
+      const changingRole = typeof isAdmin === "boolean" || typeof disabled === "boolean";
+      const tableRole = adminDb.collection("privateTableAccountRoles").doc(userId);
+      // Leave the mirror blocked if an authoritative privilege change fails.
+      if (changingRole) await tableRole.set({ blocked: true }, { merge: true });
+
       // 1. Atualizar Custom Claims e Firestore para Admin
       if (typeof isAdmin === "boolean") {
         const userRecord = await adminAuth.getUser(userId);
@@ -60,6 +65,14 @@ export async function PATCH(
           .collection("users")
           .doc(userId)
           .set(updates, { merge: true });
+      }
+      if (changingRole) {
+        const currentRole = await adminAuth.getUser(userId);
+        await tableRole.set({
+          admin: currentRole.customClaims?.admin === true,
+          disabled: currentRole.disabled === true,
+          blocked: false,
+        });
       }
     });
 

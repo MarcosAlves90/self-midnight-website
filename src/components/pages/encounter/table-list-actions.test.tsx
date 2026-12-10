@@ -31,6 +31,22 @@ describe("global table management", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
+  it("asks for confirmation before an owner hides a table and preserves invitations", async () => {
+    const onRemove = vi.fn(async () => {});
+    const onClone = vi.fn(async () => {});
+    const onSetVisibility = vi.fn(async () => {});
+    render(<TableListActions table={mesa} onClone={onClone} onRemove={onRemove} onSetVisibility={onSetVisibility} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Opções da mesa/ }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Privacidade da mesa" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText(/Jogadores convidados mantêm o acesso/)).toBeTruthy();
+    expect(onSetVisibility).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Ocultar dos outros admins" }));
+    await waitFor(() => expect(onSetVisibility).toHaveBeenCalledWith(mesa.id, true, mesa.version));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onClone).not.toHaveBeenCalled();
+  });
+
   it("requires reopening the confirmation if another participant changes the table", async () => {
     const remove = vi.fn(async () => {});
     const clone = vi.fn(async () => {});

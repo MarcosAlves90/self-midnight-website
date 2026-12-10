@@ -1,3 +1,4 @@
+import { assertPrivateTableAccess } from "../../private-table-access";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -46,6 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
     const response = await db.runTransaction(async (tx): Promise<InformationResponse> => {
       const snap = await tx.get(encounter);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+      await assertPrivateTableAccess(db, tx, snap.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       assertAdministrator(current, user.uid, "adjudicar uma oportunidade de informação", user.isAdministrator);
       assertEncounterMutationAllowed(current.state);

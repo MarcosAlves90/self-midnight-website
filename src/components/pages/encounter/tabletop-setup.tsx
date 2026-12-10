@@ -18,13 +18,16 @@ export function CreateTabletopForm({
   busy, onCreate,
 }: { busy: boolean; onCreate: (input: CreateEncounterInput) => Promise<void> }) {
   const [title, setTitle] = useState("");
+  const [hidden, setHidden] = useState(false);
+  const canSetPrivacy = process.env.NEXT_PUBLIC_MIDNIGHT_PRIVATE_TABLES_ENABLED === "true";
   const [error, setError] = useState("");
   return (
     <form className="space-y-4" onSubmit={async (event) => {
       event.preventDefault();
       if (busy || !title.trim()) return;
       setError("");
-      try { await onCreate({ title, participants: [], tabletop: true }); }
+      try { await onCreate({ title, participants: [], tabletop: true,
+        ...(canSetPrivacy && hidden ? { hiddenFromOtherAdmins: true as const } : {}) }); }
       catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível criar a mesa."); }
     }}>
       <div className="space-y-2">
@@ -32,6 +35,14 @@ export function CreateTabletopForm({
         <Input id="new-tabletop-name" value={title} onChange={(event) => setTitle(event.target.value)}
           required maxLength={120} placeholder="Ex.: Invasão ao laboratório" />
       </div>
+      {canSetPrivacy && <div className="space-y-1">
+        <Label htmlFor="new-tabletop-privacy" className="min-h-11 cursor-pointer whitespace-normal">
+          <input id="new-tabletop-privacy" type="checkbox" checked={hidden} aria-describedby="new-tabletop-privacy-help"
+            onChange={(event) => setHidden(event.target.checked)} />
+          Ocultar de outros administradores
+        </Label>
+        <p id="new-tabletop-privacy-help" className="text-sm text-muted-foreground">Só você pode mestrar esta mesa. Jogadores convidados continuam com acesso.</p>
+      </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" className="min-h-11" disabled={busy || !title.trim()}>
         {busy ? "Criando…" : "Criar mesa"}

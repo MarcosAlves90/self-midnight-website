@@ -1,3 +1,4 @@
+import { assertPrivateTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
@@ -1150,6 +1151,7 @@ export async function GET(
       throw new EncounterDamageHttpError(404, "Encontro não encontrado");
     }
 
+    await assertPrivateTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterDamageHttpError(404, "Encontro não encontrado"));
     const current = mapStoredEncounter(
       encounterSnapshot.id,
       encounterSnapshot.data() ?? {},
@@ -1276,6 +1278,7 @@ export async function POST(
       if (!encounterSnapshot.exists) {
         throw new EncounterDamageHttpError(404, "Encontro não encontrado");
       }
+      await assertPrivateTableAccess(db, transaction, encounterSnapshot.data(), user, () => new EncounterDamageHttpError(404, "Encontro não encontrado"));
       const current = mapStoredEncounter(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},

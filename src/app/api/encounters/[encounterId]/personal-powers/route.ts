@@ -1,3 +1,4 @@
+import { allowsPrivateTableAccess } from "../../private-table-access";
 import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { listExtraLimbsGrabOptions } from "@/modules/encounter-session-state/application/extra-limbs-grab";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
@@ -17,6 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const db = getAdminDb();
     const snapshot = await db.collection("encounters").doc(encounterId).get();
     if (!snapshot.exists) return NextResponse.json({ message: "Encontro não encontrado." }, { status: 404 });
+    if (!await allowsPrivateTableAccess(db, undefined, snapshot.data(), user)) return NextResponse.json({ message: "Encontro não encontrado." }, { status: 404 });
     const encounter = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
     const requestedActor = new URL(request.url).searchParams.get("actor") ?? undefined;
     if (requestedActor !== undefined && (!requestedActor.trim() || requestedActor.length > 250))

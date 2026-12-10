@@ -8,7 +8,7 @@ vi.mock("@/services/repository/tabletop-roster", () => ({
   TabletopError: class TabletopError extends Error {},
 }));
 
-import { readPrivateTableAccess } from "./private-table-access";
+import { assertPrivateTableAccess, readPrivateTableAccess } from "./private-table-access";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 
 const db = {} as FirebaseFirestore.Firestore;
@@ -39,6 +39,14 @@ describe("private tabletop operation guard", () => {
     expect(await readPrivateTableAccess(db, transaction, hidden, "owner")).toBe("owner-gm");
     eligibility.mockResolvedValueOnce({ administrator: false });
     expect(await readPrivateTableAccess(db, transaction, hidden, "player")).toBe("player");
+  });
+
+  it("rejects stale elevated request roles even when current membership still allows player access", async () => {
+    const denied = () => new Error("unavailable");
+    eligibility.mockResolvedValueOnce({ administrator: false });
+    await expect(assertPrivateTableAccess(db, transaction, hidden, { uid: "player", isAdministrator: true }, denied)).rejects.toThrow("unavailable");
+    eligibility.mockResolvedValueOnce({ administrator: false });
+    await expect(assertPrivateTableAccess(db, transaction, hidden, { uid: "player", isAdministrator: false }, denied)).resolves.toBeUndefined();
   });
 
   it("does not admit an ineligible account or turn infrastructure failure into an allow", async () => {

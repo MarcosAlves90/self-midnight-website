@@ -1,3 +1,4 @@
+import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { NextResponse } from "next/server";
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
@@ -535,6 +536,9 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+  if (input.hiddenFromOtherAdmins && process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true") {
+    return NextResponse.json({ message: "Configurações de privacidade indisponíveis." }, { status: 409 });
+  }
   try {
     const db = getAdminDb();
     const userSnapshots = await Promise.all(
@@ -610,12 +614,17 @@ export async function POST(request: Request) {
 
     const reference = db.collection("encounters").doc();
     const document = createEncounterDocument(
-      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative },
+      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative,
+        hiddenFromOtherAdmins: input.hiddenFromOtherAdmins },
       reference.id,
       user.uid,
     );
     await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
+      if (input.hiddenFromOtherAdmins) {
+        const owner = await assertEligibleTabletopAccount(db, transaction, user.uid);
+        if (!owner.administrator) throw new Error("Sua conta não pode criar uma mesa privada.");
+      }
       for (const [key, expectedVersion] of observedCharacterVersions) {
         const separator = key.indexOf("/");
         await assertAccountNotUnderErasure(db, key.slice(0, separator), transaction);
@@ -677,6 +686,9 @@ export async function POST(request: Request) {
           );
         }
       }
+      if (input.hiddenFromOtherAdmins) transaction.set(db.collection("privateTableAccountRoles").doc(user.uid), {
+        admin: true, disabled: false, blocked: false,
+      });
       transaction.create(reference, document);
     });
 

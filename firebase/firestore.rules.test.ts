@@ -162,75 +162,71 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
-  it("streams invited tabletops to players and allows any site admin to read a table", async () => {
+  it("excludes another admin from a private table and its artwork, even with an old member row", async () => {
     const host = testEnvironment!.authenticatedContext("host", { admin: true }).firestore();
     const player = testEnvironment!.authenticatedContext("player").firestore();
     const siteAdmin = adminClient();
-    const access = (client: typeof host, uid: string, isAdmin = false) => {
-      const tables = collection(client, "encounters");
-      const member = where("participantUserIds", "array-contains", uid);
-      return isAdmin ? query(tables, or(where("tabletop", "==", true), where("adminId", "==", uid), member))
-        : query(tables, member);
-    };
-    const table = adminServer().doc("encounters/shared-board");
-    await table.set({ adminId: "host", tabletop: true, participantUserIds: [], version: 1, x: 0 });
-    await adminServer().doc("encounters/player-private").set({
-      adminId: "player", tabletop: true, participantUserIds: [], version: 1,
-    });
-    await adminServer().doc("encounters/player-is-owner-and-participant").set({
-      adminId: "player", tabletop: true, participantUserIds: ["player"], version: 1,
-    });
+    const outsider = testEnvironment!.authenticatedContext("outsider").firestore();
+    const base = "encounters/shared-board";
+    const row = adminServer().doc(base);
+    const drawing = base + "/mapArt/drawing";
+    await row.set({ adminId: "host", tabletop: true, participantUserIds: ["player", "gm"], version: 1, status: "active" });
+    await adminServer().doc(drawing).set({ sample: true });
+    await adminServer().doc("privateTableAccountRoles/host").set({ admin: true });
+    await assertSucceeds(getDoc(doc(siteAdmin, base)));
+    await assertSucceeds(getDoc(doc(siteAdmin, drawing)));
+    await assertFails(getDocs(collection(siteAdmin, "encounters")));
+    await assertFails(getDocs(query(collection(player, "encounters"), where("participantUserIds", "array-contains", "player"))));
+    await assertFails(getDoc(doc(outsider, base)));
 
-    const all = ["player-is-owner-and-participant", "player-private", "shared-board"];
-    expect((await assertSucceeds(getDocs(access(host, "host", true)))).docs.map((entry) => entry.id))
-      .toEqual(all);
-    expect((await assertSucceeds(getDocs(access(siteAdmin, "gm", true)))).docs.map((entry) => entry.id))
-      .toEqual(all);
-    const privateIds = ["player-is-owner-and-participant"];
-    expect((await assertSucceeds(getDocs(access(player, "player")))).docs.map((entry) => entry.id))
-      .toEqual(privateIds);
-    await assertFails(getDoc(doc(player, "encounters/shared-board")));
-    await assertSucceeds(getDoc(doc(siteAdmin, "encounters/shared-board")));
-    await assertFails(getDoc(doc(player, "encounters/player-private")));
-
-    const versions: number[] = [];
     let stop: () => void = () => undefined;
     try {
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("The two-account subscription did not observe all updates")), 10_000);
+        const timer = setTimeout(() => reject(new Error("The unauthorized table listener was not revoked")), 15_000);
+        let hid = false;
         const fail = (error: unknown) => { clearTimeout(timer); reject(error); };
-        stop = onSnapshot(access(player, "player"), { includeMetadataChanges: true }, (snapshot) => {
+        stop = onSnapshot(doc(siteAdmin, base), { includeMetadataChanges: true }, (snapshot) => {
           if (snapshot.metadata.fromCache) return;
-          const ids = snapshot.docs.map((entry) => entry.id);
-          const row = snapshot.docs.find((entry) => entry.id === "shared-board");
-          const version = row?.data().version as number | undefined;
-          if (!row && versions.length === 0) {
-            expect(ids).toEqual(privateIds);
-            versions.push(0);
-            void table.update({ participantUserIds: ["player"], version: 2 }).catch(fail);
-          } else if (version === 2 && versions.at(-1) === 0) {
-            expect(ids).toEqual([...privateIds, "shared-board"]);
-            versions.push(version);
-            void table.update({ x: 5, version: 3 }).catch(fail);
-          } else if (version === 3 && versions.at(-1) === 2) {
-            expect(row!.data().x).toBe(5);
-            versions.push(version);
-            void table.update({ participantUserIds: [], version: 4 }).catch(fail);
-          } else if (!row && versions.at(-1) === 3) {
-            versions.push(4);
-            expect(ids).toEqual(privateIds);
-            clearTimeout(timer);
-            resolve();
+          if (snapshot.data()?.hiddenFromOtherAdmins) {
+            fail(new Error("Excluded administrator received the private document"));
+            return;
           }
-        }, fail);
+          if (!hid) {
+            hid = true;
+            void row.update({ hiddenFromOtherAdmins: true, version: 2 }).catch(fail);
+          }
+        }, error => {
+          clearTimeout(timer);
+          if (!hid || error.code !== "permission-denied") reject(error);
+          else resolve();
+        });
       });
     } finally { stop(); }
 
-    expect(versions).toEqual([0, 2, 3, 4]);
-    expect((await assertSucceeds(getDoc(doc(host, "encounters/shared-board")))).data()?.x).toBe(5);
-    await assertFails(updateDoc(doc(host, "encounters/shared-board"), { participantUserIds: ["other"] }));
-    await assertFails(updateDoc(doc(siteAdmin, "encounters/shared-board"), { adminId: "gm" }));
-    await assertFails(getDoc(doc(player, "encounters/shared-board")));
+    await assertSucceeds(getDoc(doc(host, base)));
+    await assertSucceeds(getDoc(doc(player, base)));
+    await assertSucceeds(getDoc(doc(player, drawing)));
+    await assertFails(getDoc(doc(siteAdmin, base)));
+    await assertFails(getDoc(doc(siteAdmin, drawing)));
+    await assertFails(updateDoc(doc(host, base), { hiddenFromOtherAdmins: false }));
+    await assertFails(getDoc(doc(siteAdmin, "privateTableAccountRoles/player")));
+    await assertFails(setDoc(doc(siteAdmin, "privateTableAccountRoles/player"), { admin: false }));
+
+    await adminServer().doc("privateTableAccountRoles/player").set({ admin: true });
+    await assertFails(getDoc(doc(player, base)));
+    await assertFails(getDoc(doc(player, drawing)));
+    await adminServer().doc("privateTableAccountRoles/player").set({ admin: false, blocked: true });
+    await assertFails(getDoc(doc(player, base)));
+    await adminServer().doc("privateTableAccountRoles/player").set({ admin: false });
+    await assertSucceeds(getDoc(doc(player, base)));
+    await adminServer().doc("privateTableAccountRoles/host").set({ admin: false });
+    await assertFails(getDoc(doc(host, base)));
+
+    await row.update({ hiddenFromOtherAdmins: false, version: 3 });
+    await assertSucceeds(getDoc(doc(siteAdmin, base)));
+    await assertSucceeds(getDoc(doc(player, base)));
+    await row.update({ participantUserIds: ["gm"], version: 4 });
+    await assertFails(getDoc(doc(player, base)));
   }, 25_000);
 
   it("isolates table art by membership and keeps binary files server-only", async () => {

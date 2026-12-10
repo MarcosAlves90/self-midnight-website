@@ -26,3 +26,34 @@ export async function readPrivateTableAccess(
     throw error;
   }
 }
+type RequestTableActor = { uid: string; isAdministrator?: boolean };
+
+export async function allowsPrivateTableAccess(
+  db: Firestore,
+  transaction: Transaction | undefined,
+  table: FirebaseFirestore.DocumentData | undefined,
+  actor: RequestTableActor,
+  requireOwner = false,
+): Promise<boolean> {
+  if (table?.tabletop !== true || table.hiddenFromOtherAdmins !== true) return true;
+  const resolve = (tx: Transaction) => readPrivateTableAccess(db, tx, table, actor.uid);
+  const access = transaction ? await resolve(transaction) : await db.runTransaction(resolve, { readOnly: true });
+  if (access === "unavailable" || access === null) return false;
+  const isOwner = access === "owner-gm";
+  // Existing downstream rules use the request role. If that role disagrees
+  // with the current account, deny rather than evaluating stale privileges.
+  return (!requireOwner || isOwner) &&
+    (actor.isAdministrator === undefined || isOwner === actor.isAdministrator);
+}
+
+/** Apply before projecting the snapshot or executing any table-scoped operation. */
+export async function assertPrivateTableAccess(
+  db: Firestore,
+  transaction: Transaction | undefined,
+  table: FirebaseFirestore.DocumentData | undefined,
+  actor: RequestTableActor,
+  unavailable: () => Error,
+  requireOwner = false,
+): Promise<void> {
+  if (!await allowsPrivateTableAccess(db, transaction, table, actor, requireOwner)) throw unavailable();
+}
