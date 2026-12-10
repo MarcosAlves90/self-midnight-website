@@ -77,7 +77,7 @@ describe("table piece tray", () => {
     expect(list).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
     fireEvent.change(screen.getByLabelText("Buscar pelo nome"), { target: { value: "verde" } });
-    fireEvent.click(screen.getByRole("button", { name: "Buscar", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Buscar$/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Ver mais contas" }));
     const accounts = within(await screen.findByRole("list", { name: "Contas do MidNight" }));
     expect(accounts.getByRole("button", { name: /Casa Verde.*C3D4/ })).toBeTruthy();
@@ -109,7 +109,7 @@ describe("table piece tray", () => {
     fireEvent.change(screen.getByLabelText("Buscar pelo nome"), { target: { value: "Segunda" } });
     await act(async () => release({ owner: "Resultado antigo", pieces: [{ id: "old", label: "Ficha antiga" }] }));
     expect(screen.queryByText(/Resultado antigo|Ficha antiga/)).toBeNull();
-    expect((screen.getByRole("button", { name: "Buscar", exact: true }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: /^Buscar$/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("exposes a versioned drag identity without adding a piece until the map handles a destination", async () => {
