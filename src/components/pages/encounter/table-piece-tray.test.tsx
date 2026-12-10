@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPieceDestinationStatus, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
 
@@ -59,6 +59,43 @@ describe("table piece tray", () => {
     fireEvent.click(available.getByRole("button", { name: "Posicionar Maré" }));
     expect(onSelect).toHaveBeenCalledWith(options[1]);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("looks up another account only in the expanded GM tray and labels same-name pieces with their owner", async () => {
+    const { props } = mount();
+    cleanup();
+    const echo = { id: "different-owner", label: "Alfa", owner: "Casa Verde · A1B2" };
+    const lookupAccount = vi.fn(async () => ({ owner: echo.owner, pieces: [echo] }));
+    render(<TablePieceTray {...props} source={{ ...props.source, lookupAccount }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Peças da mesa/ }));
+    expect(screen.queryByRole("button", { name: "Buscar conta" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+    fireEvent.change(screen.getByLabelText("Fichas de outra conta"), { target: { value: "verde@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar conta" }));
+
+    const entry = await screen.findByRole("button", { name: "Posicionar Alfa, de Casa Verde · A1B2" });
+    expect(lookupAccount).toHaveBeenCalledWith("verde@example.test");
+    expect(screen.getByRole("button", { name: /^Posicionar Alfa$/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: /Buscar peças/ }), { target: { value: "casa verde" } });
+    expect(screen.queryByRole("button", { name: /^Posicionar Alfa$/ })).toBeNull();
+    fireEvent.click(entry);
+    expect(props.onSelect).toHaveBeenCalledWith(echo);
+  });
+
+  it("ignores a delayed lookup after the GM changes the account email", async () => {
+    const { props } = mount();
+    cleanup();
+    let release!: (value: { owner: string; pieces: typeof options }) => void;
+    const lookupAccount = vi.fn(() => new Promise<{ owner: string; pieces: typeof options }>((resolve) => { release = resolve; }));
+    render(<TablePieceTray {...props} source={{ ...props.source, lookupAccount }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Peças da mesa/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+    fireEvent.change(screen.getByLabelText("Fichas de outra conta"), { target: { value: "first@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar conta" }));
+    fireEvent.change(screen.getByLabelText("Fichas de outra conta"), { target: { value: "next@example.test" } });
+    await act(async () => release({ owner: "Resultado antigo", pieces: [{ id: "old", label: "Ficha antiga" }] }));
+    expect(screen.queryByText(/Resultado antigo|Ficha antiga/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Buscar conta" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("exposes a versioned drag identity without adding a piece until the map handles a destination", async () => {

@@ -76,6 +76,11 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   if ((input.type === "offer-sheet" || input.type === "withdraw-sheet") && id(input.characterId) &&
       Object.keys(input).every((key) => ["type", "characterId"].includes(key)))
     return { type: input.type, characterId: input.characterId };
+  if (input.type === "add-account-sheet" && id(input.userId) && id(input.characterId) &&
+      Object.keys(input).every((key) => ["type", "userId", "characterId", "position", "expectedVersion"].includes(key))) {
+    const position = placement();
+    if (position) return { type: input.type, userId: input.userId, characterId: input.characterId, position, expectedVersion: readPlacementVersion() };
+  }
   if (input.type === "add-offered-sheet" && id(input.userId) && id(input.characterId) &&
       Object.keys(input).every((key) => ["type", "userId", "characterId", "position", "expectedVersion"].includes(key))) {
     const position = placement();
@@ -120,11 +125,11 @@ export function assertTabletopCommand(
     throw new TabletopError(403, "Você não tem permissão para esta atualização.");
   if (!document.tabletop || document.status !== "active")
     throw new TabletopError(409, "A mesa não está disponível para esta atualização.");
-  if ((command.type === "place-existing-piece" ||
+  if ((command.type === "place-existing-piece" || command.type === "add-account-sheet" ||
       ((command.type === "add-character" || command.type === "add-offered-sheet") && command.position)) &&
       command.expectedVersion !== document.version)
     throw new TabletopError(409, "A mesa mudou. Confira a posição e tente novamente.");
-  if ((command.type === "add-character" || command.type === "add-offered-sheet") && !document.session)
+  if ((command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") && !document.session)
     throw new TabletopError(409, "Esta mesa não está disponível para adicionar fichas.");
 }
 
