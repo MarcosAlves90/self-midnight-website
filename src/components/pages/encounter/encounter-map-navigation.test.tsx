@@ -344,6 +344,32 @@ describe("maps and session", () => {
     expect(screen.queryByRole("dialog", { name: "Ações do turno" })).toBeNull();
   });
 
+  it("shows the compact own-turn cue for the GM's NPC without taking the guest's turn", () => {
+    const gm = { ...consoleProps(), currentUserId: "gm", isAdministrator: true };
+    let state = createEncounterState("map-test");
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: { id: "session-npc", label: "Sentinela", npcCampaignId: "campaign", initiative: 12 },
+    }).state;
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: { id: "guest-token", label: "Muiraquitã", characterId: "guest-sheet", userId: "guest", initiative: 10 },
+    }).state;
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const table: EncounterDocument = { ...gm.encounter, tabletop: true, state };
+    const view = render(<EncounterLiveConsole {...gm} encounter={table} />);
+    fireEvent.click(screen.getByRole("button", { name: "Recolher barra da mesa" }));
+    const cue = view.container.querySelector("[data-play-active-turn]")!;
+    expect(cue.textContent).toBe("Sua vez");
+    expect(cue.getAttribute("title")).toBe("Vez de Sentinela");
+
+    const guestTurn = { ...table, state: { ...state, activeParticipantId: "guest-token" } };
+    view.rerender(<EncounterLiveConsole {...gm} encounter={guestTurn} />);
+    expect(cue.textContent).toBe("Vez de Muiraquitã");
+    view.rerender(<EncounterLiveConsole {...gm} encounter={guestTurn} currentUserId="guest" isAdministrator={false} />);
+    expect(cue.textContent).toBe("Sua vez");
+  });
+
   it("closes open rail resources when collapsing and keeps free play free of a turn indicator", async () => {
     render(<EncounterLiveConsole {...consoleProps()} />);
     const rail = screen.getByRole("complementary", { name: "Jogo da mesa" });

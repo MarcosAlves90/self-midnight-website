@@ -1306,9 +1306,7 @@ export function EncounterLiveConsole({
     ? encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${combatRoundNumber(encounter.state)}`
     : "Cena livre";
   const turnLabel = encounter.state.started && actor ? `Vez de ${actor.label}` : undefined;
-  const turnIsYours = Boolean(
-    encounter.state.started && actor && getEncounterParticipantUserId(actor) === currentUserId,
-  );
+  const turnIsYours = encounter.state.started && canPlayParticipant(activeParticipantId ?? undefined);
   const togglePlayRail = () => {
     if (!playRailCollapsed) {
       // Keep independent camera and inventory panels unchanged.
