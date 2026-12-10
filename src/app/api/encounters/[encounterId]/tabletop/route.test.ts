@@ -130,13 +130,14 @@ describe("tabletop membership", () => {
       state.records.set("guest/" + id, { userId: "guest", identity: { heroName: "Name " + id }, version: 1 });
     }
     const offer = { type: "offer-sheet", characterId: "offered" };
-    const add = { type: "add-offered-sheet", userId: "guest", characterId: "offered" };
+    const position = { x: 10, y: -5 };
+    const addCommand = () => ({ type: "add-offered-sheet", userId: "guest", characterId: "offered", position, expectedVersion: document.version });
     const list = (uid: string) => GET(new Request("https://midnight.test/tabletop?sheets=1", {
       headers: { Authorization: "Bearer " + uid },
     }), context);
     expect((await POST(request("outsider", offer), context)).status).toBe(403);
     expect((await POST(request("second-admin", offer), context)).status).toBe(403);
-    expect((await POST(request("host", add), context)).status).toBe(404);
+    expect((await POST(request("host", addCommand()), context)).status).toBe(404);
     expect((await POST(request("other-guest", offer), context)).status).toBe(404);
     expect((await POST(request("guest", offer), context)).status).toBe(200);
     expect(await (await list("host")).json()).toEqual({
@@ -151,15 +152,20 @@ describe("tabletop membership", () => {
     expect(await (await list("other-guest")).json()).toEqual({ offers: [] });
     expect((await list("outsider")).status).toBe(403);
     expect((await list("former-host")).status).toBe(403);
-    expect((await POST(request("former-host", add), context)).status).toBe(403);
-    expect((await POST(request("other-guest", add), context)).status).toBe(403);
-    expect((await POST(request("host", { ...add, characterId: "private" }), context)).status).toBe(404);
+    expect((await POST(request("former-host", addCommand()), context)).status).toBe(403);
+    expect((await POST(request("other-guest", addCommand()), context)).status).toBe(403);
+    expect((await POST(request("host", { ...addCommand(), characterId: "private" }), context)).status).toBe(404);
     expect((await POST(request("guest", { type: "withdraw-sheet", characterId: "offered" }), context)).status).toBe(200);
-    expect((await POST(request("host", add), context)).status).toBe(404);
+    expect((await POST(request("host", addCommand()), context)).status).toBe(404);
     expect((await POST(request("guest", offer), context)).status).toBe(200);
-    expect((await POST(request("second-admin", add), context)).status).toBe(200);
+    const beforePlacement = document.version;
+    const writes = state.update.mock.calls.length;
+    expect((await POST(request("second-admin", { ...addCommand(), expectedVersion: beforePlacement - 1 }), context)).status).toBe(409);
+    expect((await POST(request("second-admin", addCommand()), context)).status).toBe(200);
+    expect(document.version).toBe(beforePlacement + 1);
+    expect(state.update.mock.calls).toHaveLength(writes + 1);
     expect(Object.values(document.state.participants)).toEqual([expect.objectContaining({
-      userId: "guest", characterId: "offered", label: "Name offered",
+      userId: "guest", characterId: "offered", label: "Name offered", position,
     })]);
     expect(await (await list("host")).json()).toEqual({ offers: [] });
   });

@@ -11,6 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
+import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import {
   useCallback,
@@ -56,6 +57,7 @@ import {
 } from "@/modules/encounter-state";
 import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
+import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -125,6 +127,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 
 export interface EncounterSpatialPositionProps {
   underFloatingControls?: boolean;
+  tabletopPieces?: TablePieceSource;
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
@@ -254,6 +257,16 @@ function formatBlocker(blocker: EncounterLineOfEffectBlocker): string {
   );
 }
 
+function getSafeProfileImageSource(profileImage: string | undefined): string | undefined {
+  if (!profileImage) return undefined;
+  try {
+    const url = new URL(profileImage);
+    return url.protocol === "http:" || url.protocol === "https:" ? profileImage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function getInitials(label: string): string {
   const words = label.trim().split(/\s+/).filter(Boolean);
   return (
@@ -265,19 +278,7 @@ function getInitials(label: string): string {
   );
 }
 
-function getSafeProfileImageSource(
-  profileImage: string | undefined,
-): string | undefined {
-  if (!profileImage) return undefined;
-  try {
-    const url = new URL(profileImage);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? profileImage
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
+
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -568,6 +569,7 @@ function EncounterToken({
 
 export function EncounterSpatialPosition({
   underFloatingControls = false,
+  tabletopPieces,
   encounter,
   currentUserId,
   isAdministrator,
@@ -607,6 +609,12 @@ export function EncounterSpatialPosition({
   const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const trayReturnRef = useRef<HTMLButtonElement>(null);
+  const [placingPiece, setPlacingPiece] = useState<TablePiece & { expectedVersion: number }>();
+  const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
+  const [placementError, setPlacementError] = useState<string>();
+  const [placingBusy, setPlacingBusy] = useState(false);
+  const placementPending = useRef(false);
   const panRef = useRef<{
     pointerId: number;
     startX: number;
@@ -803,8 +811,60 @@ export function EncounterSpatialPosition({
     };
   };
 
+  const previewError = placingPiece && placementCell ? placingPiece.expectedVersion !== encounter.version
+    ? "A mesa mudou. Selecione a peça novamente." : getTabletopPlacementError(encounter, {
+    x: placementCell.column * MAP_CELL_FEET, y: placementCell.row * MAP_CELL_FEET,
+  }, placingPiece.id) : undefined;
+
+  const knownFootprint = placingPiece !== undefined && Object.hasOwn(encounter.state.participants, placingPiece.id);
+  const destinationStatus = placementCell && placingPiece ? getPieceDestinationStatus(knownFootprint, previewError) : undefined;
+
+  function clearPiecePlacement() {
+    setPlacingPiece(undefined);
+    setPlacementCell(undefined);
+    setPlacementError(undefined);
+    requestAnimationFrame(() => trayReturnRef.current?.focus());
+  }
+
+  function selectTablePiece(piece: TablePiece) {
+    if (!isGm || isApplying || placementPending.current) return;
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const initial = rect && getPointerCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (!initial) return;
+    setPlacingPiece({ ...piece, expectedVersion: encounter.version });
+    setPlacementCell(initial);
+    setPlacementError(undefined);
+    viewportRef.current?.focus();
+  }
+
+  function submitPiecePlacement(pieceId: string, cell: { column: number; row: number }, expectedVersion = placingPiece?.expectedVersion) {
+    if (!isGm || isApplying || !tabletopPieces || placementPending.current) return;
+    const { column, row } = cell;
+    const position = { x: column * MAP_CELL_FEET, y: row * MAP_CELL_FEET };
+    if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
+        row < visibleMap.firstRow || row > visibleMap.lastRow || !isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) return;
+    if (expectedVersion !== encounter.version) {
+      setPlacementError("A mesa mudou. Selecione a peça novamente.");
+      return;
+    }
+    const error = getTabletopPlacementError(encounter, position, pieceId);
+    if (error) {
+      setPlacementError(error);
+      return;
+    }
+    placementPending.current = true;
+    setPlacingBusy(true);
+    setPlacementError(undefined);
+    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(clearPiecePlacement, (error: unknown) => {
+      setPlacementError(error instanceof Error ? error.message : "N\u00e3o foi poss\u00edvel posicionar a pe\u00e7a.");
+    }).finally(() => {
+      placementPending.current = false;
+      setPlacingBusy(false);
+    });
+  }
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (placingPiece || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -990,6 +1050,27 @@ export function EncounterSpatialPosition({
       event.altKey
     )
       return;
+    if (placingPiece && placementCell) {
+      if (event.key === "Escape") { event.preventDefault(); clearPiecePlacement(); return; }
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        submitPiecePlacement(placingPiece.id, placementCell);
+        return;
+      }
+      const offsets: Record<string, readonly [number, number]> = {
+        ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+      };
+      const offset = offsets[event.key];
+      if (offset) {
+        event.preventDefault();
+        const column = placementCell.column + offset[0];
+        const row = placementCell.row + offset[1];
+        if (column >= visibleMap.firstColumn && column <= visibleMap.lastColumn &&
+            row >= visibleMap.firstRow && row <= visibleMap.lastRow)
+          setPlacementCell({ column, row });
+      }
+      return;
+    }
     if (event.key === "Home") {
       event.preventDefault();
       resetCamera();
@@ -1422,6 +1503,24 @@ export function EncounterSpatialPosition({
         tabIndex={0}
         onKeyDown={handleMapKeyDown}
         onPointerDown={handlePointerDown}
+        onClick={(event) => {
+          if (!placingPiece || isMapInteractionTarget(event.target)) return;
+          const position = getPointerCell(event.clientX, event.clientY);
+          if (position) submitPiecePlacement(placingPiece.id, position);
+        }}
+        onDragOver={(event) => {
+          if (!isGm || !tabletopPieces || !event.dataTransfer.types.includes(TABLE_PIECE_MIME)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.types.includes(TABLE_PIECE_MIME)) return;
+          event.preventDefault();
+          const [version, ...parts] = event.dataTransfer.getData(TABLE_PIECE_MIME).split("|");
+          const id = parts.join("|");
+          const cell = getPointerCell(event.clientX, event.clientY);
+          if (id && cell) submitPiecePlacement(id, cell, Number(version));
+        }}
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
@@ -1437,6 +1536,12 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
+          {placingPiece && placementCell && (
+            <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : knownFootprint ? "border-primary bg-primary/20" : "border-dashed border-muted-foreground bg-muted/20")}
+              style={{ left: visibleMap.originX + placementCell.column * visibleMap.cellSize,
+                top: visibleMap.originY + placementCell.row * visibleMap.cellSize,
+                width: visibleMap.cellSize, height: visibleMap.cellSize }} />
+          )}
           {tokenDragPreview && draggedFootprint && (
             <div
               className="pointer-events-none absolute z-10 rounded-md border-2 border-primary/70 bg-primary/10 transition-[left,top] duration-75 ease-out"
@@ -1593,36 +1698,25 @@ export function EncounterSpatialPosition({
       </div>
 
       <div className="pointer-events-none absolute inset-0">
-        {unpositionedParticipants.length > 0 && (
-          <section
-            aria-label="Peças fora do mapa"
-            className={`pointer-events-auto absolute left-3 z-30 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-border/70 bg-slate-950/95 p-2.5 shadow-xl backdrop-blur sm:max-w-[calc(100%-14rem)] ${underFloatingControls ? "top-32" : "top-16 sm:top-3"}`}
-          >
-            <p className="text-xs font-semibold text-slate-100">
-              Peças fora do mapa <span className="ml-1 text-slate-400">{unpositionedParticipants.length}</span>
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              {isAdministrator ? "Arraste uma peça para a grade." : "O mestre ainda vai posicionar estas peças."}
-            </p>
-            <ul className="mt-2 flex max-h-32 flex-wrap gap-2 overflow-y-auto p-1">
-              {unpositionedParticipants.map((id) => {
-                const participant = encounter.state.participants[id];
-                if (!participant) return null;
-                return (
-                  <li key={id} className="flex w-24 flex-col items-center justify-end gap-1">
-                    <EncounterToken {...tokenProps(participant)} tray />
-                    <span className="w-full truncate text-center text-[11px] text-slate-300" title={participant.label}>
-                      {participant.label}
-                    </span>
-                    {isOwn(participant) && (
-                      <span className="text-center text-[10px] font-medium text-primary">Seu personagem</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
+        <TablePieceTray
+          toggleRef={trayReturnRef}
+          source={isGm ? tabletopPieces : undefined}
+          revision={encounter.version}
+          present={(isGm && tabletopPieces ? participantIds : unpositionedParticipants).flatMap((id) => {
+            const piece = encounter.state.participants[id];
+            return piece ? [{ id, label: piece.label, positioned: piece.position !== undefined,
+              placeable: !isCreatedObjectParticipant(encounter.state, id), owned: isOwn(piece) }] : [];
+          })}
+          token={(id) => <EncounterToken {...tokenProps(encounter.state.participants[id])} tray />}
+          onSelect={selectTablePiece}
+          selected={placingPiece}
+          destinationLabel={placementCell && placingPiece ? "Coluna " + placementCell.column +
+            ", linha " + placementCell.row + ". " : undefined}
+          destinationStatus={destinationStatus}
+          error={placementError}
+          onCancel={clearPiecePlacement}
+          disabled={isApplying || placingBusy}
+        />
         <div
           className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
           role="group"

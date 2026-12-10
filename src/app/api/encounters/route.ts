@@ -483,6 +483,7 @@ export async function GET(request: Request) {
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
+        ...(user.uid === userId && character.identity.profileImage ? { portrait: character.identity.profileImage } : {}),
         ...(npcCampaigns.length === 0
           ? {}
           : {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, removeTabletop, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -60,6 +60,66 @@ describe("shared tabletop roster", () => {
     expect(late.state.actionsByParticipant[lateId]).toEqual({ standard: 0, move: 0, free: 0 });
     expect(late.state.activeParticipantId).toBe(active.state.activeParticipantId);
     expect(() => assertTabletopCommand({ ...subsequent, status: "ended" }, "player", add)).toThrow("não está disponível");
+  });
+
+  it("places a new sheet in one revision without inserting it into the active turn", () => {
+    const host = { userId: "host", characterId: "lead", label: "Lead", initiative: 14 };
+    const first = addTabletopCharacter(empty(), host);
+    const active = { ...first, state: applyEncounterEvent(first.state, { type: "start-encounter" }).state };
+    const newcomer = { userId: "host", characterId: "late", label: "Late", initiative: 20 };
+    const position = { x: -5, y: 10 };
+    const placed = addTabletopCharacter(active, newcomer, position);
+    const participantId = createCharacterEncounterParticipantId("host", "late");
+    expect(placed.version).toBe(active.version + 1);
+    expect(placed.state.participants[participantId]).toMatchObject({ position, sceneOnly: true });
+    expect(placed.state.activeParticipantId).toBe(active.state.activeParticipantId);
+    expect(placed.state.actionsByParticipant[participantId].standard).toBe(0);
+    expect(active.state.participants[participantId]).toBeUndefined();
+    expect(() => addTabletopCharacter(placed, newcomer, { x: 5, y: 5 })).toThrow();
+  });
+
+  it("guards the tray placement path without disabling a player's normal sheet addition", () => {
+    const before = inviteToTabletop(empty(), "player");
+    const sheet = { userId: "player", characterId: "hero", label: "Vega", initiative: 16 };
+    const candidate = { type: "add-character", characterId: sheet.characterId };
+    const position = { x: -10, y: 15 };
+    expect(() => assertTabletopCommand(before, "player", parseTabletopCommand(candidate))).not.toThrow();
+    expect(() => assertTabletopCommand(before, "player", parseTabletopCommand({ ...candidate, position, expectedVersion: before.version }))).toThrow();
+    expect(() => assertTabletopCommand(before, "host", parseTabletopCommand({ ...candidate, position, expectedVersion: before.version }), true)).not.toThrow();
+    for (const bad of [{ x: 1, y: 5 }, { x: 10, y: Infinity }, [5, 5], null, { x: 0, y: 0, z: 0 }])
+      expect(() => parseTabletopCommand({ ...candidate, position: bad })).toThrow();
+    const withSheet = addTabletopCharacter(before, sheet);
+    const participantId = createCharacterEncounterParticipantId("player", "hero");
+    const command = { type: "place-existing-piece", participantId, position, expectedVersion: withSheet.version } as const;
+    expect(parseTabletopCommand(command)).toEqual(command);
+    expect(() => assertTabletopCommand(withSheet, "player", command)).toThrow();
+    const placed = placeExistingTabletopPiece(withSheet, command);
+    expect(placed.state.participants[participantId].position).toEqual(position);
+    expect(Object.keys(placed.state.participants)).toEqual([participantId]);
+    expect(placed.version).toBe(withSheet.version + 1);
+    expect(() => placeExistingTabletopPiece(placed, { ...command, position: { x: 0, y: 0 } })).toThrow();
+  });
+
+  it("blocks occupied and obstructed cells atomically on new and existing pieces", () => {
+    const first = { userId: "host", characterId: "first", label: "First", initiative: 10 };
+    const second = { ...first, characterId: "second", label: "Second" };
+    const firstPosition = { x: 0, y: 0 };
+    const wall = { x: 10, y: 0 };
+    const staged = addTabletopCharacter(empty(), first, firstPosition);
+    const scene = { ...staged, state: { ...staged.state,
+      lineOfEffectBlockers: [{ id: "wall", start: { x: 12, y: -10 }, end: { x: 12, y: 10 } }],
+    } };
+    expect(() => addTabletopCharacter(scene, second, firstPosition)).toThrow(/ocupada/);
+    expect(() => addTabletopCharacter(scene, second, wall)).toThrow(/barreira/);
+    const withSecond = addTabletopCharacter(scene, second);
+    const command = { type: "place-existing-piece", participantId: createCharacterEncounterParticipantId("host", "second"),
+      expectedVersion: withSecond.version, position: wall } as const;
+    expect(() => placeExistingTabletopPiece(withSecond, command)).toThrow(/barreira/);
+    expect(() => placeExistingTabletopPiece(withSecond, { ...command, position: firstPosition })).toThrow(/ocupada/);
+    expect(() => placeExistingTabletopPiece(withSecond, { ...command, position: { x: 5, y: 0 }, expectedVersion: withSecond.version - 1 })).toThrow(/mudou/);
+    expect(placeExistingTabletopPiece(withSecond, { ...command, position: { x: 5, y: 0 } }).state.participants[command.participantId].position)
+      .toEqual({ x: 5, y: 0 });
+    expect(withSecond.state.participants[command.participantId].position).toBeUndefined();
   });
 
   it("revokes access without dropping an actor from the map", () => {

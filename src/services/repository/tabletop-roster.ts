@@ -1,3 +1,4 @@
+import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state";
 import { AID_SOURCE } from "@/modules/combat-actions/domain/execute-aid";
@@ -14,6 +15,7 @@ import {
   type EncounterDocument,
   type ResolvedEncounterParticipant,
   type TabletopCommand,
+  type TabletopPlacement,
 } from "./encounter-repo";
 
 export class TabletopError extends Error {
@@ -45,6 +47,28 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   const id = (id: unknown): id is string =>
     typeof id === "string" && id.length > 0 && id.length <= 128 &&
     id.trim() === id && id !== "." && id !== ".." && !id.includes("/") && !/[\x00-\x1f]/.test(id);
+  const readPlacementVersion = (): number => {
+    if (typeof input.expectedVersion !== "number" || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)
+      throw new TabletopError(400, "Informe a versão da mesa antes de posicionar.");
+    return input.expectedVersion;
+  };
+  const placement = (): TabletopPlacement | undefined => {
+    if (input.position === undefined) {
+      if (input.expectedVersion !== undefined) throw new TabletopError(400, "Versão sem posição.");
+      return undefined;
+    }
+    const point = input.position as Partial<TabletopPlacement> | null;
+    if (!point || typeof point !== "object" || Array.isArray(point) ||
+        Object.keys(point).length !== 2 || typeof point.x !== "number" || typeof point.y !== "number" ||
+        !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y) || point.x % 5 !== 0 || point.y % 5 !== 0)
+      throw new TabletopError(400, "Escolha uma casa válida da grade.");
+    return { x: point.x, y: point.y };
+  };
+  if (input.type === "place-existing-piece" && id(input.participantId) &&
+      Object.keys(input).every((key) => ["type", "participantId", "position", "expectedVersion"].includes(key))) {
+    const position = placement();
+    if (position) return { type: "place-existing-piece", participantId: input.participantId, position, expectedVersion: readPlacementVersion() };
+  }
   if (input.type === "remove-table" &&
       Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
@@ -53,8 +77,10 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
       Object.keys(input).every((key) => ["type", "characterId"].includes(key)))
     return { type: input.type, characterId: input.characterId };
   if (input.type === "add-offered-sheet" && id(input.userId) && id(input.characterId) &&
-      Object.keys(input).every((key) => ["type", "userId", "characterId"].includes(key)))
-    return { type: input.type, userId: input.userId, characterId: input.characterId };
+      Object.keys(input).every((key) => ["type", "userId", "characterId", "position", "expectedVersion"].includes(key))) {
+    const position = placement();
+    return { type: input.type, userId: input.userId, characterId: input.characterId, ...(position ? { position, expectedVersion: readPlacementVersion() } : {}) };
+  }
   if (input.type === "end-combat" &&
       Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
@@ -67,13 +93,16 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
       Object.keys(input).every((key) => ["type", "userId"].includes(key)))
     return { type: "revoke", userId: input.userId };
   if (input.type === "add-character" &&
-      Object.keys(input).every((key) => ["type", "characterId", "vehicleAssetId"].includes(key)) &&
-      id(input.characterId) && (input.vehicleAssetId === undefined || id(input.vehicleAssetId)))
+      Object.keys(input).every((key) => ["type", "characterId", "vehicleAssetId", "position", "expectedVersion"].includes(key)) &&
+      id(input.characterId) && (input.vehicleAssetId === undefined || id(input.vehicleAssetId))) {
+    const position = placement();
     return {
       type: "add-character",
       characterId: input.characterId,
       ...(input.vehicleAssetId === undefined ? {} : { vehicleAssetId: input.vehicleAssetId }),
+      ...(position ? { position, expectedVersion: readPlacementVersion() } : {}),
     };
+  }
   throw new TabletopError(400, "Atualização inválida.");
 }
 
@@ -86,11 +115,15 @@ export function assertTabletopCommand(
   const host = canManageEncounter(document, uid, isSiteAdministrator);
   const member = document.participantUserIds.includes(uid);
   const mayUpdate = command.type === "offer-sheet" || command.type === "withdraw-sheet"
-    ? member : command.type === "add-character" ? host || member : host;
+    ? member : command.type === "add-character" && !command.position ? host || member : host;
   if (!mayUpdate)
     throw new TabletopError(403, "Você não tem permissão para esta atualização.");
   if (!document.tabletop || document.status !== "active")
     throw new TabletopError(409, "A mesa não está disponível para esta atualização.");
+  if ((command.type === "place-existing-piece" ||
+      ((command.type === "add-character" || command.type === "add-offered-sheet") && command.position)) &&
+      command.expectedVersion !== document.version)
+    throw new TabletopError(409, "A mesa mudou. Confira a posição e tente novamente.");
   if ((command.type === "add-character" || command.type === "add-offered-sheet") && !document.session)
     throw new TabletopError(409, "Esta mesa não está disponível para adicionar fichas.");
 }
@@ -126,6 +159,7 @@ export function revokeTabletopAccess(document: EncounterDocument, uid: string): 
 export function addTabletopCharacter(
   document: EncounterDocument,
   participant: ResolvedEncounterParticipant,
+  position?: TabletopPlacement,
 ): EncounterDocument {
   if (!document.session || !participant.userId)
     throw new TabletopError(409, "A mesa não está disponível para adicionar fichas.");
@@ -138,11 +172,17 @@ export function addTabletopCharacter(
     throw new TabletopError(409, "Esta ficha já está na mesa.");
   if (Object.keys(document.state.participants).length >= LIMIT)
     throw new TabletopError(409, "A mesa atingiu o limite de peças.");
-  const state = applyEncounterEvent(document.state, {
+  const addedState = applyEncounterEvent(document.state, {
     type: "add-participant", participant: document.state.started
       ? { ...addition.state.participants[id], sceneOnly: true }
       : addition.state.participants[id],
   }).state;
+  if (position) {
+    assertEncounterMutationAllowed(document.state);
+    const error = getTabletopPlacementError(document, position, id, addition.state.participants[id].sizeRank);
+    if (error) throw new TabletopError(409, error);
+  }
+  const state = position ? applyEncounterEvent(addedState, { type: "set-position", participantId: id, position }).state : addedState;
   const session = addition.session!;
   const equipmentLifecycle = session.equipmentLifecycle;
   return {
@@ -158,6 +198,22 @@ export function addTabletopCharacter(
     version: document.version + 1,
     updatedAt: new Date(),
   };
+}
+
+export function placeExistingTabletopPiece(
+  document: EncounterDocument,
+  { participantId, position, expectedVersion }: Extract<TabletopCommand, { type: "place-existing-piece" }>,
+): EncounterDocument {
+  if (document.version !== expectedVersion)
+    throw new TabletopError(409, "A mesa mudou. Confira a posição e tente novamente.");
+  const participant = Object.hasOwn(document.state.participants, participantId) && document.state.participants[participantId];
+  if (!participant || participant.position)
+    throw new TabletopError(409, "Esta peça não está mais disponível para posicionar.");
+  assertEncounterMutationAllowed(document.state);
+  const error = getTabletopPlacementError(document, position, participantId);
+  if (error) throw new TabletopError(409, error);
+  const state = applyEncounterEvent(document.state, { type: "set-position", participantId, position }).state;
+  return { ...document, state, version: document.version + 1, updatedAt: new Date() };
 }
 
 export function addTabletopObject(
