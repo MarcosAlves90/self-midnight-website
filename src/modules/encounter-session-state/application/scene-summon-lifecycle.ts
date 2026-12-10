@@ -48,6 +48,30 @@ function referencesToken(value: unknown, token: string, depth = 0): boolean {
  * (or stale geometry) from its previous appearance. */
 export function clearDepartedTokenLinks(state: EncounterState, token: string): EncounterState {
   const next = { ...state };
+  // A token ID identifies the sheet, not an unbroken stay in the scene.
+  // Remove pending tactical benefits in every role at the point of departure.
+  if (next.setUpFeints) {
+    const remaining = next.setUpFeints.filter(({ sourceId, beneficiaryId, targetId }) =>
+      sourceId !== token && beneficiaryId !== token && targetId !== token);
+    if (remaining.length) next.setUpFeints = remaining;
+    else delete next.setUpFeints;
+  }
+  if (next.redirectTricks) {
+    const remaining = next.redirectTricks.filter(({ tricksterId, opponentId }) =>
+      tricksterId !== token && opponentId !== token);
+    if (remaining.length) next.redirectTricks = remaining;
+    else delete next.redirectTricks;
+  }
+  const feintsBySurvivor = Object.entries(state.participants).filter(([, row]) => row.feintManeuver?.targetId === token);
+  if (feintsBySurvivor.length) {
+    const participants = { ...state.participants };
+    for (const [id, row] of feintsBySurvivor) {
+      const participant = { ...row };
+      delete participant.feintManeuver;
+      participants[id] = participant;
+    }
+    next.participants = participants;
+  }
   for (const field of ["pendingSceneSummonsById", "delayedTurnsByParticipant", "completedTurnRoundByParticipant",
     "cureUseTurnByParticipant", "constructAuthorityById"] as const) {
     if (next[field]) {
