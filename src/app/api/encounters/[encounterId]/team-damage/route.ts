@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
@@ -427,6 +428,7 @@ export async function POST(
         }
       }
 
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const targetReference = characterReference(db, input.targetId, target);
       const memberReferences = input.members.map((member) =>
         characterReference(

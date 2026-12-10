@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
@@ -98,6 +99,7 @@ export async function POST(
           "O alvo deve ser diferente do autor.",
         );
 
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const load = async (id: string) => {
         const participant = Object.prototype.hasOwnProperty.call(
           current.state.participants,

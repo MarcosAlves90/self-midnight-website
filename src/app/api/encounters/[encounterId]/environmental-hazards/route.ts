@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { createHash } from "node:crypto";
@@ -133,6 +134,8 @@ export async function POST(request: Request, { params }: Context) {
       await assertAccountNotUnderErasure(db, actor.uid, tx);
       const ledger = (await tx.get(reference.ledger)).data() as EnvironmentalHazardState | undefined;
       const isRepeat = !!ledger?.receipts && Object.hasOwn(ledger.receipts, command.operationId);
+      if (!isRepeat && command.expectedVersion !== current.version)
+        throw new EncounterRouteHttpError(409, "O encontro mudou. Atualize antes de resolver.");
       const currentExposure = command.action === "resolve" || command.action === "end"
         ? (ledger?.exposures && Object.hasOwn(ledger.exposures, command.exposureId)
           ? ledger.exposures[command.exposureId] : undefined)
@@ -178,6 +181,7 @@ export async function POST(request: Request, { params }: Context) {
         }
       }
       let position = 0;
+      if (!isRepeat && current.session) current.session = await settleHostedEnhancedTraitSession(db, tx, current, current.session);
       const roll = () => {
         const index = position++;
         return dice[index] ?? (dice[index] = Math.floor(Math.random() * 20) + 1);

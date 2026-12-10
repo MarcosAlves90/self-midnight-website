@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
@@ -1305,13 +1306,6 @@ export async function POST(
         }, user.uid);
         if (replay) return { encounter: current, summary: replay };
       }
-      const captureArchive = await prepareEncounterArchiveCapture(
-        db,
-        transaction,
-        current,
-        user.uid,
-        "damage",
-      );
       assertActionContext(current, user.uid, user.isAdministrator);
       assertEncounterMutationAllowed(current.state);
 
@@ -1325,6 +1319,20 @@ export async function POST(
           "Participante fora do encontro",
         );
       }
+      if ("extraEffortBonusVersion" in input && input.extraEffortBonusVersion !== undefined &&
+          current.version !== input.extraEffortBonusVersion)
+        throw new EncounterDamageHttpError(409, "O encontro mudou. Revise o ataque antes de usar Esforço Extra.");
+      if ("attackTradeoffVersion" in input && input.attackTradeoffVersion !== undefined &&
+          current.version !== input.attackTradeoffVersion)
+        throw new EncounterDamageHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
+      const captureArchive = await prepareEncounterArchiveCapture(
+        db,
+        transaction,
+        current,
+        user.uid,
+        "damage",
+      );
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
       if (isObjectInput(input)) {
         const targetId = input.targetId.trim();
@@ -1865,16 +1873,6 @@ export async function POST(
             rollForAttempt(),
           );
         } else {
-          if (
-            "extraEffortBonusVersion" in input &&
-            input.extraEffortBonusVersion !== undefined &&
-            current.version !== input.extraEffortBonusVersion
-          ) {
-            throw new EncounterDamageHttpError(
-              409,
-              "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
-            );
-          }
           const eligibleIds = await resolveConfiguredInterposerIds(current.state, input.targetId, async (id) => {
             const member = current.state.participants[id];
             const owner = getEncounterParticipantUserId(member);
@@ -1887,8 +1885,6 @@ export async function POST(
             attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
             attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
           });
-          if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
-            throw new EncounterDamageHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
           const sourceRef = { participantId: actorId, powerId: input.powerId, effectId: input.effectId };
           const declaration = declaredId ? requireCounteringDeclaration(current.state, current.session, {
             id: declaredId, incoming: sourceRef, subjectId: input.targetId,

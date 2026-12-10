@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { isVerifiedReversibleAffliction, listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
 import { randomInt, randomUUID } from "node:crypto";
@@ -58,7 +59,7 @@ export async function GET(request: Request, { params }: Context) {
     const snap = await db.collection("encounters").doc(encounterId).get();
     if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
     const current = mapStoredEncounter(snap.id, snap.data() ?? {});
-    const { actorId, session } = currentActor(current, auth.uid);
+    const { actorId, session: loadedSession } = currentActor(current, auth.uid);
     const member = linkedMember(current, actorId);
     const character = readSheet(await sheetRef(db, member).get(), member);
     const projected = projectEncounterPowerOptions(current.state, session, actorId, character);
@@ -122,6 +123,7 @@ export async function POST(request: Request, { params }: Context) {
       const actor = linkedMember(current, actorId);
       const target = linkedMember(current, input.targetId);
       await assertAccountsNotUnderErasure(db, [...new Set([...current.participantUserIds, auth.uid, actor.owner, target.owner])], tx);
+      const session = await settleHostedEnhancedTraitSession(db, tx, current, loadedSession);
       const [actorSnap, targetSnap] = await Promise.all([tx.get(sheetRef(db, actor)), tx.get(sheetRef(db, target))]);
       const actorCharacter = readSheet(actorSnap, actor);
       const targetCharacter = readSheet(targetSnap, target);

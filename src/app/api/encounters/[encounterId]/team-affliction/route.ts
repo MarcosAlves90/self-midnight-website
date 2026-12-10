@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -465,6 +466,7 @@ export async function POST(
         }
       }
 
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const targetReference = characterReference(db, input.targetId, target);
       const memberReferences = input.members.map((member) =>
         characterReference(

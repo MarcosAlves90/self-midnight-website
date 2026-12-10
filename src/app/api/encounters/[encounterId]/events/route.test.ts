@@ -10,6 +10,7 @@ import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encount
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./route";
+import { POST as attack } from "../damage/route";
 import { EFFECTS } from "@/lib/powers/effects";
 import {
   mapStoredEncounter,
@@ -119,6 +120,7 @@ vi.mock("@/lib/firebaseAdmin", () => ({
 const { captureArchive } = vi.hoisted(() => ({ captureArchive: vi.fn() }));
 vi.mock("@/lib/encounter-archive/storage", () => ({
   captureEncounterArchiveOutcome: captureArchive,
+  prepareEncounterArchiveCapture: vi.fn(async () => async () => undefined),
 }));
 
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
@@ -2326,4 +2328,46 @@ it("reconciles over-cap surviving traits on hosted turn expiry and authorized re
   expect(getEnhancedTraitRank(replayed, "actor", "ability", "VIG")).toBe(0);
   expect(getEnhancedTraitRank(replayed, "actor", "defense", "APARAR")).toBe(0);
   expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+});
+
+it("drops a completed-turn Parry before the next hosted attack, not just on read", async () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const state = { ...encounter, round: 2, activeParticipantId: "actor",
+    participants: { ...encounter.participants, holder: { ...encounter.participants.holder, position: { x: 1, y: 0 } } },
+    completedTurnRoundByParticipant: { holder: 2 } };
+  const staleSession = setEnhancedTraitSources(session, "holder", [
+    { powerId: "expired-parry", kind: "defense", pointsPerRank: 1, maintainedRound: 1, additions: [{ traitId: "APARAR", rank: 2 }] },
+  ]);
+  adminFirestore.setStoredDocument({ adminId: "gm", title: "Second turn", tabletop: true,
+    participantUserIds: ["actor", "holder"], status: "active", version: 3, state, session: staleSession,
+    createdAt: new Date(), updatedAt: new Date() });
+  adminFirestore.setCharacterDocument(actor.userId, actor.id, { ...actor });
+  adminFirestore.setCharacterDocument(holder.userId, holder.id, { ...holder,
+    attributes: holder.attributes.map((entry) => entry.id === "LUT" ? { ...entry, value: 2 } : entry),
+    defenses: { ...holder.defenses, aparar: 1 },
+  });
+  const headers = { Authorization: "Bearer trait-expiry", "Content-Type": "application/json" };
+  const params = { params: Promise.resolve({ encounterId: "encounter-1" }) };
+  const send = (extra: object = {}) => attack(new Request("http://test.invalid/damage", {
+    method: "POST", headers, body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", ...extra }),
+  }), params);
+  const read = () => GET(new Request("http://test.invalid/events", { headers }), params);
+  const privateReads = () => adminFirestore.transactionGet.mock.calls.filter(([ref]) => ref.path?.includes("/characters/"));
+  adminFirestore.setIdentity({ uid: "outsider", admin: false });
+  expect((await send()).status).toBe(403);
+  expect(privateReads()).toHaveLength(0);
+  adminFirestore.setIdentity({ uid: "actor", admin: false });
+  expect((await send({ extraEffortBonusVersion: 2 })).status).toBe(409);
+  expect(privateReads()).toHaveLength(0);
+
+  const loaded = await read();
+  expect(loaded.status).toBe(200);
+  expect(getEnhancedTraitRank((await loaded.json()).encounter.session, "holder", "defense", "APARAR")).toBe(0);
+  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+  const applied = await send();
+  expect(applied.status).toBe(200);
+  const body = await applied.json();
+  expect(body.summary).toMatchObject({ defenseClass: 13 });
+  expect(getEnhancedTraitRank(adminFirestore.transactionUpdate.mock.calls[0]?.[1].session, "holder", "defense", "APARAR")).toBe(0);
 });

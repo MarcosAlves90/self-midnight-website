@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { getImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
@@ -18,7 +19,7 @@ import { executeLuckBestow } from "@/modules/encounter-session-state/application
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
-import { reconcileLoadedTraitSources, reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
@@ -188,15 +189,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const current = mapStoredEncounter(snap.id, snap.data() ?? {});
     if (!canManageEncounter(current, user.uid, user.isAdministrator) &&
         !current.participantUserIds.includes(user.uid)) return null;
-    const session = current.session && await reconcileLoadedTraitSources(current.state, current.session, async (id) => {
-      const actor = current.state.participants[id];
-      if (!actor?.characterId) return null;
-      const owner = getEncounterParticipantUserId(actor);
-      if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
-      const sheet = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(actor.characterId));
-      return sheet.exists ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : null;
-    });
-    return { ...current, session };
+    return current.session ? { ...current, session: await settleHostedEnhancedTraitSession(db, transaction, current, current.session) } : current;
   });
   if (!document) return NextResponse.json({ message: "Encontro não encontrado" }, { status: 404 });
   return NextResponse.json({ encounter: serializeEncounter(document) }, {
@@ -318,6 +311,14 @@ export async function POST(
           getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
           !canReferee)
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
+
+      const storedSession = current.session;
+      // Existing command-specific guards retain their replay/stale semantics.
+      // Do not read any private sheet if a versioned command is stale.
+      if (current.session && (!("expectedVersion" in event) || event.expectedVersion === undefined ||
+          event.expectedVersion === current.version) &&
+          (event.type !== "advance-turn" || !event.cloudReview || event.cloudReview.expectedVersion === current.version))
+        current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
 
       if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
         if (!canReferee)
@@ -1824,20 +1825,13 @@ export async function POST(
       const reconciledObjects = objectSession === undefined
         ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
       const objectState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
-      const settledTraits = reconciledObjects && await reconcileLoadedTraitSources(objectState, reconciledObjects.session, async (id) => {
-        const actor = objectState.participants[id];
-        if (!actor?.characterId) return null;
-        const owner = getEncounterParticipantUserId(actor);
-        if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
-        const ref = db.collection("users").doc(owner).collection("characters").doc(actor.characterId);
-        const sheet = await transaction.get(ref);
-        return sheet.exists ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : null;
-      });
+      const settledTraits = reconciledObjects && await settleHostedEnhancedTraitSession(
+        db, transaction, { ...current, state: objectState }, reconciledObjects.session);
       const settled = settledTraits
         ? await settleHostedImmortality(db, transaction, current, objectState, settledTraits)
         : undefined;
       const nextState = settled?.encounter ?? objectState;
-      const sessionPatch = settled && settled.session !== objectSession ? { session: settled.session } : {};
+      const sessionPatch = settled && settled.session !== storedSession ? { session: settled.session } : {};
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,

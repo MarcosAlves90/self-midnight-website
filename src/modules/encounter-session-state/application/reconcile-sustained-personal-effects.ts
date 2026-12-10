@@ -17,7 +17,8 @@ import { reconcileEncounterObjectEffects } from "./created-object-topology";
 export function reconcileSustainedPersonalEffects(
   encounter: EncounterState, session: SessionState, completedOwnTurn?: { participantId: string; round: number },
 ) {
-  const options = { currentRound: encounter.round, completedOwnTurn, suppressions: encounter.nullifySuppressions };
+  const options = { currentRound: encounter.round, completedOwnTurn, suppressions: encounter.nullifySuppressions,
+    completedTurnRounds: encounter.completedTurnRoundByParticipant };
   const personal = reconcileSessionPersonalForms(
     reconcileSessionEnhancedTraits(reconcileSessionPersonalSize(session, options), options), options,
   );
