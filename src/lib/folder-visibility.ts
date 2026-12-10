@@ -1,5 +1,7 @@
 import type { Folder } from "@/lib/types/character";
 
+type VisibilityFolder = Pick<Folder, "id" | "parentId" | "adminHidden">;
+
 type VisibilityResult = {
   hiddenIds: Set<string>;
   hiddenByAncestorIds: Set<string>;
@@ -7,8 +9,8 @@ type VisibilityResult = {
   isHiddenByAncestor: (id: string | null | undefined) => boolean;
 };
 
-export function buildFolderVisibility(folders: Folder[]): VisibilityResult {
-  const childrenMap = new Map<string | null, Folder[]>();
+export function buildFolderVisibility(folders: readonly VisibilityFolder[]): VisibilityResult {
+  const childrenMap = new Map<string | null, VisibilityFolder[]>();
   const hiddenIds = new Set<string>();
   const hiddenByAncestorIds = new Set<string>();
 

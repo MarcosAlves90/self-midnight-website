@@ -1,3 +1,4 @@
+import { buildFolderVisibility } from "@/lib/folder-visibility";
 import { createHash } from "node:crypto";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { getAdminAuth } from "@/lib/firebaseAdmin";
@@ -32,14 +33,40 @@ export async function assertEligibleTabletopAccount(db: Firestore, transaction: 
   return { userId: uid, displayName: name?.slice(0, 80) || "Conta do MidNight", identifier, administrator: auth.customClaims?.admin === true };
 }
 
-export function isEligibleOwnedTabletopSheet(data: Record<string, unknown> | undefined, uid: string) {
-  return data?.userId === uid && data.adminHidden !== true;
+export type TabletopFolderVisibilityCache = Map<string, Promise<ReturnType<typeof buildFolderVisibility>>>;
+
+/** Same folder visibility as Gallery, with a transaction-bound snapshot per owner. */
+export async function canReadTabletopOwnedSheet(
+  db: Firestore, transaction: Transaction, ownerUid: string, actorUid: string,
+  data: Record<string, unknown> | undefined,
+  visibilityCache: TabletopFolderVisibilityCache = new Map(),
+): Promise<boolean> {
+  if (data?.userId !== ownerUid) return false;
+  if (actorUid === ownerUid) return true;
+  if (Boolean(data.adminHidden)) return false;
+  const folderId = data.folderId ? String(data.folderId) : undefined;
+  if (!folderId) return true;
+
+  let visibility = visibilityCache.get(ownerUid);
+  if (!visibility) {
+    visibility = transaction.get(db.collection("users").doc(ownerUid).collection("folders"))
+      .then(({ docs }) => buildFolderVisibility(docs.map((doc) => {
+        const folder = doc.data();
+        return {
+          id: doc.id,
+          parentId: typeof folder.parentId === "string" && folder.parentId.trim() ? folder.parentId : null,
+          adminHidden: folder.adminHidden === true,
+        };
+      })));
+    visibilityCache.set(ownerUid, visibility);
+  }
+  return !(await visibility).isHidden(folderId);
 }
 
-export async function readTabletopOwnedSheet(db: Firestore, transaction: Transaction, uid: string, characterId: string) {
+export async function readTabletopOwnedSheet(db: Firestore, transaction: Transaction, uid: string, characterId: string, actorUid: string) {
   if (!isTabletopAccountDocumentId(uid) || !isTabletopAccountDocumentId(characterId))
     throw new TabletopError(400, "Ficha inválida.");
   const sheet = await transaction.get(db.collection("users").doc(uid).collection("characters").doc(characterId));
-  if (!isEligibleOwnedTabletopSheet(sheet.data(), uid)) throw new TabletopError(404, "Ficha não encontrada ou indisponível.");
+  if (!(await canReadTabletopOwnedSheet(db, transaction, uid, actorUid, sheet.data()))) throw new TabletopError(404, "Ficha não encontrada ou indisponível.");
   return sheet;
 }

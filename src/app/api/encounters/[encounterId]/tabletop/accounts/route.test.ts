@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   auth: new Map<string, { uid: string; disabled: boolean; customClaims?: { admin: boolean } }>(),
   rows: new Map<string, Record<string, unknown>>(),
   update: vi.fn(), lookup: vi.fn(), access: vi.fn(),
-  reference: vi.fn(),
+  read: vi.fn(),
 }));
 
 vi.mock("@/lib/firebaseAdmin", () => {
@@ -22,6 +22,7 @@ vi.mock("@/lib/firebaseAdmin", () => {
     return { id, exists: data !== undefined, data: () => data };
   }
   async function get(ref: { path: string; id?: string }) {
+    mocks.read(ref.path);
     if (ref.id) return snapshot(ref.path, ref.id);
     const docs = Array.from(mocks.rows.keys()).filter((key) =>
       key.startsWith(ref.path + "/") && !key.slice(ref.path.length + 1).includes("/"))
@@ -119,6 +120,37 @@ describe("GM account actions", () => {
       expect((await send("gm", { ...sheet, characterId })).status).toBe(404);
     }
     expect(stored().participantUserIds).toEqual([]);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("matches Gallery for nested hidden folders, keeps own hidden sheets visible, and checks each fresh read", async () => {
+    const base = (userId: string) => ({ userId, identity: { heroName: "Paládio" } });
+    for (const owner of ["guest", "gm"]) {
+      const root = "users/" + owner;
+      mocks.rows.set(root + "/folders/hidden", { adminHidden: true });
+      mocks.rows.set(root + "/folders/child", { parentId: "hidden" });
+      mocks.rows.set(root + "/folders/grandchild", { parentId: "child" });
+      mocks.rows.set(root + "/folders/visible", { parentId: "absent" });
+      mocks.rows.set(root + "/characters/hidden-sheet", { ...base(owner), folderId: "hidden" });
+      mocks.rows.set(root + "/characters/nested-sheet", { ...base(owner), folderId: "grandchild" });
+      mocks.rows.set(root + "/characters/visible-sheet", { ...base(owner), folderId: "visible" });
+      mocks.rows.set(root + "/characters/missing-folder", { ...base(owner), folderId: "absent" });
+      mocks.rows.set(root + "/characters/directly-hidden", { ...base(owner), adminHidden: true });
+    }
+    const listed = await send("gm", sheets);
+    expect((await listed.json()).sheets.map(({ characterId }: { characterId: string }) => characterId))
+      .toEqual(["missing-folder", "visible-sheet"]);
+    expect(mocks.read.mock.calls.filter(([path]) => path === "users/guest/folders")).toHaveLength(1);
+    for (const characterId of ["hidden-sheet", "nested-sheet", "directly-hidden"]) {
+      expect((await send("gm", { ...sheet, characterId })).status).toBe(404);
+      expect((await send("gm", { ...sheet, userId: "gm", characterId })).status).toBe(200);
+    }
+    const owner = await send("gm", { ...sheets, userId: "gm" });
+    expect((await owner.json()).sheets).toHaveLength(5);
+    expect(mocks.read.mock.calls.filter(([path]) => path === "users/gm/folders")).toHaveLength(0);
+    expect((await send("gm", { ...sheet, characterId: "visible-sheet" })).status).toBe(200);
+    mocks.rows.set("users/guest/folders/visible", { parentId: "hidden" });
+    expect((await send("gm", { ...sheet, characterId: "visible-sheet" })).status).toBe(404);
     expect(mocks.update).not.toHaveBeenCalled();
   });
 

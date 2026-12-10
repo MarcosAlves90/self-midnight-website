@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter, normalizeIdentity } from "@/lib/mappers/character-mapper";
-import { assertEligibleTabletopAccount, isEligibleOwnedTabletopSheet, isTabletopAccountDocumentId, readTabletopOwnedSheet } from "@/lib/tabletop-account-access";
+import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, isTabletopAccountDocumentId, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
 import type { TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
 import { getAdvantageDefinition } from "@/modules/advantages/catalog";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
@@ -103,14 +103,17 @@ export async function POST(request: Request, { params }: Context) {
         return { added };
       }
       if (input.action === "sheet") {
-        const sheet = await readTabletopOwnedSheet(db, transaction, uid, input.characterId);
+        const sheet = await readTabletopOwnedSheet(db, transaction, uid, input.characterId, actor.uid);
         return { sheet: readOnlyView(account, sheet.id, sheet.data()!) };
       }
       const sheets = await transaction.get(db.collection("users").doc(uid).collection("characters"));
-      return { sheets: sheets.docs.flatMap((entry) => {
+      const visibilityCache: TabletopFolderVisibilityCache = new Map();
+      const visible = await Promise.all(sheets.docs.map(async (entry) => {
         const data = entry.data();
-        return isEligibleOwnedTabletopSheet(data, uid) ? [summarize(account, entry.id, data)] : [];
-      }).sort((a, b) => a.label.localeCompare(b.label, "pt-BR") || a.characterId.localeCompare(b.characterId)) };
+        return await canReadTabletopOwnedSheet(db, transaction, uid, actor.uid, data, visibilityCache)
+          ? [summarize(account, entry.id, data)] : [];
+      }));
+      return { sheets: visible.flat().sort((a, b) => a.label.localeCompare(b.label, "pt-BR") || a.characterId.localeCompare(b.characterId)) };
     });
     return NextResponse.json(result, { headers });
   } catch (error) {
