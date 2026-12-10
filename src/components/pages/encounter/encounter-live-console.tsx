@@ -928,6 +928,14 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "aid":
+        return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
+          <EncounterAidAction
+            key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            encounter={encounter} locked={{ actorId: actionTurn.actorId, targetId: actionTargetId }}
+            isApplying={isApplying} onApply={onApplyEvent}
+          />
+        ) : null;
       case "trip":
         return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
           <EncounterTripAction
@@ -1849,7 +1857,7 @@ export function EncounterLiveConsole({
                     apply={onApplyEvent}
                   />
                 )}
-              {(encounter.tabletop || isEncounterGm) && (
+              {!encounter.tabletop && isEncounterGm && (
                 <EncounterAidAction
                   key={encounter.id + ":" + activeParticipantId + ":aid"}
                   encounter={encounter}
