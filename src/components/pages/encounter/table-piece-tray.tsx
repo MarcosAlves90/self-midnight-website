@@ -86,7 +86,7 @@ export function TablePieceTray({
   };
   return (
     <section aria-label="Peças da mesa" data-map-control="true"
-      className="pointer-events-auto absolute inset-x-3 bottom-16 z-30 max-w-[36rem] rounded-md border border-border bg-slate-950/95 shadow-xl sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]">
+      className="pointer-events-auto absolute inset-x-3 bottom-[4.75rem] z-30 max-w-[36rem] rounded-md border border-border bg-slate-950/95 shadow-xl sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]">
       <div className="flex items-center justify-between gap-2 p-1">
         <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 gap-2 text-left" disabled={!!selected}
           aria-controls="table-pieces-body"
@@ -114,11 +114,11 @@ export function TablePieceTray({
             {result.error ? <Button variant="ghost" onClick={() => { setResult({}); setAttempt((n) => n + 1); }}>Tentar carregar as fichas novamente</Button> :
               !result.pieces ? <p role="status" className="px-1 py-1 text-xs">Carregando fichas…</p> :
               available.length === 0 ? <p className="px-1 py-1 text-xs">Nenhuma ficha disponível.</p> :
-              <ul className={currentMode === "expanded" ? "space-y-1" : "flex gap-1 overflow-x-auto py-1"}>
-                {available.map((piece) => <li key={piece.id} className="shrink-0">
+              <ul className={currentMode === "expanded" ? "grid gap-1 py-1 sm:grid-cols-2" : "flex gap-1 overflow-x-auto py-1"}>
+                {available.map((piece) => <li key={piece.id} className={currentMode === "expanded" ? "min-w-0" : "shrink-0"}>
                   <Button type="button" variant="outline" disabled={disabled} draggable={!disabled}
                     onDragStart={drag(piece)} onClick={() => pick(piece)}
-                    aria-label={`Posicionar ${piece.label}`} className="min-h-11 max-w-44 gap-2">
+                    aria-label={`Posicionar ${piece.label}`} className={"min-h-11 gap-2 " + (currentMode === "expanded" ? "w-full justify-start" : "max-w-44")}>
                     <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
                       <UserRound className="size-4" />
                       {getTrayPortrait(piece.image) && <span className="absolute inset-0 rounded bg-cover bg-center"
