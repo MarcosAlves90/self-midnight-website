@@ -805,19 +805,13 @@ export function EncounterLiveConsole({
   mapsButtonRef,
   onViewTableList,
 }: EncounterLiveConsoleProps) {
-  const [dockPanel, setDockPanel] = useState<"roster" | "inventory" | "session" | "tools" | "map" | null>(null);
+  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
   const sessionOpen = dockPanel === "session";
-  const activityRef = useRef<HTMLDetailsElement>(null);
-  const activityTriggerRef = useRef<HTMLElement>(null);
-  const [hasOpenedActivity, setHasOpenedActivity] = useState(false);
-  const openDockPanel = (panel: typeof dockPanel) => {
-    if (activityRef.current) activityRef.current.open = false;
-    setDockPanel(panel);
-  };
+  const activityTriggerRef = useRef<HTMLButtonElement>(null);
+  const openDockPanel = setDockPanel;
   const sceneMenuRef = useRef<HTMLButtonElement>(null);
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
-  const toolsButtonRef = useRef<HTMLButtonElement>(null);
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
@@ -834,7 +828,7 @@ export function EncounterLiveConsole({
   };
   const closeDockPanel = () => {
     setDockPanel(null);
-    (dockPanel === "map" ? mapButtonRef : toolsButtonRef).current?.focus();
+    (dockPanel === "map" ? mapButtonRef : extrasMenuRef).current?.focus();
   };
   const restoreToolbarFocus = (event: Event, trigger: HTMLButtonElement | null) => {
     event.preventDefault();
@@ -1299,100 +1293,7 @@ export function EncounterLiveConsole({
       aria-labelledby="encounter-title-heading"
     >
       <div className={styles.floatingDock} data-encounter-controls="true">
-        <div className={styles.topbar} role="group" aria-label="Controles da mesa">
-          <div className={styles.roomControls} role="group" aria-label="Pessoas e atividade" data-tabletop-zone="room">
-            {tabletopRoster && (
-              <div className={styles.controlGroup}>
-                <Button ref={rosterButtonRef} type="button" variant="ghost" className={styles.dockButton}
-                  aria-label="Participantes e fichas" title="Participantes e fichas" aria-haspopup="dialog"
-                  onClick={() => openDockPanel("roster")}>
-                  <Users aria-hidden="true" /><span className={styles.controlLabel}>Participantes</span>
-                </Button>
-              </div>
-            )}
-            <details className={styles.activityDock} ref={activityRef} onToggle={(event) => {
-              if (!event.currentTarget.open) return;
-              if (dockPanel === "map" || dockPanel === "tools") setDockPanel(null);
-              setHasOpenedActivity(true);
-            }} onKeyDown={(event) => {
-              if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.open) return;
-              event.preventDefault();
-              event.currentTarget.open = false;
-              activityTriggerRef.current?.focus();
-            }}>
-              <summary ref={activityTriggerRef} onClick={() => {
-                if (activityRef.current?.open) return;
-                if (dockPanel === "map" || dockPanel === "tools") setDockPanel(null);
-                setHasOpenedActivity(true);
-              }} className={styles.activityTrigger + " flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"}>
-                <Bell className="size-4 shrink-0" aria-hidden="true" />
-                {attentionLabels.length > 0 && <span aria-hidden="true" className={styles.activityCount}>{attentionLabels.length}</span>}
-                <span className={styles.activityLabel + (attentionLabels.length ? " truncate text-primary" : " truncate")} title={String(activityLabel)}>{activityLabel}</span>
-              </summary>
-              {hasOpenedActivity && <section
-                className={styles.activityPanel + " grid min-w-0 gap-3 overflow-y-auto p-3"}
-                aria-label="Atualizações da mesa"
-              >
-                <p className="text-xs text-muted-foreground">
-                  Aqui aparecem reações, resistências e decisões do mestre quando disponíveis.
-                </p>
-              {encounter.state.started && (
-                <EncounterExtraEffortResistance
-                  key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
-                  encounter={encounter}
-                  currentUserId={currentUserId}
-                  isApplying={isApplying}
-                  onApplyEvent={onApplyEventWithResult}
-                />
-              )}
-              {disarmReactionAvailable && (
-                <EncounterDisarmAction
-                  encounter={encounter}
-                  isApplying={isApplying}
-                  onApplyEvent={onApplyEvent}
-                  canPlayParticipant={canPlayParticipant}
-                  reactionOnly
-                />
-              )}
-              {encounter.tabletop && (
-                <EncounterDefendedWeaponAction
-                  key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
-                  encounter={encounter}
-                  isApplying={isApplying}
-                  onApply={onApplyEvent}
-                  canPlayParticipant={canPlayParticipant}
-                />
-              )}
-              <EncounterAidReceipt encounter={encounter} />
-              {sensoryPanel}
-              {onInterpose && (hasInterposeReaction || needsInterposeRuling) && (
-                <EncounterInterposePanel
-                  encounter={encounter}
-                  uid={currentUserId}
-                  isAdministrator={isAdministrator}
-                  apply={onInterpose}
-                />
-              )}
-              <EncounterTakedownAction
-                key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
-                encounter={encounter} currentUserId={currentUserId}
-                isAdministrator={isEncounterGm && canPlayParticipant(takedownWindow?.actorId)} isApplying={isApplying} onApply={onApplyEvent}
-              />
-              <EncounterRedirectAction
-                key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
-                encounter={encounter}
-                currentUserId={currentUserId}
-                isAdministrator={isEncounterGm && canPlayParticipant(redirectAttackWindow?.tricksterId)}
-                isApplying={isApplying}
-                onApply={onApplyEvent}
-              />
-              <EncounterImmortalityPanel key={`${encounter.id}:immortality`} encounter={encounter}
-                userId={currentUserId} disabled={isApplying} apply={onApplyEvent} />
-              <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
-                isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
-              </section>}
-            </details>
-          </div>
+        <div className={styles.topbar} role="group" aria-label="Navegação da mesa">
           <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
             {onViewTableList && <div className={styles.controlGroup}>
               <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
@@ -1449,6 +1350,11 @@ export function EncounterLiveConsole({
               Cena aberta · sem combate
             </p>
           )}
+          {attentionLabels.length > 0 && (
+            <p data-play-reply-cue="true" className="mt-1 break-words text-xs font-medium text-primary">
+              {activityLabel}
+            </p>
+          )}
           <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
             {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 motion-safe:animate-spin" /> Salvando alterações.</>}
           </div>
@@ -1477,7 +1383,7 @@ export function EncounterLiveConsole({
         </Sheet>}
         <Sheet open={sessionOpen} onOpenChange={(open) => setDockPanel(open ? "session" : null)}>
               <SheetContent
-                side="right"
+                side="left"
                 closeLabel="Fechar sessão da mesa"
                 onCloseAutoFocus={(event) => restoreToolbarFocus(event, extrasMenuRef.current)}
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
@@ -1801,23 +1707,115 @@ export function EncounterLiveConsole({
             {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${combatRoundNumber(encounter.state)}`}. Vez de {actor.label}.
           </p>
         )}
+        {error && !sessionOpen && !(preparationOpen && !combatStarted) && (
+          <div className={styles.dockError}><EncounterActionError message={error} /></div>
+        )}
+        </div>
+        <aside className={styles.playRail} aria-label="Jogo da mesa" data-tabletop-zone="play">
+          <div className={styles.roomControls + " " + styles.controlGroup} role="group" aria-label="Pessoas e atividade" data-tabletop-zone="room">
+            {tabletopRoster && (
+                <Button ref={rosterButtonRef} type="button" variant="ghost" className={styles.dockButton}
+                  aria-label="Participantes e fichas" title="Participantes e fichas" aria-haspopup="dialog"
+                  onClick={() => openDockPanel("roster")}>
+                  <Users aria-hidden="true" /><span className={styles.controlLabel}>Participantes</span>
+                  <span data-play-compact aria-hidden="true">Pessoas</span>
+                </Button>
+            )}
+            <Button ref={activityTriggerRef} type="button" variant="ghost" className={styles.dockButton}
+              onClick={() => openDockPanel("activity")} title={String(activityLabel)}
+              aria-label={String(activityLabel)} aria-haspopup="dialog" aria-expanded={dockPanel === "activity"}>
+              <Bell aria-hidden="true" />
+              {attentionLabels.length > 0 && <span aria-hidden="true" className={styles.activityCount}>{attentionLabels.length}</span>}
+              <span className={styles.controlLabel} aria-hidden="true">Atividade</span>
+              <span data-play-compact aria-hidden="true">Avisos</span>
+            </Button>
+            <Sheet open={dockPanel === "activity"} onOpenChange={(open) => !open && setDockPanel(null)}>
+              <SheetContent side="left" closeLabel="Fechar atividade" className={styles.railSheet + " w-full overflow-y-auto sm:max-w-md"}
+                onCloseAutoFocus={(event) => restoreToolbarFocus(event, activityTriggerRef.current)}>
+                <SheetHeader className="pr-14">
+                  <SheetTitle>Atividade</SheetTitle>
+                  <SheetDescription>Reações, resistências e decisões do mestre.</SheetDescription>
+                </SheetHeader>
+                {dockPanel === "activity" && <section className="grid min-w-0 gap-3 px-4 pb-6" aria-label="Atualizações da mesa">
+              {encounter.state.started && (
+                <EncounterExtraEffortResistance
+                  key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
+                  encounter={encounter}
+                  currentUserId={currentUserId}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEventWithResult}
+                />
+              )}
+              {disarmReactionAvailable && (
+                <EncounterDisarmAction
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                  canPlayParticipant={canPlayParticipant}
+                  reactionOnly
+                />
+              )}
+              {encounter.tabletop && (
+                <EncounterDefendedWeaponAction
+                  key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApply={onApplyEvent}
+                  canPlayParticipant={canPlayParticipant}
+                />
+              )}
+              <EncounterAidReceipt encounter={encounter} />
+              {sensoryPanel}
+              {onInterpose && (hasInterposeReaction || needsInterposeRuling) && (
+                <EncounterInterposePanel
+                  encounter={encounter}
+                  uid={currentUserId}
+                  isAdministrator={isAdministrator}
+                  apply={onInterpose}
+                />
+              )}
+              <EncounterTakedownAction
+                key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
+                encounter={encounter} currentUserId={currentUserId}
+                isAdministrator={isEncounterGm && canPlayParticipant(takedownWindow?.actorId)} isApplying={isApplying} onApply={onApplyEvent}
+              />
+              <EncounterRedirectAction
+                key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isEncounterGm && canPlayParticipant(redirectAttackWindow?.tricksterId)}
+                isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterImmortalityPanel key={`${encounter.id}:immortality`} encounter={encounter}
+                userId={currentUserId} disabled={isApplying} apply={onApplyEvent} />
+              <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
+                isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
+                </section>}
+              </SheetContent>
+            </Sheet>
+          </div>
         <div className={styles.turnControls}>
-              <Sheet open={preparationOpen && !combatStarted} onOpenChange={setPreparationOpen}>
+              <Sheet open={preparationOpen && !combatStarted} onOpenChange={(open) => {
+                if (open) setDockPanel(null);
+                setPreparationOpen(open);
+              }}>
               {!combatStarted && canPrepareCombat && (
                 <SheetTrigger asChild>
                   <Button type="button" data-primary-turn-control={isAdministrator || undefined}
-                    className="pointer-events-auto min-h-11 whitespace-normal" variant={isAdministrator ? "default" : "ghost"}
-                    aria-label={isAdministrator ? "Preparar combate" : "Ver iniciativa"}>
+                    className={styles.dockButton + " pointer-events-auto"} variant={isAdministrator ? "default" : "ghost"}
+                    aria-label={isAdministrator ? "Preparar combate" : "Ver iniciativa"}
+                    title={isAdministrator ? "Preparar combate · Mestre" : "Ver iniciativa"}>
                     <Flag aria-hidden="true" />
-                    {isAdministrator ? "Preparar combate" : "Ver iniciativa"}
-                    {isAdministrator && <EncounterGmBadge className="border-current text-current" />}
+                    <span className={styles.controlLabel}>{isAdministrator ? "Preparar combate" : "Ver iniciativa"}</span>
+                    <span data-play-compact aria-hidden="true">{isAdministrator ? "Combate" : "Ordem"}</span>
                   </Button>
                 </SheetTrigger>
               )}
               <SheetContent
-                side="right"
+                side="left"
                 closeLabel="Fechar preparação"
-                className="w-full overflow-y-auto sm:max-w-lg"
+                className={styles.railSheet + " w-full overflow-y-auto sm:max-w-lg"}
                 onCloseAutoFocus={(event) => {
                   if (!combatStarted) return;
                   event.preventDefault();
@@ -1851,6 +1849,17 @@ export function EncounterLiveConsole({
       {encounter.state.started && (
         <EncounterTurnSidebar
           floating
+          rail
+          onPanelOpen={() => setDockPanel(null)}
+          initiativeTools={isEncounterGm && onEndTabletopCombat && (
+            <EndTabletopCombat
+              started={encounter.state.started}
+              version={encounter.version}
+              disabled={isApplying}
+              onEnd={onEndTabletopCombat}
+              onFocusScene={() => viewport()?.focus()}
+            />
+          )}
           initiativeNote={combatRoundNumber(encounter.state) === 1 && automaticFirstParticipant
             ? `${automaticFirstParticipant.label} age primeiro por Tomar a Iniciativa, sem rolagem.`
             : undefined}
@@ -2034,46 +2043,29 @@ export function EncounterLiveConsole({
           }}
         />
       )}
-          {isEncounterGm && onEndTabletopCombat && (
-            <EndTabletopCombat
-              started={encounter.state.started}
-              version={encounter.version}
-              disabled={isApplying}
-              onEnd={onEndTabletopCombat}
-              onFocusScene={() => viewport()?.focus()}
-            />
-          )}
-        </div>
-        {error && !sessionOpen && !(preparationOpen && !combatStarted) && (
-          <div className={styles.dockError}><EncounterActionError message={error} /></div>
-        )}
         </div>
         <div className={styles.extras} data-tabletop-zone="extras">
           <div className={styles.controlGroup}>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button ref={extrasMenuRef} type="button" variant="ghost" className={styles.dockButton} aria-label="Extras da mesa" title="Extras da mesa">
-                  <Ellipsis aria-hidden="true" />
+                  <Ellipsis aria-hidden="true" /><span className={styles.controlLabel}>Extras</span>
+                  <span data-play-compact aria-hidden="true">Mais</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+              <DropdownMenuContent align="start" side="right" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
                 className="data-[state=closed]:animate-none">
                 <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("session"))}>
                   <Layers aria-hidden="true" /> Sessão da mesa
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("tools"))}>
+                  <Wrench aria-hidden="true" /> Recursos da mesa
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
-        <div className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
-          <div className={styles.controlGroup}>
-            <Button ref={toolsButtonRef} type="button" variant="ghost" className={styles.dockButton}
-              aria-label="Ferramentas" title="Ferramentas" aria-expanded={dockPanel === "tools"}
-              onClick={() => openDockPanel(dockPanel === "tools" ? null : "tools")}>
-              <Wrench aria-hidden="true" /><span className={styles.controlLabel}>Ferramentas</span>
-            </Button>
-          </div>
-        </div>
+        </aside>
         <div ref={setPanelDock} className={styles.panelDock} data-position={dockPanel === "map" ? "camera" : "tools"} />
       </div>
         <section
