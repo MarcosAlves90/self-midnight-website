@@ -5,10 +5,11 @@ import { createEncounterDocument } from "@/services/repository/encounter-repo";
 
 const state = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
-  eligible: vi.fn(),
   get: vi.fn(),
   update: vi.fn(),
   userGet: vi.fn(),
+  checkAccount: vi.fn(),
+  readOwnedSheet: vi.fn(),
   getAll: vi.fn(),
   txGetAll: vi.fn(),
   txOptions: vi.fn(),
@@ -63,8 +64,14 @@ vi.mock("@/lib/account-erasure-write-guard", () => ({
   assertAccountsNotUnderErasure: vi.fn(),
 }));
 
-vi.mock("@/lib/tabletop-account-access", () => ({ assertEligibleTabletopAccount: state.eligible }));
+vi.mock("@/lib/tabletop-account-access", () => ({
+  assertEligibleTabletopAccount: state.checkAccount,
+  readTabletopOwnedSheet: state.readOwnedSheet,
+  isEligibleOwnedTabletopSheet: (data: Record<string, unknown> | undefined, owner: string) =>
+    data?.userId === owner && data.adminHidden !== true,
+}));
 
+import { TabletopError } from "@/services/repository/tabletop-roster";
 import { GET, POST } from "./route";
 
 const context = { params: Promise.resolve({ encounterId: "table" }) };
@@ -79,9 +86,16 @@ describe("tabletop membership", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    state.eligible.mockResolvedValue(undefined);
     state.offers.clear();
     state.records.clear();
+    state.checkAccount.mockImplementation(async (_db, _tx, uid: string) => ({
+      administrator: uid === "host" || uid === "second-admin",
+    }));
+    state.readOwnedSheet.mockImplementation(async (_db, _tx, owner: string, id: string) => {
+      const stored = state.records.get(owner + "/" + id);
+      if (!stored || stored.userId !== owner || stored.adminHidden) throw new TabletopError(404, "Not available");
+      return { id, exists: true, data: () => stored };
+    });
     document = createEncounterDocument({ title: "Table", tabletop: true, participants: [] }, "table", "host");
     state.get.mockImplementation(async () => ({ id: "table", exists: true, data: () => document }));
     state.update.mockImplementation((_ref, patch) => { document = { ...document, ...patch }; });
@@ -98,7 +112,7 @@ describe("tabletop membership", () => {
     state.getUserByEmail.mockResolvedValueOnce({ uid: "stable-guest", disabled: false, emailVerified: true });
     const invited = await POST(request("host", { type: "invite", email: "before@example.test" }), context);
     expect(invited.status).toBe(200);
-    expect(state.eligible).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ update: state.update }), "stable-guest");
+    expect(state.checkAccount).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ update: state.update }), "stable-guest");
     expect(document.participantUserIds).toEqual(["stable-guest"]);
 
     state.getUserByEmail.mockRejectedValue({ code: "auth/user-not-found" });
@@ -174,6 +188,45 @@ describe("tabletop membership", () => {
     })]);
     expect(await (await list("host")).json()).toEqual({ offers: [] });
   });
+  it("places an unshared nonmember sheet once in a running combat without granting table access or a turn", async () => {
+    document = addTabletopCharacter(document, { userId: "host", characterId: "lead", label: "Lead", initiative: 10 }, { x: 0, y: 0 });
+    document.state = applyEncounterEvent(document.state, { type: "start-encounter" }).state;
+    const { activeParticipantId, initiativeOrder } = document.state;
+    const owner = "nonmember";
+    state.records.set(owner + "/unshared", { userId: owner, identity: { heroName: "Eco" }, version: 1 });
+    const cmd = { type: "add-account-sheet", userId: owner, characterId: "unshared", position: { x: 10, y: 0 }, expectedVersion: document.version };
+    expect((await POST(request("other-guest", cmd), context)).status).toBe(403);
+    expect((await POST(request("host", { ...cmd, expectedVersion: cmd.expectedVersion - 1 }), context)).status).toBe(409);
+    expect(state.checkAccount).not.toHaveBeenCalled();
+    expect(state.readOwnedSheet).not.toHaveBeenCalled();
+    expect((await POST(request("host", { ...cmd, position: { x: 0, y: 0 } }), context)).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+    expect((await POST(request("second-admin", cmd), context)).status).toBe(200);
+    expect(document.participantUserIds).not.toContain(owner);
+    expect(document.state).toMatchObject({ activeParticipantId, initiativeOrder });
+    expect(Object.values(document.state.participants)).toContainEqual(expect.objectContaining({
+      userId: owner, characterId: "unshared", sceneOnly: true, position: cmd.position,
+    }));
+    expect((await POST(request("host", { ...cmd, expectedVersion: document.version }), context)).status).toBe(409);
+    expect(state.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects frozen owners, hidden sheets and a revoked live GM claim before placement", async () => {
+    state.records.set("another/sheet", { userId: "another", identity: { heroName: "Eco" }, version: 1 });
+    const cmd = { type: "add-account-sheet", userId: "another", characterId: "sheet", position: { x: 10, y: 0 }, expectedVersion: document.version };
+    state.checkAccount.mockImplementationOnce(async () => ({ administrator: false }));
+    expect((await POST(request("host", cmd), context)).status).toBe(403);
+    expect(state.readOwnedSheet).not.toHaveBeenCalled();
+
+    state.checkAccount.mockImplementationOnce(async () => ({ administrator: true }))
+      .mockRejectedValueOnce(new TabletopError(409, "Account frozen"));
+    expect((await POST(request("host", cmd), context)).status).toBe(409);
+    expect(state.readOwnedSheet).not.toHaveBeenCalled();
+    state.records.set("another/sheet", { userId: "another", version: 1, adminHidden: true });
+    expect((await POST(request("host", cmd), context)).status).toBe(404);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
   it("only lets the GM end a current battle and persists the same playable scene", async () => {
     document = addTabletopCharacter(document, { userId: "host", characterId: "lead", label: "Lead", initiative: 10 });
     document.participantUserIds = ["guest"];

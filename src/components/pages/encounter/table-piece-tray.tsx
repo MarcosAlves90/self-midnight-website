@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type DragEventHandler, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEventHandler, type ReactNode, type Ref } from "react";
 import { ChevronDown, ChevronUp, Layers3, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ export interface TablePiece {
   id: string;
   label: string;
   image?: string;
+  owner?: string;
 }
 
 export function getPieceDestinationStatus(knownFootprint: boolean, error?: string): string {
@@ -38,6 +39,7 @@ export function getPieceDestinationStatus(knownFootprint: boolean, error?: strin
 
 export interface TablePieceSource {
   load: () => Promise<readonly TablePiece[]>;
+  lookupAccount?: (email: string) => Promise<{ owner: string; pieces: readonly TablePiece[] }>;
   place: (pieceId: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => Promise<void>;
 }
 
@@ -73,11 +75,40 @@ export function TablePieceTray({
     );
     return () => { current = false; };
   }, [source, isVisible, revision, attempt]);
+  const [accountEmail, setAccountEmail] = useState("");
+  const [accountResult, setAccountResult] = useState<{ source: TablePieceSource; owner: string; pieces: readonly TablePiece[] }>();
+  const [accountError, setAccountError] = useState("");
+  const [accountBusy, setAccountBusy] = useState(false);
+  const request = useRef(0);
+  useEffect(() => () => { request.current++; }, [source]);
+  const activeAccount = source && accountResult?.source === source ? accountResult : undefined;
+  const resetAccount = () => {
+    request.current++;
+    setAccountResult(undefined);
+    setAccountError("");
+    setAccountBusy(false);
+  };
+  const lookupAccount = async () => {
+    if (!source?.lookupAccount) return;
+    resetAccount();
+    const sequence = request.current;
+    setAccountBusy(true);
+    try {
+      const response = await source.lookupAccount(accountEmail.trim());
+      if (request.current === sequence) setAccountResult({ source, ...response });
+    } catch (cause) {
+      if (request.current === sequence) setAccountError(cause instanceof Error ? cause.message : "Não foi possível buscar a conta.");
+    } finally {
+      if (request.current === sequence) setAccountBusy(false);
+    }
+  };
   const display = isVisible ? "block" : "hidden";
   const needle = query.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
-  const matches = ({ label }: TablePiece) => currentMode !== "expanded" ||
-    label.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").includes(needle);
-  const available = (result.pieces ?? []).filter((piece) => matches(piece) && !present.some(({ id }) => id === piece.id));
+  const matches = ({ label, owner }: TablePiece) => currentMode !== "expanded" ||
+    [label, owner ?? ""].some((value) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").includes(needle));
+  const candidatePieces = new Map((result.pieces ?? []).map((piece) => [piece.id, piece]));
+  for (const piece of activeAccount?.pieces ?? []) candidatePieces.set(piece.id, piece);
+  const available = [...candidatePieces.values()].filter((piece) => matches(piece) && !present.some(({ id }) => id === piece.id));
   const placed = present.filter((piece) => matches(piece) && (currentMode === "expanded" || !piece.positioned));
   if (!source && present.length === 0) return null;
 
@@ -118,23 +149,46 @@ export function TablePieceTray({
       <div id="table-pieces-body" className={display + " max-h-[35svh] space-y-2 overflow-auto px-2 pb-2"}>
         {currentMode === "expanded" && <Input aria-label="Buscar peças" placeholder="Buscar peças" value={query}
           onChange={(event) => setQuery(event.target.value)} />}
+        {currentMode === "expanded" && source?.lookupAccount && (
+          <div className="space-y-1.5 rounded-md border border-border p-2">
+            <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void lookupAccount(); }}>
+              <label className="min-w-0 flex-1 basis-40 space-y-1 text-xs">
+                <span>Fichas de outra conta</span>
+                <Input type="email" placeholder="E-mail da conta" autoComplete="off" required value={accountEmail}
+                  onChange={(event) => { setAccountEmail(event.target.value); resetAccount(); }} />
+              </label>
+              <Button type="submit" variant="secondary" className="min-h-11" disabled={accountBusy || disabled}>Buscar conta</Button>
+            </form>
+            {accountBusy && <p role="status" className="text-xs">Buscando fichas da conta.</p>}
+            {accountError && <p role="alert" className="text-xs text-red-300">{accountError}</p>}
+            {activeAccount && <div className="flex flex-wrap items-center justify-between gap-1">
+              <p role="status" className="text-xs text-muted-foreground break-all">
+                {activeAccount.pieces.length ? "Fichas de " + activeAccount.owner : "Nenhuma ficha disponível para " + activeAccount.owner}
+              </p>
+              <Button type="button" variant="ghost" className="min-h-11" onClick={() => { resetAccount(); setAccountEmail(""); }}>Limpar conta</Button>
+            </div>}
+          </div>
+        )}
         {source && (
           <div aria-label="Disponíveis">
             <p className="px-1 text-xs text-muted-foreground">Disponíveis</p>
-            {result.error ? <Button variant="ghost" onClick={() => { setResult({}); setAttempt((n) => n + 1); }}>Tentar carregar as fichas novamente</Button> :
-              !result.pieces ? <p role="status" className="px-1 py-1 text-xs">Carregando fichas…</p> :
-              available.length === 0 ? <p className="px-1 py-1 text-xs">Nenhuma ficha disponível.</p> :
-              <ul className={currentMode === "expanded" ? "grid gap-1 py-1 sm:grid-cols-2" : "flex gap-1 overflow-x-auto py-1"}>
+            {result.error && <Button variant="ghost" onClick={() => { setResult({}); setAttempt((n) => n + 1); }}>Tentar carregar as fichas novamente</Button>}
+            {!result.error && !result.pieces && <p role="status" className="px-1 py-1 text-xs">Carregando fichas.</p>}
+            {result.pieces && available.length === 0 && <p className="px-1 py-1 text-xs">Nenhuma ficha disponível.</p>}
+            {available.length > 0 && <ul className={currentMode === "expanded" ? "grid gap-1 py-1 sm:grid-cols-2" : "flex gap-1 overflow-x-auto py-1"}>
                 {available.map((piece) => <li key={piece.id} className={currentMode === "expanded" ? "min-w-0" : "shrink-0"}>
                   <Button type="button" variant="outline" disabled={disabled} draggable={!disabled}
                     onDragStart={drag(piece)} onClick={() => pick(piece)}
-                    aria-label={`Posicionar ${piece.label}`} className={"min-h-11 gap-2 " + (currentMode === "expanded" ? "w-full justify-start" : "max-w-44")}>
+                    aria-label={`Posicionar ${piece.label}${piece.owner ? ", de " + piece.owner : ""}`} className={"min-h-11 gap-2 " + (currentMode === "expanded" ? "w-full justify-start" : "max-w-44")}>
                     <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
                       <UserRound className="size-4" />
                       {getTrayPortrait(piece.image) && <span className="absolute inset-0 rounded bg-cover bg-center"
                         style={{ backgroundImage: `url(${JSON.stringify(getTrayPortrait(piece.image))})` }} />}
                     </span>
-                    <span className="truncate">{piece.label}</span>
+                    <span className="min-w-0 text-left">
+                      <span className="block truncate">{piece.label}</span>
+                      {piece.owner && <span className="block truncate text-[11px] font-normal text-muted-foreground">{piece.owner}</span>}
+                    </span>
                   </Button>
                 </li>)}
               </ul>}

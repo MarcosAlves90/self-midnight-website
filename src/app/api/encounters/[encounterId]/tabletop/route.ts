@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { assertEligibleTabletopAccount, isEligibleOwnedTabletopSheet, readTabletopOwnedSheet } from "@/lib/tabletop-account-access";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
@@ -53,13 +54,26 @@ export async function GET(request: Request, { params }: Context) {
             !userId.includes("/") && !characterId.includes("/")
             ? [{ userId, characterId }] : [];
         });
-        const sheets = visible.length ? await transaction.getAll(...visible.map(({ userId, characterId }) =>
+        const unavailable = new Set<string>();
+        if (canManage) {
+          const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+          if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode consultar fichas compartilhadas.");
+          for (const uid of new Set(visible.map(({ userId }) => userId))) {
+            try { await assertEligibleTabletopAccount(db, transaction, uid); }
+            catch (error) {
+              if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
+              unavailable.add(uid);
+            }
+          }
+        }
+        const eligible = visible.filter(({ userId }) => !unavailable.has(userId));
+        const sheets = eligible.length ? await transaction.getAll(...eligible.map(({ userId, characterId }) =>
           db.collection("users").doc(userId).collection("characters").doc(characterId),
         )) : [];
-        return visible.flatMap((offer, index) => {
-          const sheet = sheets[index];
-          const data = sheet?.data();
-          return data && data.userId === offer.userId ? [{ ...offer, ...sheetOfferPresentation(offer.characterId, data) }] : [];
+        return eligible.flatMap((offer, index) => {
+          const data = sheets[index]?.data();
+          return data && isEligibleOwnedTabletopSheet(data, offer.userId)
+            ? [{ ...offer, ...sheetOfferPresentation(offer.characterId, data) }] : [];
         });
       }, { readOnly: true });
       return NextResponse.json({ offers }, { headers: { "Cache-Control": "private, no-store" } });
@@ -135,7 +149,7 @@ export async function POST(request: Request, { params }: Context) {
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
       assertTabletopCommand(current, actor.uid, command, actor.isAdministrator);
       const adventure = current.state.standaloneAdventure;
-      if ((command.type === "add-character" || command.type === "add-offered-sheet") && adventure?.paused)
+      if ((command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
       if (command.type === "invite" && guestId !== undefined) {
@@ -199,8 +213,15 @@ export async function POST(request: Request, { params }: Context) {
           throw new TabletopError(409, error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
         }
         transaction.update(ref, { state: updated.state, version: updated.version, updatedAt: updated.updatedAt });
-      } else if (command.type === "add-character" || command.type === "add-offered-sheet") {
-        const ownerId = command.type === "add-offered-sheet" ? command.userId : actor.uid;
+      } else if (command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") {
+        const ownerId = command.type === "add-character" ? actor.uid : command.userId;
+        const placesAnotherAccount = command.type === "add-account-sheet" || command.type === "add-offered-sheet";
+        if (placesAnotherAccount) {
+          // Recheck the live GM role and target eligibility in the placement transaction.
+          const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+          if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode adicionar fichas de outra conta.");
+          if (ownerId !== actor.uid) await assertEligibleTabletopAccount(db, transaction, ownerId);
+        }
         let claimedOffer;
         if (command.type === "add-offered-sheet") {
           if (!current.participantUserIds.includes(ownerId))
@@ -212,9 +233,9 @@ export async function POST(request: Request, { params }: Context) {
             throw new TabletopError(404, "Esta ficha não está compartilhada com a mesa.");
           claimedOffer = offerRef;
         }
-        const sheet = await transaction.get(
-          db.collection("users").doc(ownerId).collection("characters").doc(command.characterId),
-        );
+        const sheet = placesAnotherAccount
+          ? await readTabletopOwnedSheet(db, transaction, ownerId, command.characterId)
+          : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(command.characterId));
         if (!sheet.exists || sheet.data()?.userId !== ownerId)
           throw new TabletopError(404, "A ficha não foi encontrada.");
         let resolved;
