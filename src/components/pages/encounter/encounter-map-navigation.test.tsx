@@ -609,3 +609,29 @@ it("routes a defended-weapon reaction to the defending sheet owner, not the atta
     encounter={{ ...tabletop, version: 5 }} onApplyEvent={apply} />);
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
 });
+
+it("keeps social context available for an unplaced target and stops it after a synchronized stun", async () => {
+  const fixture = disarmFixture();
+  const { position: omitted, ...unplaced } = fixture.encounter.participants.holder;
+  expect(omitted).toBeDefined();
+  const tabletop: EncounterDocument = {
+    ...encounter, tabletop: true, participantUserIds: ["actor", "holder"], session: fixture.session,
+    state: { ...fixture.encounter, participants: { ...fixture.encounter.participants, holder: unplaced } },
+  };
+  const onExecuteDemoralize = vi.fn(async () => {});
+  const props = { ...consoleProps(), currentUserId: "actor", isAdministrator: false, onExecuteDemoralize };
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} />);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Abrir ações de Holder" }), { key: "ArrowDown" });
+  expect(await screen.findByRole("menuitem", { name: "Fintar" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Desmoralizar" }));
+  const action = within(await screen.findByRole("dialog", { name: "Desmoralizar" }));
+  expect(action.getByRole("button", { name: /Resolver desmoraliza/ })).toHaveProperty("disabled", false);
+  const session = applySessionEvent(fixture.session, { type: "apply-condition", condition: {
+    id: "stun", participantId: "actor", conditionId: "atordoado", label: "Atordoado", components: ["action"],
+  } }).state;
+  view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, version: tabletop.version + 1, session }} />);
+  const submit = action.getByRole("button", { name: /Resolver desmoraliza/ });
+  expect(submit).toHaveProperty("disabled", true);
+  fireEvent.click(submit);
+  expect(onExecuteDemoralize).not.toHaveBeenCalled();
+});

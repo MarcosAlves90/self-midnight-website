@@ -596,7 +596,7 @@ function EncounterToken({
       id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
       onSelect: () => onConditionAttack(action),
     })) : []),
-    ...(!tray ? socialActions ?? [] : []),
+    ...(socialActions ?? []),
     ...(onCloseObjectTarget && !tray ? [{
       id: "close-object-target", label: ENCOUNTER_ACTION_PANEL_LABELS["scene-object-close"], icon: Swords,
       onSelect: onCloseObjectTarget,

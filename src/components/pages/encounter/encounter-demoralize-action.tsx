@@ -1,5 +1,6 @@
 "use client";
 
+import { getSessionActionRestriction } from "@/modules/session-state";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ export function EncounterDemoralizeAction({
       encounter.session?.participants[id],
   );
   const target = targets.find(({ id }) => id === targetId);
+  const cannotAct = !!actorId && !!encounter.session && getSessionActionRestriction(encounter.session, actorId) === "stunned";
   const selectedInteraction = refereeOptions ? interaction : "understands";
   const ready =
     encounter.status === "active" &&
@@ -55,7 +57,7 @@ export function EncounterDemoralizeAction({
     actor.characterId &&
     (encounter.state.actionsByParticipant[actorId]?.standard ?? 0) > 0 &&
     !!target && (!locked || (locked.actorId === actorId && encounter.state.started)) &&
-    selectedInteraction !== "";
+    !cannotAct && selectedInteraction !== "";
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!ready || !actorId || !selectedInteraction || isApplying) return;
@@ -154,6 +156,7 @@ export function EncounterDemoralizeAction({
             <option value={5}>Vantagem maior (+5)</option>
           </NativeSelect>
         </>}
+        {cannotAct && <p role="status" className="text-sm text-muted-foreground">Uma condição impede esta ficha de agir.</p>}
         <Button type="submit" disabled={!ready || isApplying}>
           Resolver desmoralização
         </Button>
