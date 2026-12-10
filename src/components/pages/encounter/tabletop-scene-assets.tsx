@@ -202,7 +202,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
         <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
       </Button>
     </DialogTrigger>
-    <CanvasObjectMenuButton title={label} actions={actions} />
+    {(select || move || save || remove) && <CanvasObjectMenuButton title={label} actions={actions} />}
     </div>
     </CanvasObjectMenu>
     <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto"
