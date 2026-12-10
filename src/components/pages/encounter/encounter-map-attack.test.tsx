@@ -122,7 +122,7 @@ it.each(["gm", "actor"])("offers a map-based hearing check only to the GM (%s)",
 });
 
 it("only lists executable condition powers of the acting sheet under Atacar", async () => {
-  const encounter = { ...fixture(), tabletop: true };
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
   const open = vi.fn();
   const power = { powerId: "snare", effectId: "affliction-effect", label: "Laço", rank: 4 };
   render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
@@ -143,7 +143,7 @@ it("only lists executable condition powers of the acting sheet under Atacar", as
 });
 
 it("keeps authorization and clicked GM target independent of the acting sheet", async () => {
-  const encounter = { ...fixture(), tabletop: true };
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
   const open = vi.fn();
   const view = render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
     onApplyEvent={vi.fn()} onOpenAction={open} />);
