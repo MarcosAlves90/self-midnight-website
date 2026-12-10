@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getPieceDestinationStatus, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
+import { getPieceDestinationStatus, PIECE_CATALOG_REFRESH_INTERVAL_MS, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
 
 // Preserve the jsdom user agent in React after the shared Web Locks shim.
 vi.hoisted(() => {
@@ -29,6 +29,64 @@ const mount = (load = vi.fn(async () => options)) => {
 };
 
 describe("table piece tray", () => {
+  it("collapses an expanded dock with Escape and keeps its focus on the toggle", async () => {
+    const view = mount();
+    const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+    const search = screen.getByRole("textbox", { name: "Buscar peças" });
+    search.focus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(view.container.querySelector("[data-tray-mode]")?.getAttribute("data-tray-mode")).toBe("compact");
+    expect(screen.queryByRole("textbox", { name: "Buscar peças" })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    await act(async () => {});
+  });
+
+  it.each([false, true])("handles Escape from expanded search with a selected piece (saving: %s)", async (placingBusy) => {
+    const view = mount();
+    const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+    const search = screen.getByRole("textbox", { name: "Buscar peças" });
+    view.rerender(<TablePieceTray {...view.props} selected={options[0]} placingBusy={placingBusy} />);
+    search.focus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(view.props.onCancel).toHaveBeenCalledTimes(placingBusy ? 0 : 1);
+    expect(document.activeElement).toBe(search);
+    expect(view.container.querySelector("[data-tray-mode]")?.getAttribute("data-tray-mode")).toBe("expanded");
+    await act(async () => {});
+  });
+
+  it("coalesces turn and movement revisions, then still refreshes the latest offered sheets", async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn()
+        .mockResolvedValueOnce([{ id: "old", label: "Oferta inicial" }])
+        .mockResolvedValueOnce([{ id: "latest", label: "Oferta atual" }]);
+      const view = mount(load);
+      const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+      if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+      await act(async () => {});
+      expect(load).toHaveBeenCalledTimes(1);
+      for (let revision = 2; revision <= 30; revision++) {
+        view.rerender(<TablePieceTray {...view.props} revision={revision} />);
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(PIECE_CATALOG_REFRESH_INTERVAL_MS - 1); });
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("button", { name: "Posicionar Oferta atual" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Posicionar Oferta inicial" })).toBeNull();
+      view.rerender(<TablePieceTray {...view.props} revision={31} />);
+      fireEvent.click(toggle);
+      await act(async () => { await vi.advanceTimersByTimeAsync(PIECE_CATALOG_REFRESH_INTERVAL_MS * 2); });
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps availability provisional for a sheet without a known footprint", () => {
     const destination = "Coluna 1, linha 2.";
     const { props } = mount();

@@ -73,12 +73,11 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("keeps embarked participants selectable for their own actions", () => {
-    expect(source).toContain("getVehiclePassengerParticipantIds");
+    expect(source).toContain("indexPassengerOffsets(participants)");
     expect(source).toContain("passengerCarrierLabel");
     expect(source).toContain("A bordo de");
     expect(source).toContain("seu personagem");
-    expect(source).toContain("passengerOffsetX");
-    expect(source).toContain("passengerOffsetY");
+    expect(source).toContain("passengerOffsets.get(participantId)");
   });
 
   it("windows the infinite canvas and keeps navigation local to the camera", () => {

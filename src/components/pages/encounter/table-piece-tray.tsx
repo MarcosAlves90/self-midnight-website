@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEventHandler, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEventHandler, type ReactNode, type Ref } from "react";
 import { ChevronDown, ChevronUp, Layers3, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { TabletopAccount, TabletopAccountDirectory } from "@/lib/tabletop-account-contract";
+import styles from "./encounter-tabletop.module.css";
 import { TabletopAccountPicker } from "./tabletop-account-picker";
 
 const desktopQuery = "(min-width: 640px)";
@@ -48,10 +49,82 @@ export interface TablePieceSource {
   place: (pieceId: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => Promise<void>;
 }
 
+export const PIECE_CATALOG_REFRESH_INTERVAL_MS = 750;
+
+type PieceCatalog = { source?: TablePieceSource; pieces?: readonly TablePiece[]; error?: boolean };
+
+/** A burst of encounter updates may include a sheet offer. Refresh once after the burst,
+ * without starting overlapping catalog reads on every turn or token movement. */
+function usePieceCatalog(source: TablePieceSource | undefined, visible: boolean, revision: number) {
+  const [value, setValue] = useState<PieceCatalog>({});
+  const requestRefresh = useRef<((immediate?: boolean) => void) | null>(null);
+  const lastRevision = useRef(revision);
+
+  useEffect(() => {
+    if (!source || !visible) return;
+    const activeSource = source;
+    let active = true;
+    let loading = false;
+    let dirty = false;
+    let nextReadAt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function schedule(immediate = false) {
+      if (!active) return;
+      dirty = true;
+      if (immediate) {
+        nextReadAt = 0;
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      if (loading || timer !== undefined) return;
+      const delay = nextReadAt - Date.now();
+      if (delay > 0) {
+        timer = setTimeout(() => {
+          timer = undefined;
+          schedule();
+        }, delay);
+        return;
+      }
+      dirty = false;
+      loading = true;
+      nextReadAt = Date.now() + PIECE_CATALOG_REFRESH_INTERVAL_MS;
+      void Promise.resolve().then(() => active ? activeSource.load() : []).then(
+        (pieces) => { if (active) setValue({ source, pieces }); },
+        () => { if (active) setValue({ source, error: true }); },
+      ).finally(() => {
+        loading = false;
+        if (dirty) schedule();
+      });
+    }
+    requestRefresh.current = schedule;
+    schedule(true);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      requestRefresh.current = null;
+    };
+  }, [source, visible]);
+
+  useEffect(() => {
+    if (lastRevision.current === revision) return;
+    lastRevision.current = revision;
+    requestRefresh.current?.();
+  }, [revision]);
+
+  return {
+    result: value.source === source ? value : {},
+    retry() {
+      setValue({ source });
+      requestRefresh.current?.(true);
+    },
+  };
+}
+
 export function TablePieceTray({
-  source, revision, present, token, onSelect, selected, destinationLabel, destinationStatus, disabled, error, onCancel, toggleRef,
+  source, revision, present, token, onSelect, selected, destinationLabel, destinationStatus, disabled, error, placementFeedback, placingBusy = false, onCancel, toggleRef, docked = false,
 }: {
   source?: TablePieceSource;
+  docked?: boolean;
   toggleRef?: Ref<HTMLButtonElement>;
   revision: number;
   present: readonly (TablePiece & { positioned: boolean; placeable?: boolean; owned?: boolean })[];
@@ -62,24 +135,18 @@ export function TablePieceTray({
   destinationStatus?: string;
   disabled: boolean;
   error?: string;
+  placementFeedback?: string;
+  placingBusy?: boolean;
   onCancel: () => void;
 }) {
+  const trayDisclosure = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"auto" | "closed" | "compact" | "expanded">("auto");
   const desktop = useSyncExternalStore(subscribeViewport, getDesktopViewport, getServerViewport);
   const currentMode = mode === "auto" ? (desktop ? "compact" : "closed") : mode;
   const isVisible = currentMode !== "closed";
   const [query, setQuery] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ pieces?: readonly TablePiece[]; error?: boolean }>({});
-  useEffect(() => {
-    if (!source || !isVisible) return;
-    let current = true;
-    source.load().then(
-      (pieces) => { if (current) setResult({ pieces }); },
-      () => { if (current) setResult({ error: true }); },
-    );
-    return () => { current = false; };
-  }, [source, isVisible, revision, attempt]);
+  const catalog = usePieceCatalog(source, isVisible, revision);
+  const result = catalog.result;
   const [accountResult, setAccountResult] = useState<{ source: TablePieceSource; id: string; owner: string; pieces: readonly TablePiece[] }>();
   const [accountProgress, setAccountProgress] = useState<{ source: TablePieceSource; id: string; phase: "loading" | "error"; message?: string }>();
   const currentProgress = source && accountProgress?.source === source ? accountProgress : undefined;
@@ -113,9 +180,13 @@ export function TablePieceTray({
   const needle = query.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
   const matches = ({ label, owner }: TablePiece) => currentMode !== "expanded" ||
     [label, owner ?? ""].some((value) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").includes(needle));
-  const candidatePieces = new Map((result.pieces ?? []).map((piece) => [piece.id, piece]));
-  for (const piece of activeAccount?.pieces ?? []) candidatePieces.set(piece.id, piece);
-  const available = [...candidatePieces.values()].filter((piece) => matches(piece) && !present.some(({ id }) => id === piece.id));
+  const knownPieces = useMemo(() => {
+    const byId = new Map((result.pieces ?? []).map((piece) => [piece.id, piece]));
+    for (const piece of activeAccount?.pieces ?? []) byId.set(piece.id, piece);
+    return [...byId.values()];
+  }, [activeAccount, result.pieces]);
+  const presentIds = new Set(present.map(({ id }) => id));
+  const available = knownPieces.filter((piece) => matches(piece) && !presentIds.has(piece.id));
   const placed = present.filter((piece) => matches(piece) && (currentMode === "expanded" || !piece.positioned));
   if (!source && present.length === 0) return null;
 
@@ -129,13 +200,26 @@ export function TablePieceTray({
     setMode("closed");
   };
   return (
-    <section aria-label="Peças da mesa" data-map-control="true"
-      className="pointer-events-auto absolute inset-x-3 bottom-[4.75rem] z-30 max-w-[36rem] rounded-md border border-border bg-slate-950/95 shadow-xl sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]">
+    <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={currentMode}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || (!selected && currentMode !== "expanded")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (selected) {
+          if (!placingBusy) onCancel();
+          return;
+        }
+        setMode("compact");
+        trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      }}
+      className={"pointer-events-auto absolute z-30 rounded-md border border-border bg-slate-950/95 shadow-xl " +
+        (docked ? styles.piecesDock : "inset-x-3 bottom-[4.75rem] max-w-[36rem] sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]")}>
       <div role="status" aria-live="polite" aria-atomic="true">
-        <span className="sr-only">{destinationLabel}</span>
-        {destinationStatus && <p className="px-3 pt-2 text-xs text-muted-foreground">{destinationStatus}</p>}
+        {!placingBusy && <span className="sr-only">{destinationLabel}</span>}
+        {(placementFeedback || (!placingBusy && destinationStatus)) &&
+          <p className="px-3 pt-2 text-xs text-muted-foreground">{placementFeedback || destinationStatus}</p>}
       </div>
-      <div className="flex items-center justify-between gap-2 p-1">
+      <div ref={trayDisclosure} className="flex items-center justify-between gap-2 p-1">
         <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 gap-2 text-left" disabled={!!selected}
           aria-controls="table-pieces-body"
           aria-expanded={currentMode !== "closed"}
@@ -149,9 +233,9 @@ export function TablePieceTray({
             {currentMode === "expanded" ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
           </Button>
         )}
-        {selected && <Button type="button" variant="outline" className="min-h-11" onClick={onCancel}>Cancelar</Button>}
+        {selected && <Button type="button" variant="outline" className="min-h-11" disabled={placingBusy} onClick={onCancel}>Cancelar</Button>}
       </div>
-      {selected && <p role="status" className="px-3 pb-2 text-xs">Escolha uma casa para colocar {selected.label}. No teclado, use as setas e Enter.</p>}
+      {selected && !placingBusy && <p role="status" className="px-3 pb-2 text-xs">Escolha uma casa para colocar {selected.label}. No teclado, use as setas e Enter.</p>}
       {error && <p role="alert" className="px-3 pb-2 text-xs text-red-300">{error}</p>}
       <div id="table-pieces-body" className={display + " max-h-[35svh] space-y-2 overflow-auto px-2 pb-2"}>
         {currentMode === "expanded" && <Input aria-label="Buscar peças" placeholder="Buscar peças" value={query}
@@ -175,7 +259,7 @@ export function TablePieceTray({
         {source && (
           <div aria-label="Disponíveis">
             <p className="px-1 text-xs text-muted-foreground">Disponíveis</p>
-            {result.error && <Button variant="ghost" onClick={() => { setResult({}); setAttempt((n) => n + 1); }}>Tentar carregar as fichas novamente</Button>}
+            {result.error && <Button variant="ghost" onClick={catalog.retry}>Tentar carregar as fichas novamente</Button>}
             {!result.error && !result.pieces && <p role="status" className="px-1 py-1 text-xs">Carregando fichas.</p>}
             {result.pieces && available.length === 0 && <p className="px-1 py-1 text-xs">Nenhuma ficha disponível.</p>}
             {available.length > 0 && <ul className={currentMode === "expanded" ? "grid gap-1 py-1 sm:grid-cols-2" : "flex gap-1 overflow-x-auto py-1"}>

@@ -1,21 +1,48 @@
 .workspace {
   container-type: inline-size;
+  --tabletop-gutter: 0.75rem;
+  --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
 .floatingDock {
   position: absolute;
   z-index: 10;
-  inset: 0.75rem 0.75rem auto;
+  inset: 0;
+  pointer-events: none;
+}
+
+.topbar {
+  position: absolute;
+  z-index: 1;
+  inset: var(--tabletop-gutter) var(--tabletop-gutter) auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.25rem;
+  pointer-events: none;
+}
+
+.sceneControls, .roomControls, .controlGroup {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.sceneRail {
+  position: absolute;
+  inset: 4.25rem auto auto var(--tabletop-gutter);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
   justify-items: start;
-  gap: 0.625rem 1rem;
+  gap: 0.5rem;
+  width: min(32rem, calc(100% - var(--tabletop-gutter) - 4.25rem));
   pointer-events: none;
 }
 
 .scene,
 .controlGroup,
+.activityDock,
+.activityPanel,
 .turnControls > aside,
 .turnControls > button:not([data-primary-turn-control]),
 .dockError {
@@ -32,38 +59,29 @@
   padding: 0.25rem 0.625rem;
 }
 
-.sessionControls {
-  position: relative;
+.saveStatus {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.saveStatus[data-saving] {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  clip-path: none;
   display: flex;
-  flex-wrap: wrap;
-  justify-self: end;
   align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  max-width: 100%;
+  gap: 0.35rem;
+  margin-block-start: 0.25rem;
+  color: var(--primary);
+  font-size: 0.75rem;
 }
 
 .controlGroup {
   padding: 0.125rem;
-}
-
-.panelDock {
-  position: absolute;
-  z-index: 2;
-  inset-inline-end: 0;
-  inset-block-start: calc(100% + 0.5rem);
-  width: min(25rem, calc(100cqi - 1.5rem));
-}
-
-@container (max-width: 38rem) {
-  .floatingDock {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sessionControls {
-    justify-self: start;
-    width: 100%;
-  }
 }
 
 .dockButton {
@@ -72,12 +90,110 @@
   padding-inline: 0.625rem;
 }
 
+.roomControls {
+  position: relative;
+}
+
+.activityTrigger {
+  position: relative;
+  min-width: 2.75rem;
+}
+
+.activityCount {
+  min-width: 1rem;
+  height: 1rem;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.625rem;
+  line-height: 1;
+  padding-inline: 0.15rem;
+}
+
+.activityPanel {
+  position: absolute;
+  inset: calc(100% + 0.5rem) auto auto 0;
+  width: min(25rem, calc(100cqi - 1.5rem));
+  max-height: min(50dvh, 32rem);
+  background: var(--background);
+}
+
+.extras {
+  position: absolute;
+  inset: auto auto var(--tabletop-bottom) var(--tabletop-gutter);
+}
+
+.panelDock {
+  position: absolute;
+  z-index: 2;
+  width: min(25rem, calc(100cqi - 1.5rem));
+}
+
+.panelDock[data-position="tools"] {
+  inset: 7.875rem 4.25rem auto auto;
+  max-width: calc(100cqi - 5rem);
+}
+
+.toolRail {
+  position: absolute;
+  inset: 7.875rem var(--tabletop-gutter) auto auto;
+}
+
+.toolRail .controlLabel {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.panelDock[data-position="camera"] {
+  inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem) auto;
+}
+
+.cameraDock {
+  inset: auto var(--tabletop-gutter) var(--tabletop-bottom) auto;
+}
+
+.selectionDock {
+  position: absolute;
+  inset: 4.25rem var(--tabletop-gutter) auto auto;
+  pointer-events: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 26%);
+}
+
+.selectionDock:empty {
+  display: none;
+}
+
+.selectionDock > div {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+.piecesDock {
+  inset: auto 14rem var(--tabletop-bottom) 4.625rem;
+  max-width: 36rem;
+  margin-inline: auto;
+}
+
+.sceneNotice {
+  position: absolute;
+  inset: auto auto calc(var(--tabletop-bottom) + 4rem) var(--tabletop-gutter);
+  max-width: calc(100% - 2 * var(--tabletop-gutter));
+}
+
 .turnControls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.25rem;
-  grid-column: 1 / -1;
   min-width: 0;
   max-width: 100%;
 }
@@ -87,14 +203,56 @@
 }
 
 .dockError {
-  grid-column: 1 / -1;
   min-width: 0;
   max-width: min(100%, 28rem);
   max-height: 9rem;
   overflow: auto;
 }
 
-/* Preserve a scroll route and usable map on landscape phones and zoomed windows. */
+@container (min-width: 62rem) {
+  .selectionDock {
+    inset: var(--tabletop-gutter) auto auto 50%;
+    transform: translateX(-50%);
+  }
+
+  .piecesDock {
+    inset-inline-start: 14rem;
+  }
+}
+
+@container (max-width: 47rem) {
+  .activityCount {
+    position: absolute;
+    inset-block-start: 0.1rem;
+    inset-inline-end: 0.1rem;
+  }
+
+  .controlLabel,
+  .activityLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 41rem) {
+  .piecesDock {
+    inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem);
+  }
+
+  .sceneNotice {
+    inset-block-end: calc(var(--tabletop-bottom) + 7.5rem);
+  }
+
+  .scene {
+    max-width: min(100%, 16rem);
+  }
+}
+
+/* Preserve a scroll route and a usable map on landscape phones and zoomed windows. */
 @media (max-height: 544px) {
   .workspace {
     overflow-y: auto;
@@ -103,5 +261,19 @@
   .workspace .canvas {
     flex: 1 0 16rem;
     min-height: 16rem;
+  }
+
+  /* On short screens the expanded library is a temporary surface. Do not put
+     scene controls (including focusable buttons) on top of its scrolling area. */
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) .sceneRail > :not(.dockError) {
+    visibility: hidden;
+  }
+
+  .piecesDock[data-tray-mode="expanded"] > [id="table-pieces-body"] {
+    max-height: clamp(2.75rem, calc(100svh - 14.5rem), 35svh);
+  }
+
+  .activityPanel {
+    max-height: min(45dvh, 20rem);
   }
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -77,6 +78,62 @@ describe("map navigation", () => {
       fireEvent.keyDown(viewport, { key: "ArrowDown", ctrlKey: true }),
     ).toBe(true);
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("coalesces high-frequency pointer moves and commits the last one on release", () => {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let frameId = 0;
+    const schedule = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.set(++frameId, callback);
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      callbacks.delete(id);
+    });
+    const apply = vi.fn(async () => {});
+    try {
+      const { container, unmount } = render(
+        <EncounterSpatialPosition encounter={encounter} currentUserId="gm"
+          isAdministrator onApplyEvent={apply} />,
+      );
+      const viewport = screen.getByRole("group", { name: /interativa do mapa/ });
+      Object.assign(viewport, {
+        setPointerCapture: vi.fn(), hasPointerCapture: () => true, releasePointerCapture: vi.fn(),
+      });
+      const event = (type: string, clientX: number, id = 11) => fireEvent(
+        viewport, Object.assign(new MouseEvent(type, { bubbles: true, clientX, button: 0 }), { pointerId: id }),
+      );
+      const grid = container.querySelector<HTMLElement>("[data-map-grid]")!;
+      const before = parseFloat(grid.style.backgroundPosition);
+      event("pointerdown", 10);
+      event("pointermove", 20);
+      event("pointerdown", 999, 12);
+      event("pointermove", 110);
+      event("pointermove", 999, 12);
+      expect(schedule).toHaveBeenCalledTimes(1);
+      expect(parseFloat(grid.style.backgroundPosition)).toBe(before);
+      act(() => {
+        const callback = callbacks.get(1)!;
+        callbacks.delete(1);
+        callback(16);
+      });
+      expect(parseFloat(grid.style.backgroundPosition)).toBe(before + 100);
+      event("pointermove", 235);
+      event("pointerup", 235);
+      expect(cancel).toHaveBeenCalledWith(2);
+      expect(callbacks.size).toBe(0);
+      expect(parseFloat(grid.style.backgroundPosition)).toBe(before + 225);
+      expect(apply).not.toHaveBeenCalled();
+
+      event("pointerdown", 235);
+      event("pointermove", 400);
+      unmount();
+      expect(cancel).toHaveBeenCalledWith(3);
+      expect(callbacks.size).toBe(0);
+    } finally {
+      schedule.mockRestore();
+      cancel.mockRestore();
+    }
   });
 
   it("does not intercept browser scrolling for an ordinary mouse wheel", () => {
@@ -210,7 +267,7 @@ it("heals the token selected in the context menu and consumes exactly one action
   });
 });
 
-function openToolbarMenuItem(group: "Cena" | "Painéis", item: string) {
+function openToolbarMenuItem(group: "Cena" | "Extras da mesa", item: string) {
   const trigger = screen.getByRole("button", { name: group });
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: item }));
@@ -233,7 +290,10 @@ describe("maps and session", () => {
       { button: "Sessão da mesa", title: "Sessão da mesa", close: "Fechar sessão da mesa" },
       { button: "Ferramentas", title: "Ferramentas do encontro", close: "Fechar ferramentas" },
     ]) {
-      const trigger = openToolbarMenuItem("Painéis", panel.button);
+      const trigger = panel.button === "Ferramentas"
+        ? screen.getByRole("button", { name: panel.button })
+        : openToolbarMenuItem("Extras da mesa", panel.button);
+      if (panel.button === "Ferramentas") fireEvent.click(trigger);
       const dialog = await screen.findByRole("dialog", { name: panel.title });
       fireEvent.click(within(dialog).getByRole("button", { name: panel.close }));
       await waitFor(() => expect(document.activeElement).toBe(trigger));
@@ -250,15 +310,23 @@ describe("maps and session", () => {
     const canvas = screen.getByRole("region", { name: "Mapa do encontro" });
     const viewport = within(canvas).getByRole("group", { name: "Área interativa do mapa" });
     const controls = screen.getByRole("group", { name: "Controles da mesa" });
-    expect(within(controls).getAllByRole("button").map((button) => button.textContent?.trim()))
-      .toEqual(["Mesas", "Cena", "Painéis"]);
+    const left = within(controls).getByRole("group", { name: "Ferramentas da cena" });
+    const right = within(controls).getByRole("group", { name: "Pessoas e atividade" });
+    expect(within(left).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
+      .toEqual(["Voltar à lista de mesas", "Cena"]);
+    expect(within(screen.getByRole("group", { name: "Ferramentas do mapa" }))
+      .getByRole("button", { name: "Ferramentas" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Participantes e fichas" })).toHaveLength(1);
     expect(screen.queryByText("Ajustes do mapa")).toBeNull();
-    const scene = openToolbarMenuItem("Cena", "Participantes e fichas");
+    const scene = within(right).getByRole("button", { name: "Participantes e fichas" });
+    fireEvent.click(scene);
     const roster = await screen.findByRole("dialog", { name: "Participantes e fichas" });
     fireEvent.click(within(roster).getByRole("button", { name: "Fechar participantes" }));
     await waitFor(() => expect(document.activeElement).toBe(scene));
 
-    const tools = openToolbarMenuItem("Painéis", "Ajustes do mapa");
+    const camera = within(canvas).getByRole("group", { name: "Controles do mapa" });
+    const tools = within(camera).getByRole("button", { name: "Ajustes do mapa" });
+    fireEvent.click(tools);
     const settings = await screen.findByRole("region", { name: "Ajustes do mapa" });
     const close = within(settings).getByRole("button", { name: "Fechar ajustes do mapa" });
     await waitFor(() => expect(document.activeElement).toBe(close));
@@ -273,6 +341,23 @@ describe("maps and session", () => {
     expect(document.activeElement).toBe(tools);
     expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
     expect(props.onApplyEvent).not.toHaveBeenCalled();
+  });
+
+  it("shows pending sync without moving the canvas and restores focus when closing Activity", () => {
+    const props = consoleProps();
+    const view = render(<EncounterLiveConsole {...props} isApplying />);
+    const viewport = screen.getByRole("group", { name: "Área interativa do mapa" });
+    expect(screen.getByText("Salvando alterações.").closest("[data-saving]")).not.toBeNull();
+    expect(screen.queryByRole("region", { name: "Atualizações da mesa", hidden: true })).toBeNull();
+    const summary = screen.getByText("Atividade").closest("summary")!;
+    fireEvent.click(summary);
+    expect(screen.getByRole("region", { name: "Atualizações da mesa" })).toBeTruthy();
+    fireEvent.keyDown(summary, { key: "Escape" });
+    expect(summary.parentElement?.hasAttribute("open")).toBe(false);
+    expect(document.activeElement).toBe(summary);
+    view.rerender(<EncounterLiveConsole {...props} />);
+    expect(screen.queryByText("Salvando alterações.")).toBeNull();
+    expect(screen.getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
   });
 
   it("keeps a rejected equipment action visible inside the session dialog", async () => {
@@ -306,7 +391,7 @@ describe("maps and session", () => {
       );
     }
     render(<ConsoleWithRepositoryError />);
-    openToolbarMenuItem("Painéis", "Sessão da mesa");
+    openToolbarMenuItem("Extras da mesa", "Sessão da mesa");
     const dialog = await screen.findByRole("dialog", { name: "Sessão da mesa" });
     fireEvent.click(within(dialog).getByText("Ajustes da sessão"));
     fireEvent.click(within(dialog).getByRole("button", { name: "− Feature" }));
@@ -379,7 +464,7 @@ describe("tools reserved for the table GM", () => {
         assessmentPanel={<p>Avaliação disponível</p>}
       />,
     );
-    openToolbarMenuItem("Painéis", "Sessão da mesa");
+    openToolbarMenuItem("Extras da mesa", "Sessão da mesa");
     const session = within(await screen.findByRole("dialog", { name: "Sessão da mesa" }));
     fireEvent.click(session.getByText("Regras e ajustes da sessão"));
     expect(session.getByText("Opções do jogador")).toBeTruthy();
@@ -393,7 +478,7 @@ describe("tools reserved for the table GM", () => {
       expect(session.queryByRole("button", { name: "Duplicar mapa" })).toBeNull();
     }
     fireEvent.click(session.getByRole("button", { name: "Fechar sessão da mesa" }));
-    openToolbarMenuItem("Painéis", "Ferramentas");
+    fireEvent.click(screen.getByRole("button", { name: "Ferramentas" }));
     const tools = within(await screen.findByRole("dialog", { name: "Ferramentas do encontro" }));
     fireEvent.click(tools.getByText("Planos e complicações"));
     expect(tools.getByText("Avaliação disponível")).toBeTruthy();
@@ -450,7 +535,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const tabletop = { ...encounter, tabletop: true as const, participantUserIds: ["actor", "holder"], state, session };
   const props = consoleProps();
   const view = render(<EncounterLiveConsole {...props} encounter={tabletop} gmPrepPanel={<p>Preparação da mesa</p>} />);
-  const panelsTrigger = openToolbarMenuItem("Painéis", "Sessão da mesa");
+  const panelsTrigger = openToolbarMenuItem("Extras da mesa", "Sessão da mesa");
   const dialog = within(await screen.findByRole("dialog", { name: "Sessão da mesa" }));
   expect(dialog.queryByText("Mapas salvos")).toBeNull();
   expect(dialog.queryByRole("button", { name: "Novo mapa" })).toBeNull();
@@ -624,6 +709,9 @@ it("routes a defended-weapon reaction to the defending sheet owner, not the atta
   };
   const props = consoleProps();
   const view = render(<EncounterLiveConsole {...props} encounter={tabletop} onApplyEvent={apply} />);
+  const activity = within(screen.getByRole("group", { name: "Pessoas e atividade" })).getByText("Atividade");
+  fireEvent.click(activity);
+  expect(screen.getByRole("region", { name: "Atualizações da mesa" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
   view.rerender(<EncounterLiveConsole {...props} currentUserId="actor" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();

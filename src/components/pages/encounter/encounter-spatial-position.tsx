@@ -14,6 +14,7 @@ import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
+import { indexPassengerOffsets } from "./encounter-map-passenger-offsets";
 import {
   useCallback,
   useEffect,
@@ -52,13 +53,13 @@ import { isAsleepCondition } from "@/modules/session-state";
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
   getEffectiveCharacterSizeRank,
-  getVehiclePassengerParticipantIds,
   getTokenFootprint,
   MAX_SUPPORTED_CHARACTER_SIZE_RANK,
   MIN_SUPPORTED_CHARACTER_SIZE_RANK,
 } from "@/modules/encounter-state";
 import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
+import tabletopStyles from "./encounter-tabletop.module.css";
 import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
@@ -130,6 +131,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 export interface EncounterSpatialPositionProps {
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
+  mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
   tabletopPieces?: TablePieceSource;
   encounter: EncounterDocument;
   currentUserId: string;
@@ -595,6 +597,7 @@ function EncounterMapSettings({ dock, children }: { dock?: EncounterDockPlacemen
 export function EncounterSpatialPosition({
   underFloatingControls = false,
   settingsDock,
+  mapSettingsControl,
   tabletopPieces,
   encounter,
   currentUserId,
@@ -607,7 +610,12 @@ export function EncounterSpatialPosition({
   allowDemoralize,
   onOpenAction,
 }: EncounterSpatialPositionProps) {
-  const participantIds = listEncounterMapParticipantIds(encounter.state);
+  const { participants, initiativeOrder, sustainedObjectEffects } = encounter.state;
+  const participantIds = useMemo(
+    () => listEncounterMapParticipantIds({ participants, initiativeOrder, sustainedObjectEffects }),
+    [participants, initiativeOrder, sustainedObjectEffects],
+  );
+  const passengerOffsets = useMemo(() => indexPassengerOffsets(participants), [participants]);
   const isGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const isOwn = (participant: EncounterParticipant | undefined) =>
     getEncounterParticipantRole(participant, currentUserId) === "own";
@@ -640,6 +648,7 @@ export function EncounterSpatialPosition({
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
   const [placingBusy, setPlacingBusy] = useState(false);
+  const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
   const panRef = useRef<{
     pointerId: number;
@@ -649,6 +658,13 @@ export function EncounterSpatialPosition({
     offsetY: number;
   } | null>(null);
   const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
+  const panFrame = useRef<number | null>(null);
+  const pendingPan = useRef<Pick<MapCamera, "offsetX" | "offsetY"> | null>(null);
+  useEffect(() => () => {
+    if (panFrame.current !== null) cancelAnimationFrame(panFrame.current);
+    panFrame.current = null;
+    pendingPan.current = null;
+  }, []);
   const [viewportSize, setViewportSize] = useState<CanvasViewport>({
     width: 0,
     height: 0,
@@ -658,6 +674,13 @@ export function EncounterSpatialPosition({
     offsetY: 0,
     zoom: 1,
   });
+  const flushPan = useCallback(() => {
+    const offsets = pendingPan.current;
+    pendingPan.current = null;
+    if (!offsets) return;
+    setCamera((current) => current.offsetX === offsets.offsetX && current.offsetY === offsets.offsetY
+      ? current : { ...current, ...offsets });
+  }, []);
   const hasFramedScene = useRef(false);
   const [isPanning, setIsPanning] = useState(false);
   const [tokenDragPreview, setTokenDragPreview] =
@@ -697,34 +720,27 @@ export function EncounterSpatialPosition({
   const selectedSizeRank = selectedParticipant ? getEffectiveCharacterSizeRank(projectedSize(selectedParticipant)) : null;
   const selectedFootprint =
     selectedSizeRank === null ? undefined : getTokenFootprint(selectedSizeRank);
-  const positionedParticipants = participantIds.filter(
-    (participantId) =>
-      encounter.state.participants[participantId]?.position !== undefined,
-  );
-  const unpositionedParticipants = participantIds.filter(
-    (participantId) =>
-      encounter.state.participants[participantId]?.position === undefined,
-  );
-  const remoteVehicleParticipants = participantIds.flatMap((participantId) => {
-    const participant = encounter.state.participants[participantId];
-    return participant?.vehicleControlMode === "remote" &&
-      participant.vehiclePosition !== undefined
-      ? [participant]
-      : [];
-  });
-  const cameraTargets = useMemo(() => participantIds.flatMap((id) => {
-    const participant = encounter.state.participants[id];
-    if (!participant) return [];
-    const targets = [];
-    if (participant.position) targets.push({
-      position: participant.position,
-      occupiedCells: Math.max(1, Math.ceil(getTokenFootprint(projectedSize(participant)).cellsPerSide)),
-    });
-    if (participant.vehicleControlMode === "remote" && participant.vehiclePosition) {
-      targets.push({ position: participant.vehiclePosition, occupiedCells: 1 });
+  const { positioned, unpositionedParticipants, remoteVehicleParticipants, cameraTargets } = useMemo(() => {
+    const positioned = new Map<string, ReturnType<typeof getPositionCell> & { occupiedCells: number }>();
+    const unpositionedParticipants: string[] = [];
+    const remoteVehicleParticipants: EncounterParticipant[] = [];
+    const cameraTargets: { position: EncounterPosition; occupiedCells: number }[] = [];
+    for (const id of participantIds) {
+      const participant = participants[id];
+      if (participant?.position) {
+        const occupiedCells = Math.max(1, Math.ceil(getTokenFootprint(projectedSize(participant)).cellsPerSide));
+        positioned.set(id, { ...getPositionCell(participant.position), occupiedCells });
+        cameraTargets.push({ position: participant.position, occupiedCells });
+      } else {
+        unpositionedParticipants.push(id);
+      }
+      if (participant?.vehicleControlMode === "remote" && participant.vehiclePosition) {
+        remoteVehicleParticipants.push(participant);
+        cameraTargets.push({ position: participant.vehiclePosition, occupiedCells: 1 });
+      }
     }
-    return targets;
-  }), [encounter.state.participants, participantIds, projectedSize]);
+    return { positioned, unpositionedParticipants, remoteVehicleParticipants, cameraTargets };
+  }, [participants, participantIds, projectedSize]);
 
   useEffect(() => {
     if (hasFramedScene.current || !viewportSize.width || !viewportSize.height || !cameraTargets.length) return;
@@ -742,39 +758,21 @@ export function EncounterSpatialPosition({
   const draggedFootprint = draggedParticipant
     ? getTokenFootprint(projectedSize(draggedParticipant))
     : undefined;
-  const visibleParticipantIds = useMemo(() => {
-    const visible = positionedParticipants.filter((participantId) => {
-      const position = encounter.state.participants[participantId]?.position;
-      if (!position) return false;
-      const cell = getPositionCell(position);
-      const footprint = getTokenFootprint(
-        projectedSize(encounter.state.participants[participantId]),
-      );
-      const occupiedCells = Math.max(1, Math.ceil(footprint.cellsPerSide));
-      const lastOccupiedColumn = cell.column + occupiedCells - 1;
-      const lastOccupiedRow = cell.row + occupiedCells - 1;
-      return (
-        lastOccupiedColumn >= visibleMap.firstColumn &&
-        cell.column <= visibleMap.lastColumn &&
-        lastOccupiedRow >= visibleMap.firstRow &&
-        cell.row <= visibleMap.lastRow
-      );
-    });
-    if (tokenDragPreview && !visible.includes(tokenDragPreview.participantId)) {
-      visible.push(tokenDragPreview.participantId);
+  const { firstColumn, lastColumn, firstRow, lastRow } = visibleMap;
+  const dragId = tokenDragPreview?.participantId;
+  const visibleParticipants = useMemo(() => {
+    const visible = new Set<string>();
+    for (const [id, { column, row, occupiedCells }] of positioned) {
+      if (column + occupiedCells - 1 >= firstColumn && column <= lastColumn &&
+          row + occupiedCells - 1 >= firstRow && row <= lastRow) visible.add(id);
     }
+    if (dragId) visible.add(dragId);
     return visible;
-  }, [
-    encounter.state.participants,
-    positionedParticipants,
-    projectedSize,
-    tokenDragPreview,
-    visibleMap,
-  ]);
+  }, [positioned, firstColumn, lastColumn, firstRow, lastRow, dragId]);
 
-  const renderedParticipantIds = selectedId && !remoteDockActive && positionedParticipants.includes(selectedId) && !visibleParticipantIds.includes(selectedId)
-    ? [...visibleParticipantIds, selectedId]
-    : visibleParticipantIds;
+  const renderedParticipantIds = selectedId && !remoteDockActive && positioned.has(selectedId) && !visibleParticipants.has(selectedId)
+    ? [...visibleParticipants, selectedId]
+    : visibleParticipants;
 
   useEffect(() => {
     setDrafts(draftsFromEncounter(encounter));
@@ -785,10 +783,8 @@ export function EncounterSpatialPosition({
     if (!element) return;
 
     const updateViewport = () => {
-      setViewportSize({
-        width: element.clientWidth,
-        height: element.clientHeight,
-      });
+      const { clientWidth: width, clientHeight: height } = element;
+      setViewportSize((current) => current.width === width && current.height === height ? current : { width, height });
     };
     updateViewport();
 
@@ -845,11 +841,22 @@ export function EncounterSpatialPosition({
   const knownFootprint = placingPiece !== undefined && Object.hasOwn(encounter.state.participants, placingPiece.id);
   const destinationStatus = placementCell && placingPiece ? getPieceDestinationStatus(knownFootprint, previewError) : undefined;
 
-  function clearPiecePlacement() {
+  function clearPiecePlacement(restoreFocus = false) {
+    const previousFocus = document.activeElement;
     setPlacingPiece(undefined);
     setPlacementCell(undefined);
     setPlacementError(undefined);
-    requestAnimationFrame(() => trayReturnRef.current?.focus());
+    if (restoreFocus || previousFocus === viewportRef.current) requestAnimationFrame(() => {
+      if (document.activeElement === previousFocus || document.activeElement === document.body) {
+        trayReturnRef.current?.focus();
+      }
+    });
+  }
+
+  function cancelPiecePlacement() {
+    if (placementPending.current) return;
+    setPlacementFeedback(undefined);
+    clearPiecePlacement(true);
   }
 
   function selectTablePiece(piece: TablePiece) {
@@ -858,6 +865,7 @@ export function EncounterSpatialPosition({
     const initial = rect && getPointerCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (!initial) return;
     setPlacingPiece({ ...piece, expectedVersion: encounter.version });
+    setPlacementFeedback(undefined);
     setPlacementCell(initial);
     setPlacementError(undefined);
     viewportRef.current?.focus();
@@ -869,6 +877,7 @@ export function EncounterSpatialPosition({
     const position = { x: column * MAP_CELL_FEET, y: row * MAP_CELL_FEET };
     if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
         row < visibleMap.firstRow || row > visibleMap.lastRow || !isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) return;
+    setPlacementFeedback(undefined);
     if (expectedVersion !== encounter.version) {
       setPlacementError("A mesa mudou. Selecione a peça novamente.");
       return;
@@ -881,8 +890,13 @@ export function EncounterSpatialPosition({
     placementPending.current = true;
     setPlacingBusy(true);
     setPlacementError(undefined);
-    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(clearPiecePlacement, (error: unknown) => {
-      setPlacementError(error instanceof Error ? error.message : "N\u00e3o foi poss\u00edvel posicionar a pe\u00e7a.");
+    setPlacementFeedback("Posicionando peça…");
+    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(() => {
+      clearPiecePlacement();
+      setPlacementFeedback("Peça posicionada.");
+    }, (error: unknown) => {
+      setPlacementFeedback(undefined);
+      setPlacementError(error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
     }).finally(() => {
       placementPending.current = false;
       setPlacingBusy(false);
@@ -890,7 +904,7 @@ export function EncounterSpatialPosition({
   }
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (placingPiece || event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -906,7 +920,7 @@ export function EncounterSpatialPosition({
     event: ReactPointerEvent<HTMLButtonElement>,
     participantId: string,
   ) => {
-    if (event.button !== 0 || !isAdministrator || isApplying) return;
+    if (panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
     const participant = encounter.state.participants[participantId];
     if (!participant) return;
     const startCell = participant.position
@@ -957,12 +971,18 @@ export function EncounterSpatialPosition({
 
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
-    setCamera((current) => ({
-      ...current,
+    pendingPan.current = {
       offsetX: pan.offsetX + event.clientX - pan.startX,
       offsetY: pan.offsetY + event.clientY - pan.startY,
-    }));
+    };
+    if (panFrame.current === null) {
+      panFrame.current = requestAnimationFrame(() => {
+        panFrame.current = null;
+        flushPan();
+      });
+    }
   };
+
 
   const clearTokenDrag = (pointerId: number): ActiveTokenDrag | null => {
     const tokenDrag = tokenDragRef.current;
@@ -978,6 +998,9 @@ export function EncounterSpatialPosition({
   const stopPanning = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (panRef.current?.pointerId !== event.pointerId) return;
     panRef.current = null;
+    if (panFrame.current !== null) cancelAnimationFrame(panFrame.current);
+    panFrame.current = null;
+    flushPan();
     setIsPanning(false);
     const viewport = viewportRef.current;
     if (viewport?.hasPointerCapture(event.pointerId)) {
@@ -1028,6 +1051,7 @@ export function EncounterSpatialPosition({
     event.preventDefault();
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
+    flushPan();
     setCamera((current) => {
       const nextZoom = clamp(
         current.zoom * (event.deltaY > 0 ? 0.9 : 1.1),
@@ -1047,7 +1071,7 @@ export function EncounterSpatialPosition({
           pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
       };
     });
-  }, []);
+  }, [flushPan]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -1057,11 +1081,13 @@ export function EncounterSpatialPosition({
   }, [handleWheel]);
 
   const resetCamera = () => {
+    flushPan();
     hasFramedScene.current = true;
     setCamera(fitParticipantCamera(viewportSize, cameraTargets));
   };
 
   const zoomBy = (factor: number) => {
+    flushPan();
     setCamera((current) => ({
       ...current,
       zoom: clamp(current.zoom * factor, MIN_ZOOM, MAX_ZOOM),
@@ -1077,12 +1103,13 @@ export function EncounterSpatialPosition({
     )
       return;
     if (placingPiece && placementCell) {
-      if (event.key === "Escape") { event.preventDefault(); clearPiecePlacement(); return; }
+      if (event.key === "Escape") { event.preventDefault(); cancelPiecePlacement(); return; }
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         submitPiecePlacement(placingPiece.id, placementCell);
         return;
       }
+      if (placementPending.current) return;
       const offsets: Record<string, readonly [number, number]> = {
         ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
       };
@@ -1111,6 +1138,7 @@ export function EncounterSpatialPosition({
     const offset = offsets[event.key];
     if (!offset) return;
     event.preventDefault();
+    flushPan();
     setCamera((current) => ({
       ...current,
       offsetX: current.offsetX + offset[0] * BASE_CELL_SIZE * current.zoom,
@@ -1511,6 +1539,7 @@ export function EncounterSpatialPosition({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      onLostPointerCapture={handlePointerCancel}
     >
       <p id="encounter-map-keyboard" className="sr-only">
         Arraste o fundo para mover o mapa. No teclado, use as setas e pressione
@@ -1589,64 +1618,33 @@ export function EncounterSpatialPosition({
             />
           )}
 
-          {renderedParticipantIds.map((participantId) => {
+          {Array.from(renderedParticipantIds, (participantId) => {
             const participant = encounter.state.participants[participantId];
-            const position = participant?.position;
+            const placed = positioned.get(participantId);
             const dragPreview =
-              tokenDragPreview?.participantId === participantId
-                ? tokenDragPreview
-                : null;
-            if (!participant || (!position && !dragPreview)) return null;
-            const cell =
-              dragPreview ?? (position ? getPositionCell(position) : null);
-            if (!cell) return null;
-            const footprint = getTokenFootprint(projectedSize(participant));
-            const occupiedCells = Math.max(
-              1,
-              Math.ceil(footprint.cellsPerSide),
-            );
+              tokenDragPreview?.participantId === participantId ? tokenDragPreview : null;
+            const cell = dragPreview ?? placed;
+            if (!participant || !cell) return null;
+            const occupiedCells = placed?.occupiedCells ??
+              Math.max(1, Math.ceil(getTokenFootprint(projectedSize(participant)).cellsPerSide));
             const carrier = participant.ridingVehicleParticipantId
-              ? encounter.state.participants[
-                  participant.ridingVehicleParticipantId
-                ]
+              ? participants[participant.ridingVehicleParticipantId]
               : undefined;
-            const passengerIds = participant.ridingVehicleParticipantId
-              ? getVehiclePassengerParticipantIds(
-                  encounter.state.participants,
-                  participant.ridingVehicleParticipantId,
-                )
-              : [];
-            const passengerIndex = passengerIds.indexOf(participantId);
-            const passengerRing = Math.floor(passengerIndex / 8) + 1;
-            const passengerAngle = ((passengerIndex % 8) * Math.PI) / 4;
-            const passengerOffsetX =
-              passengerIndex < 0
-                ? 0
-                : Math.cos(passengerAngle) *
-                  visibleMap.cellSize *
-                  passengerRing;
-            const passengerOffsetY =
-              passengerIndex < 0
-                ? 0
-                : Math.sin(passengerAngle) *
-                  visibleMap.cellSize *
-                  passengerRing;
+            const passengerOffset = passengerOffsets.get(participantId);
             const left = visibleMap.originX + cell.column * visibleMap.cellSize;
             const top = visibleMap.originY + cell.row * visibleMap.cellSize;
             return (
               <div
                 key={participant.id}
-                className="absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-75 ease-out"
+                className={"absolute z-20 -translate-x-1/2 -translate-y-1/2" + (isPanning ? "" : " motion-safe:transition-[left,top] motion-safe:duration-75 motion-safe:ease-out")}
                 style={{
-                  visibility: visibleParticipantIds.includes(participantId) ? undefined : "hidden",
+                  visibility: visibleParticipants.has(participantId) ? undefined : "hidden",
                   left:
                     left +
-                    (visibleMap.cellSize * occupiedCells) / 2 +
-                    passengerOffsetX,
+                    visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.x ?? 0)),
                   top:
                     top +
-                    (visibleMap.cellSize * occupiedCells) / 2 +
-                    passengerOffsetY,
+                    visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.y ?? 0)),
                 }}
               >
                 <EncounterToken
@@ -1725,6 +1723,7 @@ export function EncounterSpatialPosition({
 
       <div className="pointer-events-none absolute inset-0">
         <TablePieceTray
+          docked={underFloatingControls}
           toggleRef={trayReturnRef}
           source={isGm ? tabletopPieces : undefined}
           revision={encounter.version}
@@ -1740,11 +1739,14 @@ export function EncounterSpatialPosition({
             ", linha " + placementCell.row + ". " : undefined}
           destinationStatus={destinationStatus}
           error={placementError}
-          onCancel={clearPiecePlacement}
+          placementFeedback={placementFeedback}
+          placingBusy={placingBusy}
+          onCancel={cancelPiecePlacement}
           disabled={isApplying || placingBusy}
         />
         <div
-          className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
+          className={"pointer-events-auto absolute flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur " + (underFloatingControls ? tabletopStyles.cameraDock : "bottom-3 left-3")}
+          data-tabletop-zone="camera"
           role="group"
           aria-label="Controles do mapa"
         >
@@ -1781,13 +1783,19 @@ export function EncounterSpatialPosition({
           >
             <LocateFixed className="size-4" aria-hidden="true" />
           </Button>
-          <div ref={setActionDock} className="contents" />
-          <span className={`hidden items-center gap-1 px-2 text-[10px] text-slate-400 ${underFloatingControls ? "xl:flex" : "md:flex"}`}>
-            <Move className="size-3" aria-hidden="true" /> Arraste para mover ·
-            Ctrl/Cmd + roda para zoom
-          </span>
+          {mapSettingsControl && <Button ref={mapSettingsControl.ref} type="button" variant="ghost" size="icon"
+            className="size-11" data-map-control="true" aria-label="Ajustes do mapa" title="Ajustes do mapa"
+            aria-expanded={mapSettingsControl.open} onClick={mapSettingsControl.toggle}>
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+          </Button>}
+          {!underFloatingControls && <div ref={setActionDock} className="contents" />}
+          {!underFloatingControls && <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
+            <Move className="size-3" aria-hidden="true" /> Arraste para mover · Ctrl/Cmd + roda para zoom
+          </span>}
         </div>
 
+        {underFloatingControls && <div ref={setActionDock} className={tabletopStyles.selectionDock}
+          data-map-control="true" data-tabletop-zone="selection" />}
         <EncounterMapSettings dock={settingsDock}>
           <div className="space-y-4 p-3">
             {validationError && (
@@ -2108,9 +2116,9 @@ export function EncounterSpatialPosition({
               )}
             </div>
 
-            {positionedParticipants.length > visibleParticipantIds.length && (
+            {positioned.size > visibleParticipants.size && (
               <p className="border-t border-border/60 pt-3 text-xs text-slate-400">
-                {positionedParticipants.length - visibleParticipantIds.length}{" "}
+                {positioned.size - visibleParticipants.size}{" "}
                 personagem(ns) fora da área visível. Mova o mapa para
                 encontrá-los.
               </p>
