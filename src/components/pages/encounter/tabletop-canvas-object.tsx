@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move, Shield, Trash2 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
@@ -39,14 +39,64 @@ export function canvasObjectActions(specific: CardAction[], { move, remove, busy
   ];
 }
 
+export function createCanvasMenuOwner() {
+  let active: string | undefined;
+  const listeners = new Set<() => void>();
+  const update = (next: string | undefined) => {
+    if (next === active) return;
+    active = next;
+    for (const notify of listeners) notify();
+  };
+  return {
+    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify); }; },
+    get: () => active,
+    open: (id: string) => update(id),
+    close: (id: string) => { if (active === id) update(undefined); },
+  };
+}
+
+const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> | undefined>(undefined);
+
+export function CanvasObjectMenuScope({ children, tableId }: { children: ReactNode; tableId: string }) {
+  const owner = useMemo(() => ({ tableId, ...createCanvasMenuOwner() }), [tableId]);
+  return <CanvasMenuOwner.Provider value={owner}>{children}</CanvasMenuOwner.Provider>;
+}
+
+const noSubscription = () => () => {};
+const isClosed = () => false;
+export function useCanvasObjectMenu() {
+  const owner = useContext(CanvasMenuOwner);
+  const id = useId();
+  const [standaloneOpen, setStandaloneOpen] = useState(false);
+  const active = useSyncExternalStore(owner?.subscribe ?? noSubscription, () => owner?.get() === id, isClosed);
+  useEffect(() => () => owner?.close(id), [owner, id]);
+  return {
+    open: owner ? active : standaloneOpen,
+    onOpenChange(open: boolean) {
+      if (owner) { if (open) owner.open(id); else owner.close(id); }
+      else setStandaloneOpen(open);
+    },
+    onCloseAutoFocus(event: Event) {
+      const current = owner?.get();
+      if (current && current !== id) event.preventDefault();
+    },
+  };
+}
+
 export function CanvasObjectMenu({ children, title, actions }: {
   children: ReactNode; title: string; actions: CardAction[];
 }) {
-  return <CardActionsMenu title={title} actions={actions} disabled={!actions.length} modal={false}>{children}</CardActionsMenu>;
+  const menu = useCanvasObjectMenu();
+  return <CardActionsMenu title={title} actions={actions} disabled={!actions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
+}
+
+export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
+  const menu = useCanvasObjectMenu();
+  return <CardActionsButton {...props} {...menu} />;
 }
 
 export function CanvasObjectMenuButton({ title, actions }: { title: string; actions: CardAction[] }) {
-  return actions.length ? <CardActionsButton menuTitle={title} ariaLabel={"Ações de " + title} actions={actions}
+  return actions.length ? <CanvasObjectActionsButton menuTitle={title} ariaLabel={"Ações de " + title} actions={actions}
     className="size-11 opacity-100 sm:opacity-100" /> : null;
 }
 

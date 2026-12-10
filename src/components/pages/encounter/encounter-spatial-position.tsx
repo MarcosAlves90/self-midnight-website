@@ -1,6 +1,6 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -74,7 +74,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 import {
-  CardActionsButton,
   type CardAction,
 } from "@/components/ui/custom/card-actions-menu";
 
@@ -568,13 +567,13 @@ function EncounterToken({
           </span>
         </button>
         {actions.length > 0 && tray && (
-          <CardActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
+          <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
             ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
         )}
         {actions.length > 0 && !tray && actionDock && isSelected && createPortal((
           <div className="flex min-w-0 items-center border-l border-border/70 pl-1">
             <span className="hidden max-w-28 truncate pl-2 text-xs text-slate-100 sm:inline" title={participant.label}>{participant.label}</span>
-            <CardActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
+            <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
               ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
           </div>
         ), actionDock)}
@@ -1736,6 +1735,7 @@ export function EncounterSpatialPosition({
   };
 
   return (
+    <CanvasObjectMenuScope tableId={encounter.id}>
     <div
       className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
       onPointerMove={handlePointerMove}
@@ -2018,7 +2018,7 @@ export function EncounterSpatialPosition({
                   </button>
                   {actions.length > 0 && remoteDockActive && selectedId === participant.id && actionDock && createPortal((
                     <div className="flex items-center border-l border-border/70 pl-1">
-                      <CardActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
+                      <CanvasObjectActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
                         className="size-11 sm:opacity-100" actions={actions} />
                     </div>
                   ), actionDock)}
@@ -2705,5 +2705,6 @@ export function EncounterSpatialPosition({
         </EncounterMapSettings>
       </div>
     </div>
+    </CanvasObjectMenuScope>
   );
 }

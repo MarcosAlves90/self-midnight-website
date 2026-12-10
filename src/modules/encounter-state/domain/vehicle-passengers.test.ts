@@ -245,6 +245,30 @@ describe("vehicle passengers", () => {
     expect(attached.participants.rider.position).toEqual({ x: 10, y: 0 });
   });
 
+  it("GM canvas reposition leaves the active turn and its action budget intact while carrying riders", () => {
+    const started = startedEncounter();
+    const occupied = applyEncounterEvent(started, {
+      type: "board-vehicle", passengerId: "rider", vehicleParticipantId: "driver",
+    }).state;
+    const driverTurn = applyEncounterEvent(occupied, { type: "advance-turn" }).state;
+    const remotelyPlaced = applyEncounterEvent(driverTurn, {
+      type: "set-vehicle-position", participantId: "driver", position: { x: 15, y: 5 },
+    }).state;
+
+    expect(remotelyPlaced.participants.driver.position).toEqual({ x: 0, y: 0 });
+    expect(remotelyPlaced.participants.driver.vehiclePosition).toEqual({ x: 15, y: 5 });
+    expect(remotelyPlaced.participants.rider).toMatchObject({
+      id: "rider", ridingVehicleParticipantId: "driver", position: { x: 15, y: 5 },
+    });
+    expect(remotelyPlaced.activeParticipantId).toBe(driverTurn.activeParticipantId);
+    expect(remotelyPlaced.round).toBe(driverTurn.round);
+    expect(remotelyPlaced.initiativeOrder).toEqual(driverTurn.initiativeOrder);
+    expect(remotelyPlaced.actionsByParticipant).toEqual(driverTurn.actionsByParticipant);
+    expect(() => applyEncounterEvent(remotelyPlaced, {
+      type: "set-vehicle-position", participantId: "driver", position: null,
+    })).toThrow(/co-located/);
+  });
+
   it("disembarks at the current vehicle position on a later move action", () => {
     const started = startedEncounter();
     const boarded = applyEncounterEvent(

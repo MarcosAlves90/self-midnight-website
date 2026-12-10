@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasObjectMenuContents, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtView } from "./tabletop-map-art-layer";
 
 export type MapArtPointerOwnership = {
@@ -32,7 +32,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
   const [preview, setPreview] = useState<Preview>();
-  const [menu, setMenu] = useState(false);
+  const menu = useCanvasObjectMenu();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const [removal, setRemoval] = useState<MapArtTarget>();
   const [busy, setBusy] = useState(false);
@@ -195,7 +195,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     event.stopPropagation();
     if (pointerOwnership?.hasOwner()) return;
     select();
-    setMenu(true);
+    menu.onOpenChange(true);
   }
 
   function selectWhenIdle() {
@@ -253,10 +253,10 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
       </button>}
-      <DropdownMenu modal={false} open={editing && menu} onOpenChange={(open) => {
+      <DropdownMenu modal={false} open={editing && menu.open} onOpenChange={(open) => {
         if (open && pointerOwnership?.hasOwner()) return;
         if (open) select();
-        setMenu(open);
+        menu.onOpenChange(open);
       }}>
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
@@ -266,7 +266,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent collisionPadding={8} data-map-control="true">
+        <DropdownMenuContent onCloseAutoFocus={menu.onCloseAutoFocus} collisionPadding={8} data-map-control="true">
           <CanvasObjectMenuContents title={menuTitle} actions={actions} />
         </DropdownMenuContent>
       </DropdownMenu>

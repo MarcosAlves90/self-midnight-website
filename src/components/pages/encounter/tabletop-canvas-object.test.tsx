@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -59,4 +59,51 @@ it("indexes overlapping canvas entries by kind and ID without exposing hidden to
     { kind: "image", id: "neighbor" }, { kind: "marker", id: "note" },
   ]);
   board.remove();
+});
+
+
+it("keeps only the latest context owner even if the old Radix surface reports a late close", () => {
+  const owner = createCanvasMenuOwner();
+  const listener = vi.fn();
+  const unsubscribe = owner.subscribe(listener);
+  owner.open("token");
+  owner.open("image");
+  owner.close("token");
+  expect(owner.get()).toBe("image");
+  expect(listener).toHaveBeenCalledTimes(2);
+  owner.close("image");
+  expect(owner.get()).toBeUndefined();
+  unsubscribe();
+  owner.open("marker");
+  expect(listener).toHaveBeenCalledTimes(3);
+});
+
+it("switches from a native token context to art and back without leaving a second root open", async () => {
+  function ImageContext() {
+    const menu = useCanvasObjectMenu();
+    return <>
+      <button type="button" onContextMenu={(event) => { event.preventDefault(); menu.onOpenChange(true); }}>Imagem</button>
+      {menu.open && <button type="button" onKeyDown={(event) => { if (event.key === "Escape") menu.onOpenChange(false); }}>Opções da imagem</button>}
+    </>;
+  }
+  render(<CanvasObjectMenuScope tableId="test">
+    <CanvasObjectMenu title="Menu da ficha" actions={canvasObjectActions([], { move: vi.fn() })}>
+      <button type="button">Ficha</button>
+    </CanvasObjectMenu>
+    <ImageContext />
+  </CanvasObjectMenuScope>);
+  const token = screen.getByRole("button", { name: "Ficha" });
+  const image = screen.getByRole("button", { name: "Imagem" });
+  fireEvent.contextMenu(token);
+  expect(await screen.findByRole("menu")).toBeTruthy();
+  fireEvent.contextMenu(image);
+  expect(screen.getByRole("button", { name: "Opções da imagem" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  fireEvent.contextMenu(token);
+  expect(await screen.findByRole("menu")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Opções da imagem" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  fireEvent.contextMenu(image);
+  expect(screen.getByRole("button", { name: "Opções da imagem" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 });

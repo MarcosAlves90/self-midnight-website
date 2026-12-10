@@ -226,18 +226,22 @@ export function CardActionsMenu({
   actions,
   modal = true,
   disabled = false,
+  open, onOpenChange, onCloseAutoFocus,
 }: {
   children: ReactNode;
   title: string;
   actions: CardAction[];
   modal?: boolean;
   disabled?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
-    <ContextMenu modal={modal}>
+    <ContextMenu modal={modal} open={open} onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild disabled={disabled}>{children}</ContextMenuTrigger>
       {!disabled && (
-        <ContextMenuContent className="w-56 p-1.5">
+        <ContextMenuContent className="w-56 p-1.5" onCloseAutoFocus={onCloseAutoFocus}>
           <ActionMenuItems actions={actions} title={title} kind="context" />
         </ContextMenuContent>
       )}
@@ -251,15 +255,19 @@ export function CardActionsButton({
   actions,
   isBusy = false,
   className,
+  open, onOpenChange, onCloseAutoFocus,
 }: {
   menuTitle: string;
   ariaLabel: string;
   actions: CardAction[];
   isBusy?: boolean;
   className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -280,7 +288,7 @@ export function CardActionsButton({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 p-1.5">
+      <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus} align="end" className="w-56 p-1.5">
         <ActionMenuItems actions={actions} title={menuTitle} kind="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
