@@ -19,13 +19,14 @@ const arrows = {
 } as const;
 
 export function EncounterAreaOriginBoard({
-  center, origin, radiusFeet, pieces, disabled, onSelect,
+  center, origin, radiusFeet, pieces, disabled, isSelectable, onSelect,
 }: {
   center: EncounterPosition;
   origin?: EncounterPosition;
   radiusFeet: number;
   pieces: readonly { id: string; label: string; position: EncounterPosition }[];
   disabled?: boolean;
+  isSelectable?: (point: EncounterPosition) => boolean;
   onSelect: (point: EncounterPosition) => void;
 }) {
   const hint = useId();
@@ -78,13 +79,15 @@ export function EncounterAreaOriginBoard({
         const labels = markers.map(({label, position}) => !origin ? label : label +
           (isWithinDistance(origin, position, radiusFeet) ? " no raio" : " fora do raio"));
         const available = isValidEncounterPosition(point);
+        const selectable = available && (isSelectable?.(point) ?? true);
         const inside = available && origin && isWithinDistance(origin, point, radiusFeet);
         return <button type="button" key={available ? key : "outside:" + index} data-area-cell={key} aria-pressed={!!selected}
           aria-label={`Casa ${point.x}, ${point.y}${labels.length ? ": " + labels.join(", ") : ""}`}
           disabled={disabled || !available} tabIndex={key === active ? 0 : -1}
           onFocus={() => setActive(key)} onKeyDown={(event) => handleKeyDown(event, point)}
-          onClick={() => onSelect(point)}
-          className={"relative grid aspect-square min-w-0 place-items-center text-xs outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
+          aria-disabled={!selectable || undefined}
+          onClick={() => { if (selectable) onSelect(point); }}
+          className={"aria-disabled:opacity-50 relative grid aspect-square min-w-0 place-items-center text-xs outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring " +
             (selected ? "bg-primary font-bold text-primary-foreground" : inside ? "bg-primary/25 text-foreground" : "bg-background text-foreground")}>
           {markers.length ? <span aria-hidden="true" className="flex flex-wrap justify-center leading-none">
             {markers.slice(0, 3).map(({id, position}) => (

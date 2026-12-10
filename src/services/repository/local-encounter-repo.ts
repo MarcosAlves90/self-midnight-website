@@ -2483,6 +2483,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
+    const expectedVersion = input.expectedVersion;
+    const assertBoardVersion = (version: number | undefined) => {
+      if (expectedVersion !== undefined && expectedVersion !== version) {
+        throw new Error("O encontro mudou; selecione a origem novamente.");
+      }
+    };
     const geometry = input.geometry?.shape === "perception" ? structuredClone(input.geometry) : input.geometry;
     const perception = geometry?.shape === "perception" ? geometry : undefined;
     const elevation = geometry && "elevation" in geometry ? geometry.elevation : undefined;
@@ -2500,6 +2506,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (elevation && current.version !== elevation.expectedVersion)
       throw new Error("O encontro mudou; confirme as alturas novamente.");
     const { actorId, session } = this.getCombatActor(current);
+    assertBoardVersion(current.version);
     if (
       !Array.isArray(input.targets) ||
       input.targets.length === 0 ||
@@ -2551,6 +2558,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       ),
     ]);
     const latestVersion = encountersById.get(encounterId)?.version;
+    assertBoardVersion(latestVersion);
     assertPerceptionVersion(latestVersion);
     if (elevation && latestVersion !== current.version)
       throw new Error("O encontro mudou; confirme as alturas novamente.");

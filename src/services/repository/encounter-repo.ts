@@ -847,6 +847,7 @@ export interface EncounterNullifyAreaOptions {
 }
 
 export interface ExecuteEncounterNullifyAreaInput {
+  expectedVersion?: number;
   powerId: string;
   effectId: string;
   geometry?: EncounterNullifyAreaGeometryInput;

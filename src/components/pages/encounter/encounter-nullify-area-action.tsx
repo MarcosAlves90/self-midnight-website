@@ -3,6 +3,8 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
+import { isWithinDistance } from "@/modules/encounter-state/domain/area-geometry";
+import { EncounterAreaOriginBoard } from "./encounter-area-origin-board";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -150,6 +152,7 @@ export function EncounterNullifyAreaAction({
   const [solidBarriers, setSolidBarriers] = useState<Record<string, boolean>>(
     {},
   );
+  const [boardSelection, setBoardSelection] = useState<{ key: string; point: { x: number; y: number } }>();
   const [originX, setOriginX] = useState("");
   const [originY, setOriginY] = useState("");
   const [directionX, setDirectionX] = useState("1");
@@ -212,7 +215,6 @@ export function EncounterNullifyAreaAction({
             ? [next.targets[0].participantId]
             : [];
       });
-      setSelectedEffects({});
       setManualSelection(undefined);
       setOriginX(actorPositionX === undefined ? "" : String(actorPositionX));
       setOriginY(actorPositionY === undefined ? "" : String(actorPositionY));
@@ -313,10 +315,6 @@ export function EncounterNullifyAreaAction({
     perception: "Área de Percepção",
     shapeable: "Área moldável",
   };
-  const burstOrigin = {
-    x: safeInteger(originX),
-    y: safeInteger(originY),
-  };
   const lineDirection = {
     x: safeInteger(directionX),
     y: safeInteger(directionY),
@@ -332,6 +330,18 @@ export function EncounterNullifyAreaAction({
     currentUserId === encounter.adminId &&
     !isRangePerception;
   const elevatedArea = showElevation && useElevation;
+  const boardCenter =
+    !isRangePerception && !elevatedArea && isElevatableAreaShape(areaMode)
+      ? actorPosition
+      : undefined;
+  const boardKey = JSON.stringify([encounter.id, encounter.version, selectedAttackKey, areaMode]);
+  const boardOrigin = boardSelection?.key === boardKey ? boardSelection.point : undefined;
+  const burstOrigin = boardCenter
+    ? { x: boardOrigin?.x ?? null, y: boardOrigin?.y ?? null }
+    : { x: safeInteger(originX), y: safeInteger(originY) };
+  const boardOriginAllowed = (point: { x: number; y: number }) =>
+    boardCenter !== undefined && selectedAttack !== undefined &&
+    isWithinDistance(boardCenter, point, getRangedShortRangeFeet(selectedAttack.rank));
   const shapeableElevated = areaMode === "shapeable" && elevatedArea;
   const actorElevation = safeInteger(actorZ);
   const originElevation = safeInteger(originZ);
@@ -554,6 +564,7 @@ export function EncounterNullifyAreaAction({
       ? manualAvailable
       : availableGeometry[areaMode] &&
         hasGeometryOrigin &&
+        (!boardCenter || (boardOrigin !== undefined && boardOriginAllowed(boardOrigin))) &&
         ((areaMode !== "line" && areaMode !== "cone") || lineDirectionReady) &&
         (areaMode !== "shapeable" || shapeableCellsReady);
   const canSubmit =
@@ -605,6 +616,7 @@ export function EncounterNullifyAreaAction({
         powerId: selectedAttack.powerId,
         effectId: selectedAttack.effectId,
         targets,
+        ...(boardCenter ? { expectedVersion: encounter.version } : {}),
         ...(rangePerception === undefined
           ? {}
           : { perception: rangePerception }),
@@ -1191,6 +1203,29 @@ export function EncounterNullifyAreaAction({
                           ? "O servidor valida a origem percebida e o sentido configurado em qualquer distância; calcula os alvos pelas posições persistidas e pelos bloqueios de ocultação explícitos."
                           : "O servidor valida se a origem está no alcance curto do efeito e calcula os alvos pelas posições persistidas."}
                     </p>
+                    {boardCenter ? (
+                      <div className="space-y-2">
+                        <p className="text-xs text-muted-foreground">
+                          As casas fora do alcance curto ficam indisponíveis.
+                        </p>
+                        <EncounterAreaOriginBoard
+                          key={boardKey}
+                          center={boardCenter}
+                          origin={boardOrigin}
+                          radiusFeet={selectedAttack?.areaRadiusFeet ?? (areaMode === "cloud" ? 15 : 30)}
+                          pieces={selectedTargets.flatMap(({ participantId, label }) => {
+                            const position = encounter.state.participants[participantId]?.position;
+                            return position ? [{ id: participantId, label, position }] : [];
+                          })}
+                          disabled={isExecuting}
+                          isSelectable={boardOriginAllowed}
+                          onSelect={(point) => {
+                            setBoardSelection({ key: boardKey, point });
+                            setActionError(null);
+                          }}
+                        />
+                      </div>
+                    ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
                         <Label htmlFor="encounter-nullify-area-origin-x">
@@ -1229,6 +1264,7 @@ export function EncounterNullifyAreaAction({
                         />
                       </div>
                     </div>
+                    )}
                     {areaMode === "shapeable" && (
                       <div className="space-y-1">
                         <Label htmlFor="encounter-nullify-area-shapeable-cells">
