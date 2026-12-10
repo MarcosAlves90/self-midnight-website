@@ -240,7 +240,7 @@ export function CardActionsMenu({
   return (
     <ContextMenu modal={modal} open={open} onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild disabled={disabled}>{children}</ContextMenuTrigger>
-      {!disabled && (
+      {!disabled && open !== false && (
         <ContextMenuContent className="w-56 p-1.5" onCloseAutoFocus={onCloseAutoFocus}>
           <ActionMenuItems actions={actions} title={title} kind="context" />
         </ContextMenuContent>
@@ -288,9 +288,9 @@ export function CardActionsButton({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus} align="end" className="w-56 p-1.5">
+      {open !== false && <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus} align="end" className="w-56 p-1.5">
         <ActionMenuItems actions={actions} title={menuTitle} kind="dropdown" />
-      </DropdownMenuContent>
+      </DropdownMenuContent>}
     </DropdownMenu>
   );
 }

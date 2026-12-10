@@ -266,9 +266,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent onCloseAutoFocus={menu.onCloseAutoFocus} collisionPadding={8} data-map-control="true">
+        {menu.open && <DropdownMenuContent onCloseAutoFocus={menu.onCloseAutoFocus} collisionPadding={8} data-map-control="true">
           <CanvasObjectMenuContents title={menuTitle} actions={actions} />
-        </DropdownMenuContent>
+        </DropdownMenuContent>}
       </DropdownMenu>
       {moveRequest && <CanvasObjectMoveDialog name={menuTitle.toLowerCase()} move={moveRequest}
         currentVersion={target.revision} close={() => setMoveRequest(undefined)} />}
