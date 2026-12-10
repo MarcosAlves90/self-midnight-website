@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { FlagOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EncounterGmBadge } from "./encounter-gm-badge";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -32,7 +33,7 @@ export function EndTabletopCombat({ started, version, disabled, onEnd, onFocusSc
       {started && <AlertDialogTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="min-h-11 min-w-11 px-2" disabled={disabled}
           title="Encerrar combate" aria-label="Encerrar combate">
-          <FlagOff aria-hidden="true" /> <span className="hidden lg:inline">Encerrar combate</span>
+          <FlagOff aria-hidden="true" /> <span>Encerrar<span className="hidden lg:inline"> combate</span></span> <EncounterGmBadge />
         </Button>
       </AlertDialogTrigger>}
       <AlertDialogContent onCloseAutoFocus={(event) => {

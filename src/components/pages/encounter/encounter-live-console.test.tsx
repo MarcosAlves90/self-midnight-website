@@ -16,7 +16,7 @@ describe("EncounterLiveConsole", () => {
     expect(source).not.toContain("Mapas salvos");
     expect(source).not.toContain("Mapas e sessão");
     expect(source).not.toContain("onDuplicateMap");
-    expect(source).toContain('aria-label="Sessão da mesa"');
+    expect(source).toContain('<SheetTitle>Sessão da mesa</SheetTitle>');
   });
 
   it("keeps the map primary and mounts action surfaces on demand", () => {

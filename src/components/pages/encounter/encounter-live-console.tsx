@@ -1,6 +1,7 @@
 "use client";
 
 import styles from "./encounter-tabletop.module.css";
+import { EncounterDockPanel } from "./encounter-dock-panel";
 
 import { EndTabletopCombat } from "./end-tabletop-combat";
 import { combatRoundNumber } from "@/modules/encounter-state/domain/combat-round";
@@ -95,7 +96,8 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Bell, Car, Flag, Layers, UserPlus, Wrench } from "lucide-react";
+import { Bell, Car, ChevronDown, Flag, Layers, Package, PanelTop, Shapes, SlidersHorizontal, Users, Wrench } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -803,7 +805,31 @@ export function EncounterLiveConsole({
   mapsButtonRef,
   onViewTableList,
 }: EncounterLiveConsoleProps) {
-  const [sessionOpen, setSessionOpen] = useState(false);
+  const [dockPanel, setDockPanel] = useState<"roster" | "inventory" | "session" | "tools" | "map" | null>(null);
+  const sessionOpen = dockPanel === "session";
+  const sceneMenuRef = useRef<HTMLButtonElement>(null);
+  const panelsMenuRef = useRef<HTMLButtonElement>(null);
+  const menuHandoff = useRef<(() => void) | null>(null);
+  const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
+  const handoffMenu = (openPanel: () => void) => {
+    menuHandoff.current = openPanel;
+  };
+  const onMenuClose = (event: Event) => {
+    const openPanel = menuHandoff.current;
+    if (!openPanel) return;
+    menuHandoff.current = null;
+    event.preventDefault();
+    // The menu releases its keyboard/dismissal scope before the new panel takes focus.
+    openPanel();
+  };
+  const closeDockPanel = () => {
+    setDockPanel(null);
+    panelsMenuRef.current?.focus();
+  };
+  const restoreToolbarFocus = (event: Event, trigger: HTMLButtonElement | null) => {
+    event.preventDefault();
+    trigger?.focus();
+  };
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [initiativeDraft, setInitiativeDraft] = useState(EMPTY_INITIATIVE_DRAFT);
   const [cloudReview, setCloudReview] = useState<{ version: number; schedules: readonly CloudAreaSchedule[] } | null>(null);
@@ -1285,64 +1311,92 @@ export function EncounterLiveConsole({
           )}
         </div>
         <div className={styles.sessionControls} role="group" aria-label="Controles da mesa">
-            {onViewTableList && <Button type="button" variant="ghost" className={styles.dockButton}
-              onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
-              <Layers aria-hidden="true" /><span className={styles.dockLabel}>Todas as mesas</span>
-            </Button>}
-            {tabletopRoster && (
-                <Sheet>
-                  <SheetTrigger asChild>
-                    <Button
-                      type="button"
-                      variant={canPrepareCombat ? "ghost" : "default"}
-                      className={styles.dockButton}
-                      title="Adicionar personagem"
-                      aria-label="Adicionar personagem"
-                    >
-                      <UserPlus aria-hidden="true" />
-                      <span className="whitespace-nowrap">Adicionar<span className="hidden lg:inline"> personagem</span></span>
-                    </Button>
-                  </SheetTrigger>
-                  <SheetContent side="right" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg">
-                    <SheetHeader>
-                      <SheetTitle>Adicionar personagem</SheetTitle>
-                      <SheetDescription>Escolha uma ficha para colocar na mesa.</SheetDescription>
-                    </SheetHeader>
-                    <div className="px-4 pb-6">{tabletopRoster}</div>
-                  </SheetContent>
-                </Sheet>
-              )}
-            {tabletopInventory && <Sheet>
-              <SheetTrigger asChild>
-                <Button type="button" variant="ghost" className={styles.dockButton} aria-label="Itens da mesa">
-                  <span>Itens</span>
+          {onViewTableList && (
+            <div className={styles.controlGroup}>
+              <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
+                onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
+                <Layers aria-hidden="true" /><span>Mesas</span>
+              </Button>
+            </div>
+          )}
+          {(tabletopRoster || tabletopInventory || hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
+            <div className={styles.controlGroup}>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button ref={sceneMenuRef} type="button" variant="ghost" className={styles.dockButton}>
+                    <Shapes aria-hidden="true" /> <span>Cena</span> <ChevronDown aria-hidden="true" className="size-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+                  className="data-[state=closed]:animate-none">
+                  {tabletopRoster && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("roster"))}>
+                    <Users aria-hidden="true" /> Participantes e fichas
+                  </DropdownMenuItem>}
+                  {tabletopInventory && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("inventory"))}>
+                    <Package aria-hidden="true" /> Itens da mesa
+                  </DropdownMenuItem>}
+                  {(hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
+                    <DropdownMenuItem className="min-h-11" disabled={isApplying} onSelect={() => handoffMenu(() => {
+                      actionReturnRef.current = sceneMenuRef.current;
+                      setActionTargetId(undefined);
+                      setActionTurn(undefined);
+                      setOpenAction("vehicle-tools");
+                    })}>
+                      <Car aria-hidden="true" /> Veículos
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+          <div className={styles.controlGroup}>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button ref={panelsMenuRef} type="button" variant="ghost" className={styles.dockButton}>
+                  <PanelTop aria-hidden="true" /> <span>Painéis</span> <ChevronDown aria-hidden="true" className="size-3" />
                 </Button>
-              </SheetTrigger>
-              <SheetContent side="right" closeLabel="Fechar itens" className="w-full overflow-y-auto sm:max-w-lg">
-                <SheetHeader>
-                  <SheetTitle>Itens da mesa</SheetTitle>
-                  <SheetDescription>Ofereça ou receba itens da história.</SheetDescription>
-                </SheetHeader>
-                <div className="px-4 pb-6">{tabletopInventory}</div>
-              </SheetContent>
-            </Sheet>}
-            <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  ref={mapsButtonRef}
-                  type="button"
-                  variant="ghost"
-                  className={styles.dockButton}
-                  title="Sessão da mesa"
-                  aria-label="Sessão da mesa"
-                >
-                  <Layers aria-hidden="true" />
-                  <span className={styles.dockLabel}>Sessão</span>
-                </Button>
-              </SheetTrigger>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+                    className="data-[state=closed]:animate-none">
+                <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("session"))}>
+                  <Layers aria-hidden="true" /> Sessão da mesa
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("tools"))}>
+                  <Wrench aria-hidden="true" /> Ferramentas
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("map"))}>
+                  <SlidersHorizontal aria-hidden="true" /> Ajustes do mapa
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {tabletopRoster && <Sheet open={dockPanel === "roster"} onOpenChange={(open) => setDockPanel(open ? "roster" : null)}>
+          <SheetContent side="right" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg"
+            onCloseAutoFocus={(event) => restoreToolbarFocus(event, sceneMenuRef.current)}>
+            <SheetHeader>
+              <SheetTitle>Participantes e fichas</SheetTitle>
+              <SheetDescription>Gerencie quem participa da mesa e as fichas disponíveis para jogar.</SheetDescription>
+            </SheetHeader>
+            <div className="px-4 pb-6">{tabletopRoster}</div>
+          </SheetContent>
+        </Sheet>}
+        {tabletopInventory && <Sheet open={dockPanel === "inventory"} onOpenChange={(open) => setDockPanel(open ? "inventory" : null)}>
+          <SheetContent side="right" closeLabel="Fechar itens" className="w-full overflow-y-auto sm:max-w-lg"
+            onCloseAutoFocus={(event) => restoreToolbarFocus(event, sceneMenuRef.current)}>
+            <SheetHeader>
+              <SheetTitle>Itens da mesa</SheetTitle>
+              <SheetDescription>Ofereça ou receba itens da história.</SheetDescription>
+            </SheetHeader>
+            <div className="px-4 pb-6">{tabletopInventory}</div>
+          </SheetContent>
+        </Sheet>}
+        <Sheet open={sessionOpen} onOpenChange={(open) => setDockPanel(open ? "session" : null)}>
               <SheetContent
                 side="right"
                 closeLabel="Fechar sessão da mesa"
+                onCloseAutoFocus={(event) => restoreToolbarFocus(event, panelsMenuRef.current)}
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
                 <SheetHeader className="pr-14">
@@ -1489,31 +1543,12 @@ export function EncounterLiveConsole({
                 </div>
               </SheetContent>
             </Sheet>
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={styles.dockButton}
-                  title="Ferramentas"
-                  aria-label="Ferramentas"
-                >
-                  <Wrench aria-hidden="true" />
-                  <span className={styles.dockLabel}>Ferramentas</span>
-                </Button>
-              </SheetTrigger>
-              <SheetContent
-                side="right"
-                closeLabel="Fechar ferramentas"
-                className="w-full max-w-full overflow-y-auto sm:max-w-lg"
-              >
-                <SheetHeader className="pr-14">
-                  <SheetTitle>Ferramentas do encontro</SheetTitle>
-                  <SheetDescription>
-                    Consulte regras, recursos e registros sem sair do mapa.
-                  </SheetDescription>
-                </SheetHeader>
-                <div className="space-y-3 px-4 pb-6">
+            <EncounterDockPanel placement={{ slot: panelDock, open: dockPanel === "tools", close: closeDockPanel }}
+              title="Ferramentas do encontro" closeLabel="Fechar ferramentas" role="dialog">
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                Consulte regras, recursos e registros sem sair do mapa.
+              </p>
+              <div className="space-y-3 px-3 pb-3">
                   <EncounterToolGroup title="Condições e recursos">
                     {movementAndProtection}
                     {isEncounterGm && onLoadNaturalDamageRecoveryOptions && onExecuteNaturalDamageRecovery && (
@@ -1676,30 +1711,8 @@ export function EncounterLiveConsole({
                       {heroPointHistory}
                     </EncounterToolGroup>
                   )}
-                </div>
-              </SheetContent>
-            </Sheet>
-            {(hasAlternateVehicleDeployments ||
-              hasEncounterVehicleParticipants) && (
-              <Button
-                type="button"
-                variant="ghost"
-                className={styles.dockButton}
-                disabled={isApplying}
-                title="Veículos"
-                aria-label="Veículos"
-                onClick={(event) => {
-                  actionReturnRef.current = event.currentTarget;
-                  setActionTargetId(undefined);
-                  setActionTurn(undefined);
-                  setOpenAction("vehicle-tools");
-                }}
-              >
-                <Car aria-hidden="true" />
-                <span className={styles.dockLabel}>Veículos</span>
-              </Button>
-            )}
-        </div>
+              </div>
+            </EncounterDockPanel>
         {encounter.state.started && actor && (
           <p role="status" className="sr-only">
             {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${combatRoundNumber(encounter.state)}`}. Vez de {actor.label}.
@@ -1709,9 +1722,12 @@ export function EncounterLiveConsole({
               <Sheet open={preparationOpen && !combatStarted} onOpenChange={setPreparationOpen}>
               {!combatStarted && canPrepareCombat && (
                 <SheetTrigger asChild>
-                  <Button type="button" className="min-h-11 whitespace-normal" variant={isAdministrator ? "default" : "ghost"}>
+                  <Button type="button" data-primary-turn-control={isAdministrator || undefined}
+                    className="pointer-events-auto min-h-11 whitespace-normal" variant={isAdministrator ? "default" : "ghost"}
+                    aria-label={isAdministrator ? "Preparar combate" : "Ver iniciativa"}>
                     <Flag aria-hidden="true" />
                     {isAdministrator ? "Preparar combate" : "Ver iniciativa"}
+                    {isAdministrator && <EncounterGmBadge className="border-current text-current" />}
                   </Button>
                 </SheetTrigger>
               )}
@@ -1948,6 +1964,7 @@ export function EncounterLiveConsole({
         {error && !sessionOpen && !preparationOpen && (
           <div className={styles.dockError}><EncounterActionError message={error} /></div>
         )}
+        <div ref={setPanelDock} className={styles.panelDock} />
       </div>
         <section
           ref={mapSectionRef}
@@ -1958,6 +1975,7 @@ export function EncounterLiveConsole({
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
             underFloatingControls
+            settingsDock={{ slot: panelDock, open: dockPanel === "map", close: closeDockPanel }}
             key={encounter.id}
             encounter={encounter}
             currentUserId={currentUserId}
