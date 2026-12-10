@@ -881,7 +881,7 @@ export function EncounterSpatialPosition({
     pickerFocus.current = current.kind === "participant" ? current.element :
       current.element.querySelector<HTMLElement>('button[aria-label^="Opções da"], button[aria-label^="Ações de"]') ?? null;
     setCanvasPicker(undefined);
-    if (settingsDock?.open) settingsDock.toggle();
+    if (settingsDock?.open) settingsDock.close();
     return true;
   }
 
