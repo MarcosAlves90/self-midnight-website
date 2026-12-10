@@ -130,7 +130,7 @@ it("never substitutes a different eligible target when the selected target is mi
 });
 
 it("hides target attacks and stops an open attack after a synchronized stun", async () => {
-  const ready = { ...fixture(), tabletop: true };
+  const ready: EncounterDocument = { ...fixture(), tabletop: true };
   const onExecute = vi.fn();
   const onOpenAction = vi.fn();
   const stunned = { ...ready, version: 4,
