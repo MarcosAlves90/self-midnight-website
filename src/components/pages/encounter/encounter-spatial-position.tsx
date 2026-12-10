@@ -1,6 +1,6 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
@@ -883,8 +883,7 @@ export function EncounterSpatialPosition({
   const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
   const artStrokesData = useMapArt<{ strokes: MapArtStroke[] }>(encounter.id, "drawing", !!mapArt);
 
-  function canvasInventory(viewport: HTMLElement): CanvasListedEntry[] {
-    const mounted = canvasMountedEntries(viewport);
+  function canvasInventory(mounted: CanvasMountedEntry[]): CanvasListedEntry[] {
     const entries = new Map(mounted.map(({ kind, id, label }) => [kind + ":" + id, { kind, id, label } as CanvasListedEntry]));
     function add(kind: CanvasListedEntry["kind"], id: string, label: string, location: CanvasListedEntry["location"]) {
       const key = kind + ":" + id;
@@ -901,9 +900,10 @@ export function EncounterSpatialPosition({
     };
     for (const participant of remoteVehicleParticipants) if (participant.vehiclePosition)
       add("remote-vehicle", participant.id, participant.vehicleLabel ?? "Veículo remoto de " + participant.label, atCell(participant.vehiclePosition));
+    const assetLabels = new Map(sceneAssets?.library.map(({ id, label }) => [id, label]));
     for (const marker of sceneAssets?.markers ?? [])
       add("marker", marker.id, marker.kind === "note" ? marker.text || "Anotação" :
-        (sceneAssets?.library.find(({ id }) => id === marker.assetId)?.label ?? "Montaria"), atCell(marker.position));
+        (assetLabels.get(marker.assetId) ?? "Montaria"), atCell(marker.position));
     for (const art of artImages(artImagesData)) {
       const { x, y, width, height } = imageFrame(art);
       add("image", art.id, "Imagem no mapa", { column: x + width / 2, row: y + height / 2 });
@@ -918,16 +918,17 @@ export function EncounterSpatialPosition({
   function openCanvasPicker(trigger: HTMLElement) {
     if (!canSelectMapArt || artPointerOwnership.hasOwner() || tokenDragRef.current || !viewportRef.current) return;
     pickerFocus.current = trigger;
-    setCanvasPicker({ tableId: encounter.id, entries: canvasInventory(viewportRef.current) });
+    setCanvasPicker({ tableId: encounter.id, entries: canvasInventory(canvasMountedEntries(viewportRef.current)) });
   }
 
   function chooseCanvasObject(entry: CanvasListedEntry) {
     const viewport = viewportRef.current;
     if (!canSelectMapArt || canvasPicker?.tableId !== encounter.id || !viewport || artPointerOwnership.hasOwner()) return false;
     const matches = ({ kind, id }: CanvasListedEntry) => kind === entry.kind && id === entry.id;
-    const current = canvasInventory(viewport).find(matches);
+    const mountedEntries = canvasMountedEntries(viewport);
+    const current = canvasInventory(mountedEntries).find(matches);
     if (!current) return false;
-    const mounted = canvasMountedEntries(viewport).find(matches);
+    const mounted = mountedEntries.find(matches);
     if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
     else setSelectedArt({ table: encounter.id, key: current.kind + ":" + current.id });
     if (current.location) {
