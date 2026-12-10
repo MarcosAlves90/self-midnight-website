@@ -74,6 +74,7 @@ import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { applyEncounterPageEvent } from "./encounter-event-application";
+import { acceptTabletopCommit, reconcileTabletopSnapshot } from "./tabletop-live-state";
 import type { TablePieceSource } from "./table-piece-tray";
 import { listTabletopAccounts, listTabletopAccountSheets } from "@/lib/tabletop-account-client";
 import { EncounterLiveConsole } from "./encounter-live-console";
@@ -88,7 +89,16 @@ import { EncounterInvention } from "./encounter-invention";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
 export function EncounterPage({ initialTableId }: { initialTableId?: string } = {}) {
-  const { user, isAdmin, loading: authLoading } = useAuth();
+  const identity = useAuth();
+  return <EncounterPageForIdentity key={JSON.stringify([identity.user?.uid, identity.isAdmin])}
+    initialTableId={initialTableId} identity={identity} />;
+}
+
+function EncounterPageForIdentity({ initialTableId, identity }: {
+  initialTableId?: string;
+  identity: ReturnType<typeof useAuth>;
+}) {
+  const { user, isAdmin, loading: authLoading } = identity;
   const [encounters, setEncounters] = useState<EncounterDocument[]>([]);
   const [subscriptionStatus, setSubscriptionStatus] = useState<
     "loading" | "ready" | "error"
@@ -104,6 +114,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const mapsButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterMapChange = useRef<string | null>(null);
+  const removedTables = useRef(new Set<string>());
 
   const repository = useMemo(
     () => (user ? new LazyEncounterRepository(user.uid, isAdmin) : null),
@@ -117,7 +128,8 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     const unsubscribe = repository.onAvailableEncounters(
       (nextEncounters) => {
         if (!subscribed) return;
-        setEncounters(nextEncounters.filter((encounter) => encounter.tabletop === true));
+        const snapshot = nextEncounters.filter(({ id }) => !removedTables.current.has(id));
+        setEncounters((current) => reconcileTabletopSnapshot(current, snapshot));
         setLoadedUserId(user.uid);
         setSubscriptionStatus("ready");
         setError(null);
@@ -221,6 +233,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
   const removeTable = async (id: string, expectedVersion: number) => {
     if (!repository || !isAdmin) throw new Error("Somente o mestre pode excluir mesas.");
     await repository.updateTabletop(id, { type: "remove-table", expectedVersion });
+    removedTables.current.add(id);
     setEncounters((current) => current.filter((table) => table.id !== id));
     queueMicrotask(() => listHeadingRef.current?.focus());
   };
@@ -280,7 +293,8 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
                 userId: candidate.userId, characterId: candidate.characterId, position, expectedVersion }
               : null;
         if (!command) throw new Error("A ficha n\u00e3o est\u00e1 mais dispon\u00edvel.");
-        await repository.updateTabletop(tabletopId, command);
+        const committed = await repository.updateTabletop(tabletopId, command);
+        setEncounters((current) => acceptTabletopCommit(current, committed));
       },
     };
   }, [repository, tabletopId, user, isAdmin, loadOwnTabletopCharacters, loadTabletopSheetOffers]);

@@ -648,6 +648,7 @@ export function EncounterSpatialPosition({
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
   const [placingBusy, setPlacingBusy] = useState(false);
+  const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
   const panRef = useRef<{
     pointerId: number;
@@ -840,11 +841,22 @@ export function EncounterSpatialPosition({
   const knownFootprint = placingPiece !== undefined && Object.hasOwn(encounter.state.participants, placingPiece.id);
   const destinationStatus = placementCell && placingPiece ? getPieceDestinationStatus(knownFootprint, previewError) : undefined;
 
-  function clearPiecePlacement() {
+  function clearPiecePlacement(restoreFocus = false) {
+    const previousFocus = document.activeElement;
     setPlacingPiece(undefined);
     setPlacementCell(undefined);
     setPlacementError(undefined);
-    requestAnimationFrame(() => trayReturnRef.current?.focus());
+    if (restoreFocus || previousFocus === viewportRef.current) requestAnimationFrame(() => {
+      if (document.activeElement === previousFocus || document.activeElement === document.body) {
+        trayReturnRef.current?.focus();
+      }
+    });
+  }
+
+  function cancelPiecePlacement() {
+    if (placementPending.current) return;
+    setPlacementFeedback(undefined);
+    clearPiecePlacement(true);
   }
 
   function selectTablePiece(piece: TablePiece) {
@@ -853,6 +865,7 @@ export function EncounterSpatialPosition({
     const initial = rect && getPointerCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (!initial) return;
     setPlacingPiece({ ...piece, expectedVersion: encounter.version });
+    setPlacementFeedback(undefined);
     setPlacementCell(initial);
     setPlacementError(undefined);
     viewportRef.current?.focus();
@@ -864,6 +877,7 @@ export function EncounterSpatialPosition({
     const position = { x: column * MAP_CELL_FEET, y: row * MAP_CELL_FEET };
     if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
         row < visibleMap.firstRow || row > visibleMap.lastRow || !isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) return;
+    setPlacementFeedback(undefined);
     if (expectedVersion !== encounter.version) {
       setPlacementError("A mesa mudou. Selecione a peça novamente.");
       return;
@@ -876,8 +890,13 @@ export function EncounterSpatialPosition({
     placementPending.current = true;
     setPlacingBusy(true);
     setPlacementError(undefined);
-    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(clearPiecePlacement, (error: unknown) => {
-      setPlacementError(error instanceof Error ? error.message : "N\u00e3o foi poss\u00edvel posicionar a pe\u00e7a.");
+    setPlacementFeedback("Posicionando peça…");
+    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(() => {
+      clearPiecePlacement();
+      setPlacementFeedback("Peça posicionada.");
+    }, (error: unknown) => {
+      setPlacementFeedback(undefined);
+      setPlacementError(error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
     }).finally(() => {
       placementPending.current = false;
       setPlacingBusy(false);
@@ -1084,12 +1103,13 @@ export function EncounterSpatialPosition({
     )
       return;
     if (placingPiece && placementCell) {
-      if (event.key === "Escape") { event.preventDefault(); clearPiecePlacement(); return; }
+      if (event.key === "Escape") { event.preventDefault(); cancelPiecePlacement(); return; }
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         submitPiecePlacement(placingPiece.id, placementCell);
         return;
       }
+      if (placementPending.current) return;
       const offsets: Record<string, readonly [number, number]> = {
         ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
       };
@@ -1719,7 +1739,9 @@ export function EncounterSpatialPosition({
             ", linha " + placementCell.row + ". " : undefined}
           destinationStatus={destinationStatus}
           error={placementError}
-          onCancel={clearPiecePlacement}
+          placementFeedback={placementFeedback}
+          placingBusy={placingBusy}
+          onCancel={cancelPiecePlacement}
           disabled={isApplying || placingBusy}
         />
         <div
