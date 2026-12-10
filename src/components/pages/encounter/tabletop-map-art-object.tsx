@@ -54,10 +54,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   async function save(command: MapArtCommand) {
     if (request.current) return;
     request.current = true;
+    const focusAfterDelete = trigger.current?.closest<HTMLElement>("[data-map-viewport]");
     setBusy(true);
     setError(undefined);
     try {
       await requestMapArt(tableId, command);
+      if (command.type === "delete-object") focusAfterDelete?.focus({ preventScroll: true });
       setConfirm(false);
     } catch (cause) {
       setPreview(undefined);
@@ -179,7 +181,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       <AlertDialog open={confirm} onOpenChange={(open) => { if (!busy) setConfirm(open); }}>
         <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
           event.preventDefault();
-          trigger.current?.focus();
+          const fallback = document.querySelector<HTMLElement>("[data-map-viewport]");
+          const focusTarget = trigger.current?.isConnected && !trigger.current.disabled ? trigger.current : fallback;
+          focusTarget?.focus({ preventScroll: true });
         }}>
           <AlertDialogTitle>Remover {label}?</AlertDialogTitle>
           <AlertDialogDescription>Este elemento deixará de aparecer para todos na mesa.</AlertDialogDescription>

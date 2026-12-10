@@ -1644,7 +1644,15 @@ export function EncounterSpatialPosition({
         aria-describedby="encounter-map-keyboard"
         data-map-viewport="true"
         tabIndex={0}
-        onKeyDown={handleMapKeyDown}
+        onKeyDown={(event) => {
+          if (mapArt?.tool === "edit" && event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault();
+            setSelectedArt(undefined);
+            mapArt.stopTool();
+            return;
+          }
+          handleMapKeyDown(event);
+        }}
         onPointerDown={handlePointerDown}
         onClick={(event) => {
           if (!placingPiece || isMapInteractionTarget(event.target)) return;
