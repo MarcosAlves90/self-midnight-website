@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type DragEventHandle
 import { ChevronDown, ChevronUp, Layers3, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { TabletopAccount, TabletopAccountDirectory } from "@/lib/tabletop-account-contract";
+import { TabletopAccountPicker } from "./tabletop-account-picker";
 
 const desktopQuery = "(min-width: 640px)";
 function subscribeViewport(onChange: () => void) {
@@ -39,7 +41,10 @@ export function getPieceDestinationStatus(knownFootprint: boolean, error?: strin
 
 export interface TablePieceSource {
   load: () => Promise<readonly TablePiece[]>;
-  lookupAccount?: (email: string) => Promise<{ owner: string; pieces: readonly TablePiece[] }>;
+  accounts?: {
+    list: (name: string, cursor?: string) => Promise<TabletopAccountDirectory>;
+    loadSheets: (account: TabletopAccount) => Promise<{ owner: string; pieces: readonly TablePiece[] }>;
+  };
   place: (pieceId: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => Promise<void>;
 }
 
@@ -75,9 +80,8 @@ export function TablePieceTray({
     );
     return () => { current = false; };
   }, [source, isVisible, revision, attempt]);
-  const [accountEmail, setAccountEmail] = useState("");
-  const [accountResult, setAccountResult] = useState<{ source: TablePieceSource; owner: string; pieces: readonly TablePiece[] }>();
-  const [accountProgress, setAccountProgress] = useState<{ source: TablePieceSource; phase: "loading" | "error"; message?: string }>();
+  const [accountResult, setAccountResult] = useState<{ source: TablePieceSource; id: string; owner: string; pieces: readonly TablePiece[] }>();
+  const [accountProgress, setAccountProgress] = useState<{ source: TablePieceSource; id: string; phase: "loading" | "error"; message?: string }>();
   const currentProgress = source && accountProgress?.source === source ? accountProgress : undefined;
   const accountBusy = currentProgress?.phase === "loading";
   const request = useRef(0);
@@ -88,20 +92,20 @@ export function TablePieceTray({
     setAccountResult(undefined);
     setAccountProgress(undefined);
   };
-  const lookupAccount = async () => {
-    if (!source?.lookupAccount) return;
+  const loadAccount = async (account: TabletopAccount) => {
+    if (!source?.accounts) return;
     resetAccount();
     const sequence = request.current;
-    setAccountProgress({ source, phase: "loading" });
+    setAccountProgress({ source, id: account.userId, phase: "loading" });
     try {
-      const response = await source.lookupAccount(accountEmail.trim());
+      const response = await source.accounts.loadSheets(account);
       if (request.current === sequence) {
-        setAccountResult({ source, ...response });
+        setAccountResult({ source, id: account.userId, ...response });
         setAccountProgress(undefined);
       }
     } catch (cause) {
       if (request.current === sequence) setAccountProgress({
-        source, phase: "error", message: cause instanceof Error ? cause.message : "Não foi possível buscar a conta.",
+        source, id: account.userId, phase: "error", message: cause instanceof Error ? cause.message : "Não foi possível buscar as fichas.",
       });
     }
   };
@@ -152,23 +156,19 @@ export function TablePieceTray({
       <div id="table-pieces-body" className={display + " max-h-[35svh] space-y-2 overflow-auto px-2 pb-2"}>
         {currentMode === "expanded" && <Input aria-label="Buscar peças" placeholder="Buscar peças" value={query}
           onChange={(event) => setQuery(event.target.value)} />}
-        {currentMode === "expanded" && source?.lookupAccount && (
+        {currentMode === "expanded" && source?.accounts && (
           <div className="space-y-1.5 rounded-md border border-border p-2">
-            <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void lookupAccount(); }}>
-              <label className="min-w-0 flex-1 basis-40 space-y-1 text-xs">
-                <span>Fichas de outra conta</span>
-                <Input type="email" placeholder="E-mail da conta" autoComplete="off" required value={accountEmail}
-                  onChange={(event) => { setAccountEmail(event.target.value); resetAccount(); }} />
-              </label>
-              <Button type="submit" variant="secondary" className="min-h-11" disabled={accountBusy || disabled}>Buscar conta</Button>
-            </form>
+            <p className="text-xs font-medium">Fichas de outra conta</p>
+            <TabletopAccountPicker load={source.accounts.list} selectedId={currentProgress?.id ?? activeAccount?.id}
+              disabled={disabled} onSelect={(account) => { void loadAccount(account); }}
+              onEdit={resetAccount} onSearch={resetAccount} />
             {accountBusy && <p role="status" className="text-xs">Buscando fichas da conta.</p>}
             {currentProgress?.phase === "error" && <p role="alert" className="text-xs text-red-300">{currentProgress.message}</p>}
             {activeAccount && <div className="flex flex-wrap items-center justify-between gap-1">
               <p role="status" className="text-xs text-muted-foreground break-all">
                 {activeAccount.pieces.length ? "Fichas de " + activeAccount.owner : "Nenhuma ficha disponível para " + activeAccount.owner}
               </p>
-              <Button type="button" variant="ghost" className="min-h-11" onClick={() => { resetAccount(); setAccountEmail(""); }}>Limpar conta</Button>
+              <Button type="button" variant="ghost" className="min-h-11" onClick={resetAccount}>Limpar conta</Button>
             </div>}
           </div>
         )}

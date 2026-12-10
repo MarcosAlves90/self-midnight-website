@@ -1,6 +1,6 @@
 "use client";
 import { getAuth } from "firebase/auth";
-import type { TabletopAccount, TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "./tabletop-account-contract";
+import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "./tabletop-account-contract";
 
 async function request<T>(encounterId: string, payload: Record<string, string>): Promise<T> {
   const token = await getAuth().currentUser?.getIdToken();
@@ -19,9 +19,6 @@ export function listTabletopAccounts(encounterId: string, query: string, cursor?
   return request<TabletopAccountDirectory>(encounterId, { action: "directory", query, ...(cursor ? { cursor } : {}) });
 }
 
-export async function findTabletopAccount(encounterId: string, email: string) {
-  return (await request<{ account: TabletopAccount }>(encounterId, { action: "find", email })).account;
-}
 export async function listTabletopAccountSheets(encounterId: string, userId: string) {
   return (await request<{ sheets: TabletopAccountSheet[] }>(encounterId, { action: "sheets", userId })).sheets;
 }
