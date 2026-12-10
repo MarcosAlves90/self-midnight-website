@@ -395,6 +395,7 @@ function EncounterToken({
   onWakeHearing,
   onRemovePiece,
   onMovePiece,
+  lockedByCreate,
   onChoosePerspective,
   perspectiveLabel,
   isPerspective,
@@ -425,6 +426,7 @@ function EncounterToken({
   onWakeHearing?: () => void;
   onRemovePiece?: () => void;
   onMovePiece?: () => void;
+  lockedByCreate?: boolean;
   onChoosePerspective?: () => void;
   perspectiveLabel?: string;
   isPerspective: boolean;
@@ -472,9 +474,10 @@ function EncounterToken({
       id: "hero-point-recovery", label: "Recuperar com ponto heroico", icon: HeartPulse,
       onSelect: () => onOpenAction("hero-point-recovery"),
     }] : []),
-    ...(canUseGmTools || onWakeHearing ? [{
+    ...(canUseGmTools || onWakeHearing || (lockedByCreate && !tray) ? [{
       id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
       submenu: [
+        ...(lockedByCreate && !tray ? [{ id: "fixed-created-piece", label: "Peça fixa pelo efeito Criar", icon: Shield, disabled: true }] : []),
         ...(canUseGmTools ? [{ id: "hero-point-grant", label: "Conceder ponto heroico", badge: "Só GM", icon: Shield,
           onSelect: () => onOpenAction("hero-point-grant") },
         { id: "complication", label: "Registrar complicação ou lesão", badge: "Só GM", icon: Shield,
@@ -1634,6 +1637,7 @@ export function EncounterSpatialPosition({
       isSelected: selectedId === participant.id,
       isApplying,
       canDrag: isGm && !isCreatedObjectParticipant(encounter.state, participant.id),
+      lockedByCreate: isGm && isCreatedObjectParticipant(encounter.state, participant.id),
       isOwn: isOwn(participant),
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
