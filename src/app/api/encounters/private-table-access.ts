@@ -37,6 +37,7 @@ export async function allowsTableAccess(
 ): Promise<boolean> {
   if (table?.tabletop !== true) return true;
   if (table.hiddenFromOtherAdmins !== true) {
+    if (process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true") return true;
     if (Array.isArray(table.participantUserIds) && table.participantUserIds.includes(actor.uid)) return true;
     if (actor.isAdministrator !== undefined) return actor.isAdministrator;
     const resolve = async (tx: Transaction) => {

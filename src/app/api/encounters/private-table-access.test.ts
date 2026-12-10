@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const eligibility = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tabletop-account-access", () => ({
@@ -21,6 +21,7 @@ const hidden = {
 };
 
 describe("private tabletop operation guard", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
     eligibility.mockReset();
   });
@@ -32,6 +33,7 @@ describe("private tabletop operation guard", () => {
   });
 
   it("requires a membership row on a shared table unless the requester is an admin", async () => {
+    vi.stubEnv("MIDNIGHT_PRIVATE_TABLES_ENABLED", "true");
     const table = { tabletop: true, participantUserIds: ["player"] };
     const denied = () => new Error("unavailable");
     await expect(assertTableAccess(db, transaction, table, { uid: "outsider", isAdministrator: false }, denied)).rejects.toThrow("unavailable");

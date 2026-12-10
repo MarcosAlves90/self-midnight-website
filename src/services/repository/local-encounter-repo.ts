@@ -456,7 +456,9 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   private readEncounter(encounterId: string): EncounterDocument | undefined {
     const document = encountersById.get(encounterId);
-    if (document?.tabletop && !availableLocalTable(document, this.userId, this.isAdministrator)) return undefined;
+    if (document?.tabletop &&
+      (document.hiddenFromOtherAdmins || process.env.NEXT_PUBLIC_MIDNIGHT_PRIVATE_TABLES_ENABLED === "true") &&
+      !availableLocalTable(document, this.userId, this.isAdministrator)) return undefined;
     return document;
   }
 
