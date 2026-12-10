@@ -958,7 +958,7 @@ export function EncounterSpatialPosition({
   }
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (activeMapTool || placingPiece || !event.isPrimary || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
