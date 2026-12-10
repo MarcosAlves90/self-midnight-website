@@ -263,6 +263,16 @@
     min-height: 16rem;
   }
 
+  /* On short screens the expanded library is a temporary surface. Do not put
+     scene controls (including focusable buttons) on top of its scrolling area. */
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) .sceneRail > :not(.dockError) {
+    visibility: hidden;
+  }
+
+  .piecesDock[data-tray-mode="expanded"] > [id="table-pieces-body"] {
+    max-height: clamp(2.75rem, calc(100svh - 14.5rem), 35svh);
+  }
+
   .activityPanel {
     max-height: min(45dvh, 20rem);
   }

@@ -139,6 +139,7 @@ export function TablePieceTray({
   placingBusy?: boolean;
   onCancel: () => void;
 }) {
+  const trayDisclosure = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"auto" | "closed" | "compact" | "expanded">("auto");
   const desktop = useSyncExternalStore(subscribeViewport, getDesktopViewport, getServerViewport);
   const currentMode = mode === "auto" ? (desktop ? "compact" : "closed") : mode;
@@ -200,6 +201,13 @@ export function TablePieceTray({
   };
   return (
     <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={currentMode}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || currentMode !== "expanded") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setMode("compact");
+        trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      }}
       className={"pointer-events-auto absolute z-30 rounded-md border border-border bg-slate-950/95 shadow-xl " +
         (docked ? styles.piecesDock : "inset-x-3 bottom-[4.75rem] max-w-[36rem] sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]")}>
       <div role="status" aria-live="polite" aria-atomic="true">
@@ -207,7 +215,7 @@ export function TablePieceTray({
         {(placementFeedback || (!placingBusy && destinationStatus)) &&
           <p className="px-3 pt-2 text-xs text-muted-foreground">{placementFeedback || destinationStatus}</p>}
       </div>
-      <div className="flex items-center justify-between gap-2 p-1">
+      <div ref={trayDisclosure} className="flex items-center justify-between gap-2 p-1">
         <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 gap-2 text-left" disabled={!!selected}
           aria-controls="table-pieces-body"
           aria-expanded={currentMode !== "closed"}
