@@ -94,4 +94,3 @@ describe("table-local assets", () => {
     expect(() => parseTabletopCommand(command)).toThrow("inválida");
   });
 });
-

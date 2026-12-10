@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import { Box, NotebookPen, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -15,12 +15,16 @@ const MATERIAL_LABELS = {
   stone: "Pedra", iron: "Ferro", "reinforced-concrete": "Concreto armado", steel: "Aço", titanium: "Titânio",
 } satisfies Record<Extract<SceneAssetDraft, { kind: "object" }>["material"], string>;
 
-const NOTE_PRESENTATION: Record<NoteColor, { name: string; classes: string }> = {
-  yellow: { name: "Amarelo", classes: "border-amber-400 bg-amber-100 text-amber-950" },
-  pink: { name: "Rosa", classes: "border-pink-400 bg-pink-100 text-pink-950" },
-  blue: { name: "Azul", classes: "border-sky-400 bg-sky-100 text-sky-950" },
-  green: { name: "Verde", classes: "border-emerald-400 bg-emerald-100 text-emerald-950" },
+// Post-it colors stay legible against the dark and light MidNight themes.
+const NOTE_PRESENTATION: Record<NoteColor, { name: string; style: CSSProperties }> = {
+  yellow: { name: "Amarelo", style: { borderColor: "#fbbf24", backgroundColor: "#fef3c7", color: "#78350f" } },
+  pink: { name: "Rosa", style: { borderColor: "#f472b6", backgroundColor: "#fce7f3", color: "#831843" } },
+  blue: { name: "Azul", style: { borderColor: "#38bdf8", backgroundColor: "#e0f2fe", color: "#0c4a6e" } },
+  green: { name: "Verde", style: { borderColor: "#34d399", backgroundColor: "#d1fae5", color: "#064e3b" } },
 };
+
+export const SCENE_MARKER_WIDTH_PX = 112;
+export const SCENE_MARKER_HEIGHT_PX = 44;
 
 export type SceneTrayActions = {
   pick: (piece: TablePiece) => void;
@@ -106,9 +110,9 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
     <p className="text-muted-foreground text-sm">Escolha uma cor, posicione no mapa e clique na anotação para escrever.</p>
     <div className="flex flex-wrap gap-2">
       {NOTE_COLORS.map((color) => {
-        const { name, classes } = NOTE_PRESENTATION[color];
+        const { name, style } = NOTE_PRESENTATION[color];
         const piece = { id: "note:" + color, label: "Anotação · " + name };
-        return <Button key={color} type="button" variant="outline" className={"min-h-11 " + classes}
+        return <Button key={color} type="button" variant="outline" className="min-h-11" style={style}
           draggable onClick={() => actions.pick(piece)} onDragStart={(event) => actions.drag(event, piece)}>
           <NotebookPen aria-hidden="true" />{name}
         </Button>;
@@ -160,7 +164,8 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, remove, 
   }}>
     <DialogTrigger asChild>
       <Button type="button" data-map-control="true" variant="outline" aria-label={label}
-        className={"h-auto min-h-11 max-w-28 justify-start px-2 text-xs shadow-md " + (color?.classes ?? "")}>
+        className="h-auto justify-start px-2 text-xs shadow-md"
+        style={{ maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX, ...color?.style }}>
         <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
       </Button>
     </DialogTrigger>
@@ -197,4 +202,3 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, remove, 
     </DialogContent>
   </Dialog>;
 }
-

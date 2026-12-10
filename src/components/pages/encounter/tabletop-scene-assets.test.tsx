@@ -70,4 +70,3 @@ describe("scene assets UI", () => {
     expect(screen.queryByRole("button", { name: /remover/i })).toBeNull();
   });
 });
-

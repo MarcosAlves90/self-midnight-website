@@ -13,7 +13,7 @@ import { EncounterDockPanel, type EncounterDockPlacement } from "./encounter-doc
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
 import { isNarrativePieceId, isSceneMarkerPosition, sceneObjectParticipantId } from "@/modules/encounter-state/domain/tabletop-scene-assets";
-import { SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
+import { SCENE_MARKER_HEIGHT_PX, SCENE_MARKER_WIDTH_PX, SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { indexPassengerOffsets } from "./encounter-map-passenger-offsets";
@@ -1706,9 +1706,12 @@ export function EncounterSpatialPosition({
                 row < visibleMap.firstRow || row > visibleMap.lastRow) return null;
             const mountLabel = marker.kind === "mount"
               ? sceneAssetLabels.get(marker.assetId) : undefined;
+            const left = visibleMap.originX + (column + 0.5) * visibleMap.cellSize;
+            const top = visibleMap.originY + row * visibleMap.cellSize;
+            const padding = 4;
             return <div key={encounter.id + ":" + marker.id} className="absolute z-[12]" style={{
-              left: visibleMap.originX + column * visibleMap.cellSize + visibleMap.cellSize / 2,
-              top: visibleMap.originY + row * visibleMap.cellSize,
+              left: Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - padding)),
+              top: Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
             }}>
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
                 onRemoved={() => requestAnimationFrame(() => {
