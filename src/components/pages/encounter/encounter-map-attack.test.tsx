@@ -356,9 +356,9 @@ it("does not report success when the mutation returned no confirmation", async (
 });
 
 
-it.each(["owner", "spectator", "gm-visiting", "wall", "distant"] as const)("orders Trip from the target menu: %s", async (viewer) => {
+it.each(["owner", "spectator", "gm-visiting", "wall", "distant", "legacy-owner"] as const)("orders Trip from the target menu: %s", async (viewer) => {
   const encounter = fixture();
-  encounter.tabletop = true;
+  if (viewer !== "legacy-owner") encounter.tabletop = true;
   encounter.state.participants.actor.position = { x: 0, y: 0 };
   encounter.state.participants.holder.position = { x: viewer === "distant" ? 20 : 5, y: 0 };
   if (viewer === "wall") encounter.state = applyEncounterEvent(encounter.state, { type: "add-line-of-effect-blocker",

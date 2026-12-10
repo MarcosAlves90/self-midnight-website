@@ -1466,7 +1466,7 @@ export function EncounterSpatialPosition({
         selectParticipant(participant.id);
         onOpenAction?.(action, participant.id, undefined, activeId);
       } } : {}),
-      ...(onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
+      ...(encounter.tabletop && onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
           canOpenMapTrip(encounter, activeId, participant.id) ? { onTripTarget: () => {
         selectParticipant(participant.id);
         onOpenAction?.("trip", participant.id, undefined, activeId);

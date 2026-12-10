@@ -929,7 +929,7 @@ export function EncounterLiveConsole({
 
     switch (openAction) {
       case "trip":
-        return actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
+        return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
           <EncounterTripAction
             key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
             encounter={encounter} locked={{ actorId: actionTurn.actorId, targetId: actionTargetId }}
