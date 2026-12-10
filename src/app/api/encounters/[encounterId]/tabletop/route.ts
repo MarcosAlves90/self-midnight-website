@@ -3,8 +3,9 @@ import { isTabletopSceneAssetCommand } from "@/modules/encounter-state/domain/ta
 import { NextResponse } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
-import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
-import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
+import { ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { assertEligibleTabletopAccount, assertTabletopPlayerInvitation, canReadTabletopOwnedSheet, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
+import { provenTabletopPlayerIds } from "@/lib/tabletop-membership";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
@@ -92,7 +93,18 @@ export async function GET(request: Request, { params }: Context) {
       throw new TabletopError(409, "A mesa não está disponível.");
     if (!canManage && !document.participantUserIds.includes(actor.uid))
       throw new TabletopError(403, "Sem acesso aos participantes desta mesa.");
-    const guestIds = [...new Set([document.adminId, ...document.participantUserIds])];
+    const memberIds = [...new Set(document.participantUserIds)].filter((uid) => uid !== document.adminId);
+    const guestIds: string[] = [];
+    // Firebase Auth batches at most 100 identifiers per lookup. Filter by current
+    // server-side claims, not editable profile data or the role when admitted.
+    for (let offset = 0; offset < memberIds.length; offset += 100) {
+      const batch = memberIds.slice(offset, offset + 100);
+      const { users } = await getAdminAuth().getUsers(batch.map((uid) => ({ uid })));
+      // Keep already-admitted disabled accounts revocable; a stale profile
+      // without an Auth record must not appear as a participant.
+      const regular = new Set(users.filter((user) => user.customClaims?.admin !== true).map((user) => user.uid));
+      guestIds.push(...batch.filter((uid) => regular.has(uid)));
+    }
     const profiles = guestIds.length ? await db.getAll(
       ...guestIds.map((uid) => db.collection("users").doc(uid)),
     ) : [];
@@ -101,7 +113,7 @@ export async function GET(request: Request, { params }: Context) {
       const suffix = profile.id.slice(-6);
       return {
         userId: profile.id,
-        label: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : "Conta " + suffix,
+        label: typeof name === "string" && name.trim() && !name.includes("@") ? name.trim().slice(0, 80) : "Conta " + suffix,
       };
     });
     const counts = new Map<string, number>();
@@ -173,18 +185,30 @@ export async function POST(request: Request, { params }: Context) {
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "invite" && guestId !== undefined) {
-        await assertEligibleTabletopAccount(db, transaction, guestId);
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+        if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode adicionar participantes.");
+        const guest = await assertEligibleTabletopAccount(db, transaction, guestId);
+        assertTabletopPlayerInvitation(guest);
         updated = inviteToTabletop(current, guestId);
         if (updated !== current) transaction.update(ref, {
           participantUserIds: updated.participantUserIds,
+          verifiedPlayerMemberIds: [...provenTabletopPlayerIds(snapshot.data()!), guestId],
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "revoke") {
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+        if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode remover participantes.");
+        const transition = await transaction.get(db.collection(ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION).doc(command.userId));
+        if (transition.exists) throw new TabletopError(409, "Esta conta está sendo atualizada. Tente novamente.");
+        const { users } = await getAdminAuth().getUsers([{ uid: command.userId }]);
+        if (users.some((user) => user.customClaims?.admin === true))
+          throw new TabletopError(409, "O acesso de um administrador não depende da lista de participantes.");
         updated = revokeTabletopAccess(current, command.userId);
         const offers = await transaction.get(ref.collection("sheetOffers").where("userId", "==", command.userId));
         for (const offer of offers.docs) transaction.delete(offer.ref);
         transaction.update(ref, {
           participantUserIds: updated.participantUserIds,
+          verifiedPlayerMemberIds: provenTabletopPlayerIds(snapshot.data()!).filter((uid) => uid !== command.userId),
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "add-object") {

@@ -20,6 +20,9 @@ export function listTabletopAccounts(encounterId: string, query: string, cursor?
   return request<TabletopAccountDirectory>(encounterId, { action: "directory", query, ...(cursor ? { cursor } : {}) });
 }
 
+export function listTabletopInviteCandidates(encounterId: string, query: string, cursor?: string) {
+  return request<TabletopAccountDirectory>(encounterId, { action: "invite-directory", query, ...(cursor ? { cursor } : {}) });
+}
 export function listTabletopSheetCatalog(encounterId: string, query: string, cursor?: string, signal?: AbortSignal) {
   return request<TabletopSheetCatalog>(encounterId, { action: "piece-catalog", query, ...(cursor ? { cursor } : {}) }, signal);
 }

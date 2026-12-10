@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { EncounterGmBadge } from "./encounter-gm-badge";
 import { TabletopParticipantManager, TabletopSheetLookup } from "./tabletop-participant-manager";
 import { getEncounterParticipantRole } from "./encounter-ui";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
@@ -75,11 +74,12 @@ export function TabletopRoster({ encounter, host, canInvite, loadGuests, update 
       {!canInvite ? <p className="text-sm text-muted-foreground">Esta mesa está aberta apenas neste dispositivo.</p> :
         loadError ? <Button type="button" variant="outline" onClick={reload}>Recarregar participantes</Button> :
         guests === null ? <p role="status" className="text-sm text-muted-foreground">Carregando participantes.</p> :
-        <ul aria-label="Pessoas com acesso" className="divide-y text-sm">
+        guests.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum jogador foi adicionado.</p> :
+          <ul aria-label="Jogadores adicionados" className="divide-y text-sm">
           {guests.map(({ userId, label }) => (
             <li key={userId} className="flex items-center justify-between gap-2 py-1">
-              <span className="min-w-0 break-words">{label} {userId === encounter.adminId && <EncounterGmBadge />}</span>
-              {host && userId !== encounter.adminId && (
+              <span className="min-w-0 break-words">{label}</span>
+              {host && (
                 <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={busyId !== undefined}
                   aria-label={"Remover acesso de " + label} onClick={async () => {
                     if (busyId !== undefined) return;

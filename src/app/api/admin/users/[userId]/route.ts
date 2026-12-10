@@ -1,4 +1,5 @@
 import { withAccountAdministrativeFence } from "@/lib/account-erasure-write-guard";
+import { demoteTabletopAdministrator } from "@/lib/tabletop-membership";
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 
@@ -42,10 +43,13 @@ export async function PATCH(
       if (typeof isAdmin === "boolean") {
         const userRecord = await adminAuth.getUser(userId);
         const existingClaims = userRecord.customClaims || {};
-        await adminAuth.setCustomUserClaims(userId, {
-          ...existingClaims,
-          admin: isAdmin,
-        });
+        const setRole = () => adminAuth.setCustomUserClaims(userId, { ...existingClaims, admin: isAdmin });
+        if (!isAdmin && existingClaims.admin === true) {
+          await demoteTabletopAdministrator(adminDb, userId, setRole, async () =>
+            (await adminAuth.getUser(userId)).customClaims?.admin === true);
+        } else {
+          await setRole();
+        }
         updates.isAdmin = isAdmin;
       }
 

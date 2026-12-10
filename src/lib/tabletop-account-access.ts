@@ -1,7 +1,9 @@
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import { createHash } from "node:crypto";
+import type { UserRecord } from "firebase-admin/auth";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { getAdminAuth } from "@/lib/firebaseAdmin";
+import { ACCOUNT_ERASURE_LOCKS_COLLECTION } from "@/lib/account-erasure-media";
 import { ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION, AccountErasureWriteLocked, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 
@@ -27,10 +29,39 @@ export async function assertEligibleTabletopAccount(db: Firestore, transaction: 
     throw error;
   });
   if (auth.disabled) throw unavailable();
+  return formatTabletopAccount(auth, profile.data());
+}
+
+function formatTabletopAccount(auth: UserRecord, profile?: Record<string, unknown>) {
+  const uid = auth.uid;
   const identifier = createHash("sha256").update(uid).digest("hex").slice(0, 10).toUpperCase();
-  const profileName = profile.data()?.displayName;
+  const profileName = profile?.displayName;
   const name = typeof profileName === "string" ? profileName.trim() : auth.displayName?.trim();
   return { userId: uid, displayName: name?.slice(0, 80) || "Conta do MidNight", identifier, administrator: auth.customClaims?.admin === true };
+}
+
+/** Use Auth list results and one batched Firestore snapshot for the invitation picker. */
+export async function projectTabletopInvitableAccounts(
+  db: Firestore, transaction: Transaction, users: readonly UserRecord[], members: ReadonlySet<string>,
+) {
+  const candidates = users.filter(({ uid, customClaims, disabled }) =>
+    !disabled && customClaims?.admin !== true && isTabletopAccountDocumentId(uid) && !members.has(uid));
+  if (candidates.length === 0) return [];
+  const checked = await transaction.getAll(...candidates.flatMap(({ uid }) => [
+    db.collection(ACCOUNT_ERASURE_LOCKS_COLLECTION).doc(uid),
+    db.collection(ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION).doc(uid),
+    db.collection("users").doc(uid),
+  ]));
+  return candidates.flatMap((auth, index) => {
+    const [lock, transition, profile] = checked.slice(index * 3, index * 3 + 3);
+    if (lock.exists || transition.exists || profile.data()?.disabled === true) return [];
+    return [formatTabletopAccount(auth, profile.data())];
+  });
+}
+
+export function assertTabletopPlayerInvitation(account: { administrator: boolean }): void {
+  if (account.administrator)
+    throw new TabletopError(409, "Administradores não precisam ser adicionados como participantes.");
 }
 
 export type TabletopFolderVisibilityCache = Map<string, Promise<ReturnType<typeof buildFolderVisibility>>>;

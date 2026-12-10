@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { addTabletopAccount, listTabletopAccounts, listTabletopAccountSheets, openTabletopAccountSheet } from "@/lib/tabletop-account-client";
+import { addTabletopAccount, listTabletopAccounts, listTabletopInviteCandidates, listTabletopAccountSheets, openTabletopAccountSheet } from "@/lib/tabletop-account-client";
 import type { TabletopAccount, TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
 import { TabletopAccountPicker } from "./tabletop-account-picker";
 
@@ -11,7 +11,7 @@ export function TabletopParticipantManager({ encounterId, creatorId, memberIds, 
   encounterId: string; creatorId: string; memberIds: readonly string[]; onAdded: () => void;
 }) {
   const loadAccounts = useCallback(async (name: string, cursor?: string) => {
-    const result = await listTabletopAccounts(encounterId, name, cursor);
+    const result = await listTabletopInviteCandidates(encounterId, name, cursor);
     return { ...result, accounts: result.accounts.filter((account) =>
       !account.member && account.userId !== creatorId) };
   }, [encounterId, creatorId]);
@@ -33,7 +33,7 @@ export function TabletopParticipantManager({ encounterId, creatorId, memberIds, 
         <DialogTrigger asChild><Button type="button" className="min-h-11">Adicionar participante</Button></DialogTrigger>
         <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogTitle>Adicionar participante</DialogTitle>
-          <DialogDescription>Procure uma conta pelo nome para permitir que ela abra a mesa. Isso não coloca uma peça no mapa.</DialogDescription>
+          <DialogDescription>Procure um jogador pelo nome para liberar seu acesso. Administradores têm acesso pelo cargo quando a mesa permite. Isso não coloca uma peça no mapa.</DialogDescription>
           <TabletopAccountPicker load={loadAccounts} selectedId={account?.userId} disabled={pending}
             onSelect={(found) => { setAccount(found); setError(""); }}
             onSearch={() => { setAccount(undefined); setError(""); }} onEdit={() => { setAccount(undefined); setError(""); }} />

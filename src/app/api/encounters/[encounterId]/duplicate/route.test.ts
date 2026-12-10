@@ -11,7 +11,8 @@ describe("encounter map duplication route", () => {
 
   it("writes a fresh snapshot through the shared document helper", () => {
     expect(source).toContain("duplicateEncounterDocument");
-    expect(source).toContain("transaction.create(reference, copy)");
+    expect(source).toContain("transaction.create(reference, {");
+    expect(source).toContain("verifiedPlayerMemberIds: provenTabletopPlayerIds(sourceSnapshot.data()!)");
     expect(source).toContain("serializeEncounter(duplicate)");
   });
 });

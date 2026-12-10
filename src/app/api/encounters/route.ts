@@ -1,3 +1,5 @@
+import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
+import { TabletopError } from "@/services/repository/tabletop-roster";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { NextResponse } from "next/server";
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
@@ -614,7 +616,7 @@ export async function POST(request: Request) {
       reference.id,
       user.uid,
     );
-    await db.runTransaction(async (transaction) => {
+    const admitted = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       for (const [key, expectedVersion] of observedCharacterVersions) {
         const separator = key.indexOf("/");
@@ -677,14 +679,26 @@ export async function POST(request: Request) {
           );
         }
       }
-      transaction.create(reference, document);
+      // Only canonical tabletop admission distinguishes invitation membership
+      // from GM access. Do not project legacy encounter participants into it.
+      if (document.tabletop !== true) {
+        transaction.create(reference, document);
+        return document;
+      }
+      const entrantIds = document.participantUserIds.filter((uid) => uid !== user.uid);
+      const accounts = await Promise.all(entrantIds.map((uid) => assertEligibleTabletopAccount(db, transaction, uid)));
+      const participantUserIds = entrantIds.filter((_uid, index) => !accounts[index].administrator);
+      const created = { ...document, participantUserIds };
+      transaction.create(reference, { ...created, verifiedPlayerMemberIds: participantUserIds });
+      return created;
     });
 
     return NextResponse.json(
-      { encounter: serializeEncounter(document) },
+      { encounter: serializeEncounter(admitted) },
       { status: 201 },
     );
   } catch (cause) {
+    if (cause instanceof TabletopError) return NextResponse.json({ message: cause.message }, { status: cause.status });
     console.error("[EncounterAPI] create failed", cause);
     return NextResponse.json(
       { message: "Não foi possível criar o encontro" },
