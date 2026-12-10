@@ -383,7 +383,7 @@
 @container tabletop-pieces (max-width: 19rem) {
   /* The compact tray shares the width with the play sidebar; keep labels from
      spilling into adjacent buttons on the narrowest phones. */
-  [data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
+  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
