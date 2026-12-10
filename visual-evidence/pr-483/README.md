@@ -35,3 +35,13 @@ Additional cases on the same code:
 At exact `cabef305`, two separate Firebase client app instances with synthetic accounts connected to local Auth + Firestore using the real Next route handlers. The guest was denied writes; a live subscription observed the GM move independently identified notes. Concurrent move/delete submitted using one version produced one committed change and one HTTP 409. The resulting removal survived a fresh guest sign-in and read. The independent remote vehicle carried the rider without moving the controller or taking the rider's active turn. Outdated position, current-turn removal and a vehicle with a passenger aboard were rejected. The emulator run deliberately did not bypass disembark or engine restrictions. No production access or writes were used.
 
 Full issue acceptance still requires documenting and checking any remaining authorized management UX, additional hosted-equivalent kind coverage and the before/after busy-scene comparison; a green PR alone does not close #480.
+
+### Full local Auth + Firestore run
+
+The later run completed with exit code 0. After verifying that neither the current combatant nor an occupied vehicle could be removed, the fixture advanced two legal turns, used the guest's existing **Desembarcar** action, and then removed the unoccupied vehicle as GM. The guest's live subscription and subsequent store read agreed. The rider stayed on its existing turn and table membership did not change.
+
+Reproduce from the source checkout using [canvas-emulator.cjs](./canvas-emulator.cjs) and a Firebase config binding Auth and Firestore to loopback, with the checkout's Firestore rules and indexes:
+```text
+firebase --config <loopback-config> --project demo-midnight emulators:exec --only auth,firestore "node <canvas-emulator.cjs>"
+```
+Recorded on RedSprite with Firebase CLI 14.22, Java 17 (`-Xms64m -Xmx320m`); CLI 15 requires Java 21. The script asserts loopback emulator hosts, creates only random synthetic addresses and local fixtures, and loads exact source route handlers. No production services or real accounts are needed.
