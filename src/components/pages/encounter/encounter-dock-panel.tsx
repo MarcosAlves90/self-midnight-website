@@ -33,7 +33,10 @@ export function EncounterDockPanel({
     <section role={role} aria-label={title}
       className={cn("pointer-events-auto min-w-0 overflow-hidden rounded-lg border bg-background text-foreground shadow-xl", className)}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.key !== "Escape") return;
+        // Another popup can still cancel the native key while handing off focus.
+        // On this panel's own close button Escape has no competing action.
+        if (event.defaultPrevented && event.target !== closeButton.current) return;
         event.preventDefault();
         event.stopPropagation();
         close();

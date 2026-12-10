@@ -266,7 +266,9 @@ describe("maps and session", () => {
     const before = grid.style.backgroundPosition;
     fireEvent.keyDown(viewport, { key: "ArrowRight" });
     expect(grid.style.backgroundPosition).not.toBe(before);
-    fireEvent.keyDown(close, { key: "Escape" });
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    escape.preventDefault();
+    fireEvent(close, escape);
     expect(screen.queryByRole("region", { name: "Ajustes do mapa" })).toBeNull();
     expect(document.activeElement).toBe(tools);
     expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
