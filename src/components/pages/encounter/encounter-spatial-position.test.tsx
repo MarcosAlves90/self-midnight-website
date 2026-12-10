@@ -73,7 +73,7 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("keeps embarked participants selectable for their own actions", () => {
-    expect(source).toContain("getVehiclePassengerParticipantIds");
+    expect(source).toContain("indexPassengerOffsets");
     expect(source).toContain("passengerCarrierLabel");
     expect(source).toContain("A bordo de");
     expect(source).toContain("seu personagem");

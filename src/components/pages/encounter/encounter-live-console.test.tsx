@@ -48,13 +48,16 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("selectedParticipantId");
   });
 
-  it("keeps the canvas before live updates and groups secondary tools off the map", () => {
+  it("keeps room activity and secondary tools outside the canvas", () => {
     const canvas = source.indexOf('data-encounter-canvas="true"');
     const updates = source.indexOf('aria-label="Atualizações da mesa"');
     expect(canvas).toBeGreaterThan(source.indexOf("<EncounterTurnSidebar"));
-    expect(updates).toBeGreaterThan(canvas);
-    expect(source.slice(updates)).toContain("<EncounterInterposePanel");
-    expect(source.slice(updates)).toContain("<EncounterExtraEffortResistance");
+    const room = source.indexOf('data-tabletop-zone="room"');
+    const scene = source.indexOf('data-tabletop-zone="scene"');
+    expect(updates).toBeGreaterThan(room);
+    expect(updates).toBeLessThan(scene);
+    expect(source.slice(updates, scene)).toContain("<EncounterInterposePanel");
+    expect(source.slice(updates, scene)).toContain("<EncounterExtraEffortResistance");
     const tools = source.slice(source.indexOf('closeLabel="Fechar ferramentas"'), canvas);
     expect(tools).toContain('title="Condições e recursos"');
     expect(tools).toContain('title="Planos e complicações"');
