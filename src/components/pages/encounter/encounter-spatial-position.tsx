@@ -1,5 +1,6 @@
 "use client";
 
+import { getSessionActionRestriction } from "@/modules/session-state";
 import { canOpenMapSceneObject } from "./encounter-scene-object-action";
 import { canOpenMapAid } from "./encounter-aid-action";
 import { canOpenMapTrip } from "./encounter-trip-action";
@@ -83,6 +84,8 @@ export type EncounterActionPanel =
   | "team-weaken"
   | "affliction"
   | "weaken"
+  | "feint-target"
+  | "demoralize-target"
   | "scene-object-close"
   | "aid"
   | "trip"
@@ -109,6 +112,8 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "team-weaken": "Team Attack · Enfraquecer",
   affliction: "Aflição",
   weaken: "Enfraquecer",
+  "feint-target": "Fintar",
+  "demoralize-target": "Desmoralizar",
   "scene-object-close": "Improvisar ataque",
   aid: "Auxílio",
   trip: "Derrubar",
@@ -126,6 +131,7 @@ export interface EncounterSpatialPositionProps {
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string) => void;
+  allowDemoralize?: boolean;
   ordinaryCureTargetIds?: ReadonlySet<string>;
 }
 
@@ -531,6 +537,7 @@ function EncounterToken({
   onTripTarget,
   onAidTarget,
   onCloseObjectTarget,
+  socialActions,
   onCureTarget,
   onWakeHearing,
   onChoosePerspective,
@@ -561,6 +568,7 @@ function EncounterToken({
   onTripTarget?: () => void;
   onAidTarget?: () => void;
   onCloseObjectTarget?: () => void;
+  socialActions?: readonly CardAction[];
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
@@ -588,6 +596,7 @@ function EncounterToken({
       id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
       onSelect: () => onConditionAttack(action),
     })) : []),
+    ...(socialActions ?? []),
     ...(onCloseObjectTarget && !tray ? [{
       id: "close-object-target", label: ENCOUNTER_ACTION_PANEL_LABELS["scene-object-close"], icon: Swords,
       onSelect: onCloseObjectTarget,
@@ -704,7 +713,7 @@ function EncounterToken({
           </span>
         </button>
         {actions.length > 0 && (
-          <span className={tray ? "shrink-0" : "absolute -right-2 -top-2 z-30"}>
+          <span className={tray ? "shrink-0" : "absolute right-0 top-0 z-30 translate-x-1/2 -translate-y-1/2"}>
             <CardActionsButton
               menuTitle={menuTitle}
               className={tray ? "size-11 sm:opacity-100" : "size-9 sm:group-focus-within:opacity-100"}
@@ -728,6 +737,7 @@ export function EncounterSpatialPosition({
   onApplyEvent,
   onSelectParticipant,
   ordinaryCureTargetIds,
+  allowDemoralize,
   onOpenAction,
 }: EncounterSpatialPositionProps) {
   const participantIds = listEncounterMapParticipantIds(encounter.state);
@@ -1446,12 +1456,23 @@ export function EncounterSpatialPosition({
 
     const activeId = encounter.state.activeParticipantId;
     const actor = activeId ? encounter.state.participants[activeId] : undefined;
-    const canTarget = onOpenAction && !isApplying && encounter.state.started && activeId &&
-      perspectiveId === activeId && eligibleTurnActor === activeId &&
+    const canTargetFromPerspective = onOpenAction && !isApplying && encounter.state.started && activeId &&
+      perspectiveId === activeId &&
       !!actor?.characterId && !!participant.characterId &&
       participant.kind !== "object" && !participant.vehicleProfile &&
       encounter.session?.participants[participant.id]?.kind === "character" &&
+      getSessionActionRestriction(encounter.session, activeId) !== "stunned" &&
       (encounter.state.actionsByParticipant[activeId]?.standard ?? 0) > 0;
+    const canTarget = canTargetFromPerspective && eligibleTurnActor === activeId;
+    const socialActions: CardAction[] = [];
+    if (onOpenAction && encounter.tabletop && canTargetFromPerspective && activeId && maneuverTurnActor === activeId && activeId !== participant.id &&
+        !encounter.state.interposeWindow) {
+      const socialChoices = ["feint-target", ...(allowDemoralize ? ["demoralize-target" as const] : [])] as const;
+      for (const id of socialChoices) socialActions.push({
+        id, label: ENCOUNTER_ACTION_PANEL_LABELS[id], icon: Hand,
+        onSelect: () => { selectParticipant(participant.id); onOpenAction(id, participant.id, undefined, activeId); },
+      });
+    }
     const form = getSessionPersonalForm(encounter.session, participant.id);
     return {
       participant: {
@@ -1465,6 +1486,7 @@ export function EncounterSpatialPosition({
       isOwn: isOwn(participant),
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
+      socialActions,
       ...(controlledSheets.length > 1 && controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => setPerspectiveChoice({ userId: currentUserId, participantId: participant.id }),
       } : {}),

@@ -463,15 +463,28 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const throwPanel = actions.getByText("Arremessar objeto", { exact: true }).closest("details")!;
   expect(within(throwPanel).queryByRole("option", { name: "Improvisar corpo a corpo" })).toBeNull();
 
-  const morale = actions.getByText("Desmoralizar", { exact: true }).closest("details")!;
-  fireEvent.click(within(morale).getByText("Desmoralizar", { exact: true }));
-  fireEvent.change(within(morale).getByLabelText("Alvo"), { target: { value: "holder" } });
-  expect(within(morale).queryByLabelText("Condições da interação")).toBeNull();
-  fireEvent.click(within(morale).getByRole("button", { name: "Resolver desmoralização" }));
-  await Promise.resolve();
-  expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", leverage: 0, interaction: "understands" }));
-  fireEvent.click(actions.getByRole("button", { name: "Fechar painel do turno" }));
-  fireEvent.contextMenu(screen.getByRole("button", { name: "Ver Holder no mapa" }));
+  expect(actions.queryByText("Desmoralizar", { exact: true })).toBeNull();
+  expect(actions.queryByText("Fintar", { exact: true })).toBeNull();
+  fireEvent.click(actions.getByRole("button", { name: /Fechar painel do turno/ }));
+  const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
+  fireEvent.click(target);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.contextMenu(target);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Desmoralizar" }));
+  const morale = within(await screen.findByRole("dialog", { name: "Desmoralizar" }));
+  expect(morale.queryByLabelText("Alvo")).toBeNull();
+  expect(morale.queryByLabelText(/Condi.*es da intera/)).toBeNull();
+  fireEvent.click(morale.getByRole("button", { name: /Resolver desmoraliza/ }));
+  expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", targetId: "holder", leverage: 0, interaction: "understands" }));
+  fireEvent.click(morale.getByRole("button", {name: /Fechar a/}));
+  fireEvent.contextMenu(target);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Fintar" }));
+  const feint = within(await screen.findByRole("dialog", { name: "Fintar" }));
+  expect(feint.queryByLabelText("Alvo da finta")).toBeNull();
+  fireEvent.click(feint.getByRole("button", {name: "Fintar"}));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "feint", actorId: "actor", targetId: "holder" }));
+  fireEvent.click(feint.getByRole("button", {name: /Fechar a/}));
+  fireEvent.contextMenu(target);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Derrubar" }));
   const trip = within(await screen.findByRole("dialog", { name: "Derrubar" }));
   expect(trip.queryByLabelText("Alvo")).toBeNull();
@@ -595,4 +608,30 @@ it("routes a defended-weapon reaction to the defending sheet owner, not the atta
   view.rerender(<EncounterLiveConsole {...props} currentUserId="holder" isAdministrator={false}
     encounter={{ ...tabletop, version: 5 }} onApplyEvent={apply} />);
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
+});
+
+it("keeps social context available for an unplaced target and stops it after a synchronized stun", async () => {
+  const fixture = disarmFixture();
+  const { position: omitted, ...unplaced } = fixture.encounter.participants.holder;
+  expect(omitted).toBeDefined();
+  const tabletop: EncounterDocument = {
+    ...encounter, tabletop: true, participantUserIds: ["actor", "holder"], session: fixture.session,
+    state: { ...fixture.encounter, participants: { ...fixture.encounter.participants, holder: unplaced } },
+  };
+  const onExecuteDemoralize = vi.fn(async () => {});
+  const props = { ...consoleProps(), currentUserId: "actor", isAdministrator: false, onExecuteDemoralize };
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} />);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Abrir ações de Holder" }), { key: "ArrowDown" });
+  expect(await screen.findByRole("menuitem", { name: "Fintar" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Desmoralizar" }));
+  const action = within(await screen.findByRole("dialog", { name: "Desmoralizar" }));
+  expect(action.getByRole("button", { name: /Resolver desmoraliza/ })).toHaveProperty("disabled", false);
+  const session = applySessionEvent(fixture.session, { type: "apply-condition", condition: {
+    id: "stun", participantId: "actor", conditionId: "atordoado", label: "Atordoado", components: ["action"],
+  } }).state;
+  view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, version: tabletop.version + 1, session }} />);
+  const submit = action.getByRole("button", { name: /Resolver desmoraliza/ });
+  expect(submit).toHaveProperty("disabled", true);
+  fireEvent.click(submit);
+  expect(onExecuteDemoralize).not.toHaveBeenCalled();
 });

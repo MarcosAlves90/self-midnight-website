@@ -1,3 +1,4 @@
+import { canPlayEncounterParticipant } from "./encounter-ui";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
@@ -15,11 +16,13 @@ export function EncounterFeintAction({
   isAdministrator,
   isApplying,
   onApply,
+  locked,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
+  locked?: { actorId: string; targetId: string };
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [selected, setSelected] = useState("");
@@ -42,12 +45,14 @@ export function EncounterFeintAction({
     !session
   )
     return null;
-  const canControl =
-    (isAdministrator && encounter.adminId === currentUserId) ||
+  const canControl = locked
+    ? locked.actorId === actorId && canPlayEncounterParticipant(actor, currentUserId, isAdministrator)
+    : (isAdministrator && encounter.adminId === currentUserId) ||
     (encounter.participantUserIds.includes(currentUserId) &&
       getEncounterParticipantUserId(actor) === currentUserId);
   const last = state.lastFeint;
-  const showResult = last?.actorId === actorId && last.round === state.round;
+  const showResult = last?.actorId === actorId && last.round === state.round &&
+    (!locked || (canControl && last.targetId === locked.targetId));
   if (!canControl && !showResult) return null;
 
   const targets = Object.values(state.participants).filter(
@@ -57,9 +62,11 @@ export function EncounterFeintAction({
       !!target.characterId &&
       session.participants[target.id]?.kind === "character",
   );
-  const targetId = targets.some(({ id }) => id === selected) ? selected : "";
+  const requestedTargetId = locked?.targetId ?? selected;
+  const target = targets.find(({ id }) => id === requestedTargetId);
+  const targetId = target?.id ?? "";
   const canConfirmSetUp =
-    isAdministrator && encounter.adminId === currentUserId;
+    isAdministrator && (encounter.tabletop || encounter.adminId === currentUserId);
   const allyCandidates =
     canConfirmSetUp && targetId
       ? targets.filter(({ id }) => id !== targetId)
@@ -100,6 +107,7 @@ export function EncounterFeintAction({
               });
           }}
         >
+          {locked ? <p className="break-words text-sm">{target ? "Alvo: " + target.label : "O alvo saiu da mesa."}</p> : (
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={selectId}>Alvo da finta</Label>
             <NativeSelect
@@ -119,7 +127,7 @@ export function EncounterFeintAction({
                 </option>
               ))}
             </NativeSelect>
-          </div>
+          </div>)}
           <Button
             type="submit"
             variant="outline"
