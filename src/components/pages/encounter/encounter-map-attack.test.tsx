@@ -385,7 +385,9 @@ it.each(["owner", "other-gm", "no-ally", "non-tabletop"] as const)("scopes token
   const encounter = fixture();
   if (scenario !== "non-tabletop") encounter.tabletop = true;
   if (scenario !== "no-ally") {
-    encounter.state.participants.ally = { ...encounter.state.participants.holder, id: "ally", label: "Ally", position: { x: 5, y: 0 } };
+    encounter.state = { ...encounter.state, participants: { ...encounter.state.participants,
+      ally: { ...encounter.state.participants.holder, id: "ally", label: "Ally", position: { x: 5, y: 0 } },
+    } };
     encounter.session = applySessionEvent(encounter.session!, {
       type: "register-participant", participantId: "ally", kind: "character",
     }).state;
