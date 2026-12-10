@@ -6,10 +6,11 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { mapStoredEncounter } from "../../encounter-document";
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const fake = vi.hoisted(() => ({
   identity: "actor-account",
+  admin: false,
   store: new Map<string, Record<string, unknown>>(),
   write: vi.fn(),
 }));
@@ -24,13 +25,14 @@ vi.mock("@/lib/firebaseAdmin", () => {
         return {
           id,
           path,
+          get: async () => ({ id, exists: fake.store.has(path), data: () => fake.store.get(path) }),
           collection: (next: string) => collection(path, next),
         };
       },
     };
   }
   return {
-    verifyIdToken: async () => ({ uid: fake.identity, admin: false }),
+    verifyIdToken: async () => ({ uid: fake.identity, admin: fake.admin }),
     getAdminDb: () => ({
       collection: (name: string) => collection("", name),
       runTransaction: (operation: (transaction: unknown) => unknown) =>
@@ -294,4 +296,53 @@ describe("Charge through the authenticated Damage endpoint", () => {
       rolls.mockRestore();
     }
   });
+});
+
+
+it("accepts the verified tabletop GM's own active sheet without inviting the GM or relaxing linked ownership", async () => {
+  fake.store.clear();
+  fake.write.mockClear();
+  let state = createEncounterState("table");
+  let session = createSessionState();
+  for (const [id, x, initiative] of [["actor",0,20],["target",5,10]] as const) {
+    const userId = id + "-account";
+    const characterId = id + "-sheet";
+    state = applyEncounterEvent(state,{type:"add-participant",participant:{
+      id,userId,characterId,label:id,initiative,position:{x,y:0},
+    }}).state;
+    session=applySessionEvent(session,{type:"register-participant",participantId:id,kind:"character"}).state;
+    fake.store.set("/users/"+userId+"/characters/"+characterId,{...sheet(characterId,userId)});
+  }
+  state=applyEncounterEvent(state,{type:"start-encounter"}).state;
+  const path = "/encounters/table";
+  const document = {adminId:"actor-account",tabletop:true,title:"Table",participantUserIds:["target-account"],
+    status:"active",version:1,state,session,createdAt:new Date(0),updatedAt:new Date(0)};
+  fake.store.set(path,document);
+  const params={params:Promise.resolve({encounterId:"table"})};
+  const url="http://127.0.0.1/api/encounters/table/damage";
+  const request=()=>new Request(url,{headers:{Authorization:"Bearer mock"}});
+  const submitDamage=()=>POST(new Request(url,{method:"POST",headers:{Authorization:"Bearer mock"},
+    body:JSON.stringify({powerId:"strike",effectId:"dano",targetId:"target"})}),params);
+  try {
+    fake.identity="other-admin";fake.admin=true;
+    expect((await GET(request(),params)).status).toBe(403);
+    expect((await submitDamage()).status).toBe(403);
+    fake.identity="actor-account";fake.admin=false;
+    expect((await GET(request(),params)).status).toBe(403);
+    expect((await submitDamage()).status).toBe(403);
+    fake.admin=true;fake.store.set(path,{...document,tabletop:false});
+    expect((await GET(request(),params)).status).toBe(403);
+    expect((await submitDamage()).status).toBe(403);
+    expect(fake.write).not.toHaveBeenCalled();
+
+    fake.store.set(path,document);
+    expect((await GET(request(),params)).status).toBe(200);
+    const response=await submitDamage();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({encounter:{tabletop:true,version:2},summary:{actorId:"actor",targetId:"target"}});
+    expect(fake.write).toHaveBeenCalledOnce();
+  } finally {
+    fake.admin=false;
+    fake.identity="actor-account";
+  }
 });

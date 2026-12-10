@@ -8,6 +8,7 @@ import {
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
+import { canUseOwnLinkedAction } from "@/lib/own-linked-action-access";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -47,7 +48,7 @@ async function verifyRequest(request: Request) {
 
   try {
     const decoded = await verifyIdToken(token);
-    return { uid: decoded.uid };
+    return { uid: decoded.uid, isAdministrator: decoded.admin === true };
   } catch {
     return null;
   }
@@ -60,6 +61,7 @@ function mapStoredEncounter(
   return {
     id,
     adminId: String(data.adminId ?? ""),
+    ...(data.tabletop === true ? { tabletop: true as const } : {}),
     title: String(data.title ?? "Encontro"),
     participantUserIds: Array.isArray(data.participantUserIds)
       ? data.participantUserIds.filter(
@@ -160,6 +162,7 @@ function parseTeamAfflictionInput(
 function assertActionContext(
   current: EncounterDocument,
   userId: string,
+  isAdministrator: boolean,
 ): asserts current is EncounterDocument & { session: SessionState } {
   if (current.status !== "active") {
     throw new EncounterTeamAfflictionHttpError(
@@ -180,7 +183,7 @@ function assertActionContext(
       "Somente o participante do turno atual pode executar o Team Attack",
     );
   }
-  if (!current.participantUserIds.includes(userId)) {
+  if (!canUseOwnLinkedAction(current, userId, isAdministrator)) {
     throw new EncounterTeamAfflictionHttpError(
       403,
       "Participante fora do encontro",
@@ -287,7 +290,7 @@ export async function GET(
       encounterSnapshot.id,
       encounterSnapshot.data() ?? {},
     );
-    assertActionContext(current, user.uid);
+    assertActionContext(current, user.uid, user.isAdministrator);
     const actorId = getActiveEncounterParticipantIdForUser(
       current.state,
       user.uid,
@@ -398,7 +401,7 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
-      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
+      await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
         transaction,
@@ -406,7 +409,7 @@ export async function POST(
         user.uid,
         "team-affliction",
       );
-      assertActionContext(current, user.uid);
+      assertActionContext(current, user.uid, user.isAdministrator);
       assertEncounterMutationAllowed(current.state);
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
