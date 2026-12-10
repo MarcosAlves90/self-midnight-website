@@ -86,6 +86,7 @@ export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
   rail?: boolean;
   initiativeTools?: ReactNode;
   onPanelOpen?: () => void;
+  onFocusFallback?: () => void;
   initiativeNote?: string;
   onConvertSurpriseMove?: () => void;
   surpriseMovementBlocked?: boolean;
@@ -1220,6 +1221,7 @@ export function EncounterTurnSidebar({
   rail = false,
   initiativeTools,
   onPanelOpen,
+  onFocusFallback,
   initiativeNote,
   encounter,
   currentUserId,
@@ -1372,7 +1374,8 @@ export function EncounterTurnSidebar({
           className={(rail ? railStyles.railSheet + " " : "") + "w-full overflow-y-auto sm:max-w-md"}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            panelTrigger.current?.focus();
+            if (panelTrigger.current?.isConnected) panelTrigger.current.focus();
+            else onFocusFallback?.();
           }}
         >
           <SheetHeader className="pr-14">
