@@ -1,0 +1,8 @@
+PASS gm-320x740-free {"expanded":[12,60,184,262],"collapsed":[12,60,176,58],"status":[12,60,184,58],"participants":[12,122,50,98],"toggle":[142,67,47,44]}
+PASS guest-390x844 {"expanded":[12,60,240,376],"collapsed":[12,60,176,58],"status":[12,60,240,70],"participants":[12,134,50,98],"toggle":[198,67,47,44]}
+PASS gm-1440x900 {"expanded":[12,60,240,376],"collapsed":[12,60,176,58],"status":[12,60,240,70],"participants":[12,134,160,98],"toggle":[198,67,47,44]}
+PASS gm-768x1024 {"expanded":[12,60,240,376],"collapsed":[12,60,176,58],"status":[12,60,240,70],"participants":[12,134,50,98],"toggle":[198,67,47,44]}
+PASS gm-740x360 {"expanded":[12,60,240,288],"collapsed":[12,60,176,58],"status":[12,60,240,70],"participants":[12,134,48,90],"toggle":[198,67,47,44]}
+PASS gm-320x740 {"expanded":[12,60,184,394],"collapsed":[12,60,176,58],"status":[12,60,184,88],"participants":[12,152,50,98],"toggle":[142,67,47,44]}
+PASS cue-owner-1
+PASS cue-caster-1
