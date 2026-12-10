@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,7 +10,7 @@ import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarg
 import type { MapArtView } from "./tabletop-map-art-layer";
 
 type Operation = "move" | "resize";
-type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView };
+type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView; capture: HTMLButtonElement };
 type Preview = { revision: number; frame: MapArtFrame };
 
 export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, children }: {
@@ -25,7 +25,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
 }) {
   const [preview, setPreview] = useState<Preview>();
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [removal, setRemoval] = useState<MapArtTarget>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const gesture = useRef<Gesture | undefined>(undefined);
@@ -33,6 +33,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const trigger = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
+  const staleRemoval = removal && (removal.id !== target.id || removal.kind !== target.kind || removal.revision !== target.revision);
   const label = target.kind === "stroke" ? "desenho" : "imagem";
   useEffect(() => {
     if (!preview || busy || preview.revision !== target.revision || gesture.current) return;
@@ -75,6 +76,23 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const overlapsTray = trayBox && resizerX + 22 >= trayBox.left && resizerX - 22 <= trayBox.right &&
     resizerY + 22 >= trayBox.top && resizerY - 22 <= trayBox.bottom;
   const safeResizerY = overlapsTray ? trayBox.top - 23 : resizerY;
+  const cancel = useCallback((id?: number) => {
+    const current = gesture.current;
+    if (!current || (id !== undefined && current.id !== id)) return;
+    gesture.current = undefined;
+    if (current.capture.hasPointerCapture?.(current.id)) current.capture.releasePointerCapture(current.id);
+    setPreview(undefined);
+  }, []);
+  useLayoutEffect(() => {
+    const lostFocus = () => cancel();
+    if (editing && onScreen) window.addEventListener("blur", lostFocus);
+    return () => {
+      window.removeEventListener("blur", lostFocus);
+      cancel();
+    };
+  }, [cancel, editing, onScreen, tableId, target.id, target.kind, target.revision, view.cellSize, view.originX, view.originY,
+    view.viewport?.width, view.viewport?.height]);
+
   const imageHandle = target.kind === "image" ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined;
 
   async function save(command: MapArtCommand) {
@@ -86,10 +104,10 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     try {
       await requestMapArt(tableId, command);
       if (command.type === "delete-object") focusAfterDelete?.focus({ preventScroll: true });
-      setConfirm(false);
+      setRemoval(undefined);
     } catch (cause) {
       setPreview(undefined);
-      setConfirm(false);
+      setRemoval(undefined);
       setError(cause instanceof Error ? cause.message : "Não foi possível alterar o elemento.");
     } finally {
       request.current = false;
@@ -101,7 +119,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (!event.isPrimary || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
     event.stopPropagation();
     select();
-    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view };
+    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view, capture: event.currentTarget };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
 
@@ -126,14 +144,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (updated) setPreview({ revision: target.revision, frame: updated });
   }
 
-  function cancel() {
-    if (gesture.current) setPreview(undefined);
-    gesture.current = undefined;
-  }
-
   function finish(event: PointerEvent<HTMLButtonElement>) {
+    const current = gesture.current;
+    if (!current || current.id !== event.pointerId) return;
     const updated = next(event);
     gesture.current = undefined;
+    if (current.capture.hasPointerCapture?.(current.id)) current.capture.releasePointerCapture(current.id);
     if (updated && updated !== frame) {
       setPreview({ revision: target.revision, frame: updated });
       void save({ type: "place-object", target, placement: updated });
@@ -146,7 +162,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (!dx && !dy) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.repeat || request.current || preview?.revision === target.revision) return;
+    if (event.repeat || gesture.current || request.current || preview?.revision === target.revision) return;
     select();
     const step = event.shiftKey ? 1 : 0.25;
     const width = Math.min(4096, Math.max(minWidth, frame.width + step * (dx || dy)));
@@ -163,7 +179,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     setMenu(true);
   }
 
-  const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancel, onPointerCancel: cancel };
+  const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
+  const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
   return <>
     {children(display)}
     {editing && onScreen && target.kind === "image" && <div
@@ -204,12 +221,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent collisionPadding={8} data-map-control="true">
-          <DropdownMenuItem variant="destructive" className="min-h-11" onSelect={() => setConfirm(true)}>
+          <DropdownMenuItem variant="destructive" className="min-h-11" onSelect={() => setRemoval(target)}>
             Remover {label}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog open={confirm} onOpenChange={(open) => { if (!busy) setConfirm(open); }}>
+      <AlertDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open && !busy) setRemoval(undefined); }}>
         <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
           event.preventDefault();
           const fallback = document.querySelector<HTMLElement>("[data-map-viewport]");
@@ -218,9 +235,10 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         }}>
           <AlertDialogTitle>Remover {label}?</AlertDialogTitle>
           <AlertDialogDescription>Este elemento deixará de aparecer para todos na mesa.</AlertDialogDescription>
+          {staleRemoval && <p role="status" className="text-sm text-muted-foreground">O elemento mudou. Feche este aviso e selecione-o novamente.</p>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
-            <Button variant="destructive" disabled={busy} onClick={() => void save({ type: "delete-object", target })}>{busy ? "Removendo…" : "Confirmar remoção"}</Button>
+            <Button variant="destructive" disabled={busy || !!staleRemoval} onClick={() => { if (removal && !staleRemoval) void save({ type: "delete-object", target: removal }); }}>{busy ? "Removendo…" : "Confirmar remoção"}</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

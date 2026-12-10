@@ -17,8 +17,8 @@ afterEach(cleanup);
 const view = { originX: 50, originY: 20, cellSize: 30 };
 const target = { kind: "image" as const, id: "art", revision: 0 };
 const frame = { x: 1, y: 2, width: 3, height: 6 };
-function object(revision = 0, editing = true) {
-  return <EditableMapArt tableId="board" view={view} target={{ ...target, revision }} frame={frame} editing={editing}
+function object(revision = 0, editing = true, projection = view) {
+  return <EditableMapArt tableId="board" view={projection} target={{ ...target, revision }} frame={frame} editing={editing}
     selected select={() => undefined}>{({ x, y, width, height }) => <code>{[x, y, width, height].join(",")}</code>}</EditableMapArt>;
 }
 
@@ -50,4 +50,64 @@ it("renders a non-interactive object outside edit mode", () => {
   render(object(0, false));
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.getByText("1,2,3,6")).toBeTruthy();
+});
+
+function pressPointer(element: HTMLElement, type: string, pointerId: number, x: number, y: number, isPrimary = true) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+  Object.defineProperties(event, { pointerId: { value: pointerId }, isPrimary: { value: isPrimary } });
+  fireEvent(element, event);
+}
+
+it("ignores unrelated pointer up, cancel and lost capture during the originating gesture", async () => {
+  request.mockResolvedValue({});
+  render(object());
+  const move = screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  move.setPointerCapture = vi.fn();
+  move.hasPointerCapture = vi.fn((id: number) => id === 7);
+  move.releasePointerCapture = vi.fn();
+  pressPointer(move, "pointerdown", 7, 10, 10);
+  pressPointer(move, "pointermove", 7, 40, 10);
+  expect(screen.getByText("2,2,3,6")).toBeTruthy();
+  for (const kind of ["pointerup", "pointercancel", "lostpointercapture"]) pressPointer(move, kind, 11, 45, 10, false);
+  expect(move.releasePointerCapture).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.getByText("2,2,3,6")).toBeTruthy();
+  await act(async () => { pressPointer(move, "pointerup", 7, 70, 10); });
+  expect(move.releasePointerCapture).toHaveBeenCalledTimes(1);
+  expect(move.releasePointerCapture).toHaveBeenCalledWith(7);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith("board", { type: "place-object", target, placement: { ...frame, x: 3 } });
+});
+
+it("does not commit a pointer from an edit mode left and re-entered, after blur, or after a camera change", () => {
+  const { rerender } = render(object());
+  const button = () => screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  pressPointer(button(), "pointerdown", 7, 10, 10);
+  pressPointer(button(), "pointermove", 7, 50, 10);
+  rerender(object(0, false));
+  rerender(object());
+  pressPointer(button(), "pointerup", 7, 70, 10);
+  pressPointer(button(), "pointerdown", 8, 10, 10);
+  pressPointer(button(), "pointermove", 8, 50, 10);
+  fireEvent(window, new Event("blur"));
+  pressPointer(button(), "pointerup", 8, 70, 10);
+  pressPointer(button(), "pointerdown", 9, 10, 10);
+  pressPointer(button(), "pointermove", 9, 50, 10);
+  rerender(object(0, true, { ...view, cellSize: 60 }));
+  pressPointer(button(), "pointerup", 9, 70, 10);
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.getByText("1,2,3,6")).toBeTruthy();
+});
+
+it("does not delete a newer object when an older version is already in the removal dialog", async () => {
+  const { rerender } = render(object());
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Selecionar e mover imagem" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Remover imagem" }));
+  const confirm = await screen.findByRole<HTMLButtonElement>("button", { name: "Confirmar remoção" });
+  expect(confirm.disabled).toBe(false);
+  rerender(object(1));
+  expect(screen.getByRole("status").textContent).toContain("O elemento mudou");
+  expect(confirm.disabled).toBe(true);
+  fireEvent.click(confirm);
+  expect(request).not.toHaveBeenCalled();
 });
