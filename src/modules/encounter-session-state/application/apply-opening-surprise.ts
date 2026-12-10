@@ -4,6 +4,9 @@ import type {
 } from "../../encounter-state/domain/types";
 import { resolveEncounterSurprise } from "../../encounter-state/domain/surprise-round";
 import { applySessionEvent, type SessionState } from "../../session-state";
+import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
+import { expireIncomingFavoredEnvironment } from "../../session-state/domain/favored-environment-stance";
+import { expireExtendedTeleportOnIncomingTurn } from "./execute-character-teleport";
 
 export function applyOpeningSurprise(
   encounter: EncounterState,
@@ -39,4 +42,23 @@ export function applyOpeningSurprise(
     }).state;
   }
   return result;
+}
+
+
+/** The first turn after resuming a scene has the same expiry boundary as later turns. */
+export function prepareOpeningCombatSession(
+  encounter: EncounterState,
+  session: SessionState | undefined,
+  choices: readonly EncounterAwarenessChoice[] | undefined,
+): SessionState | undefined {
+  const surprised = applyOpeningSurprise(encounter, session, choices);
+  const activeId = encounter.activeParticipantId;
+  if (encounter.combatRoundOffset === undefined || !activeId) return surprised;
+  const current = surprised ?? session;
+  if (!current) return surprised;
+  const opening = expireExtendedTeleportOnIncomingTurn(
+    expireFortuneIncomingTurn(expireIncomingFavoredEnvironment(current, activeId, encounter.round), activeId),
+    activeId,
+  );
+  return opening === current ? surprised : opening;
 }

@@ -576,6 +576,8 @@ export interface EncounterState {
   id: string;
   started: boolean;
   round: number;
+  /** Last scene-clock round before the current combat. Round labels start at one for each fight. */
+  combatRoundOffset?: number;
   participants: Readonly<Record<string, EncounterParticipant>>;
   initiativeOrder: readonly string[];
   activeParticipantId: string | null;

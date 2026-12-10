@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { addTabletopCharacter } from "@/services/repository/tabletop-roster";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 
 const state = vi.hoisted(() => ({
@@ -161,4 +163,29 @@ describe("tabletop membership", () => {
     })]);
     expect(await (await list("host")).json()).toEqual({ offers: [] });
   });
+  it("only lets the GM end a current battle and persists the same playable scene", async () => {
+    document = addTabletopCharacter(document, { userId: "host", characterId: "lead", label: "Lead", initiative: 10 });
+    document.participantUserIds = ["guest"];
+    document.state = applyEncounterEvent(document.state, { type: "start-encounter" }).state;
+    const actor = document.state.activeParticipantId!;
+    document.session = { ...document.session!, participants: { ...document.session!.participants, [actor]: {
+      ...document.session!.participants[actor], damage: 3,
+      attackTradeoffStance: { maneuver: "all-out", amount: 2 },
+    } } };
+    const version = document.version;
+    const end = { type: "end-combat", expectedVersion: version };
+    expect((await POST(request("guest", end), context)).status).toBe(403);
+    expect((await POST(request("former-host", end), context)).status).toBe(403);
+    expect((await POST(request("host", { ...end, expectedVersion: version - 1 }), context)).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+    expect((await POST(request("second-admin", end), context)).status).toBe(200);
+    expect(document).toMatchObject({ status: "active", version: version + 1,
+      state: { started: false, activeParticipantId: null, actionsByParticipant: {} }, participantUserIds: ["guest"] });
+    expect(Object.values(document.state.participants)).toEqual([expect.objectContaining({ characterId: "lead" })]);
+    expect(document.session?.participants[actor]).toMatchObject({ damage: 3 });
+    expect(document.session?.participants[actor].attackTradeoffStance).toBeUndefined();
+    expect((await POST(request("host", end), context)).status).toBe(409);
+    expect(state.update).toHaveBeenCalledTimes(1);
+  });
+
 });

@@ -8,7 +8,7 @@ import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
 import { canManageEncounter, resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import {
-  addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat,
+  addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, endTabletopCombat, joinTabletopCombat,
   parseTabletopCommand, removeTabletop, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
@@ -160,6 +160,12 @@ export async function POST(request: Request, { params }: Context) {
       } else if (command.type === "remove-table") {
         updated = removeTabletop(current, command);
         transaction.update(ref, { status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
+      } else if (command.type === "end-combat") {
+        updated = endTabletopCombat(current, command);
+        transaction.update(ref, {
+          state: updated.state, ...(updated.session === undefined ? {} : { session: updated.session }),
+          version: updated.version, updatedAt: updated.updatedAt,
+        });
       } else if (command.type === "join-combat") {
         let rollIndex = 0;
         updated = joinTabletopCombat(current, command, () => (initiativeDice[rollIndex++] ??= randomInt(1, 21)));

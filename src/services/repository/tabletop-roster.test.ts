@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
+import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, removeTabletop, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, removeTabletop, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -198,6 +199,62 @@ describe("shared tabletop roster", () => {
     expect(removed.state).toBe(table.state);
     expect(removed.session).toBe(table.session);
     expect(() => assertTabletopCommand(removed, "another-admin", remove, true)).toThrow(/disponível/);
+  });
+
+  it("ends initiative without resetting the map, characters, or scene clock, and can start again", () => {
+    const scene = addTabletopCharacter(inviteToTabletop(empty(), "guest"),
+      { userId: "host", characterId: "lead", label: "Lead", initiative: 10 });
+    const guest = addTabletopCharacter(scene, { userId: "guest", characterId: "guest", label: "Guest", initiative: 8 });
+    const withObject = addTabletopObject(guest, { type: "add-object", label: "Crate", material: "wood" }, "crate");
+    const actorId = createCharacterEncounterParticipantId("host", "lead");
+    const guestId = createCharacterEncounterParticipantId("guest", "guest");
+    const combat = startEncounterStateWithInitiative(withObject.state, () => 10, undefined, [actorId]).state;
+    const positioned = applyEncounterEvent(combat, { type: "set-position", participantId: actorId, position: { x: 3, y: 5 } }).state;
+    const roundTwo = applyEncounterEvent(positioned, { type: "advance-turn" }).state;
+    const running = { ...withObject, state: roundTwo };
+    const cmd = { type: "end-combat", expectedVersion: running.version } as const;
+    expect(parseTabletopCommand(cmd)).toEqual(cmd);
+    expect(() => parseTabletopCommand({ ...cmd, status: "ended" })).toThrow();
+    expect(() => assertTabletopCommand(running, "guest", cmd)).toThrow();
+    expect(() => endTabletopCombat(running, { ...cmd, expectedVersion: running.version - 1 })).toThrow(/mudou/);
+    const free = endTabletopCombat(running, cmd);
+    expect(free).toMatchObject({ id: running.id, status: "active", participantUserIds: ["guest"], version: running.version + 1 });
+    expect(free.session).toBe(running.session);
+    const session = withObject.session!;
+    const actor = session.participants[actorId];
+    const modifiers = [
+      { id: "aid", participantId: actorId, label: "Aid", value: 2, source: "aid", duration: { kind: "turns", remaining: 1 } },
+      { id: "injury", participantId: actorId, label: "Injury", value: -1, source: "damage-resistance" },
+      { id: "scene", participantId: actorId, label: "Scene timer", value: 2, source: "gm", duration: { kind: "turns", remaining: 3 } },
+    ] as const;
+    const adjusted = setSensoryDefenseWindow({
+      ...session, participants: { ...session.participants, [actorId]: {
+        ...actor, damage: 2, recoverDefenseGuard: true,
+        activeDeflect: { powerId: "deflect", targetId: guestId, rank: 2, powerLevel: 10, startedRound: 2 },
+        attackTradeoffStance: { maneuver: "defensive", amount: 2 },
+        temporaryModifiers: modifiers,
+      } },
+    }, actorId, { powerId: "sense", maintainedRound: 2 });
+    const stopped = endTabletopCombat({ ...running, session: adjusted }, cmd);
+    const retained = stopped.session!.participants[actorId];
+    expect(retained.attackTradeoffStance).toBeUndefined();
+    expect(retained.recoverDefenseGuard).toBeUndefined();
+    expect(retained.activeDeflect).toBeUndefined();
+    expect(retained.activeSensoryDefense).toBeUndefined();
+    expect(retained.conditions.some((condition) => condition.source === "sustained-sensory-defense")).toBe(false);
+    expect(retained.temporaryModifiers).toEqual(modifiers.slice(1));
+    expect(retained.damage).toBe(2);
+    expect(adjusted.participants[actorId].attackTradeoffStance).toBeDefined();
+    expect(free.state).toMatchObject({ started: false, round: 2, combatRoundOffset: 2, activeParticipantId: null, actionsByParticipant: {} });
+    expect(free.state.participants[actorId].position).toEqual({ x: 3, y: 5 });
+    expect(free.state.participants[guestId].sceneOnly).toBeUndefined();
+    expect(free.state.participants.crate).toEqual(roundTwo.participants.crate);
+    expect(() => endTabletopCombat(free, { ...cmd, expectedVersion: free.version })).toThrow(/ativo/);
+    expect(() => applyEncounterEvent(free.state, { type: "advance-turn" })).toThrow(/started/);
+    const restarted = startEncounterStateWithInitiative(free.state, () => 10, undefined, [guestId]).state;
+    expect(restarted).toMatchObject({ started: true, round: 3, combatRoundOffset: 2, activeParticipantId: guestId });
+    expect(restarted.participants[actorId].sceneOnly).toBe(true);
+    expect(restarted.participants[actorId].position).toEqual({ x: 3, y: 5 });
   });
 
   it("rejects path traversal, forged ownership, and malformed recipients", () => {

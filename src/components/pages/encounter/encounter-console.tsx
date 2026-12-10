@@ -1,5 +1,7 @@
 "use client";
 
+import { combatRoundNumber } from "@/modules/encounter-state/domain/combat-round";
+
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -988,7 +990,7 @@ export function EncounterTurnView({
             </p>
           </div>
           <h1 id="encounter-turn-title" className="text-2xl font-semibold">
-            Rodada {encounter.round}
+            Rodada {combatRoundNumber(encounter)}
           </h1>
           <p className="text-sm text-muted-foreground">
             Turno de{" "}
@@ -1262,7 +1264,7 @@ export function EncounterTurnSidebar({
         )}
         <span className="sr-only">
           Turno de {activeParticipant?.label ?? "participante"} · Rodada{" "}
-          {encounter.round}
+          {combatRoundNumber(encounter)}
         </span>
         <Button
           type="button"
@@ -1365,7 +1367,7 @@ export function EncounterTurnSidebar({
             </SheetTitle>
             <SheetDescription>
               {openPanel === "initiative"
-                ? `Rodada ${encounter.round} · Turno de ${activeParticipant?.label ?? "participante"}`
+                ? `Rodada ${combatRoundNumber(encounter)} · Turno de ${activeParticipant?.label ?? "participante"}`
                 : actionsRequireReferee
                   ? "Ações impostas são confirmadas pelo mestre no painel Controle e transformação."
                   : canPlayTurn

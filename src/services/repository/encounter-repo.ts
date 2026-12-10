@@ -311,6 +311,7 @@ export type TabletopCommand =
   | { type: "offer-sheet"; characterId: string }
   | { type: "withdraw-sheet"; characterId: string }
   | { type: "add-offered-sheet"; userId: string; characterId: string }
+  | { type: "end-combat"; expectedVersion: number }
   | { type: "join-combat"; participantId: string; expectedVersion: number }
   | { type: "add-object"; label: string; material: Exclude<import("@/modules/session-state").InanimateObjectMaterial, "super-alloy"> }
   | { type: "revoke"; userId: string }
