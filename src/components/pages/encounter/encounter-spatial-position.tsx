@@ -43,6 +43,7 @@ import {
   Swords,
   UserRound,
   Shield,
+  Link2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -1954,7 +1955,7 @@ export function EncounterSpatialPosition({
                 participant.position?.y === vehiclePosition.y) {
               standardActions.push({
                 id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, submenu: [{
-                  id: "attach-remote-vehicle", label: "Anexar ao personagem", disabled: isApplying,
+                  id: "attach-remote-vehicle", label: "Anexar ao personagem", icon: Link2, disabled: isApplying,
                   onSelect: () => {
                     removalFocus.current = null;
                     setRemovalError("");
