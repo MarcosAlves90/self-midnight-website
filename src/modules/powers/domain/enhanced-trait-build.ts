@@ -30,6 +30,12 @@ const specialtyAdvantages = new Set([
   "linguista",
 ]);
 
+const oneRankPerSpecialty = new Set([
+  "esforco_supremo",
+  "maestria_em_pericia",
+  "segunda_chance",
+]);
+
 export const buildTraits = [
   ...CARACTERISTICA_CATEGORIES.flatMap(({ id, items, cost }) => {
     if (id !== "habilidades" && id !== "defesas" && id !== "pericias")
@@ -52,7 +58,10 @@ export const buildTraits = [
             label: advantage.name,
             kind: "advantage" as const,
             cost: 1,
-            maxRank: advantage.ranked ? (advantage.maxRanks ?? 20) : 1,
+            maxRank:
+              advantage.ranked && !oneRankPerSpecialty.has(advantage.id)
+                ? (advantage.maxRanks ?? 20)
+                : 1,
             specialty: specialtyAdvantages.has(advantage.id),
           },
         ]
@@ -64,6 +73,7 @@ export const findBuildTrait = (id: string) =>
   buildTraits.find((trait) => trait.id === id);
 
 export interface EnhancedBuildRow {
+  id?: string;
   traitId: string;
   rank: number;
   specialty?: string;
@@ -73,6 +83,22 @@ export interface EnhancedBuildRow {
 export interface ReducedBuildRow {
   traitId: string;
   rank: number;
+}
+
+const specialtyKey = (value: string) =>
+  value
+    .trim()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("pt-BR");
+
+export function enhancedTraitScopeKey({
+  id,
+  traitId,
+  specialty,
+}: EnhancedBuildRow) {
+  if (id) return "row:" + id;
+  return specialty?.trim() ? traitId + ":" + specialtyKey(specialty) : traitId;
 }
 
 export const MAX_ENHANCED_ROWS = 24;
@@ -95,6 +121,8 @@ export function readEnhancedBuildRows(
   )
     return;
   const gained = new Set<string>();
+  const gainKeys = new Set<string>();
+  const rowKeys = new Set<string>();
   const lost = new Set<string>();
   const rows: EnhancedBuildRow[] = [];
   for (const value of input) {
@@ -105,6 +133,7 @@ export function readEnhancedBuildRows(
     )
       return;
     const {
+      id,
       traitId,
       rank,
       specialty,
@@ -114,15 +143,33 @@ export function readEnhancedBuildRows(
     if (
       !trait ||
       !validRank(rank, trait.maxRank) ||
-      gained.has(traitId) ||
+      (id !== undefined &&
+        (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(id))) ||
+      (!trait.specialty && gained.has(traitId)) ||
       (trait.specialty
         ? !(draft && specialty === undefined) &&
-          (typeof specialty !== "string" || (!draft && !specialty.trim()) || specialty.length > 120)
+          (typeof specialty !== "string" ||
+            (!draft && !specialty.trim()) ||
+            specialty.length > 120)
         : specialty !== undefined) ||
       !Array.isArray(reductions) ||
       reductions.length > MAX_ENHANCED_ROWS
     )
       return;
+    const verifiedSpecialty =
+      typeof specialty === "string" ? specialtyKey(specialty) : "";
+    const gainKey = traitId + ":" + verifiedSpecialty;
+    if (!draft && gainKeys.has(gainKey)) return;
+    gainKeys.add(gainKey);
+    const rowKey = enhancedTraitScopeKey({
+      id,
+      traitId,
+      rank,
+      specialty,
+      reductions,
+    });
+    if (rowKeys.has(rowKey)) return;
+    rowKeys.add(rowKey);
     gained.add(traitId);
     const checked: ReducedBuildRow[] = [];
     for (const loss of reductions) {
@@ -140,10 +187,13 @@ export function readEnhancedBuildRows(
       checked.push({ traitId: loss.traitId, rank: loss.rank });
     }
     rows.push({
+      ...(id === undefined ? {} : { id }),
       traitId,
       rank,
       reductions: checked,
-      ...(specialty === undefined ? {} : { specialty: draft ? specialty : specialty.trim() }),
+      ...(specialty === undefined
+        ? {}
+        : { specialty: draft ? specialty : specialty.trim() }),
     });
   }
   if ([...lost].some((id) => gained.has(id))) return;

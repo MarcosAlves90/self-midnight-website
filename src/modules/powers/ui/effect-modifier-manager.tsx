@@ -30,7 +30,7 @@ import {
   ModifierInstance,
 } from "./types";
 import { Plus, Trash2, Search, Minus, X } from "lucide-react";
-import { ENHANCED_TRAIT_ID, REDUCED_TRAIT_ID, findBuildTrait, readEnhancedBuildRows } from "../domain/enhanced-trait-build";
+import { ENHANCED_TRAIT_ID, REDUCED_TRAIT_ID, enhancedTraitScopeKey, findBuildTrait, readEnhancedBuildRows } from "../domain/enhanced-trait-build";
 import { filterModifiersForEffectAction } from "../application/modifier-filter";
 import {
   getModifierEffectPricingDomain,
@@ -430,7 +430,7 @@ const SelectedModifierRow = memo(
   }: SelectedModifierRowProps) => {
     const traitRows = effect.id === ENHANCED_TRAIT_ID ? readEnhancedBuildRows(effectOptions, true) : undefined;
     const traitScope = typeof inst.options?.enhancedTraitId === "string" ? inst.options.enhancedTraitId : "";
-    const scopedRow = traitRows?.find(({ traitId }) => traitId === traitScope);
+    const scopedRow = traitRows?.find((row) => enhancedTraitScopeKey(row) === traitScope);
     const condition = typeof inst.options?.enhancedTraitCondition === "string" ? inst.options.enhancedTraitCondition : "";
     const isExtra = inst.modifier.type === "extra";
     const isPerRank = !getPowerModifierIsFlatDomain(effect, inst);
@@ -517,13 +517,15 @@ const SelectedModifierRow = memo(
               Aplicar modificador a
               <NativeSelect value={traitScope} className="h-11 w-full min-w-0"
                 onChange={(event) => {
-                  const next = traitRows.find(({ traitId }) => traitId === event.target.value);
+                  const next = traitRows.find((row) => enhancedTraitScopeKey(row) === event.target.value);
                   onUpdateModifierOptions(inst.id, { ...inst.options, enhancedTraitId: event.target.value,
                     rank: next?.rank ?? effectRank });
                 }}>
                 <option value="">{isPerRank ? "Todos os aumentos" : "Primeiro aumento (uma vez)"}</option>
                 {traitScope && !scopedRow && <option value={traitScope}>Aumento removido — escolha outro</option>}
-                {traitRows.map(({ traitId }) => <option key={traitId} value={traitId}>{findBuildTrait(traitId)?.label ?? traitId}</option>)}
+                {traitRows.map((row) => <option key={enhancedTraitScopeKey(row)} value={enhancedTraitScopeKey(row)}>
+                  {findBuildTrait(row.traitId)?.label ?? row.traitId}{row.specialty?.trim() ? " · " + row.specialty.trim() : ""}
+                </option>)}
               </NativeSelect>
             </label>
             {inst.modifierId === "limitado" && <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">

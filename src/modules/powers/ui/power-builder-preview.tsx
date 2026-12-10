@@ -196,7 +196,7 @@ export const PowerBuilderPreview = memo(
                 enhancedCosts.map((entry) => (
                   <div
                     className="flex justify-between gap-2"
-                    key={entry.traitId}
+                    key={entry.scopeKey}
                   >
                     <dt>{entry.label}</dt>
                     <dd className="shrink-0">

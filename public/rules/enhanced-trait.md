@@ -91,12 +91,17 @@ onde o mínimo de 1 PP é aplicado.
 
 Na ficha, use **Adicionar característica** para reunir aumentos de famílias
 diferentes. Cada linha é precificada separadamente. Use **Adicionar redução**
-na linha correspondente para vincular a perda a um único aumento. As fichas
+na linha correspondente para vincular a perda a um único aumento. Registre
+especialidades distintas em linhas separadas. As fichas
 antigas sem uma perda identificada não recebem um novo desconto automático.
 
 Em Mesas, aumentos pessoais sustentados de habilidades, defesas e perícias
 comuns aplicam juntos os ganhos e as reduções vinculadas. Quando o poder
 termina, a ficha volta aos valores anteriores sem mudar os valores comprados.
+No MidNight, o próprio aumento pode contar com a redução à qual está ligado.
+Já os efeitos que podem terminar separadamente não podem depender da perda
+temporária um do outro para respeitar o NP. É uma proteção do motor, não uma
+fórmula adicional do livro.
 Vantagens, especialidades que exigem interpretação e efeitos modificados
 continuam manuais na Mesa. A condição de **Limitado** é registrada na ficha,
 mas nem a aceitação do desconto nem a condição durante o jogo são julgadas

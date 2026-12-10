@@ -1,3 +1,4 @@
+import { planStableTraitSources } from "./execute-enhanced-trait";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
@@ -71,6 +72,8 @@ export function executePersonalSize(
     throw new Error("Esse traço já está sob uma Característica Aumentada.");
   const snapshot = clonePersonalSizeSnapshot({ ...source, maintainedRound: encounter.round, normalSizeRank })!;
   const planned = setPersonalSizeSnapshot(current, participantId, snapshot);
+  if (row.activeEnhancedTraits?.length)
+    planStableTraitSources(encounter, planned, participantId, character, row.activeEnhancedTraits);
 
   // PL is based on the effective purchased pairs, not a current vulnerable,
   // weakened or attacking stance that would hide a persistent over-cap build.

@@ -3,7 +3,7 @@ import { executeCharacterDamageAttack } from "./execute-character-damage-attack"
 import { activateProjectedDexterity, enhancedAttackCapFixture } from "./enhanced-attack-cap.fixture";
 import { expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
-import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
+import { getEnhancedTraitRank, reconcileSessionEnhancedTraits, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { setPersonalSizeSnapshot } from "@/modules/power-uses/domain/personal-size-session";
 import { executeEnhancedTrait, type EnhancedTraitCommand } from "./execute-enhanced-trait";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
@@ -163,4 +163,68 @@ it("checks defensive PL against the combined signed offsets, not their individua
   });
   expect(getEnhancedTraitRank(result.session, "actor", "defense", "APARAR")).toBe(2);
   expect(getEnhancedTraitRank(result.session, "actor", "ability", "VIG")).toBe(-2);
+});
+
+
+it("does not let another trait borrow a reduction that can expire independently", () => {
+  const { encounter, actor, session } = disarmFixture();
+  const losing = {
+    ...source("strength", "PRE", 1),
+    effectOptions: { [effectId]: { rank: 1, enhancedTraitRows: [
+      { traitId: "PRE", rank: 1, reductions: [{ traitId: "VIG", rank: 2 }] },
+    ] } },
+  };
+  const character = {
+    ...actor,
+    status: { ...actor.status, powerLevel: 5 },
+    attributes: actor.attributes.map((a) => ({ ...a, value: a.id === "VIG" ? 6 : a.id === "LUT" ? 3 : 0 })),
+    defenses: { esquiva: 0, aparar: 1, fortitude: 0, vontade: 0, resistencia: 0 },
+    skills: [], assets: [], advantages: [],
+    powers: [losing, source("parry", "APARAR", 2, 1), source("insight", "INT", 1)],
+  };
+  const withLoss = executeEnhancedTrait(encounter, session, 4, activate, character);
+  expect(() => executeEnhancedTrait(withLoss.encounter, withLoss.session, 4, { ...activate, powerId: "parry" }, character))
+    .toThrow(/se outra redução temporária terminasse/);
+
+  const stable = executeEnhancedTrait(withLoss.encounter, withLoss.session, 4, { ...activate, powerId: "insight" }, character);
+  const voluntary = executeEnhancedTrait(stable.encounter, stable.session, 4, { ...activate, operation: "end" }, character);
+  expect(getEnhancedTraitRank(voluntary.session, "actor", "ability", "VIG")).toBe(0);
+  expect(getEnhancedTraitRank(voluntary.session, "actor", "ability", "INT")).toBe(1);
+
+  const restored = JSON.parse(JSON.stringify(stable.session)) as typeof stable.session;
+  const sources = restored.participants.actor.activeEnhancedTraits!;
+  const carried = setEnhancedTraitSources(restored, "actor", sources.map((entry) =>
+    entry.powerId === "insight" ? { ...entry, maintainedRound: 2 } : entry));
+  const expired = reconcileSessionEnhancedTraits(carried, {
+    currentRound: 2, completedOwnTurn: { participantId: "actor", round: 2 },
+  });
+  expect(getEnhancedTraitRank(expired, "actor", "ability", "VIG")).toBe(0);
+  expect(getEnhancedTraitRank(expired, "actor", "ability", "INT")).toBe(1);
+
+  const stale = setEnhancedTraitSources(restored, "actor", [
+    ...sources,
+    { powerId: "parry", kind: "defense", pointsPerRank: 1, maintainedRound: 1, additions: [{ traitId: "APARAR", rank: 2 }] },
+  ]);
+  const recovered = executeEnhancedTrait(stable.encounter, stale, 4, { ...activate, operation: "end" }, character);
+  expect(getEnhancedTraitRank(recovered.session, "actor", "ability", "VIG")).toBe(0);
+  expect(getEnhancedTraitRank(recovered.session, "actor", "defense", "APARAR")).toBe(0);
+  expect(getEnhancedTraitRank(recovered.session, "actor", "ability", "INT")).toBe(1);
+});
+
+it("allows a linked reduction alongside an independently legal size effect", () => {
+  const { encounter, actor, session } = disarmFixture();
+  const size = setPersonalSizeSnapshot(session, "actor", {
+    powerId: "size", effect: "crescimento", rank: 1, normalSizeRank: -2, maintainedRound: encounter.round,
+  });
+  const form = {
+    ...source("strength", "PRE", 1),
+    effectOptions: { [effectId]: { rank: 1, enhancedTraitRows: [
+      { traitId: "PRE", rank: 1, reductions: [{ traitId: "VONTADE", rank: 1 }] },
+    ] } },
+  };
+  const character = { ...actor, status: { ...actor.status, powerLevel: 10 }, powers: [form] };
+  const result = executeEnhancedTrait(encounter, size, 4, activate, character);
+  expect(getEnhancedTraitRank(result.session, "actor", "ability", "PRE")).toBe(1);
+  expect(getEnhancedTraitRank(result.session, "actor", "defense", "VONTADE")).toBe(-1);
+  expect(result.session.participants.actor.activePersonalSize?.powerId).toBe("size");
 });

@@ -10,8 +10,8 @@ import { getSheetAttackSpecialty } from "@/modules/powers/domain/sheet-attack-pr
 import { evaluatePowerEffectLimit } from "@/modules/powers/domain/power-validation";
 import { countModifierApplications, getPowerEffectProfile } from "@/modules/powers";
 import { equalEnhancedTraitAllocation, readBasicEnhancedTraitSource } from "@/modules/power-uses/domain/enhanced-trait-profile";
-import { canSustainEnhancedTrait, getEnhancedTraitRank, reconcileSessionEnhancedTraits, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
-import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
+import { type ActiveEnhancedTraitSource, canSustainEnhancedTrait, getEnhancedTraitRank, reconcileSessionEnhancedTraits, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
+import { getSessionPersonalSizeProjection, setPersonalSizeSnapshot } from "@/modules/power-uses/domain/personal-size-session";
 import { assertPersonalDefenseProjectionFitsPowerLevel } from "@/modules/power-uses/domain/personal-size-profile";
 import type { SessionState } from "@/modules/session-state";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
@@ -78,6 +78,44 @@ function validatePowerLevel(
   }
 }
 
+/** Each complete source may end independently on a later turn or reload.
+ * Every cap is monotone in its component traits. If a loss-bearing source
+ * stays, keep its own linked loss but ignore every other optional loss.
+ * If none stay, only the additive sources remain. Together these envelopes
+ * dominate all subsets without testing an exponential number of subsets.
+ */
+export function planStableTraitSources(encounter: EncounterState, session: SessionState,
+  participantId: string, character: CharacterDocument, sources: readonly ActiveEnhancedTraitSource[]) {
+  const withSources = (base: SessionState, values: readonly ActiveEnhancedTraitSource[]) =>
+    setEnhancedTraitSources(base, participantId, values);
+  const validate = (state: SessionState) =>
+    validatePowerLevel(projectEncounterPowerOptions(encounter, state, participantId, character), state, participantId);
+  const planned = withSources(session, sources);
+  validate(planned);
+  const withLoss = sources.filter(({ additions }) => additions.some(({ rank }) => rank < 0));
+  const hasSize = getSessionPersonalSizeProjection(session, participantId) !== undefined;
+  const optionalSizeBase = hasSize ? setPersonalSizeSnapshot(session, participantId, undefined) : undefined;
+  try {
+    // Size may end independently too, including if its own penalties currently
+    // offset an enhancement elsewhere on the sheet.
+    if (optionalSizeBase) validate(withSources(optionalSizeBase, sources));
+    if (withLoss.length && (sources.length > 1 || hasSize)) {
+      const additive = sources.filter((source) => !withLoss.includes(source));
+      for (const base of [session, ...(optionalSizeBase ? [optionalSizeBase] : [])]) {
+        validate(withSources(base, additive));
+        if (withLoss.length > 1) for (const keep of withLoss) {
+          validate(withSources(base, sources.map((source) => source === keep || !withLoss.includes(source) ? source : {
+            ...source, additions: source.additions.filter(({ rank }) => rank > 0),
+          }).filter(({ additions }) => additions.length > 0)));
+        }
+      }
+    }
+  } catch {
+    throw new Error("O aumento excederia o Nível de Poder se outra redução temporária terminasse.");
+  }
+  return planned;
+}
+
 export function executeEnhancedTrait(
   encounter: EncounterState, session: SessionState, version: number, command: EnhancedTraitCommand, character: CharacterDocument,
 ): { encounter: EncounterState; session: SessionState } {
@@ -103,7 +141,26 @@ export function executeEnhancedTrait(
   });
   if (operation === "end") {
     if (!saved) throw new Error("A Característica Aumentada não está ativa.");
-    return spend(setEnhancedTraitSources(current, participantId, effects.filter((effect) => effect !== saved)));
+    const remaining = effects.filter((effect) => effect !== saved);
+    if (!remaining.length) return spend(setEnhancedTraitSources(current, participantId, []));
+    let next: SessionState;
+    try {
+      next = planStableTraitSources(encounter, current, participantId, character, remaining);
+    } catch {
+      // Never keep a loss active to stabilize a different effect. Recover
+      // stale snapshots or intervening sheet edits by retaining legal sources.
+      const legal: ActiveEnhancedTraitSource[] = [];
+      for (const candidate of remaining) {
+        try {
+          planStableTraitSources(encounter, current, participantId, character, [...legal, candidate]);
+          legal.push(candidate);
+        } catch {
+          // A stale source cannot stay active at these purchased values.
+        }
+      }
+      next = setEnhancedTraitSources(current, participantId, legal);
+    }
+    return spend(next);
   }
 
   const powers = character.powers.filter(({ id }) => id === powerId);
@@ -136,10 +193,9 @@ export function executeEnhancedTrait(
         (character.skills.find(({ id }) => id === change.traitId)?.value ?? 0) + change.rank < 0)
       throw new Error("A ficha não tem graduações suficientes na perícia reduzida.");
   }
-  const planned = setEnhancedTraitSources(current, participantId, [
+  const planned = planStableTraitSources(encounter, current, participantId, character, [
     ...effects.filter((effect) => effect !== saved), { ...source, maintainedRound: encounter.round },
   ]);
-  validatePowerLevel(projectEncounterPowerOptions(encounter, planned, participantId, character), planned, participantId);
   return operation === "maintain" && saved?.maintainedRound === encounter.round
     ? { encounter, session: current } : spend(planned);
 }

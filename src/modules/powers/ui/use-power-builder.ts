@@ -1,5 +1,6 @@
 import {
   ENHANCED_TRAIT_ID,
+  enhancedTraitScopeKey,
   REDUCED_TRAIT_ID,
   readEnhancedBuildRows,
 } from "../domain/enhanced-trait-build";
@@ -361,7 +362,7 @@ export function usePowerBuilder(editingPower?: Power) {
           if (
             typeof scope === "string" &&
             scope &&
-            !rows.some(({ traitId }) => scope === traitId)
+            !rows.some((row) => scope === enhancedTraitScopeKey(row))
           )
             return false;
           if (instance.modifierId === "limitado") {

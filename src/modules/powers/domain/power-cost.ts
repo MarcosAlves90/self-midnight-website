@@ -1,5 +1,6 @@
 import {
   ENHANCED_TRAIT_ID,
+  enhancedTraitScopeKey,
   REDUCED_TRAIT_ID,
   findBuildTrait,
   getReducedTraitDiscount,
@@ -169,10 +170,11 @@ export function getEnhancedTraitCostBreakdown(
   );
   return rows.map((row, index) => {
     const trait = findBuildTrait(row.traitId)!;
+    const scopeKey = enhancedTraitScopeKey(row);
     const applicable = relevant.filter((entry) => {
       const target = entry.options?.enhancedTraitId;
       return typeof target === "string" && target
-        ? target === row.traitId
+        ? target === scopeKey
         : !getPowerModifierIsFlatDomain(effect, entry) || index === 0;
     });
     const ranked = applicable.filter(
@@ -207,7 +209,8 @@ export function getEnhancedTraitCostBreakdown(
     );
     return {
       traitId: row.traitId,
-      label: trait.label,
+      scopeKey,
+      label: row.specialty ? trait.label + " · " + row.specialty : trait.label,
       gross,
       discount,
       flat,

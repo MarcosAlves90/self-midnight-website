@@ -55,6 +55,7 @@ describe("Enhanced and Reduced Trait pricing", () => {
     expect(getEnhancedTraitCostBreakdown(effect, config, [limited])).toEqual([
       {
         traitId: "FOR",
+        scopeKey: "FOR",
         label: "Força",
         gross: 3,
         flat: 0,
@@ -131,4 +132,50 @@ describe("Enhanced and Reduced Trait pricing", () => {
       }),
     ).toBe(5);
   });
+});
+
+it("prices independent specialties of the same advantage and scopes a modifier to one row", () => {
+  const acrobatics = {
+    ...row("esforco_supremo", 1),
+    id: "acrobatics",
+    specialty: "Acrobacia",
+  };
+  const fortitude = {
+    ...row("esforco_supremo", 1),
+    id: "fortitude",
+    specialty: "Fortitude",
+  };
+  const traits = [acrobatics, fortitude];
+  const scoped: ModifierInstance = {
+    id: "extra",
+    modifierId: "extra",
+    modifier: {
+      id: "extra",
+      name: "Extra",
+      type: "extra",
+      description: "",
+      costPerRank: 1,
+    },
+    options: { enhancedTraitId: "row:fortitude", rank: 1 },
+  };
+  expect(
+    readEnhancedBuildRows(JSON.parse(JSON.stringify(options(...traits)))),
+  ).toEqual(traits);
+  expect(cost(traits, [scoped])).toBe(3);
+  expect(
+    readEnhancedBuildRows(options({ ...acrobatics, rank: 2 })),
+  ).toBeUndefined();
+  expect(
+    readEnhancedBuildRows(
+      options(acrobatics, { ...fortitude, specialty: " acrobácia " }),
+    ),
+  ).toBeUndefined();
+  for (const traitId of ["maestria_em_pericia", "segunda_chance"]) {
+    expect(
+      cost([
+        { ...acrobatics, traitId },
+        { ...fortitude, traitId },
+      ]),
+    ).toBe(2);
+  }
 });

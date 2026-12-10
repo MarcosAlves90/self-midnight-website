@@ -55,7 +55,10 @@ export function CaracteristicaOptions({
 }) {
   const prefix = useId();
   const existing = legacyRows(options, rank);
-  const configured = options.enhancedTraitRows === undefined ? existing : readEnhancedBuildRows(options, true);
+  const configured =
+    options.enhancedTraitRows === undefined
+      ? existing
+      : readEnhancedBuildRows(options, true);
   const rows = configured ?? [];
   const update = (next: readonly EnhancedBuildRow[]) => {
     const rest = { ...options };
@@ -64,7 +67,9 @@ export function CaracteristicaOptions({
     delete rest.selections;
     onChange({
       ...rest,
-      enhancedTraitRows: next,
+      enhancedTraitRows: next.map((row) =>
+        row.id ? row : { ...row, id: crypto.randomUUID() },
+      ),
       rank: next.reduce((total, row) => total + row.rank, 0),
     });
   };
@@ -72,9 +77,9 @@ export function CaracteristicaOptions({
   const allLosses = new Set(
     rows.flatMap(({ reductions }) => reductions.map(({ traitId }) => traitId)),
   );
-  const addable = buildTraits.find(
-    ({ id }) => !allGains.has(id) && !allLosses.has(id),
-  );
+  const addable =
+    buildTraits.find(({ id }) => !allGains.has(id) && !allLosses.has(id)) ??
+    buildTraits.find(({ specialty }) => specialty);
   if (!configured)
     return (
       <p className="text-sm text-muted-foreground">
@@ -85,8 +90,9 @@ export function CaracteristicaOptions({
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Adicione aumentos de categorias diferentes no mesmo poder. Cada redução
-        fica ligada a um só aumento.
+        Adicione aumentos de categorias diferentes no mesmo poder. Quando uma
+        característica tem especialidades, use uma linha para cada escolha. Cada
+        redução fica ligada a um só aumento.
       </p>
       {rows.map((row, index) => {
         const trait = findBuildTrait(row.traitId);
@@ -101,7 +107,7 @@ export function CaracteristicaOptions({
         return (
           <fieldset
             className="min-w-0 space-y-2 rounded-md border p-3"
-            key={fieldId}
+            key={row.id ?? fieldId}
           >
             <legend className="px-1 text-sm font-medium">
               Aumento {index + 1}
@@ -117,6 +123,7 @@ export function CaracteristicaOptions({
                     const next = findBuildTrait(e.target.value);
                     if (next)
                       replace({
+                        ...(row.id ? { id: row.id } : {}),
                         traitId: next.id,
                         rank: Math.min(row.rank, next.maxRank),
                         reductions: row.reductions,
@@ -130,7 +137,7 @@ export function CaracteristicaOptions({
                           (item) =>
                             item.kind === kind &&
                             (item.id === trait.id ||
-                              (!allGains.has(item.id) &&
+                              ((!allGains.has(item.id) || item.specialty) &&
                                 !allLosses.has(item.id))),
                         )
                         .map(({ id, label }) => (
