@@ -537,6 +537,11 @@ describe("local encounter Cloud persistence", () => {
         input,
       ),
     ).rejects.toThrow(/mestre/);
+    await expect(gm.executeNullifyArea(created.id, {
+      ...input,
+      expectedVersion: started.version - 1,
+      geometry: { shape: "cylinder", origin: { x: 0, y: 0 } },
+    })).rejects.toThrow(/selecione a origem novamente/);
     const results = await Promise.allSettled([
       gm.executeNullifyArea(created.id, input),
       gm.executeNullifyArea(created.id, input),

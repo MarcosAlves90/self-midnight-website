@@ -147,7 +147,7 @@ const elevation = {
   targets: [{ participantId: "target", z: 27, solidBarrier: false }],
 };
 const geometry = { shape: "cylinder", origin: { x: 0, y: 0 }, elevation };
-function submit(override: unknown = geometry) {
+function submit(override: unknown = geometry, version?: { expectedVersion: unknown }) {
   return POST(
     new Request("http://localhost/test", {
       method: "POST",
@@ -163,6 +163,7 @@ function submit(override: unknown = geometry) {
           },
         ],
         geometry: override,
+        ...version,
       }),
     }),
     { params: Promise.resolve({ encounterId: "elevation" }) },
@@ -335,4 +336,20 @@ describe("real elevated-cylinder HTTP transaction with in-memory Firestore", () 
     expect(body.summary.geometry).toMatchObject({ projection: "planar" });
     expect(body.summary.geometry).not.toHaveProperty("elevation");
   });
+});
+
+
+it("rejects stale and malformed board-origin versions before rolls and writes", async () => {
+  setup();
+  const dice = vi.spyOn(Math, "random");
+  try {
+    const geometry = { shape: "cylinder", origin: { x: 5, y: 0 } };
+    expect((await submit(geometry, { expectedVersion: "4" })).status).toBe(400);
+    expect((await submit(geometry, { expectedVersion: 3 })).status).toBe(409);
+    expect((await submit({ ...geometry, origin: { x: 1000, y: 0 } }, { expectedVersion: 4 })).status).toBe(400);
+    expect(dice).not.toHaveBeenCalled();
+    expect(back.update).not.toHaveBeenCalled();
+  } finally {
+    dice.mockRestore();
+  }
 });

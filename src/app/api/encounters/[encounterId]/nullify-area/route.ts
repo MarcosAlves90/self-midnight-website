@@ -340,6 +340,7 @@ function parseNullifyAreaInput(
     "powerId",
     "effectId",
     "targets",
+    "expectedVersion",
     "geometry",
     "perception",
   ]);
@@ -353,6 +354,10 @@ function parseNullifyAreaInput(
   }
   if (!Array.isArray(input.targets) || input.targets.length === 0) {
     throw new Error("Nulificar em Área exige ao menos um alvo");
+  }
+  const version = input.expectedVersion;
+  if (version !== undefined && (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1)) {
+    throw new Error("Versão do encontro inválida.");
   }
   const targets = input.targets.map(parseTarget);
   if (
@@ -370,6 +375,7 @@ function parseNullifyAreaInput(
       "O efeito de Nulificar em Área é obrigatório",
     ),
     targets,
+    ...(typeof version === "number" ? { expectedVersion: version } : {}),
     ...(input.geometry === undefined
       ? {}
       : { geometry: parseGeometry(input.geometry) }),
@@ -637,6 +643,9 @@ export async function POST(
           403,
           "Participante fora do encontro",
         );
+      if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+        throw new EncounterNullifyAreaHttpError(409, "O encontro mudou; selecione a origem novamente.");
+      }
       const actor = current.state.participants[actorId];
       const targetParticipantIds = input.geometry
         ? getTargetParticipants(current, actorId).map(
