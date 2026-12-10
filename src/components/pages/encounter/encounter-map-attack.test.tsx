@@ -124,11 +124,15 @@ it.each(["gm", "actor"])("offers a map-based hearing check only to the GM (%s)",
 it("only lists executable condition powers of the acting sheet under Atacar", async () => {
   const encounter: EncounterDocument = { ...fixture(), tabletop: true };
   const open = vi.fn();
-  const power = { powerId: "snare", effectId: "affliction-effect", label: "Laço", rank: 4 };
+  const power = { powerId: "snare", effectId: "affliction-effect", label: "Laço", rank: 4, eligibleTargetIds: ["holder"] };
   render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
     onApplyEvent={vi.fn()} onOpenAction={open}
     conditionAttackOptions={{
-      affliction: { actorId: "actor", attacks: [power], targets: [{ participantId: "holder" }] },
+      affliction: {
+        actorId: "actor",
+        attacks: [power, { ...power, powerId: "close", label: "Toque", eligibleTargetIds: ["other"] }],
+        targets: [{ participantId: "holder" }],
+      },
       weaken: { actorId: "holder", attacks: [power], targets: [{ participantId: "holder" }] },
     }} />);
   const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
@@ -137,6 +141,7 @@ it("only lists executable condition powers of the acting sheet under Atacar", as
   expect(screen.queryByRole("menuitem", { name: /Mestre/ })).toBeNull();
   fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Atacar" }), { key: "ArrowRight" });
   expect(screen.queryByRole("menuitem", { name: /Enfraquecer/ })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: /Toque/ })).toBeNull();
   fireEvent.click(await screen.findByRole("menuitem", { name: /Laço · Aflição/ }));
   expect(open).toHaveBeenCalledWith("affliction", "holder", undefined, "actor",
     JSON.stringify(["snare", "affliction-effect", null]));
@@ -317,7 +322,7 @@ it.each([["affliction", "Aflição"], ["weaken", "Enfraquecer"]] as const)(
   "locks %s to the right-clicked token and acting sheet",
   async (action, label) => {
     const open = vi.fn();
-    const power = { powerId: "test-power", effectId: action, label: "Poder", rank: 3 };
+    const power = { powerId: "test-power", effectId: action, label: "Poder", rank: 3, eligibleTargetIds: ["holder"] };
     render(<EncounterSpatialPosition encounter={fixture()} currentUserId="actor" isAdministrator={false}
       onApplyEvent={vi.fn()} onOpenAction={open}
       conditionAttackOptions={{ [action]: { actorId: "actor", attacks: [power], targets: [{ participantId: "holder" }] } }} />);
@@ -334,7 +339,7 @@ it.each([["affliction", "Aflição"], ["weaken", "Enfraquecer"]] as const)(
 );
 
 it("uses the authoritative actor, target and rank, rejects a removed target and guards rapid repeated rolls", async () => {
-  const attack = { powerId: "p1", effectId: "af1", label: "Poder do medo", rank: 9 };
+  const attack = { powerId: "p1", effectId: "af1", label: "Poder do medo", rank: 9, eligibleTargetIds: ["holder"] };
   const execute = vi.fn().mockResolvedValue({ outcome: "miss" });
   const load = vi.fn().mockResolvedValueOnce({
     actorId: "another-sheet", attacks: [attack], targets: [{ participantId: "holder" }],

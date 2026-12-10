@@ -12,6 +12,7 @@ type Attack = {
   mountedVehicleAssetId?: string;
   label: string;
   rank: number;
+  eligibleTargetIds?: readonly string[];
 };
 type Options = {
   actorId: string;
@@ -58,7 +59,8 @@ export function EncounterMapConditionAttack({
   const options = snapshot?.options;
   const powers = targetName && options?.actorId === actorId &&
     options.targets.some((target) => target.participantId === targetId)
-    ? options.attacks.filter((power) => !powerKey || keyOf(power) === powerKey) : [];
+    ? options.attacks.filter((power) => !powerKey ||
+      (keyOf(power) === powerKey && power.eligibleTargetIds?.includes(targetId))) : [];
   const selected = powers.length === 1 ? powers[0] : powers.find((power) => keyOf(power) === selection);
   const submit = async () => {
     if (!selected || inFlight.current || isExecuting || result) return;

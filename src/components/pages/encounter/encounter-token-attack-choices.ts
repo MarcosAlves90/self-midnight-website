@@ -4,6 +4,7 @@ type ConditionPower = {
   mountedVehicleAssetId?: string;
   label: string;
   rank: number;
+  eligibleTargetIds?: readonly string[];
 };
 type PowerSnapshot = {
   actorId: string;
@@ -24,7 +25,7 @@ export function listTokenAttackChoices(options: MapConditionAttackOptions | unde
     const seen = new Set<string>();
     for (const power of snapshot.attacks) {
       const key = conditionAttackKey(power);
-      if (seen.has(key)) continue;
+      if (!power.eligibleTargetIds?.includes(targetId) || seen.has(key)) continue;
       seen.add(key);
       choices.push({ action, power });
     }

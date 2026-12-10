@@ -1,3 +1,4 @@
+import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -612,6 +613,7 @@ export async function GET(
 
     const activePowerAttackPenalty =
       current.state.participants[actorId]?.powerAttackManeuver?.penalty;
+    const targets = getTargetOptions(current, actorId);
     const options: EncounterAfflictionAttackOptions = {
       actorId,
       attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
@@ -621,19 +623,21 @@ export async function GET(
       ...(activePowerAttackPenalty === undefined
         ? {}
         : { activePowerAttackPenalty }),
-      attacks: [
-        ...listCharacterAfflictionAttackOptions(character),
-        ...listMountedAfflictionAttackOptions(
-          current.state,
-          current.session,
-          actorId,
-          character,
-        ),
-      ],
+      attacks: withDirectPowerTargets(
+        [
+          ...listCharacterAfflictionAttackOptions(character),
+          ...listMountedAfflictionAttackOptions(
+            current.state,
+            current.session,
+            actorId,
+            character,
+          ),
+        ], targets, current.state, current.session, actorId, character,
+      ),
       secondaries: listCharacterAfflictionSecondaryOptions(character),
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
       splits: listCharacterAfflictionSplitOptions(character),
-      targets: getTargetOptions(current, actorId),
+      targets,
       areaPerceptions: listCharacterAfflictionAreaOptions(character),
       areaTargets: getAreaTargetOptions(current),
     };
