@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterPage } from "./encounter-page";
 
@@ -46,8 +47,9 @@ vi.mock("./encounter-live-console", () => ({
 function table(id: string, title: string, tabletop?: true): EncounterDocument {
   return {
     id, title, tabletop, adminId: "gm", participantUserIds: [fixture.uid],
-    status: "active", state: { started: false, participants: {} },
-  } as EncounterDocument;
+    status: "active", state: createEncounterState(id), version: 1,
+    createdAt: new Date(0), updatedAt: new Date(0),
+  };
 }
 
 describe("canonical Mesas selection", () => {
