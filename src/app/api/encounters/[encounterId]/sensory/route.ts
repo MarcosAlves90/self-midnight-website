@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -129,6 +130,8 @@ export async function POST(request: Request, { params }: Route) {
         if (!sheet.exists) throw new EncounterRouteHttpError(409, "A ficha vinculada não está disponível.");
         return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
       };
+      const storedSession = current.session;
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, tx, current, current.session);
       const [actorSheet, recipientSheet] = await Promise.all([load(actor), recipient ? load(recipient) : undefined]);
       const active = isSensoryLedgerCommand(command)
         ? await tx.get(db.collection(PRIVATE_EFFECTS).where("encounterId", "==", encounterId).limit(65))
@@ -178,7 +181,7 @@ export async function POST(request: Request, { params }: Route) {
       tx.create(db.collection(PRIVATE_RECEIPTS).doc(idFor(encounterId, version)), result.receipt);
       // Shared state contains no receipt, subject, payload, result or action kind.
       const patch = result.state === current.state ? { version } : { state: result.state, version };
-      tx.update(encounter, { ...patch, ...(result.session && result.session !== current.session ? { session: result.session } : {}), updatedAt: new Date() });
+      tx.update(encounter, { ...patch, ...(result.session && result.session !== storedSession ? { session: result.session } : {}), updatedAt: new Date() });
       return { view };
     });
     return json(action);

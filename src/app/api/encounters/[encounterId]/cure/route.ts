@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { createCureTransactionRolls } from "./cure-transaction-rolls";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -709,6 +710,7 @@ export async function POST(
         throw new EncounterCureHttpError(409, "A mesa mudou. Abra o menu do alvo novamente.");
       }
       const actorId = getRequiredActorParticipantId(current, user.uid);
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
 
       if (input.mode === "affliction-recovery") {

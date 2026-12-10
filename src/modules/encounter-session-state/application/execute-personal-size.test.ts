@@ -1,3 +1,5 @@
+import { getEnhancedTraitRank, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
+import { setPersonalSizeSnapshot } from "@/modules/power-uses/domain/personal-size-session";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
@@ -79,4 +81,22 @@ it("exposes only live size to skills and ground speed and blocks replacement of 
   expect(() => executePersonalSize(encounter, session, 3, activate, {
     ...sheet, attributes: sheet.attributes.map((attr) => attr.id === "FOR" ? { ...attr, value: 12 } : attr),
   })).toThrow(/Dano de Força/);
+});
+
+it("ends stale size and removes the dependent over-cap enhancement even after reload", () => {
+  const { encounter, session, actor } = disarmFixture();
+  const sheet = { ...actor, status: { ...actor.status, powerLevel: 5 },
+    attributes: actor.attributes.map((a) => ({ ...a, value: a.id === "LUT" ? 6 : a.id === "FOR" ? 4 : 0 })),
+    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 }, skills: [], advantages: [] };
+  const size = setPersonalSizeSnapshot(session, "actor", {
+    powerId: "shrink", effect: "encolhimento", normalSizeRank: -2, rank: 4, maintainedRound: encounter.round,
+  });
+  const stale = JSON.parse(JSON.stringify(setEnhancedTraitSources(size, "actor", [
+    { powerId: "fighting", kind: "ability", pointsPerRank: 2, maintainedRound: encounter.round, additions: [{ traitId: "LUT", rank: 1 }] },
+    { powerId: "insight", kind: "ability", pointsPerRank: 2, maintainedRound: encounter.round, additions: [{ traitId: "INT", rank: 1 }] },
+  ]))) as typeof size;
+  const ended = executePersonalSize(encounter, stale, 3, { ...activate, operation: "end", powerId: "shrink" }, sheet);
+  expect(ended.session.participants.actor.activePersonalSize).toBeUndefined();
+  expect(getEnhancedTraitRank(ended.session, "actor", "ability", "LUT")).toBe(0);
+  expect(getEnhancedTraitRank(ended.session, "actor", "ability", "INT")).toBe(1);
 });

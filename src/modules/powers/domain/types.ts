@@ -1,3 +1,4 @@
+import type { EnhancedBuildRow } from "./enhanced-trait-build";
 import type { AfflictionContextualNature } from "../../advantages/domain/affliction-advantage-context";
 export type ActionType =
   | "padrao"
@@ -75,6 +76,7 @@ export interface EffectOptions {
   sub?: string;
   description?: string;
   ppCost?: number;
+  enhancedTraitRows?: readonly EnhancedBuildRow[];
   rank?: number;
   action?: ActionType;
   range?: RangeType;

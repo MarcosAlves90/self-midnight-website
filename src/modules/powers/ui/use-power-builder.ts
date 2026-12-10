@@ -1,3 +1,9 @@
+import {
+  ENHANCED_TRAIT_ID,
+  enhancedTraitScopeKey,
+  REDUCED_TRAIT_ID,
+  readEnhancedBuildRows,
+} from "../domain/enhanced-trait-build";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import {
   Power,
@@ -340,13 +346,45 @@ export function usePowerBuilder(editingPower?: Power) {
       const source = instance.options?.source;
       return typeof source === "string" && source.trim() !== "";
     });
+    const enhanceOptions = effectOptions[ENHANCED_TRAIT_ID];
+    const upgraded =
+      selectedEffects.some(({ id }) => id === ENHANCED_TRAIT_ID) &&
+      enhanceOptions?.enhancedTraitRows !== undefined;
+    const rows = upgraded ? readEnhancedBuildRows(enhanceOptions) : undefined;
+    const configuredTraits =
+      !upgraded ||
+      (!!rows &&
+        selectedModifierInstances.every((instance) => {
+          const targets = instance.appliesTo ?? instance.modifier.appliesTo;
+          if (targets?.length && !targets.includes(ENHANCED_TRAIT_ID))
+            return true;
+          const scope = instance.options?.enhancedTraitId;
+          if (
+            typeof scope === "string" &&
+            scope &&
+            !rows.some((row) => scope === enhancedTraitScopeKey(row))
+          )
+            return false;
+          if (instance.modifierId === "limitado") {
+            const condition = instance.options?.enhancedTraitCondition;
+            return typeof condition === "string" && condition.trim() !== "";
+          }
+          return instance.modifierId !== REDUCED_TRAIT_ID;
+        }));
     return (
       selectedEffects.length > 0 &&
       !!name.trim() &&
       hasConfiguredSources &&
+      configuredTraits &&
       getPowerReactionActionViolations(previewPower).length === 0
     );
-  }, [selectedEffects.length, name, selectedModifierInstances, previewPower]);
+  }, [
+    effectOptions,
+    selectedEffects,
+    name,
+    selectedModifierInstances,
+    previewPower,
+  ]);
 
   return {
     name,

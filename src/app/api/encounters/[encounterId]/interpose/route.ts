@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -82,6 +83,7 @@ export async function POST(
       if (command.command === "configure") {
         assertEncounterMutationAllowed(current.state);
       }
+      current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       let resolved;
       let captureArchive;
       try {

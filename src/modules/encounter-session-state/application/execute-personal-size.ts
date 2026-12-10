@@ -1,3 +1,4 @@
+import { planStableTraitSources, pruneUnstableTraitSources } from "./execute-enhanced-trait";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
@@ -46,7 +47,7 @@ export function executePersonalSize(
   if (operation === "end") {
     if (!saved || saved.powerId !== powerId) throw new Error("O efeito de tamanho não está ativo.");
     const spent = consumeEncounterAction(encounter, participantId, "free", current, undefined, "physical");
-    return { encounter: spent.encounter, session: setPersonalSizeSnapshot(current, participantId, undefined) };
+    return { encounter: spent.encounter, session: pruneUnstableTraitSources(encounter, setPersonalSizeSnapshot(current, participantId, undefined), participantId, character) };
   }
 
   const listed = character.powers.filter(({ id }) => id === powerId);
@@ -71,6 +72,8 @@ export function executePersonalSize(
     throw new Error("Esse traço já está sob uma Característica Aumentada.");
   const snapshot = clonePersonalSizeSnapshot({ ...source, maintainedRound: encounter.round, normalSizeRank })!;
   const planned = setPersonalSizeSnapshot(current, participantId, snapshot);
+  if (row.activeEnhancedTraits?.length)
+    planStableTraitSources(encounter, planned, participantId, character, row.activeEnhancedTraits);
 
   // PL is based on the effective purchased pairs, not a current vulnerable,
   // weakened or attacking stance that would hide a persistent over-cap build.

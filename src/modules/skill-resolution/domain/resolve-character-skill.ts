@@ -348,8 +348,11 @@ export function getCharacterSkillCheckModifiers({
   const sizeAbility = (attribute.id === "FOR" ? size?.strength : attribute.id === "VIG" ? size?.stamina : undefined) ?? 0;
   if (sizeSkill + sizeAbility !== 0) modifiers.push({ label: "Tamanho em efeito", value: sizeSkill + sizeAbility });
 
-  if (enhancedRanks + enhancedAbility > 0)
-    modifiers.push({ label: "Característica Aumentada", value: enhancedRanks + enhancedAbility });
+  const enhancedTotal = enhancedRanks + enhancedAbility;
+  if (enhancedTotal !== 0) modifiers.push({
+    label: enhancedTotal > 0 ? "Característica Aumentada" : "Característica Diminuída",
+    value: enhancedTotal,
+  });
 
   const conditionModifiers =
     session === undefined || participantId === undefined

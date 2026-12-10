@@ -115,7 +115,7 @@ export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
   "caracteristica-aumentada": {
     component: CaracteristicaOptions,
     title: "Característica Aumentada",
-    description: "Selecione a característica que deseja aprimorar.",
+    description: "Escolha as características que este poder aprimora.",
     infoTip:
       "Transforma uma característica natural em um efeito de poder, permitindo modificadores e façanhas.",
   },

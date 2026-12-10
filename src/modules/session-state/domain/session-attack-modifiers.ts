@@ -77,7 +77,7 @@ export function collectSessionAttackAbilityModifiers(
   const enhanced = getEnhancedTraitRank(session, request.attackerId, "ability", ability.id);
   return [
     ...(weakened === 0 ? [] : [{ label: `${ability.label} enfraquecida`, value: -weakened }]),
-    ...(enhanced === 0 ? [] : [{ label: "Característica Aumentada", value: enhanced }]),
+    ...(enhanced === 0 ? [] : [{ label: enhanced > 0 ? "Característica Aumentada" : "Característica Diminuída", value: enhanced }]),
   ];
 }
 

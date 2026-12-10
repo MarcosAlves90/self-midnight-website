@@ -142,6 +142,12 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
                   </li>
                 );
               }
+              if (kind === "manual-enhanced-trait") {
+                return <li key={powerId} className="space-y-1 px-2 py-2">
+                  <p className="break-words text-sm font-medium">{name}</p>
+                  <p className="break-words text-xs text-muted-foreground">{hint}</p>
+                </li>;
+              }
               if (kind === "prepare-deflect") {
                 const targets = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId && entry.position);
                 return (

@@ -43,6 +43,7 @@ export function reconcileSessionPersonalSize(
   options: Readonly<{
     currentRound: number;
     completedOwnTurn?: { participantId: string; round: number };
+    completedTurnRounds?: Readonly<Record<string, number>>;
     suppressions?: readonly NullifySuppression[];
   }>,
 ): SessionState {
@@ -51,7 +52,8 @@ export function reconcileSessionPersonalSize(
     if (row.kind !== "character" || !row.activePersonalSize) continue;
     if (!hasActivePersonalSizeSource(row.activePersonalSize, {
       currentRound: options.currentRound,
-      completedOwnRound: options.completedOwnTurn?.participantId === id ? options.completedOwnTurn.round : undefined,
+      completedOwnRound: Math.max(options.completedTurnRounds?.[id] ?? 0,
+        options.completedOwnTurn?.participantId === id ? options.completedOwnTurn.round : 0) || undefined,
       sourceReady: canSustainPersonalSize(session, id, row.activePersonalSize.powerId, options.suppressions),
     })) next = setPersonalSizeSnapshot(next, id, undefined);
   }

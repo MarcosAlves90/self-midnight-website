@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { isVerifiedReversibleAffliction, listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
 import { randomInt, randomUUID } from "node:crypto";
@@ -116,12 +117,13 @@ export async function POST(request: Request, { params }: Context) {
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
-      const { actorId, session } = currentActor(current, auth.uid);
+      const { actorId, session: loadedSession } = currentActor(current, auth.uid);
       if (current.version !== input.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Atualize antes de atacar.");
       const actor = linkedMember(current, actorId);
       const target = linkedMember(current, input.targetId);
       await assertAccountsNotUnderErasure(db, [...new Set([...current.participantUserIds, auth.uid, actor.owner, target.owner])], tx);
+      const session = await settleHostedEnhancedTraitSession(db, tx, current, loadedSession);
       const [actorSnap, targetSnap] = await Promise.all([tx.get(sheetRef(db, actor)), tx.get(sheetRef(db, target))]);
       const actorCharacter = readSheet(actorSnap, actor);
       const targetCharacter = readSheet(targetSnap, target);

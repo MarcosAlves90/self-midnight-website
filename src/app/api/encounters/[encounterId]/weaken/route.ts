@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -530,6 +531,11 @@ export async function POST(
           403,
           "Participante fora do encontro",
         );
+      if ("attackTradeoffVersion" in input && input.attackTradeoffVersion !== undefined && input.attackTradeoffVersion !== current.version)
+      throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
+      if ("minionRoutineVersion" in input && input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+      throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme o ataque de rotina novamente.");
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
       const targetIds =
         input.mode === "multiattack" || input.mode === "split"
@@ -671,10 +677,6 @@ export async function POST(
             attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
             attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
           });
-          if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
-            throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
-          if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
-            throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme o ataque de rotina novamente.");
           result = executeCharacterWeakenAttack(
             current.state,
             current.session,

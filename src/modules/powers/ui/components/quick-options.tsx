@@ -157,6 +157,7 @@ export const QuickEffectOptions = memo(
                 type="number"
                 min={0}
                 value={options.rank === 0 ? "" : (options.rank ?? rank)}
+                disabled={options.enhancedTraitRows !== undefined}
                 className="h-11 text-base sm:text-sm"
                 onChange={(event) =>
                   onUpdate({
@@ -168,6 +169,9 @@ export const QuickEffectOptions = memo(
                   })
                 }
               />
+              {options.enhancedTraitRows !== undefined && <p className="text-xs text-muted-foreground">
+                Total dos aumentos. Edite cada graduação em Configurações específicas.
+              </p>}
             </div>
             <div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-3">
               {controls.map(({ key, label, value, values }) => (

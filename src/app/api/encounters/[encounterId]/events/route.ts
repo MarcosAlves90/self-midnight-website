@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { getImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
@@ -173,6 +174,29 @@ function createEncounterInitiativeRoller(seed: number) {
   return () => (hashText(`${seed}:${index++}`) % 20) + 1;
 }
 
+/** Firestore snapshots alone cannot validate other players' private sheets.
+ * Rehydrate the active sources server-side and return only the visible encounter.
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ encounterId: string }> }) {
+  const user = await verifyRequest(request);
+  if (!user) return NextResponse.json({ message: "Usuário não autenticado" }, { status: 401 });
+  const { encounterId } = await params;
+  const db = getAdminDb();
+  const document = await db.runTransaction(async (transaction) => {
+    await assertAccountNotUnderErasure(db, user.uid, transaction);
+    const snap = await transaction.get(db.collection("encounters").doc(encounterId));
+    if (!snap.exists) return null;
+    const current = mapStoredEncounter(snap.id, snap.data() ?? {});
+    if (!canManageEncounter(current, user.uid, user.isAdministrator) &&
+        !current.participantUserIds.includes(user.uid)) return null;
+    return current.session ? { ...current, session: await settleHostedEnhancedTraitSession(db, transaction, current, current.session) } : current;
+  });
+  if (!document) return NextResponse.json({ message: "Encontro não encontrado" }, { status: 404 });
+  return NextResponse.json({ encounter: serializeEncounter(document) }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -287,6 +311,27 @@ export async function POST(
           getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
           !canReferee)
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
+
+      const storedSession = current.session;
+      // Some commands have a later session-aware authorization layer. The
+      // early projection must not read sheets for an outsider, stale command,
+      // or a command rejected by the ordinary policy.
+      let canProjectBeforeAction = false;
+      if (current.session && (canReferee || current.participantUserIds.includes(user.uid)) &&
+          (!("expectedVersion" in event) || event.expectedVersion === undefined || event.expectedVersion === current.version) &&
+          (event.type !== "advance-turn" || !event.cloudReview || event.cloudReview.expectedVersion === current.version)) {
+        try {
+          assertEncounterEventAuthorized({
+            tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
+            adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event,
+          });
+          canProjectBeforeAction = true;
+        } catch {
+          // Keep the command-specific denial or session-aware authorization below.
+        }
+      }
+      if (canProjectBeforeAction && current.session)
+        current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
 
       if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
         if (!canReferee)
@@ -1793,11 +1838,13 @@ export async function POST(
       const reconciledObjects = objectSession === undefined
         ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
       const objectState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
-      const settled = reconciledObjects
-        ? await settleHostedImmortality(db, transaction, current, objectState, reconciledObjects.session)
+      const settledTraits = reconciledObjects && await settleHostedEnhancedTraitSession(
+        db, transaction, { ...current, state: objectState }, reconciledObjects.session);
+      const settled = settledTraits
+        ? await settleHostedImmortality(db, transaction, current, objectState, settledTraits)
         : undefined;
       const nextState = settled?.encounter ?? objectState;
-      const sessionPatch = settled && settled.session !== objectSession ? { session: settled.session } : {};
+      const sessionPatch = settled && settled.session !== storedSession ? { session: settled.session } : {};
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,

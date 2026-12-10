@@ -1,3 +1,5 @@
+import type { EncounterState } from "@/modules/encounter-state";
+import type { SessionState } from "@/modules/session-state";
 import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, settleLocalEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
@@ -23,7 +25,7 @@ import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type Encounte
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
 import { listBasicObjectPowerOptions, type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
-import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
+import { reconcileSustainedEncounterEffects, rehydrateEnhancedTraits } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
@@ -400,11 +402,21 @@ function emit(): void {
   }
 }
 
+function rehydrateLocalTraitSources(state: EncounterState, session: SessionState) {
+  return rehydrateEnhancedTraits(state, session, (id) => {
+    const actor = state.participants[id];
+    return actor?.characterId
+      ? new LocalCharacterRepository(getEncounterParticipantUserId(actor)).readCharacterSnapshot(actor.characterId)
+      : null;
+  });
+}
+
 function ensureStorageLoaded(): void {
   if (!storageLoaded) {
     storageLoaded = true;
     for (const document of readStorage()) {
-      encountersById.set(document.id, document);
+      const session = document.session && rehydrateLocalTraitSources(document.state, document.session);
+      encountersById.set(document.id, session === document.session ? document : { ...document, session });
     }
   }
 
@@ -4368,11 +4380,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     const reconciledObjects = objectSession === undefined
       ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
     const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
+    const settledTraits = reconciledObjects && rehydrateLocalTraitSources(nextState, reconciledObjects.session);
     const updated: EncounterDocument = {
       ...current,
       state: nextState,
       ...sessionUpdate,
-      ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
+      ...(settledTraits && settledTraits !== objectSession ? { session: settledTraits } : {}),
       version: current.version + 1,
       updatedAt: new Date(),
     };

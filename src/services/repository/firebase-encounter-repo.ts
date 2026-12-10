@@ -449,6 +449,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       ? query(encounters, or(where("tabletop", "==", true), where("adminId", "==", this.userId), member))
       : query(encounters, member);
 
+    let generation = 0;
     const unsubscribe: Unsubscribe = onSnapshot(
       visible,
       (snapshot) => {
@@ -459,12 +460,29 @@ export class FirebaseEncounterRepository implements EncounterRepository {
             (left, right) =>
               right.updatedAt.getTime() - left.updatedAt.getTime(),
           );
-        callback(documents);
+        const id = ++generation;
+        const hasActiveTraits = (document: EncounterDocument) => Object.values(document.session?.participants ?? {})
+          .some((participant) => participant.activeEnhancedTraits?.length);
+        if (!documents.some(hasActiveTraits)) {
+          callback(documents);
+          return;
+        }
+        void Promise.all(documents.map(async (document) => {
+          if (!hasActiveTraits(document)) return document;
+          const response = await this.request<{ encounter: unknown }>(
+            `/api/encounters/${encodeURIComponent(document.id)}/events`, { method: "GET", cache: "no-store" },
+          );
+          return mapResponse(response.encounter);
+        })).then((validated) => {
+          if (generation === id) callback(validated.filter((document) => document.status === "active"));
+        }).catch((cause) => {
+          if (generation === id) onError?.(cause as Error);
+        });
       },
       (cause) => onError?.(cause as Error),
     );
 
-    return unsubscribe;
+    return () => { generation += 1; unsubscribe(); };
   }
 
   async applyEvent(

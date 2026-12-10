@@ -1,3 +1,4 @@
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
 } from "@/modules/encounter-session-state/application/confirmed-shapeable-nullify";
@@ -649,6 +650,7 @@ export async function POST(
       if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
         throw new EncounterNullifyAreaHttpError(409, "O encontro mudou; selecione a origem novamente.");
       }
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
       const targetParticipantIds = input.geometry
         ? getTargetParticipants(current, actorId).map(
