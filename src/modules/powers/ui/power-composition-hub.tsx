@@ -37,7 +37,11 @@ import {
   EFFECT_SPECIFIC_EXTRAS,
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
-import { calculateArrayMemberBudget, calculateArrayPurchaseCost } from "../domain/power-cost";
+import {
+  calculateArrayMemberBudget,
+  calculateArrayPurchaseCost,
+  isRemovableModifier,
+} from "../domain/power-cost";
 import { filterModifiers } from "@/modules/powers";
 import { HubEffectItem } from "./components/hub-effect-item";
 import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
@@ -513,6 +517,7 @@ const AlternativeSlotCard = memo(
 
     const labelId = useId();
     const isOverLimit = altCost > basePowerLimit;
+    const hasMemberRemovable = alt.modifiers.some(isRemovableModifier);
 
     const availableExtras = useMemo(() => {
       const common = filterModifiers(COMMON_EXTRAS, "", alt.effects || []);
@@ -623,6 +628,7 @@ const AlternativeSlotCard = memo(
                 type="button"
                 variant="outline"
                 size="toolbar"
+                disabled={hasMemberRemovable}
                 onClick={() => onSwapAlternativeWithPrimary(alt.id)}
               >
                 Tornar Principal
@@ -639,6 +645,24 @@ const AlternativeSlotCard = memo(
           </div>
         </div>
 
+        {hasMemberRemovable && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              Removível vale para o conjunto inteiro. Remova a falha desta
+              variação e ajuste a removibilidade na aba Efeitos.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="toolbar"
+              onClick={() => onUpdateAlternative(alt.id, {
+                modifiers: alt.modifiers.filter((entry) => !isRemovableModifier(entry)),
+              })}
+            >
+              Remover falha da variação
+            </Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm text-muted-foreground">
             {alt.effects.length} efeito(s) selecionado(s)

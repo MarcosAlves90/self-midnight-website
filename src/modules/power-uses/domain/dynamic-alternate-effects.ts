@@ -275,7 +275,7 @@ export function listDynamicArrays(
       ...(staticMembers.length ? { staticMembers: staticMembers.map(({ profile }) => profile) } : {}),
       ...(last?.staticMemberId && staticMembers.some(({ power }) => power.id === last.staticMemberId)
         ? { activeStaticMemberId: last.staticMemberId }
-        : !last && !isDynamic(base) && staticMembers.some(({ power }) => power === base)
+        : !last && !isDynamic(base) && staticMembers.some(({ power }) => power.id === base.id)
           ? { activeStaticMemberId: base.id } : {}),
       spent: last?.points ?? pool,
       canChange: changeBlockedReason === undefined,

@@ -120,6 +120,20 @@ it("recalculates the editor total and stores a single whole-power flaw", () => {
   expect(result.current.previewPower.modifiers).toEqual([]);
 });
 
+it("does not promote or discard an imported member-level flaw implicitly", () => {
+  const alternative = { ...power, id: "alt", name: "Imported", rank: 12 };
+  const { result } = renderHook(() =>
+    usePowerBuilder({ ...power, alternatives: [alternative] }),
+  );
+  const original = result.current.previewPower;
+  act(() => result.current.swapAlternativeWithPrimary("alt"));
+  expect(result.current.previewPower).toEqual(original);
+  act(() => result.current.updateAlternative("alt", { modifiers: [] }));
+  act(() => result.current.swapAlternativeWithPrimary("alt"));
+  expect(result.current.previewPower.rank).toBe(12);
+  expect(result.current.previewPower.modifiers).toEqual(power.modifiers);
+});
+
 it("keeps Removable on the whole device when promoting an alternate", () => {
   const alternative = {
     ...power,

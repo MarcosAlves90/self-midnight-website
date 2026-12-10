@@ -91,6 +91,16 @@ describe("Dynamic Alternate Effects", () => {
     expect(result.dynamicArrayHistory).toMatchObject([{ points: 10 }]);
     expect(projectDynamicPowers(initial, "hero", { powers: [device], assets: [] }).powers[0]).toMatchObject({ id: "base", modifiers: [] });
     expect(projectDynamicPowers(result, "hero", { powers: [device], assets: [] }).powers.map(({ id }) => id)).toEqual(["base", "alt"]);
+
+    const mixed = {
+      ...device,
+      modifiers: [removable],
+      alternatives: [power("alt", 5, 2), power("second-alt", 10, 1)],
+    };
+    expect(listDynamicArrays(initial, session, "hero", [mixed])[0]).toMatchObject({
+      pool: 10, activeStaticMemberId: "base", entries: [],
+    });
+    expect(projectDynamicPowers(initial, "hero", { powers: [mixed], assets: [] }).powers[0]).toMatchObject({ id: "base", modifiers: [] });
   });
   it("prices 1 PP for a dynamic base and 2 total for a dynamic alternative, outside the shared pool", () => {
     expect(calculatePowerTotalCostDomain(base)).toBe(14);
