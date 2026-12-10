@@ -188,10 +188,12 @@ export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[
   return entries;
 }
 
+export type CanvasListedEntry = Omit<CanvasMountedEntry, "element"> & { location?: { column: number; row: number } };
+
 export function CanvasObjectPicker({ entries, close, choose, restoreFocus }: {
-  entries: CanvasMountedEntry[];
+  entries: CanvasListedEntry[];
   close: () => void;
-  choose: (entry: CanvasMountedEntry) => boolean;
+  choose: (entry: CanvasListedEntry) => boolean;
   restoreFocus: () => void;
 }) {
   const [missing, setMissing] = useState(false);
@@ -200,9 +202,9 @@ export function CanvasObjectPicker({ entries, close, choose, restoreFocus }: {
       onKeyDown={(event) => event.stopPropagation()}
       onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
       <DialogTitle>Selecionar peça no mapa</DialogTitle>
-      <DialogDescription>Use a lista se outra peça estiver por cima. Escolher uma peça não a move nem altera a ficha em uso.</DialogDescription>
+      <DialogDescription>Encontre peças cobertas ou fora da tela. Escolher uma peça não a move nem altera a ficha em uso.</DialogDescription>
       {missing && <p role="alert" className="text-sm text-destructive">A peça não está mais no mapa.</p>}
-      {entries.length ? <ul className="space-y-1" aria-label="Peças visíveis">
+      {entries.length ? <ul className="space-y-1" aria-label="Peças da mesa">
         {entries.map((entry, index) => <li key={entry.kind + ":" + entry.id}>
           <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
             onClick={() => { if (!choose(entry)) setMissing(true); }}>
@@ -210,7 +212,7 @@ export function CanvasObjectPicker({ entries, close, choose, restoreFocus }: {
             {entry.label}
           </Button>
         </li>)}
-      </ul> : <p className="text-sm text-muted-foreground">Não há peças visíveis neste trecho do mapa.</p>}
+      </ul> : <p className="text-sm text-muted-foreground">Não há peças colocadas nesta mesa.</p>}
     </DialogContent>
   </Dialog>;
 }

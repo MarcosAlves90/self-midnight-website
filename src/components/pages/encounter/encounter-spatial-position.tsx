@@ -1,8 +1,9 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
-import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
+import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
+import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { canOpenMapGrab } from "./encounter-grab-action";
 import { getSessionActionRestriction } from "@/modules/session-state";
@@ -103,7 +104,8 @@ export type EncounterActionPanel =
   | "trip"
   | "finishing"
   | "vehicle-move"
-  | "vehicle-tools";
+  | "vehicle-tools"
+  | "move-created-object";
 
 export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   Record<EncounterActionPanel, string>
@@ -130,6 +132,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   aid: "Auxílio",
   trip: "Derrubar",
   finishing: "Finalização desarmada",
+  "move-created-object": "Mover com Mover Objeto",
   "vehicle-move": "Mover veículo",
   "vehicle-tools": "Veículos",
 };
@@ -395,6 +398,7 @@ function EncounterToken({
   onRemovePiece,
   onMovePiece,
   lockedByCreate,
+  onMoveCreatedObject,
   onChoosePerspective,
   perspectiveLabel,
   isPerspective,
@@ -426,6 +430,7 @@ function EncounterToken({
   onRemovePiece?: () => void;
   onMovePiece?: () => void;
   lockedByCreate?: boolean;
+  onMoveCreatedObject?: () => void;
   onChoosePerspective?: () => void;
   perspectiveLabel?: string;
   isPerspective: boolean;
@@ -476,7 +481,10 @@ function EncounterToken({
     ...(canUseGmTools || onWakeHearing || (lockedByCreate && !tray) ? [{
       id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
       submenu: [
-        ...(lockedByCreate && !tray ? [{ id: "fixed-created-piece", label: "Peça fixa pelo efeito Criar", icon: Shield, disabled: true }] : []),
+        ...(lockedByCreate && !tray ? [
+          { id: "fixed-created-piece", label: "Criar: não arrasta nem remove diretamente", icon: Shield, disabled: true },
+          ...(onMoveCreatedObject ? [{ id: "move-created-piece", label: "Mover com Mover Objeto", icon: Move, onSelect: onMoveCreatedObject }] : []),
+        ] : []),
         ...(canUseGmTools ? [{ id: "hero-point-grant", label: "Conceder ponto heroico", badge: "Só GM", icon: Shield,
           onSelect: () => onOpenAction("hero-point-grant") },
         { id: "complication", label: "Registrar complicação ou lesão", badge: "Só GM", icon: Shield,
@@ -657,7 +665,7 @@ export function EncounterSpatialPosition({
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
   const [moveCanvasPiece, setMoveCanvasPiece] = useState<{ table: string; name: string; adapter: CanvasMoveAdapter }>();
   useEffect(() => setMoveCanvasPiece(undefined), [encounter.id]);
-  const [canvasPicker, setCanvasPicker] = useState<{ tableId: string; entries: CanvasMountedEntry[] }>();
+  const [canvasPicker, setCanvasPicker] = useState<{ tableId: string; entries: CanvasListedEntry[] }>();
   const pickerFocus = useRef<HTMLElement | null>(null);
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -872,21 +880,71 @@ export function EncounterSpatialPosition({
     }
   };
 
+  const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
+  const artStrokesData = useMapArt<{ strokes: MapArtStroke[] }>(encounter.id, "drawing", !!mapArt);
+
+  function canvasInventory(viewport: HTMLElement): CanvasListedEntry[] {
+    const mounted = canvasMountedEntries(viewport);
+    const entries = new Map(mounted.map(({ kind, id, label }) => [kind + ":" + id, { kind, id, label } as CanvasListedEntry]));
+    function add(kind: CanvasListedEntry["kind"], id: string, label: string, location: CanvasListedEntry["location"]) {
+      const key = kind + ":" + id;
+      entries.set(key, { kind, id, label: entries.get(key)?.label ?? label, location });
+    }
+    for (const [id, cell] of positioned) {
+      const participant = encounter.state.participants[id];
+      const form = getSessionPersonalForm(encounter.session, id);
+      if (participant) add("participant", id, form?.effectId === "morfar" ? form.alternateAppearance : participant.label, { column: cell.column + cell.occupiedCells / 2, row: cell.row + cell.occupiedCells / 2 });
+    }
+    const atCell = (position: EncounterPosition) => {
+      const { column, row } = getPositionCell(position);
+      return { column: column + 0.5, row: row + 0.5 };
+    };
+    for (const participant of remoteVehicleParticipants) if (participant.vehiclePosition)
+      add("remote-vehicle", participant.id, participant.vehicleLabel ?? "Veículo remoto de " + participant.label, atCell(participant.vehiclePosition));
+    for (const marker of sceneAssets?.markers ?? [])
+      add("marker", marker.id, marker.kind === "note" ? marker.text || "Anotação" :
+        (sceneAssets?.library.find(({ id }) => id === marker.assetId)?.label ?? "Montaria"), atCell(marker.position));
+    for (const art of artImages(artImagesData)) {
+      const { x, y, width, height } = imageFrame(art);
+      add("image", art.id, "Imagem no mapa", { column: x + width / 2, row: y + height / 2 });
+    }
+    for (const art of artStrokesData?.strokes ?? []) {
+      const { x, y, width, height } = strokeFrame(art);
+      add("stroke", art.id, "Desenho no mapa", { column: x + width / 2, row: y + height / 2 });
+    }
+    return [...entries.values()];
+  }
+
   function openCanvasPicker(trigger: HTMLElement) {
     if (!canSelectMapArt || artPointerOwnership.hasOwner() || tokenDragRef.current || !viewportRef.current) return;
     pickerFocus.current = trigger;
-    setCanvasPicker({ tableId: encounter.id, entries: canvasMountedEntries(viewportRef.current) });
+    setCanvasPicker({ tableId: encounter.id, entries: canvasInventory(viewportRef.current) });
   }
 
-  function chooseCanvasObject(entry: CanvasMountedEntry) {
+  function chooseCanvasObject(entry: CanvasListedEntry) {
     const viewport = viewportRef.current;
     if (!canSelectMapArt || canvasPicker?.tableId !== encounter.id || !viewport || artPointerOwnership.hasOwner()) return false;
-    const current = canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
+    const matches = ({ kind, id }: CanvasListedEntry) => kind === entry.kind && id === entry.id;
+    const current = canvasInventory(viewport).find(matches);
     if (!current) return false;
+    const mounted = canvasMountedEntries(viewport).find(matches);
     if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
     else setSelectedArt({ table: encounter.id, key: current.kind + ":" + current.id });
-    pickerFocus.current = current.kind === "participant" || current.kind === "remote-vehicle" ? current.element :
-      current.element.querySelector<HTMLElement>('button[aria-label^="Opções da"], button[aria-label^="Ações de"]') ?? null;
+    if (current.location) {
+      const { column, row } = current.location;
+      const cameraX = visibleMap.originX + column * visibleMap.cellSize;
+      const cameraY = visibleMap.originY + row * visibleMap.cellSize;
+      const { width, height } = viewport.getBoundingClientRect();
+      if (cameraX < 24 || cameraX > width - 24 || cameraY < 24 || cameraY > height - 24) {
+        // Locate by panning only, without changing zoom or any placed object's coordinates.
+        setCamera((previous) => ({ ...previous,
+          offsetX: -column * BASE_CELL_SIZE * previous.zoom,
+          offsetY: -row * BASE_CELL_SIZE * previous.zoom,
+        }));
+      }
+    }
+    pickerFocus.current = current.kind === "participant" || current.kind === "remote-vehicle" ? mounted?.element ?? null :
+      mounted?.element.querySelector<HTMLElement>('button[aria-label^="Opções da"], button[aria-label^="Ações de"]') ?? null;
     setCanvasPicker(undefined);
     if (settingsDock?.open) settingsDock.close();
     return true;
@@ -1645,6 +1703,10 @@ export function EncounterSpatialPosition({
       isApplying,
       canDrag: isGm && !isCreatedObjectParticipant(encounter.state, participant.id),
       lockedByCreate: isGm && isCreatedObjectParticipant(encounter.state, participant.id),
+      ...(isGm && encounter.adminId === currentUserId && isCreatedObjectParticipant(encounter.state, participant.id) &&
+        encounter.state.started && activeId && participants[activeId]?.characterId && onOpenAction ? {
+          onMoveCreatedObject: () => onOpenAction("move-created-object", participant.id, undefined, activeId),
+        } : {}),
       isOwn: isOwn(participant),
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
@@ -1813,7 +1875,7 @@ export function EncounterSpatialPosition({
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
-        {mapArt && <MapArtBackdrop tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
+        {mapArt && <MapArtBackdrop snapshot={{ data: artImagesData }} tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
           selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
           select={(id) => setSelectedArt({ table: encounter.id, key: "image:" + id })} />}
         <div
@@ -1828,7 +1890,7 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
-          {mapArt && <MapArtMarks tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool}
+          {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (
@@ -2113,7 +2175,7 @@ export function EncounterSpatialPosition({
         <EncounterMapSettings dock={settingsDock}>
           <div className="space-y-4 p-3">
             {canSelectMapArt && <Button type="button" variant="outline" className="min-h-11"
-              onClick={(event) => openCanvasPicker(event.currentTarget)}>Selecionar peça sobreposta</Button>}
+              onClick={(event) => openCanvasPicker(event.currentTarget)}>Localizar peça na mesa</Button>}
             {validationError && (
               <p
                 role="alert"
