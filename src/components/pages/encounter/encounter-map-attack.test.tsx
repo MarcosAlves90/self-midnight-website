@@ -327,7 +327,8 @@ it.each([["affliction", "Aflição"], ["weaken", "Enfraquecer"]] as const)(
     fireEvent.contextMenu(target);
     fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Atacar" }), { key: "ArrowRight" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Poder · " + label }));
-    expect(open).toHaveBeenCalledExactlyOnceWith(action, "holder", undefined, "actor",
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(action, "holder", undefined, "actor",
       JSON.stringify(["test-power", action, null]));
   },
 );
