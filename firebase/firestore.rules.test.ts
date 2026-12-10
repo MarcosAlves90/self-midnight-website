@@ -9,6 +9,8 @@ import {
 } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, or, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { claimMediaDeletion, finalizeMediaUpload, reserveMediaUpload } from "../src/lib/account-erasure-media-store";
+import { readInventoryMedia, writeInventoryItem } from "../src/lib/inventory-item-write";
 
 const projectId = "demo-midnight";
 const firestoreEmulatorAvailable = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -67,6 +69,85 @@ firestoreRulesDescribe("Firestore security rules", () => {
       );
     });
   });
+
+  it("keeps inventory image bindings server-written and prevents a concurrent bind/delete pair", async () => {
+    if (!testEnvironment || !serverDb) throw new Error("Firestore fixture unavailable");
+    const player = testEnvironment.authenticatedContext("player").firestore();
+    const gm = testEnvironment.authenticatedContext("gm", { admin: true }).firestore();
+    const path = "users/player/inventoryItemMedia/hero";
+    const clone = doc(player, "users/player/characters/clone");
+    const actor = { uid: "player", admin: false };
+    const item = { id: "kit", kind: "equipment" as const, name: "Kit", pointCost: 1 };
+
+    // Firestore stores funding separately, without any projected ownership
+    // flags or synthetic contribution row in the character's assets array.
+    const funded = { ...item, id: "funded-child" };
+    const funding = {
+      campaignId: "campaign",
+      vehicleAssetId: "vehicle",
+      groupAssetIds: [funded.id],
+      vehicleName: "Campaign vehicle",
+      canonicalEquipmentCost: 5,
+      contributionPoints: 2,
+      ownerUserId: "player",
+      ownerCharacterId: "funded",
+      role: "owner",
+    };
+    const fundedRef = serverDb.doc("users/player/characters/funded");
+    await fundedRef.set({
+      userId: "player", version: 2, assets: [funded], campaignVehicleFunding: [funding],
+    });
+    for (const newItem of [{ ...funded, name: "Modified" }, null]) {
+      await expect(writeInventoryItem(serverDb, actor, "player", "funded", 2, {
+        itemId: funded.id, item: newItem,
+      })).rejects.toMatchObject({ status: 403 });
+    }
+    await serverDb.doc("users/player/characters/contributor").set({
+      userId: "player", version: 0, assets: [],
+      campaignVehicleFunding: [{ ...funding, role: "contributor" }],
+    });
+    const contribution = { ...item, id: "campaign-contribution:campaign:vehicle" };
+    await expect(writeInventoryItem(serverDb, actor, "player", "contributor", 0, {
+      itemId: contribution.id, item: contribution,
+    })).rejects.toMatchObject({ status: 403 });
+    expect((await fundedRef.get()).data()).toMatchObject({ version: 2, assets: [funded] });
+
+    const reservation = await reserveMediaUpload(serverDb, "player", "inventory-item");
+    await finalizeMediaUpload(serverDb, "player", reservation,
+      "https://res.cloudinary.com/fixture/image/upload/" + reservation.publicId + ".png");
+    await assertFails(setDoc(doc(player, path), { photos: {} }));
+    await assertFails(setDoc(doc(gm, path), { photos: {} }));
+    await assertFails(getDoc(doc(player, path)));
+    await assertSucceeds(setDoc(clone, { userId: "player", assets: [item] }));
+    expect((await readInventoryMedia(serverDb, actor, "player", "clone")).inventoryItemMedia).toEqual({});
+    await writeInventoryItem(serverDb, actor, "player", "hero", 0,
+      { itemId: "kit", item, managedUploadId: reservation.publicId });
+    for (const untrusted of [player, gm]) {
+      await assertFails(updateDoc(doc(untrusted, path), { photos: {} }));
+      await assertFails(deleteDoc(doc(untrusted, path)));
+    }
+    await assertSucceeds(updateDoc(doc(player, "users/player/characters/hero"), { name: "Renamed hero" }));
+    expect((await readInventoryMedia(serverDb, actor, "player", "hero")).inventoryItemMedia.kit.publicId).toBe(reservation.publicId);
+
+    const second = await reserveMediaUpload(serverDb, "player", "inventory-item");
+    await finalizeMediaUpload(serverDb, "player", second,
+      "https://res.cloudinary.com/fixture/image/upload/" + second.publicId + ".jpg");
+    const [saved, claimed] = await Promise.allSettled([
+      writeInventoryItem(serverDb, actor, "player", "clone", 0,
+        { itemId: "kit", item, managedUploadId: second.publicId }),
+      claimMediaDeletion(serverDb, "player", second.publicId, "inventory-item"),
+    ]);
+    expect(claimed.status).toBe("fulfilled");
+    if (saved.status === "fulfilled") {
+      expect(claimed).toEqual({ status: "fulfilled", value: undefined });
+      expect((await readInventoryMedia(serverDb, actor, "player", "clone")).inventoryItemMedia.kit.publicId).toBe(second.publicId);
+    } else {
+      expect(saved.reason).toMatchObject({ status: 409 });
+      expect(claimed).toMatchObject({ value: { scope: "inventory-item" } });
+      expect((await readInventoryMedia(serverDb, actor, "player", "clone")).inventoryItemMedia).toEqual({});
+    }
+
+  }, 60_000);
 
   function adminClient() {
     if (!testEnvironment)

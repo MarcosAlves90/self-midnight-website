@@ -5,7 +5,7 @@ export const OWNED_MEDIA_COLLECTION = "privateAccountMedia";
 export const ACCOUNT_ERASURE_LOCKS_COLLECTION = "privateAccountErasureLocks";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-export type AccountMediaScope = "avatar" | "character" | "shared-power";
+export type AccountMediaScope = "avatar" | "character" | "inventory-item" | "shared-power";
 
 export type AccountMediaReservation = {
   assetKey: string;
@@ -36,6 +36,7 @@ export function matchOwnedAccountMedia(
   switch (row.scope) {
     case "avatar":
     case "character":
+    case "inventory-item":
     case "shared-power":
       return row.scope;
     default:
