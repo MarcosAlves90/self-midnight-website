@@ -29,6 +29,20 @@ const mount = (load = vi.fn(async () => options)) => {
 };
 
 describe("table piece tray", () => {
+  it("collapses an expanded dock with Escape and keeps its focus on the toggle", async () => {
+    const view = mount();
+    const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+    const search = screen.getByRole("textbox", { name: "Buscar peças" });
+    search.focus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(view.container.querySelector("[data-tray-mode]")?.getAttribute("data-tray-mode")).toBe("compact");
+    expect(screen.queryByRole("textbox", { name: "Buscar peças" })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    await act(async () => {});
+  });
+
   it("coalesces turn and movement revisions, then still refreshes the latest offered sheets", async () => {
     vi.useFakeTimers();
     try {
