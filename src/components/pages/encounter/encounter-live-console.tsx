@@ -1718,6 +1718,7 @@ export function EncounterLiveConsole({
                   aria-label="Participantes e fichas" title="Participantes e fichas" aria-haspopup="dialog"
                   onClick={() => openDockPanel("roster")}>
                   <Users aria-hidden="true" /><span className={styles.controlLabel}>Participantes</span>
+                  <span data-play-compact aria-hidden="true">Pessoas</span>
                 </Button>
             )}
             <Button ref={activityTriggerRef} type="button" variant="ghost" className={styles.dockButton}
@@ -1726,6 +1727,7 @@ export function EncounterLiveConsole({
               <Bell aria-hidden="true" />
               {attentionLabels.length > 0 && <span aria-hidden="true" className={styles.activityCount}>{attentionLabels.length}</span>}
               <span className={styles.controlLabel} aria-hidden="true">Atividade</span>
+              <span data-play-compact aria-hidden="true">Avisos</span>
             </Button>
             <Sheet open={dockPanel === "activity"} onOpenChange={(open) => !open && setDockPanel(null)}>
               <SheetContent side="left" closeLabel="Fechar atividade" className={styles.railSheet + " w-full overflow-y-auto sm:max-w-md"}
@@ -1806,6 +1808,7 @@ export function EncounterLiveConsole({
                     title={isAdministrator ? "Preparar combate · Mestre" : "Ver iniciativa"}>
                     <Flag aria-hidden="true" />
                     <span className={styles.controlLabel}>{isAdministrator ? "Preparar combate" : "Ver iniciativa"}</span>
+                    <span data-play-compact aria-hidden="true">{isAdministrator ? "Combate" : "Ordem"}</span>
                   </Button>
                 </SheetTrigger>
               )}
@@ -2047,6 +2050,7 @@ export function EncounterLiveConsole({
               <DropdownMenuTrigger asChild>
                 <Button ref={extrasMenuRef} type="button" variant="ghost" className={styles.dockButton} aria-label="Extras da mesa" title="Extras da mesa">
                   <Ellipsis aria-hidden="true" /><span className={styles.controlLabel}>Extras</span>
+                  <span data-play-compact aria-hidden="true">Mais</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" side="right" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}

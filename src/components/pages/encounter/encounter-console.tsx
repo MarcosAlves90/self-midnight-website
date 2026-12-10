@@ -1318,6 +1318,7 @@ export function EncounterTurnSidebar({
         >
           <ListOrdered className="size-4" aria-hidden="true" />
           {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Iniciativa</span> : "Iniciativa"}
+          {rail && <span data-play-compact aria-hidden="true">Ordem</span>}
         </Button>
         <Button
           type="button"
@@ -1332,6 +1333,7 @@ export function EncounterTurnSidebar({
         >
           <Swords className="size-4" aria-hidden="true" />
           {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Ações</span> : "Ações"}
+          {rail && <span data-play-compact aria-hidden="true">Ações</span>}
         </Button>
         {!rail && deferredTurnControl}
         <Button
@@ -1345,6 +1347,7 @@ export function EncounterTurnSidebar({
         >
           <ArrowRight className="size-4" aria-hidden="true" />
           {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Próximo turno</span> : "Próximo turno"}
+          {rail && <span data-play-compact aria-hidden="true">Próximo</span>}
         </Button>
         {onReset && (
           <Button

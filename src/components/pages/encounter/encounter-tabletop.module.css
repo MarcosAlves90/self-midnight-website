@@ -119,6 +119,10 @@
   width: 100%;
 }
 
+.playRail [data-play-compact] {
+  display: none;
+}
+
 /* The common sheet's corner icon remains intact, with a touch-sized hit area. */
 .railSheet > button:last-child {
   display: grid;
@@ -254,16 +258,23 @@
 
   .playRail .dockButton,
   .playRail [data-turn-control="true"] {
+    flex-direction: column;
     justify-content: center;
+    gap: 0.175rem;
+    padding-inline: 0;
   }
 
   .playRail .controlLabel,
-  .playRail [data-play-rail-label] {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .playRail [data-play-rail-label],
+  .topbar .controlLabel,
+  .sceneControls .dockButton > svg:nth-of-type(2) {
+    display: none;
+  }
+
+  .playRail [data-play-compact] {
+    display: block;
+    font-size: 0.625rem;
+    line-height: 1;
     white-space: nowrap;
   }
 }
