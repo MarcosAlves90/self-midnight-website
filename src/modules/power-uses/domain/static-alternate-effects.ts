@@ -1,3 +1,4 @@
+import { projectArrayDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { resolveArrayDevice } from "@/modules/asset-uses/domain/array-device-links";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { hasSuppressedArray } from "./nullify-suppression-ledger";
@@ -149,9 +150,10 @@ export function projectStaticArrayPowers<T extends Pick<CharacterDocument, "powe
       if (!selectVerifiedStaticPreview(review, selectedId)) return [];
       const selected = [power, ...(power.alternatives ?? [])].find((entry) => entry.id === selectedId);
       if (!selected) return [];
-      const projected = { ...selected, modifiers: selected.modifiers.filter((entry) => !isRemovableModifier(entry)) };
+      const projected = { ...selected, descriptors: projectArrayDescriptors(power, selected), modifiers: selected.modifiers.filter((entry) => !isRemovableModifier(entry)) };
       delete projected.alternatives;
       delete projected.primaryArrangementName;
+      delete projected.primaryArrangementDescriptors;
       return [projected];
     }),
   };

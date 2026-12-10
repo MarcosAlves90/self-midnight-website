@@ -9,6 +9,7 @@ import { canOpenMapFinishing } from "./encounter-map-finishing";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
+import { EncounterDockPanel, type EncounterDockPlacement } from "./encounter-dock-panel";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
@@ -20,6 +21,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
@@ -127,6 +129,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 
 export interface EncounterSpatialPositionProps {
   underFloatingControls?: boolean;
+  settingsDock?: EncounterDockPlacement;
   tabletopPieces?: TablePieceSource;
   encounter: EncounterDocument;
   currentUserId: string;
@@ -567,8 +570,31 @@ function EncounterToken({
   );
 }
 
+function EncounterMapSettings({ dock, children }: { dock?: EncounterDockPlacement; children: ReactNode }) {
+  if (dock) {
+    return (
+      <EncounterDockPanel placement={dock} title="Ajustes do mapa" closeLabel="Fechar ajustes do mapa"
+        className="bg-slate-950 text-slate-100">
+        {children}
+      </EncounterDockPanel>
+    );
+  }
+
+  return (
+    <details className="pointer-events-auto absolute right-3 top-3 z-40 w-max max-w-[calc(100%-1.5rem)] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur open:w-[25rem]">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-primary">
+        <SlidersHorizontal aria-hidden="true" className="size-4" /> Ajustes do mapa
+      </summary>
+      <div className="max-h-[min(40svh,28rem)] overflow-y-auto border-t border-border/60">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 export function EncounterSpatialPosition({
   underFloatingControls = false,
+  settingsDock,
   tabletopPieces,
   encounter,
   currentUserId,
@@ -1762,12 +1788,8 @@ export function EncounterSpatialPosition({
           </span>
         </div>
 
-        <details className={`pointer-events-auto absolute right-3 z-40 w-max max-w-[calc(100%-1.5rem)] open:w-[25rem] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur ${underFloatingControls ? "top-20 open:top-32" : "top-3"}`}>
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-primary">
-            <SlidersHorizontal className="size-4" aria-hidden="true" />
-            <span className={underFloatingControls ? "sr-only lg:not-sr-only" : undefined}>Ajustes do mapa</span>
-          </summary>
-          <div className="max-h-[min(40svh,28rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
+        <EncounterMapSettings dock={settingsDock}>
+          <div className="space-y-4 p-3">
             {validationError && (
               <p
                 role="alert"
@@ -2356,7 +2378,7 @@ export function EncounterSpatialPosition({
               </div>
             </details>
           </div>
-        </details>
+        </EncounterMapSettings>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import type { CharacterDocument } from "@/lib/types/character";
 import { getConstructAbilitySemantics } from "@/modules/constructs/domain/construct-ability-semantics";
@@ -393,7 +394,7 @@ export function executePowerAfflictionConcentrationGroup(
   const turnKey = getCurrentTurnKey(encounter);
   return plans.map(({ concentration, savingThrow, stages, sheetModifiers }) => {
     const temporary = consumeTemporaryModifiersForCheck(
-      current, concentration.targetId, "salvamento", concentration.power.descriptors,
+      current, concentration.targetId, "salvamento", getEffectDescriptors(concentration.power, concentration.effectId),
     );
     const resistance = resolveSavingThrow({
       ...savingThrow,
@@ -402,7 +403,7 @@ export function executePowerAfflictionConcentrationGroup(
     const wake = wakeAfterEffectResistance(temporary.state, concentration.targetId);
     const application = resistance.outcome === "resisted" ? null : applyAfflictionStage(
       wake.session, resistance, stages, {
-        resistanceDescriptors: concentration.power.descriptors,
+        resistanceDescriptors: getEffectDescriptors(concentration.power, concentration.effectId),
         ...(isEncounterMinion(encounter, concentration.targetId)
           ? { forcedFailureDegree: 3 }
           : { cumulative: hasPowerModifier(concentration.power, concentration.effectId, "cumulativo") }),

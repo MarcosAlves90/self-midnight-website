@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { EFFECTS } from "@/lib/powers/effects";
@@ -58,4 +59,21 @@ describe("the same static selection gates lists and actual encounter consumers",
     expect(get(returned).powers.map(({ id }) => id)).toEqual([main.id]);
     expect(actor.powers[0].alternatives).toHaveLength(1);
   });
+});
+
+it("projects only the active array member with shared and its own descriptors", () => {
+  const { encounter, session, actor } = disarmFixture();
+  const fire = { ...power("dano", 8), descriptors: ["Magia"], effectDescriptors: { dano: ["Fogo", "magia"] } };
+  const ice = { ...power("cura", 3), descriptors: ["Fonte legada"], effectDescriptors: { cura: ["Gelo"] } };
+  const sheet = { ...actor, powers: [{ ...fire, alternatives: [ice] }] };
+  const start = projectEncounterPowerOptions(encounter, session, "actor", sheet).powers;
+  expect(start.map(({ id }) => id)).toEqual([fire.id]);
+  expect(getEffectDescriptors(start[0], "dano")).toEqual(["Magia", "Fogo"]);
+  const changed = selectStaticArray(encounter, session, sheet, {
+    type: "select-static-array", expectedVersion: 3, participantId: "actor", arrayId: fire.id, memberId: ice.id,
+  });
+  const active = projectEncounterPowerOptions(changed, session, "actor", sheet).powers;
+  expect(active.map(({ id }) => id)).toEqual([ice.id]);
+  expect(getEffectDescriptors(active[0], "cura")).toEqual(["Magia", "Fonte legada", "Gelo"]);
+  expect(sheet.powers[0].alternatives[0].descriptors).toEqual(["Fonte legada"]);
 });

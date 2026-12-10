@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import type {
   CheckModifier,
@@ -670,7 +671,7 @@ export function executePowerSavingThrowWithAffliction(
     use.execution.resolution,
     stages,
     {
-      resistanceDescriptors: request.use.power.descriptors,
+      resistanceDescriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId),
       ...(isEncounterMinion(encounter, request.use.targetId)
         ? { forcedFailureDegree: 3 }
         : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, CUMULATIVE_MODIFIER_ID) }),
@@ -720,7 +721,7 @@ export function executePowerSavingThrowWithAfflictionOutcome(
     use.use.execution.resolution,
     stages,
     {
-      resistanceDescriptors: request.use.power.descriptors,
+      resistanceDescriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId),
       ...(isEncounterMinion(encounter, request.use.targetId)
         ? { forcedFailureDegree: 3 }
         : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, CUMULATIVE_MODIFIER_ID) }),

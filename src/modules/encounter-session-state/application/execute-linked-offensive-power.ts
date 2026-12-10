@@ -1,3 +1,4 @@
+import { descriptorIdentity, getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
@@ -143,13 +144,15 @@ export function executeLinkedOffensivePower(
     const defenseSession = updated;
     const snapshots = new Map<string, LinkedResistanceSnapshot>();
     const rollForDefense = createLinkedResistanceRolls(auxiliary, baseForDefense);
-    const snapshot = (defense: string) => {
-      const frozen = snapshots.get(defense);
+    const snapshot = (defense: string, effectId: string) => {
+      const descriptors = getEffectDescriptors(power, effectId);
+      const key = JSON.stringify([defense, descriptors.map(descriptorIdentity).sort()]);
+      const frozen = snapshots.get(key);
       if (frozen) return frozen;
-      const spent = consumeTemporaryModifiersForCheck(updated, targetId, "salvamento", power.descriptors);
+      const spent = consumeTemporaryModifiersForCheck(updated, targetId, "salvamento", descriptors);
       updated = spent.state;
       const first = { defenseSession, temporaryModifiers: spent.modifiers };
-      snapshots.set(defense, first);
+      snapshots.set(key, first);
       return first;
     };
     if (affliction) {
@@ -158,7 +161,7 @@ export function executeLinkedOffensivePower(
       if (getAfflictionAdvantageContext(power, "aflicao", target.advantages).fearless) {
         components.push({ effectId: "aflicao", outcome: "immune" });
       } else {
-        const linkedResistance = snapshot(save);
+        const linkedResistance = snapshot(save, profile.effectId);
         const result = resolvePowerAfflictionAfterHitOutcome({
           encounter: next,
           attack: { powerId, effectId: "aflicao", effect: profile, request: afflictionUse, criticalHit: hit.execution.criticalHit },
@@ -188,7 +191,7 @@ export function executeLinkedOffensivePower(
     }
     if (weaken && typeof weaken.traitId === "string") {
       const weakenUse = { ...use, rule: { ...use.rule, effectId: "enfraquecer" } };
-      const linkedResistance = snapshot("fortitude");
+      const linkedResistance = snapshot("fortitude", "enfraquecer");
       const result = resolvePowerWeakenAfterHitOutcome({
         attack: { powerId, effectId: "enfraquecer", effect: weaken.profile, request: weakenUse },
         request: { use: weakenUse, traitId: weaken.traitId, resistanceModifiers: [], targetCharacter: target },
@@ -208,7 +211,7 @@ export function executeLinkedOffensivePower(
       if (rank === null) {
         components.push({ effectId: "dano", outcome: "immune" });
       } else {
-        const linkedResistance = snapshot("resistencia");
+        const linkedResistance = snapshot("resistencia", "dano");
         const damageUse = { ...use, rule: { ...use.rule, effectId: "dano" } };
         const resolved = resolvePowerDamageResistance({
           encounter: next, session: updated, rank, activeParticipantId: encounter.activeParticipantId,
@@ -234,7 +237,7 @@ export function executeLinkedOffensivePower(
   for (const result of initial.components) {
     if (result.resistance?.outcome !== "failed" ||
         !allowsEncounterSecondChance(encounter, targetId, target, {
-          kind: "effect", effectId: result.effectId, sourceDescriptors: power.descriptors,
+          kind: "effect", effectId: result.effectId, sourceDescriptors: getEffectDescriptors(power, result.effectId),
         })) continue;
     const defense = review.components.find(({ effectId }) => effectId === result.effectId)?.defense;
     if (defense === undefined || tried.has(defense)) continue;

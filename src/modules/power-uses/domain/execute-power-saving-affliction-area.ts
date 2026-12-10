@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import type { AdvantageInstance } from "../../advantages/domain/types";
@@ -374,7 +375,7 @@ export function executePowerSavingThrowWithAfflictionArea(
       nextSession,
       target.targetId,
       "salvamento",
-      request.power.descriptors,
+      getEffectDescriptors(request.power, request.rule.effectId),
     );
     nextSession = temporary.state;
     events.push(...temporary.events);
@@ -437,7 +438,7 @@ export function executePowerSavingThrowWithAfflictionArea(
 
     const resistance = resolveSavingThrow(savingThrow, rollD20);
     const application = applyAfflictionStage(nextSession, resistance, stages, {
-      resistanceDescriptors: request.power.descriptors,
+      resistanceDescriptors: getEffectDescriptors(request.power, request.rule.effectId),
       ...(isEncounterMinion(encounter, target.targetId) ? { forcedFailureDegree: 3 } : { cumulative }),
     });
     nextSession = application.state;

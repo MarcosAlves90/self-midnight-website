@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { unarmedSkill } from "./execute-unarmed-disarm";
 import { getPurchasedUnarmedDamageRank, getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
@@ -718,7 +719,7 @@ export function executeCharacterDamageAttack(
     targetCharacter: request.targetCharacter,
   };
   if (countering) assertDamageAttackPreflight(damageRequest, stance.session);
-  if (countering && (equipmentAttack || sceneAttack || charge || !power.descriptors.length)) {
+  if (countering && (equipmentAttack || sceneAttack || charge || !getEffectDescriptors(power, request.effectId).length)) {
     throw new Error("Contraposição reativa exige um ataque direto de Dano com descritores, sem Investida ou arma de equipamento.");
   }
   const interrupt = countering?.beforeAttack({
@@ -730,7 +731,7 @@ export function executeCharacterDamageAttack(
       subjectId: targetId,
       label: `${power.name} · ${profile.effect.name}`,
       effectiveRank: effectRank,
-      descriptors: power.descriptors,
+      descriptors: getEffectDescriptors(power, request.effectId),
     },
   });
   if (interrupt?.cancelIncoming) {
@@ -821,7 +822,7 @@ export function executeCharacterDamageAttack(
   const sourceVersion = request.redirectSourceVersion;
   const sourceCanContinue = !charge && sourceVersion !== undefined && Number.isSafeInteger(sourceVersion) &&
     sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER;
-  const descriptors = engine.request.use.power.descriptors;
+  const descriptors = getEffectDescriptors(engine.request.use.power, engine.request.use.rule.effectId);
   const validDescriptors = descriptors.length <= 32 &&
     descriptors.every((item) => typeof item === "string" && item.length <= 96);
   const frozen = {

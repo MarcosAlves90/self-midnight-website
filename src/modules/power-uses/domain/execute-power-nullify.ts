@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { getAreaEvasionModifier } from "../../advantages/domain/combat-advantage-profile";
 import type {
   CheckModifier,
@@ -470,7 +471,7 @@ function validateRequest(request: PowerNullifyUseRequest): void {
     throw new Error("power nullify power must be an object");
   }
   validateDescriptors(
-    request.use.power.descriptors,
+    getEffectDescriptors(request.use.power, request.use.rule.effectId),
     "power nullify descriptors",
   );
   if (
@@ -583,7 +584,7 @@ function validateRequest(request: PowerNullifyUseRequest): void {
   validateModifiers(request.targetModifiers, "power nullify target modifiers");
   validateBroadAuthorization(
     request.broadAuthorization,
-    request.use.power.descriptors,
+    getEffectDescriptors(request.use.power, request.use.rule.effectId),
   );
 }
 
@@ -713,7 +714,7 @@ function validateAreaRequest(
     throw new Error("power nullify area power must be an object");
   }
   validateDescriptors(
-    request.power.descriptors,
+    getEffectDescriptors(request.power, request.rule.effectId),
     "power nullify area descriptors",
   );
   if (typeof request.rule !== "object" || request.rule === null) {
@@ -771,7 +772,7 @@ function validateAreaRequest(
   );
   validateBroadAuthorization(
     request.broadAuthorization,
-    request.power.descriptors,
+    getEffectDescriptors(request.power, request.rule.effectId),
   );
   if (
     !hasPowerModifier(
@@ -1030,15 +1031,15 @@ function assertTargetCanBeNullified(request: PowerNullifyUseRequest): void {
     throw new Error("power nullify cannot target innate effect");
   }
   const exactDescriptorMatch =
-    request.use.power.descriptors.length > 0 &&
+    getEffectDescriptors(request.use.power, request.use.rule.effectId).length > 0 &&
     request.targetEffect.descriptors.length > 0 &&
     matchesPowerDescriptors(
-      request.use.power.descriptors,
+      getEffectDescriptors(request.use.power, request.use.rule.effectId),
       request.targetEffect.descriptors,
     );
   if (exactDescriptorMatch) return;
   if (
-    request.use.power.descriptors.length === 0 ||
+    getEffectDescriptors(request.use.power, request.use.rule.effectId).length === 0 ||
     request.targetEffect.descriptors.length === 0 ||
     !hasPowerModifier(request.use.power, "nulificar", "amplo")
   ) {

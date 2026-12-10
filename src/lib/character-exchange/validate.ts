@@ -506,6 +506,21 @@ function validatePower(
       }
     });
   }
+  if (power.primaryArrangementDescriptors !== undefined &&
+      (!Array.isArray(power.primaryArrangementDescriptors) ||
+        power.primaryArrangementDescriptors.some((value) => typeof value !== "string"))) {
+    add(errors, `${path}.primaryArrangementDescriptors`, "deve ser uma lista de textos");
+  }
+  if (power.effectDescriptors !== undefined) {
+    if (!isObject(power.effectDescriptors)) {
+      add(errors, `${path}.effectDescriptors`, "deve ser um objeto com os IDs dos efeitos");
+    } else {
+      for (const [id, descriptors] of Object.entries(power.effectDescriptors)) {
+        if (!effectIds.has(id) || !Array.isArray(descriptors) || descriptors.some((value) => typeof value !== "string"))
+          add(errors, `${path}.effectDescriptors.${id}`, "deve referenciar um efeito e conter uma lista de textos");
+      }
+    }
+  }
   if (isObject(power.effectOptions)) {
     for (const effectId of Object.keys(power.effectOptions)) {
       if (!effectIds.has(effectId))

@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { hasVerifiedImmunity } from "./immunity-profile";
 import { classifyBasicInsubstantialDamage } from "./personal-form-profile";
 import { getSessionPersonalForm } from "./personal-form-session";
@@ -387,7 +388,7 @@ export function resolvePowerDamageResistance(
     input.session,
     request.use.targetId,
     "salvamento",
-    request.use.power.descriptors,
+    getEffectDescriptors(request.use.power, request.use.rule.effectId),
   );
   const characterModifiers =
     request.targetCharacter === undefined
@@ -404,7 +405,7 @@ export function resolvePowerDamageResistance(
     input.allowSecondChance === true || (!input.linkedResistance &&
       request.use.rule.effectId === "dano" &&
       allowsEncounterSecondChance(input.encounter, request.use.targetId, request.targetCharacter, {
-        kind: "effect", effectId: "dano", sourceDescriptors: request.use.power.descriptors,
+        kind: "effect", effectId: "dano", sourceDescriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId),
       })),
     () => resolveSavingThrow(
       {
@@ -514,7 +515,7 @@ function validateDamageAttackRequest(request: PowerAttackWithDamageResistanceReq
 function getDirectDamageFormOutcome(request: PowerAttackWithDamageResistanceRequest, session: SessionState) {
   const form = getSessionPersonalForm(session, request.use.targetId);
   if (!form || form.effectId !== "intangibilidade" || form.rank !== 2) return "normal";
-  const descriptors = request.use.power.descriptors.map((value) =>
+  const descriptors = getEffectDescriptors(request.use.power, request.use.rule.effectId).map((value) =>
     value.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase());
   const physical = descriptors.includes("fisico") || descriptors.includes("physical");
   const energy = descriptors.includes("energia") || descriptors.includes("energy");
@@ -584,7 +585,7 @@ export function executePowerAttackWithDamageResistance(
     };
   }
 
-  if (formDamage === "immune" || hasVerifiedImmunity({ ...immunityContext, cause: "damage", descriptors: request.use.power.descriptors })) {
+  if (formDamage === "immune" || hasVerifiedImmunity({ ...immunityContext, cause: "damage", descriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId) })) {
     return { request, attack, immuneBy: formDamage === "immune" ? "intangibility" : "immunity", resistance: null, consequence: null, moribundFortitude: null,
       encounter: attack.execution.encounter, session, events: [] };
   }

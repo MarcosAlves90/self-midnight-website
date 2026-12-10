@@ -4,6 +4,7 @@ import { memo, useMemo } from "react";
 import { Layers, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HubCollapsibleSection } from "./hub-collapsible-section";
+import { EffectDescriptorEditor } from "./descriptor-scope-editor";
 import { AttackProfilePicker } from "./attack-profile-picker";
 import { QuickEffectOptions } from "./quick-options";
 import { EffectModifierManager } from "../effect-modifier-manager";
@@ -18,6 +19,9 @@ import { getEffectivePowerEffectAction } from "../../domain/power-effect-profile
 
 interface HubEffectItemProps {
   effect: Effect;
+  inheritedDescriptors?: readonly string[];
+  effectDescriptors?: readonly string[];
+  onEffectDescriptorsChange?: (values: string[]) => void;
   isExpanded: boolean;
   onToggle: () => void;
   // Permite sobrescrever dados quando dentro de um slot alternativo
@@ -39,7 +43,7 @@ interface HubEffectItemProps {
 }
 
 export const HubEffectItem = memo(
-  ({ effect, isExpanded, onToggle, overrideHandlers }: HubEffectItemProps) => {
+  ({ effect, inheritedDescriptors = [], effectDescriptors = [], onEffectDescriptorsChange, isExpanded, onToggle, overrideHandlers }: HubEffectItemProps) => {
     const context = usePowerBuilderContext();
 
     // Resolve handlers (prioridade para override se existir)
@@ -140,6 +144,8 @@ export const HubEffectItem = memo(
         }
       >
         <div className="min-w-0 space-y-4 border-t p-3">
+          {onEffectDescriptorsChange && <EffectDescriptorEditor inheritedDescriptors={inheritedDescriptors} values={effectDescriptors}
+            onChange={onEffectDescriptorsChange} />}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <div className="space-y-4">
               <QuickEffectOptions

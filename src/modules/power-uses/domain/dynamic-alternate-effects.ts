@@ -1,3 +1,4 @@
+import { projectArrayDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { resolveArrayDevice } from "@/modules/asset-uses/domain/array-device-links";
 import type { CharacterAsset } from "@/modules/character-assets/domain/types";
 import { hasSuppressedArray } from "./nullify-suppression-ledger";
@@ -363,10 +364,11 @@ export function selectMixedArrayMember(
   };
 }
 
-function asIndependentPower(power: Power): Power {
-  const projected = { ...power, modifiers: power.modifiers.filter((modifier) => modifier.modifierId !== DYNAMIC && !isRemovableModifier(modifier)) };
+function asIndependentPower(array: Power, power: Power): Power {
+  const projected = { ...power, descriptors: projectArrayDescriptors(array, power), modifiers: power.modifiers.filter((modifier) => modifier.modifierId !== DYNAMIC && !isRemovableModifier(modifier)) };
   delete projected.alternatives;
   delete projected.primaryArrangementName;
+  delete projected.primaryArrangementDescriptors;
   return projected;
 }
 
@@ -395,8 +397,8 @@ export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" 
       if (!last) {
         if (array) {
           const staticBase = array.staticMembers.find(({ power: member }) => member.id === array.base.id);
-          return isDynamic(array.base) ? [asIndependentPower(array.base)] :
-            staticBase ? [asIndependentPower(staticBase.power)] : [];
+          return isDynamic(array.base) ? [asIndependentPower(array.base, array.base)] :
+            staticBase ? [asIndependentPower(array.base, staticBase.power)] : [];
         }
         // A recognized static array was already projected above; a malformed
         // dynamic array must not become an unrestricted raw power on reload.
@@ -408,7 +410,7 @@ export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" 
       if (last.staticMemberId !== undefined) {
         const selected = array.staticMembers.find(({ power: member }) => member.id === last.staticMemberId);
         return selected && last.entries.length === 0 && selected.profile.cost === last.points
-          ? [asIndependentPower(selected.power)] : [];
+          ? [asIndependentPower(array.base, selected.power)] : [];
       }
       try {
         calculateEntries(array.dynamics, array.pool, last.entries);
@@ -421,10 +423,13 @@ export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" 
         );
         if (entries.length === 0) return [];
         const projected: Power = {
-          ...asIndependentPower(member),
+          ...asIndependentPower(array.base, member),
           rank: Math.max(...entries.map((entry) => entry.rank)),
           effects: member.effects.filter((effect) =>
             entries.some((entry) => effect.id === entry.effectId),
+          ),
+          effectDescriptors: member.effectDescriptors === undefined ? undefined : Object.fromEntries(
+            entries.flatMap(({ effectId }) => member.effectDescriptors?.[effectId] ? [[effectId, member.effectDescriptors[effectId]]] : []),
           ),
           effectOptions: Object.fromEntries(
             entries.map((entry) => [

@@ -100,9 +100,13 @@ export interface Power {
   id: string;
   name: string;
   primaryArrangementName?: string;
+  /** Legacy member-scoped descriptors that move with a promoted alternative. */
+  primaryArrangementDescriptors?: string[];
   effects: Effect[];
   rank: number;
   descriptors: string[];
+  /** Narrative tags keyed by the member’s own effect IDs; never mechanical options. */
+  effectDescriptors?: Record<string, string[]>;
   modifiers: ModifierInstance[];
   notes?: string;
   effectOptions?: Record<string, EffectOptions>;

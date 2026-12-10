@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { EFFECTS } from "@/lib/powers/effects";
 import { useState } from "react";
 import { PowerBuilderModal } from "./power-builder-modal";
 import type { Power } from "./types";
@@ -335,4 +336,51 @@ it("requires explicit removal before promoting a variation with an imported Remo
     ],
     alternatives: [{ rank: 6, modifiers: [] }],
   });
+});
+
+it("edits shared and effect descriptor scopes separately, saves and reopens without sibling inheritance", async () => {
+  const spell: Power = {
+    id: "elemental", name: "Magia elemental", rank: 5, descriptors: ["Magia"], modifiers: [],
+    effects: [EFFECTS.find(({ id }) => id === "dano")!],
+    effectOptions: { dano: { rank: 5, customName: "Rajada ígnea" } },
+    effectDescriptors: { dano: ["Fogo"] },
+    alternatives: [{ id: "ice", name: "Barreira de gelo", rank: 2, descriptors: [], modifiers: [],
+      effects: [EFFECTS.find(({ id }) => id === "protecao")!],
+      effectOptions: { protecao: { rank: 2 } }, effectDescriptors: { protecao: ["Gelo"] } }],
+  };
+  const save = vi.fn();
+  const root = render(<PowerBuilderModal editingPower={spell} onClose={() => {}} onSave={save} />);
+  let editor = within(screen.getByRole("dialog"));
+  fireEvent.click(editor.getByRole("button", { name: /Descritores e notas/ }));
+  const shared = within(editor.getByRole("group", { name: "Descritores do arranjo" }));
+  fireEvent.click(shared.getByRole("button", { name: "Editar Magia" }));
+  fireEvent.change(shared.getByRole("textbox"), { target: { value: "Elemental" } });
+  fireEvent.click(shared.getByRole("button", { name: "Salvar alteração" }));
+  fireEvent.click(editor.getByRole("button", { name: /^Efeitos/ }));
+  fireEvent.click(editor.getByRole("button", { name: /^Rajada ígnea/, expanded: false }));
+  let scope = within(editor.getByRole("region", { name: "Escopo dos descritores" }));
+  expect(scope.getByText("Elemental")).toBeTruthy();
+  expect(scope.queryByText("Gelo")).toBeNull();
+  fireEvent.change(scope.getByRole("textbox"), { target: { value: "Chamas" } });
+  fireEvent.keyDown(scope.getByRole("textbox"), { key: "Enter" });
+  fireEvent.click(scope.getByRole("button", { name: "Remover Fogo" }));
+  fireEvent.click(editor.getByRole("button", { name: /^Variações/ }));
+  fireEvent.click(editor.getByRole("button", { name: /^Proteção/, expanded: false }));
+  scope = within(editor.getByRole("region", { name: "Escopo dos descritores" }));
+  expect(scope.getByText("Gelo")).toBeTruthy();
+  expect(scope.queryByText("Chamas")).toBeNull();
+  fireEvent.click(editor.getByRole("button", { name: "Salvar poder" }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  const saved: Power = JSON.parse(JSON.stringify(save.mock.calls[0][0]));
+  expect(saved.descriptors).toEqual(["Elemental"]);
+  expect(saved.effectDescriptors?.dano).toEqual(["Chamas"]);
+  expect(saved.alternatives?.[0].effectDescriptors?.protecao).toEqual(["Gelo"]);
+  root.unmount();
+  render(<PowerBuilderModal editingPower={saved} onClose={() => {}} onSave={() => {}} />);
+  editor = within(screen.getByRole("dialog"));
+  fireEvent.click(editor.getByRole("button", { name: /^Efeitos/ }));
+  fireEvent.click(editor.getByRole("button", { name: /^Rajada ígnea/, expanded: false }));
+  scope = within(editor.getByRole("region", { name: "Escopo dos descritores" }));
+  expect(scope.getByText("Elemental")).toBeTruthy();
+  expect(scope.getByText("Chamas")).toBeTruthy();
 });
