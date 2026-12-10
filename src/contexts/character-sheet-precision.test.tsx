@@ -1610,3 +1610,35 @@ it("persists manual bonuses separately through Status without spending PP", asyn
   expect(latest?.buildReport?.budget).toEqual(initialBudget);
   vi.unstubAllEnvs();
 });
+
+it.each([[2, "+2", 10], [-2, "-2", 6]] as const)(
+  "discloses Toughness's signed manual bonus %i separately from permanent Protection",
+  async (manualBonus, displayedBonus, expectedTotal) => {
+  const c = baseCharacter();
+  c.attributes = c.attributes.map((attribute) => attribute.id === "VIG" ? { ...attribute, value: 5 } : attribute);
+  expect(c.attributes.some((attribute) => attribute.id === "VIG")).toBe(true);
+  c.defenses = { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0, manualBonuses: { resistencia: manualBonus } };
+  c.powers = [{
+    id: "armor", name: "Pele blindada", rank: 3, descriptors: [], modifiers: [],
+    effects: [{ id: "protecao", name: "Proteção", baseCost: 1, description: "",
+      category: "defesa", action: "nenhuma", range: "pessoal", duration: "permanente" }],
+  }];
+  selectedCharacterRef.current = c;
+  const view = render(
+    <CharacterSheetProvider>
+      <AttributesProvider>
+        <StatusProvider>
+          <DefensesProvider><AdvancedStatus /></DefensesProvider>
+        </StatusProvider>
+      </AttributesProvider>
+    </CharacterSheetProvider>,
+  );
+  fireEvent.click(await view.findByRole("button", { name: `Resistência: ${expectedTotal}. Ver modificadores` }));
+  const detail = view.getByRole("dialog");
+  const rows = Array.from(detail.querySelectorAll("dt")).map((term) => [
+    term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
+  ]);
+  expect(rows).toEqual([
+    ["Valor base", "5"], ["Proteção · Pele blindada", "+3"], ["Bônus manual", displayedBonus], ["Valor final", String(expectedTotal)],
+  ]);
+});

@@ -50,11 +50,22 @@ export type CharacterDefenseProjection = Readonly<
 
 export interface CharacterToughnessProjectionInput extends CharacterDefenseProjectionInput {
   powerLevel?: number;
+  /** Collect named permanent effects already being counted, without recalculating totals. */
+  includePermanentProtectionSources?: boolean;
   powers?: readonly Power[];
   advantages?: readonly AdvantageInstance[];
 }
 
+export interface PermanentProtectionSource {
+  id: string;
+  effect: string;
+  power: string;
+  arrangement?: string;
+  delta: number;
+}
+
 export interface CharacterToughnessProjection {
+  permanentProtectionSources?: readonly PermanentProtectionSource[];
   defenses: CharacterDefenseProjection;
   base: ProjectedCharacterDefense;
   protection: number;

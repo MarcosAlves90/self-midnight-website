@@ -10,6 +10,7 @@ import { manualDefenseBonusWritesEnabled } from "@/modules/character-defense/dom
 import { useCharacter } from "@/contexts/CharacterContext";
 import type { CharacterDefenseId } from "@/modules/character-defense/domain/types";
 import { Tip } from "@/components/ui/tip";
+import { EffectiveValue, type AppliedValueSource } from "../effective-value";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { useDefenses } from "@/contexts/DefensesContext";
@@ -42,6 +43,7 @@ interface DefenseCardProps {
   attributeColor: string;
   inputValue: string;
   total: number;
+  breakdown?: { baseline: number; sources: readonly AppliedValueSource[] };
   isEditMode: boolean;
   adjustmentHelpId?: string;
   onInputChange?: (value: string) => void;
@@ -67,6 +69,7 @@ function DefenseCard({
   attributeColor,
   inputValue,
   total,
+  breakdown,
   isEditMode,
   adjustmentHelpId,
   onInputChange,
@@ -183,7 +186,7 @@ function DefenseCard({
           {manualBonus && <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus} />}
         </div>
         <span className="min-w-6 break-all pt-0.5 text-right text-sm font-semibold text-foreground">
-          {total}
+          <EffectiveValue label={title} value={total} breakdown={breakdown} />
         </span>
       </div>
     </div>
@@ -345,6 +348,7 @@ export default function AdvancedStatus() {
         defenses,
         powers: characterState?.powers,
         advantages: characterState?.advantages,
+        includePermanentProtectionSources: true,
       }),
     [attributes, defenses, characterState?.powers, characterState?.advantages],
   );
@@ -356,6 +360,24 @@ export default function AdvancedStatus() {
   const fortitudeTotal = defenseProjection.fortitude.total;
   const resistenciaTotal = toughnessProjection.total;
   const vontadeTotal = defenseProjection.vontade.total;
+
+  const toughnessManualBonus = toughnessProjection.base.manualBonus;
+  const protectionBreakdown = toughnessProjection.permanentProtectionSources?.length
+    ? {
+        baseline: toughnessProjection.base.total - toughnessManualBonus + toughnessProjection.defensiveRoll,
+        sources: [
+          ...toughnessProjection.permanentProtectionSources.map((source) => ({
+            id: source.id,
+            label: source.effect + " · " + source.power +
+              (source.arrangement ? " · Arranjo " + source.arrangement : ""),
+            delta: source.delta,
+          })),
+          ...(toughnessManualBonus === 0 ? [] : [
+            { id: "manual-toughness", label: "Bônus manual", delta: toughnessManualBonus },
+          ]),
+        ],
+      }
+    : undefined;
 
   const budget = buildReport?.budget;
   const isBudgetUnavailable =
@@ -724,6 +746,7 @@ export default function AdvancedStatus() {
               attributeColor={vigorColor}
               inputValue={resistenciaState.inputValue}
               total={resistenciaTotal}
+              breakdown={protectionBreakdown}
               isEditMode={isEditMode}
               adjustmentHelpId={isEditMode ? resistanceHelpId : undefined}
               onInputChange={resistenciaState.handleChange}

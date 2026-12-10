@@ -1,6 +1,6 @@
 "use client";
 
-import { assertManualDefenseBonusWrite } from "@/modules/character-defense/domain/manual-bonuses";
+import { assertManualDefenseBonusWrite, reconcileDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 
 import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 
@@ -190,11 +190,11 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     );
     await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(docRef);
-      const awardedPowerPoints = snapshot.exists()
-        ? snapshot.data()?.awardedPowerPoints
-        : undefined;
+      const stored = snapshot.exists() ? snapshot.data() : undefined;
+      const awardedPowerPoints = stored?.awardedPowerPoints;
       transaction.set(docRef, {
         ...savePayload,
+        defenses: reconcileDefenseManualBonuses(payload.defenses, stored?.defenses),
         ...(awardedPowerPoints === undefined ? {} : { awardedPowerPoints }),
       });
     });
@@ -315,6 +315,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       const newVersion = serverVersion + 1;
       t.update(docRef, {
         ...payload,
+        ...(updates.defenses ? {
+          defenses: reconcileDefenseManualBonuses(updates.defenses, serverData.defenses),
+        } : {}),
         updatedAt: serverTimestamp(),
         version: newVersion,
       });
@@ -326,6 +329,10 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     characterId: string,
     updates: Partial<CharacterData>,
   ): Promise<void> {
+    if (updates.defenses) {
+      await this.updateCharacter(characterId, updates);
+      return;
+    }
     const docRef = this.getDocRef(characterId);
     const payload = this.prepareUpdatePayload(updates);
 
@@ -546,7 +553,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     id: string,
     options: { now?: Date; importMode?: boolean } = {},
   ) {
-    assertManualDefenseBonusWrite(data.defenses?.manualBonuses);
+    if (options.importMode) assertManualDefenseBonusWrite(data.defenses?.manualBonuses);
     const now = options.now ?? new Date();
     const source = data as Record<string, unknown>;
     const unknownFields = Object.fromEntries(
@@ -643,9 +650,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     }
 
     if (updatesRecord.defenses) {
-      const defenses = updatesRecord.defenses as CharacterData["defenses"];
-      assertManualDefenseBonusWrite(defenses?.manualBonuses);
-      payload.defenses = defenses;
+      payload.defenses = updatesRecord.defenses;
     }
   }
 
