@@ -67,12 +67,12 @@ function mergePages(current: readonly TablePiece[], incoming: readonly TablePiec
 }
 
 type RequestResult = PiecePage & {
-  scope: symbol; status: "loading" | "ready" | "error";
+  scope: object; status: "loading" | "ready" | "error";
   failedCursor?: string;
 };
 
 function usePiecePages(source: TablePieceSource | undefined, category: TablePieceCategory, query: string, active: boolean) {
-  const scope = useMemo(() => Symbol(), [source, category, query, active]);
+  const scope = useMemo(() => ({ source, category, query, active }), [source, category, query, active]);
   const [result, setResult] = useState<RequestResult>();
   const action = useRef<((cursor?: string, wait?: number) => void) | null>(null);
 
