@@ -236,7 +236,8 @@ export async function GET(
 
   try {
     const { encounterId } = await params;
-    const snapshot = await getAdminDb()
+    const db = getAdminDb();
+    const snapshot = await db
       .collection("encounters")
       .doc(encounterId)
       .get();
