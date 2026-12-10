@@ -211,9 +211,9 @@ it("heals the token selected in the context menu and consumes exactly one action
 });
 
 function openToolbarMenuItem(group: "Cena" | "Painéis", item: string) {
-  const trigger = screen.getByRole("button", { name: group, exact: true });
+  const trigger = screen.getByRole("button", { name: group });
   fireEvent.keyDown(trigger, { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: item, exact: true }));
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
   return trigger;
 }
 
