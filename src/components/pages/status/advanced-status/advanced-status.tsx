@@ -6,6 +6,7 @@ import { useState, useCallback, useMemo, useId } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { FormInput } from "@/components/ui/form-input";
 import { ManualDefenseBonus } from "./manual-defense-bonus";
+import { manualDefenseBonusWritesEnabled } from "@/modules/character-defense/domain/manual-bonuses";
 import { useCharacter } from "@/contexts/CharacterContext";
 import type { CharacterDefenseId } from "@/modules/character-defense/domain/types";
 import { Tip } from "@/components/ui/tip";
@@ -266,11 +267,12 @@ export default function AdvancedStatus() {
   );
   const resistanceHelpId = useId();
   const manualBonusHelpId = useId();
+  const editingManualBonuses = isEditMode && manualDefenseBonusWritesEnabled();
   const manualBonus = (id: CharacterDefenseId, title: string) => ({
     targetKey: selectedCharacter?.id ?? "",
     title,
     value: defenses.manualBonuses?.[id] ?? 0,
-    isEditMode,
+    isEditMode: editingManualBonuses,
     describedBy: manualBonusHelpId,
     exceptional: id === "resistencia",
     onCommit: (value: number) => {
@@ -654,7 +656,7 @@ export default function AdvancedStatus() {
           <Shield className="h-4 w-4 text-blue-400" />
           Defesas
         </h3>
-        <p id={manualBonusHelpId} className={cn("text-xs text-muted-foreground", !isEditMode && "sr-only")}>
+        <p id={manualBonusHelpId} className={cn("text-xs text-muted-foreground", !editingManualBonuses && "sr-only")}>
           Bônus manuais ficam na ficha até serem removidos. Não são pontos investidos nem substituem a progressão normal.
         </p>
         <div className="divide-y rounded-md border bg-background/35 px-1.5">

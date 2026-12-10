@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 - Give tabletop maps the full workspace with floating controls, distinguish each player's own sheets, and mark tools restricted to the GM.
 - Allow manual Toughness adjustments in the sheet with an inline rules notice; campaign advancement still follows the standard rule.
-- Support a separate signed manual bonus for every defense, included in sheet and tabletop totals and Power Level checks without buying ranks.
+- Support a separate signed manual bonus for every defense, included in sheet and tabletop totals and Power Level checks without buying ranks. Enable only after the compatible Firestore rules are published and the app's rollout flag is set.
 
 ### Fixed
 

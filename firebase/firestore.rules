@@ -41,6 +41,14 @@ service cloud.firestore {
           && isSignedDefenseBonus(defenses.manualBonuses.get("vontade", 0)));
     }
 
+    function preservesStoredDefenseManualBonuses(previous, next) {
+      let before = previous.get("defenses", {});
+      let after = next.get("defenses", {});
+      return !(before is map) || !(before.get("manualBonuses", {}) is map) ||
+        before.get("manualBonuses", {}).size() == 0 ||
+        (after is map && "manualBonuses" in after);
+    }
+
     function isCampaignMember(campaignId) {
       let campaignPath = /databases/$(database)/documents/campaigns/$(campaignId);
       return request.auth != null
@@ -72,7 +80,8 @@ service cloud.firestore {
           && !("awardedPowerPoints" in request.resource.data)
         ));
         allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["defenses"]) || hasValidDefenseManualBonuses(request.resource.data))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["defenses"]) ||
+            (hasValidDefenseManualBonuses(request.resource.data) && preservesStoredDefenseManualBonuses(resource.data, request.resource.data)))
           && (
             (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid)
             || isAdmin()

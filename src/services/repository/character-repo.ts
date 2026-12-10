@@ -1,5 +1,7 @@
 "use client";
 
+import { assertManualDefenseBonusWrite } from "@/modules/character-defense/domain/manual-bonuses";
+
 import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 
 import type {
@@ -544,6 +546,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     id: string,
     options: { now?: Date; importMode?: boolean } = {},
   ) {
+    assertManualDefenseBonusWrite(data.defenses?.manualBonuses);
     const now = options.now ?? new Date();
     const source = data as Record<string, unknown>;
     const unknownFields = Object.fromEntries(
@@ -640,7 +643,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     }
 
     if (updatesRecord.defenses) {
-      payload.defenses = updatesRecord.defenses;
+      const defenses = updatesRecord.defenses as CharacterData["defenses"];
+      assertManualDefenseBonusWrite(defenses?.manualBonuses);
+      payload.defenses = defenses;
     }
   }
 

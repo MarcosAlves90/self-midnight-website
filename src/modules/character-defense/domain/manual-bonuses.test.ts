@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateCharacterBuild } from "@/modules/character-build";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution/domain/create-character-defense-target";
 import { createCharacterSavingThrowModifier } from "@/modules/combat-resolution/domain/create-character-saving-throw-modifier";
-import { isDefenseManualBonuses, parseManualDefenseBonus } from "./manual-bonuses";
+import { assertManualDefenseBonusWrite, isDefenseManualBonuses, manualDefenseBonusWritesEnabled, parseManualDefenseBonus } from "./manual-bonuses";
 import { projectCharacterDefenses } from "./project-character-defenses";
 import { projectCharacterToughness } from "./project-character-toughness";
 import { CHARACTER_DEFENSE_IDS, type CharacterDefenseValues } from "./types";
@@ -13,6 +13,19 @@ const defenses = { aparar: 1, esquiva: 1, fortitude: 1, resistencia: 2, vontade:
 const base = { attributes, defenses };
 
 describe("manual defense bonuses", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("blocks hosted bonus writes until explicitly released without blocking older sheets or explicit clears", () => {
+    vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", undefined);
+    expect(manualDefenseBonusWritesEnabled()).toBe(false);
+    expect(() => assertManualDefenseBonusWrite(undefined)).not.toThrow();
+    expect(() => assertManualDefenseBonusWrite({})).not.toThrow();
+    expect(() => assertManualDefenseBonusWrite({ resistencia: 2 })).toThrow(/não está disponível/);
+    vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "true");
+    expect(manualDefenseBonusWritesEnabled()).toBe(true);
+    expect(() => assertManualDefenseBonusWrite({ resistencia: -2 })).not.toThrow();
+    expect(() => assertManualDefenseBonusWrite({ resistencia: 2.5 })).toThrow(/inválido/);
+  });
   it.each([
     ["", 0], [" +2", 2], ["-2", -2], ["-0", 0], ["9999", 9999],
     ["-", undefined], ["2e2", undefined], ["2.0", undefined], ["2,0", undefined],
@@ -21,7 +34,7 @@ describe("manual defense bonuses", () => {
     expect(parseManualDefenseBonus(input)).toBe(expected);
   });
 
-  it.each([[], null, { vontade: "-2" }, { vigor: 1 }, { aparar: 1.5 }, { resistencia: 10000 }])(
+  it.each([[], null, new Date(0), Object.create({ vontade: 2 }), { vontade: "-2" }, { vigor: 1 }, { aparar: 1.5 }, { resistencia: 10000 }])(
     "rejects malformed stored map %j",
     (input) => expect(isDefenseManualBonuses(input)).toBe(false),
   );

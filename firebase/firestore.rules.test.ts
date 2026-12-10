@@ -80,7 +80,12 @@ firestoreRulesDescribe("Firestore security rules", () => {
       await assertFails(updateDoc(own, { "defenses.manualBonuses": manualBonuses }));
     }
     await assertFails(updateDoc(other, { "defenses.manualBonuses.vontade": 2 }));
+    // An older client submits the whole rank map without the newly supported field.
+    await assertFails(updateDoc(own, { defenses: { aparar: 8 } }));
+    expect((await getDoc(own)).data()?.defenses?.manualBonuses).toEqual({ aparar: -2, resistencia: 3 });
+    await assertSucceeds(updateDoc(own, { defenses: { aparar: 8, manualBonuses: { aparar: -2, resistencia: 3 } } }));
     await assertSucceeds(updateDoc(own, { "defenses.manualBonuses": {} }));
+    await assertSucceeds(updateDoc(own, { defenses: { aparar: 9 } }));
     const clone = doc(testEnvironment.authenticatedContext("player").firestore(), "users/player/characters/invalid");
     await assertFails(setDoc(clone, { userId: "player", defenses: { manualBonuses: { esquiva: -10000 } } }));
   });

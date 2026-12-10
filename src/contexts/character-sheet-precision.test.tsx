@@ -1565,6 +1565,7 @@ it.each([0, 2])("allows custom Toughness from %i direct ranks with clear guidanc
 });
 
 it("persists manual bonuses separately through Status without spending PP", async () => {
+  vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "false");
   const c = baseCharacter();
   const invested = { aparar: 1, esquiva: 1, fortitude: 0, resistencia: 2, vontade: 0 };
   c.defenses = invested;
@@ -1587,6 +1588,10 @@ it("persists manual bonuses separately through Status without spending PP", asyn
   expect(initialBudget).toBeDefined();
   expect(view.queryByRole("textbox", { name: /Bônus manual: Resist/ })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  expect(view.queryAllByRole("textbox", { name: /Bônus manual:/ })).toHaveLength(0);
+  vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "true");
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
   expect(view.getAllByRole("textbox", { name: /Bônus manual:/ })).toHaveLength(5);
   const toughness = view.getByRole("textbox", { name: /Bônus manual: Resist/ });
   const dodge = view.getByRole("textbox", { name: /Bônus manual: Esquiva/ });
@@ -1603,4 +1608,5 @@ it("persists manual bonuses separately through Status without spending PP", asyn
   fireEvent.blur(toughness);
   await waitFor(() => expect(latest?.state?.defenses?.manualBonuses).toEqual({ esquiva: -1 }));
   expect(latest?.buildReport?.budget).toEqual(initialBudget);
+  vi.unstubAllEnvs();
 });
