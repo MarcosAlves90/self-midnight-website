@@ -76,7 +76,7 @@ import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { applyEncounterPageEvent } from "./encounter-event-application";
 import { acceptTabletopCommit, reconcileTabletopSnapshot } from "./tabletop-live-state";
 import type { TablePieceSource } from "./table-piece-tray";
-import { listTabletopAccounts, listTabletopAccountSheets } from "@/lib/tabletop-account-client";
+import { listTabletopSheetCatalog } from "@/lib/tabletop-account-client";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -248,48 +248,40 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
     return repository.listTabletopGuests(tabletopId);
   }, [repository, tabletopId]);
-  const loadTabletopSheetOffers = useCallback(async () => {
-    if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
-    return repository.listTabletopSheetOffers(tabletopId);
-  }, [repository, tabletopId]);
-
   const tabletopPieces = useMemo<TablePieceSource | undefined>(() => {
     if (!repository || !tabletopId || !user || !isAdmin) return;
-    const known = new Map<string, { userId: string; characterId: string; viaAccount?: boolean }>();
+    const known = new Map<string, { userId: string; characterId: string }>();
     return {
       async load() {
-        const [own, offers] = await Promise.all([
-          loadOwnTabletopCharacters(), isLocalMode ? [] : loadTabletopSheetOffers(),
-        ]);
-        return [...own.map(({ id, label, portrait }) => ({ userId: user.uid, characterId: id, label, portrait })),
-          ...offers.filter(({ userId }) => userId !== user.uid)].map((entry) => {
-          const id = createCharacterEncounterParticipantId(entry.userId, entry.characterId);
-          if (!known.get(id)?.viaAccount) known.set(id, entry);
-          return { id, label: entry.label, image: entry.portrait };
+        const own = await loadOwnTabletopCharacters();
+        return own.map(({ id: characterId, label, portrait }) => {
+          const id = createCharacterEncounterParticipantId(user.uid, characterId);
+          known.set(id, { userId: user.uid, characterId });
+          return { id, label, image: portrait, ownerId: user.uid, owner: user.displayName || "Suas fichas" };
         });
       },
       ...(!isLocalMode ? {
-        accounts: {
-          list: (name, cursor) => listTabletopAccounts(tabletopId, name, cursor),
-          async loadSheets(account) {
-            const sheets = await listTabletopAccountSheets(tabletopId, account.userId);
-            const owner = account.displayName + " · " + account.identifier;
-            return { owner, pieces: sheets.map((sheet) => {
-              const id = createCharacterEncounterParticipantId(account.userId, sheet.characterId);
-              known.set(id, { userId: account.userId, characterId: sheet.characterId, viaAccount: true });
-              return { id, label: sheet.label, image: sheet.portrait, owner };
-            }) };
-          },
+        async loadPage(category, query, cursor, signal) {
+          if (category !== "characters") return { pieces: [] };
+          const page = await listTabletopSheetCatalog(tabletopId, query, cursor, signal);
+          signal?.throwIfAborted();
+          if (!cursor) known.clear();
+          return { nextCursor: page.nextCursor, pieces: page.sheets.map((sheet) => {
+            const id = createCharacterEncounterParticipantId(sheet.userId, sheet.characterId);
+            known.set(id, { userId: sheet.userId, characterId: sheet.characterId });
+            return { id, label: sheet.label, image: sheet.portrait, ownerId: sheet.userId,
+              owner: sheet.displayName, ownerCode: sheet.identifier };
+          }) };
         },
       } : {}),
       async place(pieceId, position, existing, expectedVersion) {
         const candidate = known.get(pieceId);
         const command = existing
           ? { type: "place-existing-piece" as const, participantId: pieceId, position, expectedVersion }
-          : candidate?.userId === user.uid
+          : isLocalMode && candidate?.userId === user.uid
             ? { type: "add-character" as const, characterId: candidate.characterId, position, expectedVersion }
             : candidate
-              ? { type: candidate.viaAccount ? "add-account-sheet" as const : "add-offered-sheet" as const,
+              ? { type: "add-account-sheet" as const,
                 userId: candidate.userId, characterId: candidate.characterId, position, expectedVersion }
               : null;
         if (!command) throw new Error("A ficha n\u00e3o est\u00e1 mais dispon\u00edvel.");
@@ -297,7 +289,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         setEncounters((current) => acceptTabletopCommit(current, committed));
       },
     };
-  }, [repository, tabletopId, user, isAdmin, loadOwnTabletopCharacters, loadTabletopSheetOffers]);
+  }, [repository, tabletopId, user, isAdmin, loadOwnTabletopCharacters]);
 
   const applyEvent = async (
     event: EncounterEventCommand,

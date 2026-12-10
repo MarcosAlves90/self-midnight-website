@@ -19,6 +19,11 @@ export interface TabletopAccountSheet {
   portrait?: string;
 }
 
+export interface TabletopSheetCatalog {
+  sheets: TabletopAccountSheet[];
+  nextCursor?: string;
+}
+
 export interface TabletopAccountSheetView extends TabletopAccountSheet {
   powerLevel: number;
   attributes: { label: string; rank: number }[];

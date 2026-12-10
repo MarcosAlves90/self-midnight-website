@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getPieceDestinationStatus, PIECE_CATALOG_REFRESH_INTERVAL_MS, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
+import { getPieceDestinationStatus, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
 
 // Preserve the jsdom user agent in React after the shared Web Locks shim.
 vi.hoisted(() => {
@@ -58,35 +58,6 @@ describe("table piece tray", () => {
     await act(async () => {});
   });
 
-  it("coalesces turn and movement revisions, then still refreshes the latest offered sheets", async () => {
-    vi.useFakeTimers();
-    try {
-      const load = vi.fn()
-        .mockResolvedValueOnce([{ id: "old", label: "Oferta inicial" }])
-        .mockResolvedValueOnce([{ id: "latest", label: "Oferta atual" }]);
-      const view = mount(load);
-      const toggle = screen.getByRole("button", { name: "Peças da mesa" });
-      if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
-      await act(async () => {});
-      expect(load).toHaveBeenCalledTimes(1);
-      for (let revision = 2; revision <= 30; revision++) {
-        view.rerender(<TablePieceTray {...view.props} revision={revision} />);
-      }
-      await act(async () => { await vi.advanceTimersByTimeAsync(PIECE_CATALOG_REFRESH_INTERVAL_MS - 1); });
-      expect(load).toHaveBeenCalledTimes(1);
-      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-      expect(load).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("button", { name: "Posicionar Oferta atual" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Posicionar Oferta inicial" })).toBeNull();
-      view.rerender(<TablePieceTray {...view.props} revision={31} />);
-      fireEvent.click(toggle);
-      await act(async () => { await vi.advanceTimersByTimeAsync(PIECE_CATALOG_REFRESH_INTERVAL_MS * 2); });
-      expect(load).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("keeps availability provisional for a sheet without a known footprint", () => {
     const destination = "Coluna 1, linha 2.";
     const { props } = mount();
@@ -101,78 +72,74 @@ describe("table piece tray", () => {
     expect(getPieceDestinationStatus(false, "Esta posição está ocupada.")).toBe("Esta posição está ocupada.");
   });
 
-  it("starts closed at a narrow width, accent-folds expanded search, and keeps separate piece groups", async () => {
-    const { load, onSelect } = mount();
-    const toggle = screen.getByRole("button", { name: "Peças da mesa" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(load).not.toHaveBeenCalled();
-    fireEvent.click(toggle);
-    await screen.findByRole("button", { name: "Posicionar Alfa" });
+  it("starts with four categories, opens just the selected category, and does not refresh on combat revisions", async () => {
+    const view = mount();
+    const tray = within(screen.getByRole("region", { name: "Peças da mesa" }));
+    const row = within(tray.getByRole("group", { name: "Categorias de peças" }));
+    expect(row.getAllByRole("button").map((button) => button.textContent?.trim()))
+      .toEqual(["Personagens", "Objetos", "Montarias", "Anotações"]);
+    expect(view.load).not.toHaveBeenCalled();
+    expect(tray.queryByRole("textbox")).toBeNull();
+    fireEvent.click(row.getByRole("button", { name: "Anotações" }));
+    await tray.findByText("Nenhuma peça disponível nesta categoria.");
+    expect(view.load).not.toHaveBeenCalled();
+    fireEvent.click(row.getByRole("button", { name: "Personagens" }));
+    await tray.findByRole("button", { name: "Posicionar Alfa" });
+    for (let revision = 2; revision <= 30; revision++) view.rerender(<TablePieceTray {...view.props} revision={revision} />);
+    expect(view.load).toHaveBeenCalledTimes(1);
     const available = within(screen.getByLabelText("Disponíveis"));
     expect(available.queryByText("Montanha")).toBeNull();
     expect(within(screen.getByLabelText("Já na mesa")).getByText("Montanha")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Buscar peças" }), { target: { value: "mare" } });
     expect(available.queryByText("Alfa")).toBeNull();
     fireEvent.click(available.getByRole("button", { name: "Posicionar Maré" }));
-    expect(onSelect).toHaveBeenCalledWith(options[1]);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(view.onSelect).toHaveBeenCalledWith(options[1]);
   });
 
-  it("searches an account by name only in the expanded GM tray and keeps same-name pieces distinct", async () => {
+  it("groups different accounts from lazy pages and retries without duplicating rows", async () => {
     const { props } = mount();
     cleanup();
-    const echo = { id: "different-owner", label: "Alfa", owner: "Casa Verde · A1B2" };
-    const owner = { userId: "green", displayName: "Casa Verde", identifier: "A1B2", member: false };
-    const list = vi.fn(async (name: string, cursor?: string) => {
-      if (!name) return { accounts: [] };
-      return cursor ? { accounts: [owner, { ...owner, userId: "other", identifier: "C3D4" }] } : { accounts: [], nextCursor: "more" };
-    });
-    const loadSheets = vi.fn(async () => ({ owner: echo.owner, pieces: [echo] }));
-    render(<TablePieceTray {...props} source={{ ...props.source, accounts: { list, loadSheets } }} />);
-    fireEvent.click(screen.getByRole("button", { name: /Peças da mesa/ }));
-    expect(screen.queryByLabelText("Buscar pelo nome")).toBeNull();
-    expect(list).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
-    fireEvent.change(screen.getByLabelText("Buscar pelo nome"), { target: { value: "verde" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Buscar$/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Ver mais contas" }));
-    const accounts = within(await screen.findByRole("list", { name: "Contas do MidNight" }));
-    expect(accounts.getByRole("button", { name: /Casa Verde.*C3D4/ })).toBeTruthy();
-    expect(loadSheets).not.toHaveBeenCalled();
-    fireEvent.click(accounts.getByRole("button", { name: /Casa Verde.*A1B2/ }));
-
-    const entry = await screen.findByRole("button", { name: "Posicionar Alfa, de Casa Verde · A1B2" });
-    expect(list).toHaveBeenCalledWith("verde", "more");
-    expect(loadSheets).toHaveBeenCalledWith(owner);
-    expect(screen.getByRole("button", { name: /^Posicionar Alfa$/ })).toBeTruthy();
-    fireEvent.change(screen.getByRole("textbox", { name: /Buscar peças/ }), { target: { value: "casa verde" } });
-    expect(screen.queryByRole("button", { name: /^Posicionar Alfa$/ })).toBeNull();
-    fireEvent.click(entry);
-    expect(props.onSelect).toHaveBeenCalledWith(echo);
+    const a = { id: "red-1", label: "Alfa", ownerId: "red", owner: "Mesmo nome", ownerCode: "A1B2" };
+    const b = { id: "green-1", label: "Alfa", ownerId: "green", owner: "Mesmo nome", ownerCode: "C3D4" };
+    const loadPage = vi.fn()
+      .mockResolvedValueOnce({ pieces: [a], nextCursor: "more" })
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ pieces: [a, b] });
+    render(<TablePieceTray {...props} source={{ ...props.source, loadPage }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Carregar mais fichas" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Posicionar Alfa, de Mesmo nome" })).toHaveLength(2));
+    expect(screen.getByText(/A1B2/)).toBeTruthy();
+    expect(screen.getByText(/C3D4/)).toBeTruthy();
+    expect(loadPage.mock.calls.map((args) => args.slice(0, 3))).toEqual([
+      ["characters", "", undefined], ["characters", "", "more"], ["characters", "", "more"],
+    ]);
+    expect(props.source.load).not.toHaveBeenCalled();
   });
 
-  it("ignores delayed sheets when the GM changes the name search", async () => {
+  it("aborts stale pages when the search changes and ignores a late result", async () => {
     const { props } = mount();
     cleanup();
-    let release!: (value: { owner: string; pieces: typeof options }) => void;
-    const loadSheets = vi.fn(() => new Promise<{ owner: string; pieces: typeof options }>((resolve) => { release = resolve; }));
-    const list = vi.fn(async () => ({
-      accounts: [{ userId: "first", displayName: "Primeira pessoa", identifier: "A1", member: false }],
-    }));
-    render(<TablePieceTray {...props} source={{ ...props.source, accounts: { list, loadSheets } }} />);
-    fireEvent.click(screen.getByRole("button", { name: /Peças da mesa/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Primeira pessoa/ }));
-    fireEvent.change(screen.getByLabelText("Buscar pelo nome"), { target: { value: "Segunda" } });
-    await act(async () => release({ owner: "Resultado antigo", pieces: [{ id: "old", label: "Ficha antiga" }] }));
-    expect(screen.queryByText(/Resultado antigo|Ficha antiga/)).toBeNull();
-    expect((screen.getByRole("button", { name: /^Buscar$/ }) as HTMLButtonElement).disabled).toBe(false);
+    let release!: (value: { pieces: typeof options }) => void;
+    const loadPage = vi.fn()
+      .mockImplementationOnce(() => new Promise<{ pieces: typeof options }>((resolve) => { release = resolve; }))
+      .mockResolvedValueOnce({ pieces: [{ id: "new", label: "Escudo", owner: "Lívia" }] });
+    render(<TablePieceTray {...props} source={{ ...props.source, loadPage }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar peças" }), { target: { value: "LÍVIA" } });
+    const current = await screen.findByRole("button", { name: "Posicionar Escudo, de Lívia" });
+    await act(async () => release({ pieces: options }));
+    expect(loadPage.mock.calls[0][3].aborted).toBe(true);
+    expect(loadPage.mock.calls[1][1]).toBe("livia");
+    expect(screen.queryByText("Alfa")).toBeNull();
+    expect(current).toBeTruthy();
   });
 
   it("exposes a versioned drag identity without adding a piece until the map handles a destination", async () => {
     const { props, onSelect } = mount();
-    fireEvent.click(screen.getByRole("button", { name: "Peças da mesa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
     const button = await screen.findByRole("button", { name: "Posicionar Alfa" });
     const setData = vi.fn();
     fireEvent.dragStart(button, { dataTransfer: { effectAllowed: "", setData } });

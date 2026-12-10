@@ -53,9 +53,8 @@ it("preserves the pending destination, retries a rejected placement and displays
     width: 1280, height: 720, x: 0, y: 0, left: 0, top: 0, right: 1280, bottom: 720,
   } as DOMRect);
   const tray = screen.getByRole("button", { name: "Peças da mesa" });
-  fireEvent.click(tray);
+  fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
   await screen.findByRole("button", { name: "Posicionar Batedor" });
-  fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
   const search = screen.getByRole("textbox", { name: "Buscar peças" });
   search.focus();
   fireEvent.click(screen.getByRole("button", { name: "Posicionar Batedor" }));
@@ -69,6 +68,7 @@ it("preserves the pending destination, retries a rejected placement and displays
   expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
 
   fireEvent.click(tray);
+  fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
   fireEvent.click(await screen.findByRole("button", { name: "Posicionar Batedor" }));
   fireEvent.keyDown(board, { key: "Enter" });
   expect(screen.getByText(/Posicionando peça/)).toBeTruthy();
