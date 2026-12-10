@@ -11,6 +11,7 @@ import {
 import type {
   CharacterToughnessProjection,
   CharacterToughnessProjectionInput,
+  PermanentProtectionSource,
 } from "./types";
 
 const PROTECTION_EFFECT_ID = "protecao";
@@ -18,20 +19,38 @@ const IMPERVIOUS_MODIFIER_ID = "impenetravel";
 const DEFENSIVE_ROLL_ADVANTAGE_ID = "rolamento_defensivo";
 const DEFENSIVE_ROLL_DISABLED_CONDITIONS = new Set(["vulneravel", "indefeso"]);
 
-function getProtectionRanks(powers: readonly Power[] | undefined): number {
-  if (powers === undefined) return 0;
+function cleanName(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
+}
 
+function getProtectionRanks(
+  powers: readonly Power[] | undefined,
+  sources?: PermanentProtectionSource[],
+): number {
+  if (powers === undefined) return 0;
   return powers.reduce((total, power) => {
     const protectionEffects = power.effects.filter(
       (effect) => effect.id === PROTECTION_EFFECT_ID,
     );
     return (
       total +
-      protectionEffects.reduce((effectTotal, effect) => {
+      protectionEffects.reduce((effectTotal, effect, index) => {
         const profile = getPowerEffectProfile(power, effect.id);
-        return profile.duration === "permanente"
-          ? effectTotal + profile.rank
-          : effectTotal;
+        if (profile.duration !== "permanente") return effectTotal;
+        if (sources && profile.rank !== 0) {
+          const effectName = cleanName(effect.name) ?? "Proteção";
+          const customName = cleanName(power.effectOptions?.[effect.id]?.customName);
+          sources.push({
+            id: power.id + ":" + effect.id + ":" + index,
+            effect: customName && customName !== effectName
+              ? customName + " (" + effectName + ")"
+              : effectName,
+            power: cleanName(power.name) ?? "Poder sem nome",
+            arrangement: cleanName(power.primaryArrangementName),
+            delta: profile.rank,
+          });
+        }
+        return effectTotal + profile.rank;
       }, 0)
     );
   }, 0);
@@ -106,7 +125,11 @@ export function projectCharacterToughness(
       (!session || participantId === undefined ||
         isSessionDevicePowerAvailable(session, participantId, power.id)),
   );
-  const sheetProtection = getProtectionRanks(powers) + maintained.rank;
+  const permanentProtectionSources: PermanentProtectionSource[] | undefined =
+    input.includePermanentProtectionSources && !session && participantId === undefined
+      ? []
+      : undefined;
+  const sheetProtection = getProtectionRanks(powers, permanentProtectionSources) + maintained.rank;
   const sheetImpervious = getImperviousRanks(powers) + maintained.impervious;
   const defensiveRollRanks = getDefensiveRollRanks(input.advantages);
   const defensiveRollActive =
@@ -133,6 +156,9 @@ export function projectCharacterToughness(
     impervious,
     defensiveRoll,
     defensiveRollActive,
+    ...(permanentProtectionSources && {
+      permanentProtectionSources,
+    }),
     total: defenses.resistencia.total + protection + defensiveRoll,
   };
 }

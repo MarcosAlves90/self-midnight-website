@@ -6,6 +6,7 @@ import { useState, useCallback, useMemo, useId } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
+import { EffectiveValue, type AppliedValueSource } from "../effective-value";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { useDefenses } from "@/contexts/DefensesContext";
@@ -37,6 +38,7 @@ interface DefenseCardProps {
   attributeColor: string;
   inputValue: string;
   total: number;
+  breakdown?: { baseline: number; sources: readonly AppliedValueSource[] };
   isEditMode: boolean;
   adjustmentHelpId?: string;
   onInputChange?: (value: string) => void;
@@ -173,7 +175,7 @@ function DefenseCard({
         />
         <div className="h-3 w-px bg-border/50" />
         <span className="min-w-6 break-all text-right text-sm font-semibold text-foreground">
-          {total}
+          <EffectiveValue label={title} value={total} breakdown={breakdown} />
         </span>
       </div>
     </div>
@@ -310,6 +312,7 @@ export default function AdvancedStatus() {
         defenses,
         powers: characterState?.powers,
         advantages: characterState?.advantages,
+        includePermanentProtectionSources: true,
       }),
     [attributes, defenses, characterState?.powers, characterState?.advantages],
   );
@@ -321,6 +324,18 @@ export default function AdvancedStatus() {
   const fortitudeTotal = defenseProjection.fortitude.total;
   const resistenciaTotal = toughnessProjection.total;
   const vontadeTotal = defenseProjection.vontade.total;
+
+  const protectionBreakdown = toughnessProjection.permanentProtectionSources?.length
+    ? {
+        baseline: toughnessProjection.base.total + toughnessProjection.defensiveRoll,
+        sources: toughnessProjection.permanentProtectionSources.map((source) => ({
+          id: source.id,
+          label: source.effect + " · " + source.power +
+            (source.arrangement ? " · Arranjo " + source.arrangement : ""),
+          delta: source.delta,
+        })),
+      }
+    : undefined;
 
   const budget = buildReport?.budget;
   const isBudgetUnavailable =
@@ -682,6 +697,7 @@ export default function AdvancedStatus() {
               attributeColor={vigorColor}
               inputValue={resistenciaState.inputValue}
               total={resistenciaTotal}
+              breakdown={protectionBreakdown}
               isEditMode={isEditMode}
               adjustmentHelpId={isEditMode ? resistanceHelpId : undefined}
               onInputChange={resistenciaState.handleChange}
