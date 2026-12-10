@@ -1300,18 +1300,13 @@ export function EncounterLiveConsole({
     >
       <div className={styles.floatingDock} data-encounter-controls="true">
         <div className={styles.topbar} role="group" aria-label="Controles da mesa">
-          <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="tools">
-              <div className={styles.controlGroup}>
-                {onViewTableList && <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
-                  onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
-                  <Layers aria-hidden="true" /><span className={styles.controlLabel}>Mesas</span>
-                </Button>}
-                <Button ref={toolsButtonRef} type="button" variant="ghost" className={styles.dockButton}
-                  aria-label="Ferramentas" title="Ferramentas" aria-expanded={dockPanel === "tools"}
-                  onClick={() => openDockPanel(dockPanel === "tools" ? null : "tools")}>
-                  <Wrench aria-hidden="true" /><span className={styles.controlLabel}>Ferramentas</span>
-                </Button>
-              </div>
+          <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
+            {onViewTableList && <div className={styles.controlGroup}>
+              <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
+                onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
+                <Layers aria-hidden="true" /><span className={styles.controlLabel}>Mesas</span>
+              </Button>
+            </div>}
           {(tabletopInventory || hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
             <div className={styles.controlGroup}>
               <DropdownMenu modal={false}>
@@ -2068,6 +2063,15 @@ export function EncounterLiveConsole({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          </div>
+        </div>
+        <div className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
+          <div className={styles.controlGroup}>
+            <Button ref={toolsButtonRef} type="button" variant="ghost" className={styles.dockButton}
+              aria-label="Ferramentas" title="Ferramentas" aria-expanded={dockPanel === "tools"}
+              onClick={() => openDockPanel(dockPanel === "tools" ? null : "tools")}>
+              <Wrench aria-hidden="true" /><span className={styles.controlLabel}>Ferramentas</span>
+            </Button>
           </div>
         </div>
         <div ref={setPanelDock} className={styles.panelDock} data-position={dockPanel === "map" ? "camera" : "tools"} />

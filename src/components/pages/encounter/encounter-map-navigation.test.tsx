@@ -313,7 +313,9 @@ describe("maps and session", () => {
     const left = within(controls).getByRole("group", { name: "Ferramentas da cena" });
     const right = within(controls).getByRole("group", { name: "Pessoas e atividade" });
     expect(within(left).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
-      .toEqual(["Voltar à lista de mesas", "Ferramentas", "Cena"]);
+      .toEqual(["Voltar à lista de mesas", "Cena"]);
+    expect(within(screen.getByRole("group", { name: "Ferramentas do mapa" }))
+      .getByRole("button", { name: "Ferramentas" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Participantes e fichas" })).toHaveLength(1);
     expect(screen.queryByText("Ajustes do mapa")).toBeNull();
     const scene = within(right).getByRole("button", { name: "Participantes e fichas" });

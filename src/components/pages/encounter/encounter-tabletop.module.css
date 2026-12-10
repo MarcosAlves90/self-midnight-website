@@ -132,7 +132,22 @@
 }
 
 .panelDock[data-position="tools"] {
-  inset: 4.25rem auto auto var(--tabletop-gutter);
+  inset: 7.875rem 4.25rem auto auto;
+  max-width: calc(100cqi - 5rem);
+}
+
+.toolRail {
+  position: absolute;
+  inset: 7.875rem var(--tabletop-gutter) auto auto;
+}
+
+.toolRail .controlLabel {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .panelDock[data-position="camera"] {
