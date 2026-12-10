@@ -522,11 +522,20 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
+    const { applyTabletopSceneAssetCommand } = await import("./tabletop-scene-assets");
+    const { isTabletopSceneAssetCommand } = await import("@/modules/encounter-state/domain/tabletop-scene-assets");
     const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece } = await import("./tabletop-roster");
     command = parseTabletopCommand(command);
     const document = encountersById.get(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
     assertTabletopCommand(document, this.userId, command, this.isAdministrator);
+    if (isTabletopSceneAssetCommand(command)) {
+      const updated = applyTabletopSceneAssetCommand(document, command, createId());
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return clone(updated);
+    }
     if (command.type === "remove-table" || command.type === "place-existing-piece" || command.type === "remove-piece") {
       const updated = command.type === "remove-table" ? removeTabletop(document, command) :
         command.type === "remove-piece" ? removeTabletopPiece(document, command) : placeExistingTabletopPiece(document, command);

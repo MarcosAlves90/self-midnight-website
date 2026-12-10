@@ -1,0 +1,55 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { sceneObjectParticipantId, type TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import type { EncounterDocument } from "./encounter-repo";
+import { addTabletopObject, placeExistingTabletopPiece, TabletopError } from "./tabletop-roster";
+
+const LIMIT = 64;
+
+export function applyTabletopSceneAssetCommand(
+  document: EncounterDocument,
+  command: TabletopSceneAssetCommand,
+  newId: string,
+): EncounterDocument {
+  if (command.expectedVersion !== document.version)
+    throw new TabletopError(409, "A mesa mudou. Confira a cena e tente novamente.");
+  assertEncounterMutationAllowed(document.state);
+  const { library, markers } = document.state.tabletopAssets ?? { library: [], markers: [] };
+  const save = (nextLibrary = library, nextMarkers = markers): EncounterDocument => ({
+    ...document,
+    state: { ...document.state, tabletopAssets: { library: nextLibrary, markers: nextMarkers } },
+    version: document.version + 1,
+    updatedAt: new Date(),
+  });
+  if (command.type === "create-scene-asset") {
+    if (library.length >= LIMIT) throw new TabletopError(409, "Esta mesa atingiu o limite de peças salvas.");
+    return save([...library, { ...command.draft, id: newId }]);
+  }
+  if (command.type === "edit-scene-note" || command.type === "remove-scene-marker") {
+    const marker = markers.find(({ id }) => id === command.markerId);
+    if (!marker || (command.type === "edit-scene-note" && marker.kind !== "note"))
+      throw new TabletopError(404, "Este marcador não existe nesta mesa.");
+    return save(library, command.type === "remove-scene-marker"
+      ? markers.filter(({ id }) => id !== marker.id)
+      : markers.map((entry) => entry.id === marker.id ? { ...entry, text: command.text } : entry));
+  }
+  const markerCellInUse = markers.some(({ position }) => position.x === command.position.x && position.y === command.position.y);
+  if (command.type === "place-scene-asset") {
+    const asset = library.find(({ id }) => id === command.assetId);
+    if (!asset) throw new TabletopError(404, "Esta peça não existe nesta mesa.");
+    if (asset.kind === "object") {
+      const participantId = sceneObjectParticipantId(asset.id);
+      if (Object.hasOwn(document.state.participants, participantId))
+        return placeExistingTabletopPiece(document, { ...command, type: "place-existing-piece", participantId });
+      return addTabletopObject(document, { type: "add-object", label: asset.label, material: asset.material },
+        participantId, command.position);
+    }
+    if (markers.some((entry) => entry.kind === "mount" && entry.assetId === asset.id))
+      throw new TabletopError(409, "Esta montaria já está no mapa.");
+    if (markerCellInUse) throw new TabletopError(409, "Esta casa já tem um marcador.");
+    if (markers.length >= LIMIT) throw new TabletopError(409, "Esta mesa atingiu o limite de marcadores.");
+    return save(library, [...markers, { id: newId, kind: "mount", position: command.position, assetId: asset.id }]);
+  }
+  if (markerCellInUse) throw new TabletopError(409, "Esta casa já tem um marcador.");
+  if (markers.length >= LIMIT) throw new TabletopError(409, "Esta mesa atingiu o limite de marcadores.");
+  return save(library, [...markers, { id: newId, kind: "note", position: command.position, color: command.color, text: "" }]);
+}

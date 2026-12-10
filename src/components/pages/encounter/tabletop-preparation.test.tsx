@@ -13,6 +13,13 @@ vi.hoisted(() => {
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { EMPTY_INITIATIVE_DRAFT, EncounterInitiativeSetup } from "./encounter-initiative-setup";
+import { TabletopSceneControls } from "./tabletop-setup";
+
+vi.mock("./tabletop-participant-manager", () => ({
+  TabletopParticipantManager: () => null,
+  TabletopSheetLookup: () => <p>Consulta de fichas</p>,
+}));
+
 
 function fixture() {
   let state = createEncounterState("tabletop");
@@ -31,6 +38,20 @@ function fixture() {
 afterEach(cleanup);
 
 describe("tabletop combat preparation", () => {
+  it("keeps sheet consultation and vehicle preparation without a second object form", async () => {
+    const loadCharacters = vi.fn().mockResolvedValue([
+      { id: "pilot", label: "Piloto", vehicles: [{ id: "bike", label: "Moto" }] },
+    ]);
+    render(<TabletopSceneControls encounter={{ ...fixture(), id: "tabletop", version: 1 }} uid="gm" host canInvite
+      loadCharacters={loadCharacters} loadOffers={vi.fn().mockResolvedValue([])} update={vi.fn()} />);
+    const tools = within(screen.getByRole("region", { name: "Fichas e veículos da cena" }));
+    expect(tools.getByText("Consultar fichas")).toBeTruthy();
+    expect(await tools.findByLabelText("Sua ficha com veículo")).toBeTruthy();
+    expect(tools.queryByText("Adicionar objeto à cena")).toBeNull();
+    expect(tools.queryByLabelText("Nome do objeto")).toBeNull();
+  });
+
+
   it("shows the existing initiative order and starts without an extra roll", async () => {
     const user = userEvent.setup();
     const onApplyEvent = vi.fn().mockResolvedValue(undefined);
@@ -54,4 +75,3 @@ describe("tabletop combat preparation", () => {
     expect(screen.queryByRole("checkbox", { name: /surpresa/i })).toBeNull();
   });
 });
-

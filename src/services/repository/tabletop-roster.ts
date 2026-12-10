@@ -1,3 +1,4 @@
+import { parseTabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { applyEncounterEvent, getEncounterParticipantUserId, isCreatedObjectParticipant } from "@/modules/encounter-state";
 import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state";
@@ -34,6 +35,8 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new TabletopError(400, "Atualização inválida.");
   const input = value as Record<string, unknown>;
+  const asset = parseTabletopSceneAssetCommand(input);
+  if (asset) return asset;
   if (input.type === "add-object" && Object.keys(input).every((key) => ["type", "label", "material"].includes(key))) {
     const label = typeof input.label === "string" ? input.label.trim() : "";
     const material = input.material;
@@ -299,6 +302,7 @@ export function removeTabletopPiece(
 export function addTabletopObject(
   document: EncounterDocument, command: Extract<TabletopCommand, { type: "add-object" }>,
   id: string,
+  position?: TabletopPlacement,
 ): EncounterDocument {
   if (!document.session || document.state.standaloneAdventure?.paused)
     throw new TabletopError(409, "Ative esta mesa antes de adicionar um objeto.");
@@ -315,9 +319,14 @@ export function addTabletopObject(
       },
     }],
   }, document.id, document.adminId);
-  const state = applyEncounterEvent(document.state, {
+  let state = applyEncounterEvent(document.state, {
     type: "add-participant", participant: addition.state.participants[id],
   }).state;
+  if (position) {
+    const error = getTabletopPlacementError(document, position, id);
+    if (error) throw new TabletopError(409, error);
+    state = applyEncounterEvent(state, { type: "set-position", participantId: id, position }).state;
+  }
   return {
     ...document, state, version: document.version + 1, updatedAt: new Date(),
     session: { ...document.session, participants: {

@@ -1,3 +1,4 @@
+import { sceneAssetWriteFixture, sceneAssetWriteLocks, sceneAssetWrites } from "@/test/fixtures/tabletop-scene-asset-write-locks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 import { applyEncounterEvent } from "@/modules/encounter-state";
@@ -107,6 +108,38 @@ describe("tabletop membership", () => {
         ? Promise.all(refs.map((ref) => ref.get()))
         : Promise.resolve(refs.map(({ id }) => ({ id, data: () => ({ displayName: id === "host" ? "Mestre" : "Guest", email: "changed@example.test" }) }))),
     );
+  });
+
+  it("persists table-local marker updates without adding combatants or changing access", async () => {
+    document = { ...document, participantUserIds: ["guest"] };
+    const payload = { type: "place-scene-note", expectedVersion: 1, color: "green", position: { x: 0, y: 0 } };
+    const unauthorized = await POST(request("guest", payload), context);
+    expect(unauthorized.status).toBe(403);
+    expect(state.update).not.toHaveBeenCalled();
+    const result = await POST(request("second-admin", payload), context);
+    expect(result.status).toBe(200);
+    const note = document.state.tabletopAssets?.markers[0];
+    expect(note).toMatchObject({ kind: "note", color: "green", text: "" });
+    expect(document.participantUserIds).toEqual(["guest"]);
+    expect(document.state.participants).toEqual({});
+    expect(document.state.initiativeOrder).toEqual([]);
+    expect(await result.json()).toMatchObject({ encounter: { state: { tabletopAssets: { markers: [note] } } } });
+    const edit = { type: "edit-scene-note", markerId: note!.id, text: "Entrada", expectedVersion: 2 };
+    expect((await POST(request("host", edit), context)).status).toBe(200);
+    expect((await POST(request("second-admin", { ...edit, text: "Outro" }), context)).status).toBe(409);
+    expect(document.state.tabletopAssets?.markers[0]).toMatchObject({ text: "Entrada" });
+  });
+
+  it.each(sceneAssetWriteLocks)("rejects all scene asset writes while $message", async ({ patch, message }) => {
+    document.state = { ...document.state, ...patch, tabletopAssets: sceneAssetWriteFixture };
+    const original = JSON.stringify(document);
+    for (const command of sceneAssetWrites(document.version)) {
+      const response = await POST(request("host", command), context);
+      expect(response.status, command.type).toBe(409);
+      expect((await response.json()).message, command.type).toMatch(message);
+    }
+    expect(state.update).not.toHaveBeenCalled();
+    expect(JSON.stringify(document)).toBe(original);
   });
 
   it("revokes by the stored UID even after the invited email stops resolving", async () => {
