@@ -450,6 +450,13 @@ export class LocalEncounterRepository implements EncounterRepository {
   async createEncounter(
     input: CreateEncounterInput,
   ): Promise<EncounterDocument> {
+    if (input.tabletop !== true) {
+      throw new Error("Crie uma mesa pelo fluxo de Mesas; encontros legados não podem ser criados.");
+    }
+    return this.createEncounterRecord(input);
+  }
+
+  protected async createEncounterRecord(input: CreateEncounterInput): Promise<EncounterDocument> {
     if (!this.isAdministrator) {
       throw new Error("somente um administrador pode criar um encontro");
     }
@@ -567,7 +574,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     input: DuplicateEncounterInput,
   ): Promise<EncounterDocument> {
     const source = encountersById.get(encounterId);
-    if (!source) throw new Error("encontro não encontrado");
+    if (source?.tabletop !== true) throw new Error("Mesa não encontrada.");
     if (!canManageEncounter(source, this.userId, this.isAdministrator)) {
       throw new Error("somente o administrador do mapa pode duplicá-lo");
     }

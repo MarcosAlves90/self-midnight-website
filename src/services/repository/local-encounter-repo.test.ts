@@ -1,3 +1,4 @@
+import { LocalEncounterFixtureRepository as LocalEncounterRepository } from "@/test/fixtures/local-encounter-fixture-repository";
 import { getDirectAttackVisibilityModifiers } from "@/modules/encounter-session-state/application/direct-attack-visibility";
 import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
@@ -15,7 +16,6 @@ import type { CharacterData } from "@/lib/types/character";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
-  LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
 } from "./local-encounter-repo";
 import type { EncounterDocument } from "./encounter-repo";
@@ -1288,6 +1288,7 @@ describe("local encounter Cloud persistence", () => {
       const repository = new LazyEncounterRepository("admin-1", true);
       const created = await repository.createEncounter({
         title: "Concessão pelo repositório lazy",
+        tabletop: true,
         participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
       });
       const participantId = created.state.initiativeOrder[0]!;
