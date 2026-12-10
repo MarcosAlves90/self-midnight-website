@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
 import { Box, NotebookPen, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasObjectMoveDialog, type CanvasMoveAdapter, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -137,38 +138,84 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, save, remove, onRemoved }: {
+export function SceneMarkerControl({ marker, mountLabel, version, save, move, remove, onRemoved, select, selected, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
   save?: (text: string, version: number) => Promise<void>;
+  move?: (position: CanvasObjectPosition, version: number) => Promise<void>;
   remove?: (version: number) => Promise<void>;
   onRemoved?: () => void;
+  select?: () => void;
+  selected?: boolean;
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [loadedText, setLoadedText] = useState("");
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removalVersion, setRemovalVersion] = useState<number>();
+  const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
+  const markerSurface = useRef<HTMLButtonElement>(null);
+  const markerViewport = useRef<HTMLElement | null>(null);
+  const setMarkerSurface = useCallback((node: HTMLButtonElement | null) => {
+    markerSurface.current = node;
+    if (node) markerViewport.current = node.closest<HTMLElement>("[data-map-viewport]");
+  }, []);
+  const restoreMarkerFocus = useCallback(() => {
+    const target = markerSurface.current;
+    const fallback = markerViewport.current;
+    (target?.isConnected ? target : fallback?.isConnected ? fallback : null)?.focus({ preventScroll: true });
+  }, []);
+  const confirmRemove = removalVersion !== undefined;
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
   const label = note ? (note.text ? "Anotação: " + note.text : "Anotação vazia") : (mountLabel ?? "Montaria");
   const changed = !!note && loadedText !== note.text;
   const color = note ? NOTE_PRESENTATION[note.color] : undefined;
   const Icon = note ? NotebookPen : Bike;
-  return <Dialog open={open} onOpenChange={(next) => {
+  function openDetails() {
+    setValue(note?.text ?? "");
+    setLoadedText(note?.text ?? "");
+    setRemovalVersion(undefined);
+    clearError();
+    setOpen(true);
+  }
+  const actions = canvasObjectActions([{
+    id: "view-scene-marker", label: note ? save ? "Editar anotação" : "Ler anotação" : "Ver montaria",
+    icon: Icon, onSelect: openDetails,
+  }], {
+    busy,
+    move: move ? () => setMoveRequest({ position: marker.position, step: 5, version, commit: move }) : undefined,
+    remove: remove ? () => {
+      setValue(note?.text ?? "");
+      setLoadedText(note?.text ?? "");
+      setRemovalVersion(version);
+      setOpen(true);
+    } : undefined,
+  });
+
+  return <><Dialog open={open} onOpenChange={(next) => {
     if (busy) return;
     setOpen(next);
-    setConfirmRemove(false);
+    setRemovalVersion(undefined);
     clearError();
     if (next) { setValue(note?.text ?? ""); setLoadedText(note?.text ?? ""); }
   }}>
+    <CanvasObjectMenu title={label} actions={actions}>
+    <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
     <DialogTrigger asChild>
-      <Button type="button" data-map-control="true" variant="outline" aria-label={label}
-        className="h-auto justify-start px-2 text-xs shadow-md"
+      <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label}
+        aria-pressed={select ? Boolean(selected) : undefined}
+        onPointerDown={onPointerDown}
+        onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
+        className={"h-auto justify-start px-2 text-xs shadow-md" + (onPointerDown ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
         style={{ maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX, ...color?.style }}>
         <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
       </Button>
     </DialogTrigger>
+    {(select || move || save || remove) && <CanvasObjectMenuButton title={label} actions={actions} />}
+    </div>
+    </CanvasObjectMenu>
     <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto"
       onKeyDown={(event) => event.stopPropagation()}>
       <DialogHeader>
@@ -185,13 +232,15 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, remove, 
           setValue(note.text); setLoadedText(note.text); clearError();
         }}>Carregar versão atual</Button>
       </div>}
-      {confirmRemove && <p role="status">Remover este marcador do mapa?</p>}
+      {confirmRemove && <p role="status">{version !== removalVersion ? "A cena mudou. Abra novamente o menu da peça." : "Remover " + label + " da mesa?"}</p>}
       <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => confirmRemove ? setConfirmRemove(false) : setOpen(false)}>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => confirmRemove ? setRemovalVersion(undefined) : setOpen(false)}>
           {(save && note) || confirmRemove ? "Cancelar" : "Fechar"}
         </Button>
-        {remove && <Button type="button" variant="destructive" disabled={busy}
-          onClick={() => confirmRemove ? void run(async () => { await remove(version); setOpen(false); onRemoved?.(); }) : setConfirmRemove(true)}>
+        {remove && <Button type="button" variant="destructive" disabled={busy || (confirmRemove && version !== removalVersion)}
+          onClick={() => removalVersion !== undefined ? void run(async () => {
+            await remove(removalVersion); setOpen(false); setRemovalVersion(undefined); onRemoved?.();
+          }) : setRemovalVersion(version)}>
           {confirmRemove ? "Confirmar remoção" : "Remover do mapa"}
         </Button>}
         {note && save && !confirmRemove && <Button type="button" disabled={busy || changed || value.trim() === note.text}
@@ -200,5 +249,5 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, remove, 
         </Button>}
       </DialogFooter>
     </DialogContent>
-  </Dialog>;
+  </Dialog>{moveRequest && move && <CanvasObjectMoveDialog name={label} move={moveRequest} currentVersion={version} onRestoreFocus={restoreMarkerFocus} close={() => setMoveRequest(undefined)} />}</>;
 }

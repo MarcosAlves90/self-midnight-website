@@ -1787,37 +1787,17 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
-  if (eventType === "set-position") {
+  if (eventType === "set-position" || eventType === "set-vehicle-position") {
     const event = body.event;
-    assertExactFields(
-      event,
-      ["type", "participantId", "position"],
-      "evento de posição contém campos inválidos",
-    );
+    assertFieldsWithOptional(event, ["type", "participantId", "position"], ["expectedVersion"],
+      "O evento de posição contém campos inválidos.");
+    const expectedVersion = event.expectedVersion === undefined ? undefined : safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion !== undefined && expectedVersion < 0) throw new Error("A versão do encontro é inválida.");
     return {
-      type: "set-position",
-      participantId: requiredString(
-        event.participantId,
-        "participante da posição",
-      ),
+      type: eventType,
+      participantId: requiredString(event.participantId, "participante da posição"),
       position: parseSpatialPosition(event.position),
-    };
-  }
-
-  if (eventType === "set-vehicle-position") {
-    const event = body.event;
-    assertExactFields(
-      event,
-      ["type", "participantId", "position"],
-      "evento de posição do veículo contém campos inválidos",
-    );
-    return {
-      type: "set-vehicle-position",
-      participantId: requiredString(
-        event.participantId,
-        "participante da posição do veículo",
-      ),
-      position: parseSpatialPosition(event.position),
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
     };
   }
 

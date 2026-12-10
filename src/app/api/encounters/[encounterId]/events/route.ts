@@ -1726,6 +1726,9 @@ export async function POST(
         if (current.version !== event.cloudReview.expectedVersion || !current.session)
           throw new EncounterHttpError(409, "O encontro mudou; confirme as alturas atuais novamente.");
       }
+      if ((event.type === "set-position" || event.type === "set-vehicle-position") &&
+          event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "A mesa mudou. Selecione a peça novamente.");
       if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
         throw new EncounterHttpError(409, "O encontro mudou antes da classificação.");
 

@@ -7,23 +7,26 @@ import type { MapArtTool } from "./tabletop-map-art-controls";
 
 export type MapArtView = { originX: number; originY: number; cellSize: number; viewport?: { width: number; height: number } };
 
-function useMapArt<T>(tableId: string, id: Parameters<typeof watchMapArt>[1]) {
+export function useMapArt<T>(tableId: string, id: Parameters<typeof watchMapArt>[1], enabled = true) {
   const [value, setValue] = useState<{ tableId: string; data: T | undefined }>();
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     let stop: (() => void) | undefined;
     const clear = () => { if (live) setValue({ tableId, data: undefined }); };
     void watchMapArt<T>(tableId, id, (result) => { if (live) setValue({ tableId, data: result }); }, clear)
       .then((result) => { if (live) stop = result; else result(); }).catch(clear);
     return () => { live = false; stop?.(); };
-  }, [id, tableId]);
-  return value?.tableId === tableId ? value.data : undefined;
+  }, [enabled, id, tableId]);
+  return enabled && value?.tableId === tableId ? value.data : undefined;
 }
 
-export function MapArtBackdrop({ tableId, view, editing = false, selected, select, pointerOwnership }: {
+export function MapArtBackdrop({ tableId, view, editing = false, selected, select, pointerOwnership, snapshot }: {
   tableId: string; view: MapArtView; editing?: boolean; selected?: string; select?: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
+  snapshot?: { data?: MapArtImage | MapArtImageManifest };
 }) {
-  const metadata = useMapArt<MapArtImage | MapArtImageManifest>(tableId, "image");
+  const live = useMapArt<MapArtImage | MapArtImageManifest>(tableId, "image", !snapshot);
+  const metadata = snapshot ? snapshot.data : live;
   return <>{artImages(metadata).map((image) => <MapArtImageAsset key={image.id}
     tableId={tableId} view={view} image={image} editing={editing} selected={selected === image.id} pointerOwnership={pointerOwnership}
     select={() => select?.(image.id)} />)}</>;
@@ -96,11 +99,13 @@ function toPolyline(points: MapArtPoint[]) {
   return points.map(({ x, y }) => x + "," + y).join(" ");
 }
 
-export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, selected, select, pointerOwnership }: {
+export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, selected, select, pointerOwnership, snapshot }: {
   tableId: string; view: MapArtView; tool: MapArtTool; stopTool: () => void;
   editing?: boolean; selected?: string; select?: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
+  snapshot?: { data?: { strokes: MapArtStroke[] } };
 }) {
-  const drawing = useMapArt<{ strokes: MapArtStroke[] }>(tableId, "drawing");
+  const live = useMapArt<{ strokes: MapArtStroke[] }>(tableId, "drawing", !snapshot);
+  const drawing = snapshot ? snapshot.data : live;
   const marker = useMapArt<MapArtPointer>(tableId, "pointer");
   const [expired, setExpired] = useState<number>();
   const [preview, setPreview] = useState<MapArtPoint[]>();

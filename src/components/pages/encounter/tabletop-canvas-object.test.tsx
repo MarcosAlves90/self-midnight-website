@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+
+vi.hoisted(() => {
+  Object.defineProperty(globalThis, "navigator", {
+    value: { ...globalThis.navigator, userAgent: "Node.js/26" },
+    configurable: true,
+  });
+});
+afterEach(cleanup);
+
+it("renders the same ordered master operations for adapters without granting absent capabilities", () => {
+  expect(canvasObjectActions([])).toEqual([]);
+  const selected = canvasObjectActions([], { move: vi.fn(), remove: vi.fn() });
+  expect(selected[0]).toMatchObject({ label: "Mestre", badge: "Só GM", submenu: [
+    { label: "Mover" }, { label: "Remover da mesa", destructive: true },
+  ] });
+  expect(canvasObjectActions([], { move: vi.fn() })[0].submenu?.map(({ label }) => label)).toEqual(["Mover"]);
+});
+
+it("confirms the proposed offset once and refuses a stale target or cancelled move", async () => {
+  const commit = vi.fn().mockResolvedValue(undefined);
+  const close = vi.fn();
+  const move = { position: { x: 5, y: 15 }, version: 3, step: 5, commit };
+  const { rerender } = render(<CanvasObjectMoveDialog name="Bilhete" move={move} currentVersion={3} close={close} />);
+  fireEvent.click(screen.getByRole("button", { name: "Direita" }));
+  expect(commit).not.toHaveBeenCalled();
+  const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "Confirmar movimento" });
+  rerender(<CanvasObjectMoveDialog name="Bilhete" move={move} currentVersion={4} close={close} />);
+  expect(confirm.disabled).toBe(true);
+  fireEvent.click(confirm);
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(close).toHaveBeenCalledTimes(1);
+  rerender(<CanvasObjectMoveDialog name="Bilhete" move={move} currentVersion={3} close={close} />);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+  expect(commit).toHaveBeenCalledTimes(1);
+  expect(commit).toHaveBeenCalledWith({ x: 10, y: 15 }, 3);
+});
+
+it("indexes overlapping canvas entries by kind and ID without exposing hidden tokens", () => {
+  const board = document.createElement("div");
+  board.innerHTML = `
+    <button data-encounter-participant-id="same" aria-label="Ver Escudo no mapa"></button>
+    <button data-encounter-participant-id="hidden" style="visibility:hidden" aria-label="Ficha escondida"></button>
+    <button data-remote-vehicle-id="same" aria-label="Veículo remoto"></button>
+    <div data-map-art-object="image" data-map-art-id="same" aria-label="Imagem no mapa"></div>
+    <div data-map-art-object="image" data-map-art-id="neighbor" aria-label="Imagem no mapa"></div>
+    <div data-scene-marker-id="note"><button aria-label="Bilhete no mapa"></button></div>
+    <div data-map-art-hit-area aria-label="Ponteiro temporário"></div>
+  `;
+  board.setAttribute("aria-hidden", "true"); // Radix hides the board while the picker modal is open.
+  document.body.append(board);
+  expect(canvasMountedEntries(board).map(({ kind, id }) => ({ kind, id }))).toEqual([
+    { kind: "participant", id: "same" }, { kind: "remote-vehicle", id: "same" }, { kind: "image", id: "same" },
+    { kind: "image", id: "neighbor" }, { kind: "marker", id: "note" },
+  ]);
+  board.remove();
+});
+
+
+it("keeps only the latest context owner even if the old Radix surface reports a late close", () => {
+  const owner = createCanvasMenuOwner();
+  const listener = vi.fn();
+  const unsubscribe = owner.subscribe(listener);
+  owner.open("token");
+  owner.open("image");
+  owner.close("token");
+  expect(owner.get()).toBe("image");
+  expect(listener).toHaveBeenCalledTimes(2);
+  owner.close("image");
+  expect(owner.get()).toBeUndefined();
+  unsubscribe();
+  owner.open("marker");
+  expect(listener).toHaveBeenCalledTimes(3);
+});
+
+it("switches from a native token context to art and back without leaving a second root open", async () => {
+  function ImageContext() {
+    const menu = useCanvasObjectMenu();
+    return <>
+      <button type="button" onContextMenu={(event) => { event.preventDefault(); menu.onOpenChange(true); }}>Imagem</button>
+      {menu.open && <button type="button" onKeyDown={(event) => { if (event.key === "Escape") menu.onOpenChange(false); }}>Opções da imagem</button>}
+    </>;
+  }
+  render(<CanvasObjectMenuScope tableId="test">
+    <CanvasObjectMenu title="Menu da ficha" actions={canvasObjectActions([], { move: vi.fn() })}>
+      <button type="button">Ficha</button>
+    </CanvasObjectMenu>
+    <ImageContext />
+  </CanvasObjectMenuScope>);
+  const token = screen.getByRole("button", { name: "Ficha" });
+  const image = screen.getByRole("button", { name: "Imagem" });
+  fireEvent.contextMenu(token);
+  expect(await screen.findByRole("menu")).toBeTruthy();
+  fireEvent.contextMenu(image);
+  expect(screen.getByRole("button", { name: "Opções da imagem" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  fireEvent.contextMenu(token);
+  expect(await screen.findByRole("menu")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Opções da imagem" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  fireEvent.contextMenu(image);
+  expect(screen.getByRole("button", { name: "Opções da imagem" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+});
+
+
+it("accepts actual grid and piece surfaces but rejects in-viewport controls and nested piece menu triggers", () => {
+  const viewport = document.createElement("div");
+  viewport.innerHTML = `
+    <button data-map-control="true"><span id="camera-icon"></span></button>
+    <div data-map-art-image-surface><span id="art-body"></span></div>
+    <div data-map-grid="true">
+      <div id="ground"></div>
+      <button data-encounter-token="true"><span id="token-body"></span></button>
+      <div data-map-control="true" data-scene-marker-id="note">
+        <button data-scene-marker-surface><span id="marker-body"></span></button>
+        <button id="marker-menu"></button>
+      </div>
+      <div data-map-control="true"><button id="resize"></button></div>
+    </div>
+  `;
+  for (const name of ["ground", "token-body", "marker-body", "art-body"])
+    expect(isCanvasObjectDropSurface(viewport, viewport.querySelector("#" + name))).toBe(true);
+  for (const name of ["camera-icon", "marker-menu", "resize", "missing"])
+    expect(isCanvasObjectDropSurface(viewport, viewport.querySelector("#" + name))).toBe(false);
+  expect(isCanvasObjectDropSurface(viewport, document.createElement("div"))).toBe(false);
+});

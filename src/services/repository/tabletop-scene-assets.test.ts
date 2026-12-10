@@ -113,3 +113,26 @@ describe("table-local assets", () => {
     expect(() => parseTabletopCommand(command)).toThrow("inválida");
   });
 });
+
+it("moves an exact note instance and rejects collisions and stale writes without touching its sibling", () => {
+  const one = applyTabletopSceneAssetCommand(table(), {
+    type: "place-scene-note", color: "pink", position, expectedVersion: 1,
+  }, "note-one");
+  const two = applyTabletopSceneAssetCommand(one, {
+    type: "place-scene-note", color: "pink", position: { x: 15, y: 5 }, expectedVersion: 2,
+  }, "note-two");
+  const command = {
+    type: "move-scene-marker" as const, markerId: "note-one", position: { x: 25, y: 10 }, expectedVersion: two.version,
+  };
+  expect(() => assertTabletopCommand({ ...two, participantUserIds: ["guest"] }, "guest", command)).toThrow();
+  expect(() => applyTabletopSceneAssetCommand(two, { ...command, position: { x: 15, y: 5 } }, "unused")).toThrow();
+  expect(() => applyTabletopSceneAssetCommand(two, { ...command, expectedVersion: one.version }, "unused")).toThrow();
+  expect(() => parseTabletopCommand({ ...command, position: { x: 1, y: 2 } })).toThrow();
+  const moved = applyTabletopSceneAssetCommand(two, parseTabletopCommand(command) as typeof command, "unused");
+  expect(moved.state.tabletopAssets?.markers).toEqual([
+    { id: "note-one", kind: "note", color: "pink", position: command.position, text: "" },
+    { id: "note-two", kind: "note", color: "pink", position: { x: 15, y: 5 }, text: "" },
+  ]);
+  expect(moved.participantUserIds).toEqual(two.participantUserIds);
+  expect(moved.session).toBe(two.session);
+});

@@ -1,0 +1,234 @@
+"use client";
+
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move, Shield, Trash2 } from "lucide-react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
+
+export type CanvasObjectPosition = { x: number; y: number };
+export type CanvasMoveAdapter = {
+  position: CanvasObjectPosition;
+  step: number;
+  version: number;
+  restoreFocus?: () => void;
+  commit: (position: CanvasObjectPosition, version: number) => Promise<void>;
+};
+export type CanvasObjectActions = {
+  move?: () => void;
+  remove?: () => void;
+  busy?: boolean;
+};
+
+/** Use the token menu's presentation for all canvas management actions. */
+export function canvasObjectActions(specific: CardAction[], { move, remove, busy }: CanvasObjectActions = {}): CardAction[] {
+  if (!move && !remove) return specific;
+  const master = specific.find(({ id }) => id === "gm-tools");
+  const management = [
+    ...(move ? [{ id: "move-piece", label: "Mover", badge: "Só GM", icon: Move, disabled: busy, onSelect: move }] : []),
+    ...(remove ? [{ id: "remove-piece", label: "Remover da mesa", badge: "Só GM", icon: Trash2,
+      destructive: true, separatorBefore: true, disabled: busy, onSelect: remove }] : []),
+  ];
+  return [
+    ...specific.filter(({ id }) => id !== "gm-tools"),
+    {
+      id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
+      ...master,
+      submenu: [...management.filter(({ id }) => id !== "remove-piece"),
+        ...(master?.submenu ?? []), ...management.filter(({ id }) => id === "remove-piece")],
+    },
+  ];
+}
+
+export function createCanvasMenuOwner() {
+  let active: string | undefined;
+  const listeners = new Set<() => void>();
+  const update = (next: string | undefined) => {
+    if (next === active) return;
+    active = next;
+    for (const notify of listeners) notify();
+  };
+  return {
+    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify); }; },
+    get: () => active,
+    open: (id: string) => update(id),
+    close: (id: string) => { if (active === id) update(undefined); },
+  };
+}
+
+const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> | undefined>(undefined);
+
+export function CanvasObjectMenuScope({ children, tableId }: { children: ReactNode; tableId: string }) {
+  const owner = useMemo(() => ({ tableId, ...createCanvasMenuOwner() }), [tableId]);
+  return <CanvasMenuOwner.Provider value={owner}>{children}</CanvasMenuOwner.Provider>;
+}
+
+const noSubscription = () => () => {};
+const isClosed = () => false;
+export function useCanvasObjectMenu() {
+  const owner = useContext(CanvasMenuOwner);
+  const id = useId();
+  const [standaloneOpen, setStandaloneOpen] = useState(false);
+  const active = useSyncExternalStore(owner?.subscribe ?? noSubscription, () => owner?.get() === id, isClosed);
+  useEffect(() => () => owner?.close(id), [owner, id]);
+  return {
+    open: owner ? active : standaloneOpen,
+    onOpenChange(open: boolean) {
+      if (owner) { if (open) owner.open(id); else owner.close(id); }
+      else setStandaloneOpen(open);
+    },
+    onCloseAutoFocus(event: Event) {
+      const current = owner?.get();
+      if (current && current !== id) event.preventDefault();
+    },
+  };
+}
+
+export function CanvasObjectMenu({ children, title, actions }: {
+  children: ReactNode; title: string; actions: CardAction[];
+}) {
+  const menu = useCanvasObjectMenu();
+  return <CardActionsMenu title={title} actions={actions} disabled={!actions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
+}
+
+export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
+  const menu = useCanvasObjectMenu();
+  return <CardActionsButton {...props} {...menu} />;
+}
+
+export function CanvasObjectMenuButton({ title, actions }: { title: string; actions: CardAction[] }) {
+  return actions.length ? <CanvasObjectActionsButton menuTitle={title} ariaLabel={"Ações de " + title} actions={actions}
+    className="size-11 opacity-100 sm:opacity-100" /> : null;
+}
+
+export function CanvasObjectMenuContents({ title, actions }: { title: string; actions: CardAction[] }) {
+  return <ActionMenuItems title={title} actions={actions} kind="dropdown" />;
+}
+
+const moves = [
+  { label: "Cima", icon: ArrowUp, dx: 0, dy: -1 },
+  { label: "Esquerda", icon: ArrowLeft, dx: -1, dy: 0 },
+  { label: "Baixo", icon: ArrowDown, dx: 0, dy: 1 },
+  { label: "Direita", icon: ArrowRight, dx: 1, dy: 0 },
+] as const;
+
+export function CanvasObjectMoveDialog({ name, move, currentVersion, close, onRestoreFocus }: {
+  name: string; move: CanvasMoveAdapter; currentVersion: number; close: () => void; onRestoreFocus?: () => void;
+}) {
+  const [offset, setOffset] = useState<CanvasObjectPosition>({ x: 0, y: 0 });
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [error, setError] = useState<string>();
+  const stale = move.version !== currentVersion;
+  function nudge(dx: number, dy: number) {
+    setOffset((old) => ({ x: old.x + dx, y: old.y + dy }));
+  }
+  async function save() {
+    if (pending.current || stale || (!offset.x && !offset.y)) return;
+    pending.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await move.commit({ x: move.position.x + offset.x * move.step, y: move.position.y + offset.y * move.step }, move.version);
+      close();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível mover a peça.");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto" showCloseButton={!busy}
+      onCloseAutoFocus={(event) => {
+        const restore = onRestoreFocus ?? move.restoreFocus;
+        if (restore) { event.preventDefault(); restore(); }
+      }}
+      onKeyDown={(event) => event.stopPropagation()}>
+      <DialogTitle>Mover {name}</DialogTitle>
+      <DialogDescription>Escolha a direção. A posição só muda ao confirmar.</DialogDescription>
+      <div className="grid grid-cols-4 gap-1" role="group" aria-label="Direção">
+        {moves.map(({ label, icon: Icon, dx, dy }) => <Button key={label} type="button"
+          variant="outline" size="icon" className="size-11" aria-label={label} disabled={busy || stale}
+          onClick={() => nudge(dx, dy)}><Icon aria-hidden="true" /></Button>)}
+      </div>
+      <p role="status" className="text-sm text-muted-foreground">
+        {stale ? "A cena mudou. Abra o menu da peça novamente." : `Deslocamento proposto: ${offset.x} na horizontal, ${offset.y} na vertical.`}
+      </p>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={busy} onClick={close}>Cancelar</Button>
+        <Button type="button" disabled={busy || stale || (!offset.x && !offset.y)} onClick={() => void save()}>
+          {busy ? "Movendo" : "Confirmar movimento"}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
+/** A captured pointer still reports its original button; use the actual release hit. */
+export function isCanvasObjectDropSurface(viewport: HTMLElement, hit: Element | null | undefined): boolean {
+  if (!hit || !viewport.contains(hit)) return false;
+  if (hit === viewport) return true;
+  // These are deliberate board surfaces, unlike their accompanying menu and resize buttons.
+  if (hit.closest('[data-encounter-token="true"], [data-scene-marker-surface], [data-map-art-image-surface]')) return true;
+  if (hit.closest('[data-map-control="true"], button, input, select, textarea, a, summary, [role="menu"], [role="dialog"]'))
+    return false;
+  return !!hit.closest('[data-map-grid="true"]');
+}
+
+export type CanvasMountedEntry = {
+  kind: "participant" | "remote-vehicle" | "marker" | "image" | "stroke";
+  id: string;
+  label: string;
+  element: HTMLElement;
+};
+
+/** Enumerate the objects already on this board, even if one covers another. */
+export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[] {
+  const entries: CanvasMountedEntry[] = [];
+  for (const element of viewport.querySelectorAll<HTMLElement>(
+    "[data-encounter-participant-id], [data-remote-vehicle-id], [data-scene-marker-id], [data-map-art-object][data-map-art-id]",
+  )) {
+    const hidden = element.closest('[hidden], [aria-hidden="true"]');
+    // The modal may aria-hide the whole board; that does not unmount its entries.
+    if ((hidden && hidden !== viewport && viewport.contains(hidden)) ||
+        viewport.ownerDocument.defaultView?.getComputedStyle(element).visibility === "hidden") continue;
+    const data = element.dataset;
+    const artKind = data.mapArtObject === "image" || data.mapArtObject === "stroke" ? data.mapArtObject : undefined;
+    const kind = data.encounterParticipantId ? "participant" : data.remoteVehicleId ? "remote-vehicle" : data.sceneMarkerId ? "marker" : artKind;
+    const id = data.encounterParticipantId || data.remoteVehicleId || data.sceneMarkerId || data.mapArtId;
+    const label = element.getAttribute("aria-label") ?? element.querySelector("button[aria-label]")?.getAttribute("aria-label");
+    if (kind && id && label) entries.push({ kind, id, label, element });
+  }
+  return entries;
+}
+
+export type CanvasListedEntry = Omit<CanvasMountedEntry, "element"> & { location?: { column: number; row: number } };
+
+export function CanvasObjectPicker({ entries, close, choose, restoreFocus }: {
+  entries: CanvasListedEntry[];
+  close: () => void;
+  choose: (entry: CanvasListedEntry) => boolean;
+  restoreFocus: () => void;
+}) {
+  const [missing, setMissing] = useState(false);
+  return <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto"
+      onKeyDown={(event) => event.stopPropagation()}
+      onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
+      <DialogTitle>Selecionar peça no mapa</DialogTitle>
+      <DialogDescription>Encontre peças cobertas ou fora da tela. Escolher uma peça não a move nem altera a ficha em uso.</DialogDescription>
+      {missing && <p role="alert" className="text-sm text-destructive">A peça não está mais no mapa.</p>}
+      {entries.length ? <ul className="space-y-1" aria-label="Peças da mesa">
+        {entries.map((entry, index) => <li key={entry.kind + ":" + entry.id}>
+          <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
+            onClick={() => { if (!choose(entry)) setMissing(true); }}>
+            <span className="shrink-0 text-muted-foreground">{index + 1}.</span>
+            {entry.label}
+          </Button>
+        </li>)}
+      </ul> : <p className="text-sm text-muted-foreground">Não há peças colocadas nesta mesa.</p>}
+    </DialogContent>
+  </Dialog>;
+}

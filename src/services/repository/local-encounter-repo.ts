@@ -4331,6 +4331,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.version !== event.cloudReview.expectedVersion || !current.session)
         throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
     }
+    if ((event.type === "set-position" || event.type === "set-vehicle-position") &&
+        event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+      throw new Error("A mesa mudou. Selecione a peça novamente.");
     if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
       throw new Error("O encontro mudou antes da classificação.");
 

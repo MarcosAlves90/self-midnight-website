@@ -22,11 +22,12 @@ export type TabletopSceneAssetCommand = Versioned & (
   | { type: "place-scene-asset"; assetId: string; position: SceneMapPosition }
   | { type: "place-scene-note"; color: NoteColor; position: SceneMapPosition }
   | { type: "edit-scene-note"; markerId: string; text: string }
+  | { type: "move-scene-marker"; markerId: string; position: SceneMapPosition }
   | { type: "remove-scene-marker"; markerId: string }
 );
 
 export function isTabletopSceneAssetCommand(command: { type: string }): command is TabletopSceneAssetCommand {
-  return ["create-scene-asset", "place-scene-asset", "place-scene-note", "edit-scene-note", "remove-scene-marker"]
+  return ["create-scene-asset", "place-scene-asset", "place-scene-note", "edit-scene-note", "move-scene-marker", "remove-scene-marker"]
     .includes(command.type);
 }
 
@@ -74,6 +75,10 @@ export function parseTabletopSceneAssetCommand(input: Record<string, unknown>): 
     case "edit-scene-note":
       if (only("markerId", "text") && isAssetId(input.markerId) && typeof input.text === "string" && input.text.length <= 400)
         return { type, markerId: input.markerId, text: input.text.trim(), expectedVersion };
+      return;
+    case "move-scene-marker":
+      if (only("markerId", "position") && isAssetId(input.markerId) && isSceneMarkerPosition(input.position))
+        return { type, markerId: input.markerId, position: input.position, expectedVersion };
       return;
     case "remove-scene-marker":
       if (only("markerId") && isAssetId(input.markerId))

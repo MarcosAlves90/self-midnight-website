@@ -46,6 +46,22 @@ it("retries a failed upload read once, then gives the viewer a way to recover", 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("reuses the board's catalog snapshots without opening a duplicate art subscription", async () => {
+  mocks.request.mockResolvedValue(respond());
+  const view = { originX: 10, originY: 20, cellSize: 25 };
+  const { container } = render(<>
+    <MapArtBackdrop tableId="shared-catalog" view={view}
+      snapshot={{ data: { id: "managed-image", width: 200, height: 100 } }} />
+    <MapArtMarks tableId="shared-catalog-drawing" view={view} tool={null} stopTool={vi.fn()}
+      snapshot={{ data: { strokes: [] } }} />
+  </>);
+  await waitFor(() => expect(container.querySelector("[data-map-art-image]")).not.toBeNull());
+  expect(mocks.streams.has("shared-catalog")).toBe(false);
+  // Pointer subscription still existing; it does not provide art metadata.
+  expect(mocks.streams.has("shared-catalog-drawing")).toBe(true);
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+});
+
 it("does not display an old table response after switching tables", async () => {
   let finish: (response: ReturnType<typeof respond>) => void = () => undefined;
   mocks.request.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

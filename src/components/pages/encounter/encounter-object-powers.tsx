@@ -29,10 +29,11 @@ interface Props {
   isAdmin: boolean;
   isApplying: boolean;
   onLoad?: () => Promise<EncounterObjectPowerOptions>;
+  fixedTargetId?: string;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }
 
-export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, onLoad, onApply }: Props) {
+export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, onLoad, fixedTargetId, onApply }: Props) {
   const [options, setOptions] = useState<EncounterObjectPowerOptions>();
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState("");
@@ -56,7 +57,8 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
     effect.actorId === id && !!state.participants[effect.objectId] && !!session.participants[effect.objectId]);
   if (!isGm && (getEncounterParticipantUserId(actor) !== userId || effects.length === 0)) return null;
   const fresh = options?.actorId === id && options.version === version;
-  const power = fresh ? options.powers.find((row) => row.powerId === powerId) : undefined;
+  const powers = fresh ? options.powers.filter((row) => !fixedTargetId || row.effectId === "mover-objeto") : [];
+  const power = powers.find((row) => row.powerId === powerId);
   const isCreate = power?.effectId === "criar";
   const isTransform = power?.effectId === "transformacao";
   const isMove = power?.effectId === "mover-objeto";
@@ -67,7 +69,7 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
   const candidates = isTransform ? objects.filter((row) =>
     !state.sustainedObjectEffects?.some((effect) => effect.objectId === row.id) &&
     !!session.participants[row.id].objectProfile) : objects;
-  const selected = candidates.find((row) => row.id === targetId);
+  const selected = candidates.find((row) => row.id === (fixedTargetId ?? targetId));
   const original = selected ? session.participants[selected.id].objectProfile?.material : undefined;
   const dx = integer(x);
   const dy = integer(y);
@@ -108,12 +110,12 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
   };
 
   return (
-    <details className="min-w-0 rounded-md border bg-background p-3" onToggle={(event) => {
+    <details open={fixedTargetId ? true : undefined} className="min-w-0 rounded-md border bg-background p-3" onToggle={(event) => {
       if (event.currentTarget.open && !fresh && isGm) void load();
     }}>
       <summary className="cursor-pointer text-sm font-medium">Poderes sobre objetos</summary>
       <div className="mt-3 space-y-3">
-        {effects.length > 0 && (
+        {!fixedTargetId && effects.length > 0 && (
           <ul className="divide-y rounded-md border" aria-label="Objetos sustentados">
             {effects.map((effect) => {
               const damaged = session.participants[effect.objectId].objectDamageState?.structuralState;
@@ -151,8 +153,8 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
               <Button type="button" variant="outline" size="sm" disabled={loading || !enabled} onClick={() => void load()}>
                 {loading ? "Consultando ficha…" : "Atualizar poderes do turno"}
               </Button>
-            ) : (options?.powers.length ?? 0) === 0 ? (
-              <p className="text-sm text-muted-foreground">A ficha ativa não tem poderes de objeto deste tipo.</p>
+            ) : powers.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{fixedTargetId ? "A ficha ativa não tem o poder Mover Objeto." : "A ficha ativa não tem poderes de objeto deste tipo."}</p>
             ) : (
               <form className="grid min-w-0 gap-3" onSubmit={submit}>
                 <label className="grid min-w-0 gap-1 text-sm">
@@ -161,7 +163,7 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
                     setPower(event.target.value); setTarget(""); setMaterial(""); setConfirmed(false);
                   }}>
                     <option value="">Selecione</option>
-                    {options?.powers.map((row) => <option key={row.powerId} value={row.powerId}>
+                    {powers.map((row) => <option key={row.powerId} value={row.powerId}>
                       {translations[row.effectId]}: {row.label} · {row.rank}
                     </option>)}
                   </NativeSelect>
@@ -180,10 +182,10 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
                     ) : (
                       <label className="grid min-w-0 gap-1 text-sm">
                         Objeto desassistido
-                        <NativeSelect className={control} value={selected?.id ?? ""} onChange={(event) => { setTarget(event.target.value); setConfirmed(false); setMass(""); }}>
+                        {fixedTargetId ? <span>{selected?.label ?? "Esta peça não está disponível."}</span> : <NativeSelect className={control} value={selected?.id ?? ""} onChange={(event) => { setTarget(event.target.value); setConfirmed(false); setMass(""); }}>
                           <option value="">Selecione</option>
                           {candidates.map((object) => <option key={object.id} value={object.id}>{object.label}</option>)}
-                        </NativeSelect>
+                        </NativeSelect>}
                       </label>
                     )}
                     {selected && !isCreate && !isCreatedObjectParticipant(state, selected.id) && (

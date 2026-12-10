@@ -1233,6 +1233,14 @@ export function EncounterLiveConsole({
           />
         </div>;
       }
+      case "move-created-object": {
+        const target = actionTargetId ? encounter.state.participants[actionTargetId] : undefined;
+        if (!target || !encounter.state.sustainedObjectEffects?.some((effect) =>
+            effect.kind === "created" && effect.objectId === target.id)) return null;
+        return <EncounterObjectPowers key={target.id} fixedTargetId={target.id}
+          encounter={encounter} userId={currentUserId} isAdmin={isAdministrator} isApplying={isApplying}
+          onLoad={onLoadObjectPowerOptions} onApply={onApplyEvent} />;
+      }
       case "vehicle-tools": {
         const active = activeParticipantId ? encounter.state.participants[activeParticipantId] : undefined;
         const canPilot = canPlayParticipant(activeParticipantId ?? undefined);
@@ -2142,6 +2150,7 @@ export function EncounterLiveConsole({
             isAdministrator={isAdministrator}
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
+            onConfirmCanvasPosition={onApplyEventWithResult}
             onSelectParticipant={setSelectedParticipantId}
             allowDemoralize={!!onExecuteDemoralize}
             conditionAttackOptions={conditionAttackOptions}

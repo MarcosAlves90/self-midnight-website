@@ -102,7 +102,8 @@ it("does not commit a pointer from an edit mode left and re-entered, after blur,
 it("does not delete a newer object when an older version is already in the removal dialog", async () => {
   const { rerender } = render(object());
   fireEvent.contextMenu(screen.getByRole("button", { name: "Selecionar e mover imagem" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Remover imagem" }));
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre/ }), { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Remover da mesa/ }));
   const confirm = await screen.findByRole<HTMLButtonElement>("button", { name: "Confirmar remoção" });
   expect(confirm.disabled).toBe(false);
   rerender(object(1));

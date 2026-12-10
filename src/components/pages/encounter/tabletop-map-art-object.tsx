@@ -1,12 +1,13 @@
 "use client";
 
-import { Ellipsis, Move } from "lucide-react";
+import { Ellipsis, Maximize2, Move } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
+import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtView } from "./tabletop-map-art-layer";
 
 export type MapArtPointerOwnership = {
@@ -31,12 +32,14 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
   const [preview, setPreview] = useState<Preview>();
-  const [menu, setMenu] = useState(false);
+  const menu = useCanvasObjectMenu();
+  const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const [removal, setRemoval] = useState<MapArtTarget>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const gesture = useRef<Gesture | undefined>(undefined);
   const request = useRef(false);
+  const resizeGrip = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
@@ -192,12 +195,31 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     event.stopPropagation();
     if (pointerOwnership?.hasOwner()) return;
     select();
-    setMenu(true);
+    menu.onOpenChange(true);
   }
 
   function selectWhenIdle() {
     if (!pointerOwnership?.hasOwner()) select();
   }
+
+  const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
+  const actions = canvasObjectActions([{
+    id: "resize-piece", label: "Redimensionar", badge: "Só GM", icon: Maximize2,
+    onSelect: () => requestAnimationFrame(() => resizeGrip.current?.focus()),
+  }], {
+    busy,
+    move: () => {
+      const anchor = target;
+      const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
+      setMoveRequest({ position: frame, step: 1, version: anchor.revision,
+        restoreFocus: () => (trigger.current?.isConnected ? trigger.current : viewport)?.focus({ preventScroll: true }),
+        commit: async (position) => {
+          await requestMapArt(tableId, { type: "place-object", target: anchor, placement: { ...position, width: frame.width } });
+        },
+      });
+    },
+    remove: () => setRemoval(target),
+  });
 
   const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
@@ -226,32 +248,32 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         <Move className="mx-auto size-4" aria-hidden="true" />
       </button>
-      {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
+      {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
         title="Arraste ou use as setas para redimensionar"
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
       </button>}
-      <DropdownMenu modal={false} open={editing && menu} onOpenChange={(open) => {
+      <DropdownMenu modal={false} open={editing && menu.open} onOpenChange={(open) => {
         if (open && pointerOwnership?.hasOwner()) return;
         if (open) select();
-        setMenu(open);
+        menu.onOpenChange(open);
       }}>
         <DropdownMenuTrigger asChild>
-          <Button ref={trigger} size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
+          <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
             className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}
             aria-label={"Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
             onPointerDown={(event) => event.stopPropagation()}>
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent collisionPadding={8} data-map-control="true">
-          <DropdownMenuItem variant="destructive" className="min-h-11" onSelect={() => setRemoval(target)}>
-            Remover {label}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
+        {menu.open && <DropdownMenuContent onCloseAutoFocus={menu.onCloseAutoFocus} collisionPadding={8} data-map-control="true">
+          <CanvasObjectMenuContents title={menuTitle} actions={actions} />
+        </DropdownMenuContent>}
       </DropdownMenu>
+      {moveRequest && <CanvasObjectMoveDialog name={menuTitle.toLowerCase()} move={moveRequest}
+        currentVersion={target.revision} close={() => setMoveRequest(undefined)} />}
       <AlertDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open && !busy) setRemoval(undefined); }}>
         <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
           event.preventDefault();
