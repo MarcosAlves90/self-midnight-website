@@ -53,19 +53,20 @@ export function TablePieceTray({
   const [mode, setMode] = useState<"auto" | "closed" | "compact" | "expanded">("auto");
   const desktop = useSyncExternalStore(subscribeViewport, getDesktopViewport, getServerViewport);
   const currentMode = mode === "auto" ? (desktop ? "compact" : "closed") : mode;
+  const isVisible = currentMode !== "closed";
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ pieces?: readonly TablePiece[]; error?: boolean }>({});
   useEffect(() => {
-    if (!source || currentMode === "closed") return;
+    if (!source || !isVisible) return;
     let current = true;
     source.load().then(
       (pieces) => { if (current) setResult({ pieces }); },
       () => { if (current) setResult({ error: true }); },
     );
     return () => { current = false; };
-  }, [source, currentMode, revision, attempt]);
-  const display = currentMode === "closed" ? "hidden" : "block";
+  }, [source, isVisible, revision, attempt]);
+  const display = isVisible ? "block" : "hidden";
   const needle = query.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
   const matches = ({ label }: TablePiece) => currentMode !== "expanded" ||
     label.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").includes(needle);

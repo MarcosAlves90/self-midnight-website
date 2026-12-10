@@ -1026,7 +1026,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         tabletopInventory={activeEncounter.tabletop && !isLocalMode ? (
           <TabletopNarrativeItems encounterId={activeEncounter.id} user={user} />
         ) : undefined}
-        tabletopPieces={tabletopPieces}
+        tabletopPieces={activeEncounter.tabletop ? tabletopPieces : undefined}
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
