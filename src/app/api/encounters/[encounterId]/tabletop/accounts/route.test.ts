@@ -129,7 +129,7 @@ describe("GM account actions", () => {
       ["other-gm", "spoofed-owner", { userId: "guest" }],
       ["frozen", "hidden-frozen", {}],
       ["gm", "own-hidden", { adminHidden: true }],
-    ] as const) mocks.rows.set(`users/${uid}/characters/${id}`, { userId: uid, identity: { heroName: id }, ...extras });
+    ] as const) mocks.rows.set(`users/${uid}/characters/${id}`, Object.assign({ userId: uid, identity: { heroName: id } }, extras));
     const response = await send("gm", { action: "piece-catalog", query: "" });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");

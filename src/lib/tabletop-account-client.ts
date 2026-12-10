@@ -28,7 +28,7 @@ export async function listTabletopAccountSheets(encounterId: string, userId: str
   return (await request<{ sheets: TabletopAccountSheet[] }>(encounterId, { action: "sheets", userId })).sheets;
 }
 export async function openTabletopAccountSheet(encounterId: string, userId: string, characterId: string) {
-  return (await request<{ sheet: TabletopAccountSheetView, TabletopSheetCatalog }>(encounterId, { action: "sheet", userId, characterId })).sheet;
+  return (await request<{ sheet: TabletopAccountSheetView }>(encounterId, { action: "sheet", userId, characterId })).sheet;
 }
 export async function addTabletopAccount(encounterId: string, userId: string) {
   return (await request<{ added: boolean }>(encounterId, { action: "add", userId })).added;

@@ -78,7 +78,7 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
 
   useEffect(() => {
     if (!source || !active) return;
-    const loader = source.loadPage
+    const loader: NonNullable<TablePieceSource["loadPage"]> = source.loadPage
       ? source.loadPage
       : async (currentCategory: TablePieceCategory) => ({
         pieces: currentCategory === "characters" ? await source.load() : [],

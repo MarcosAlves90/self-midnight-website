@@ -248,6 +248,11 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
     return repository.listTabletopGuests(tabletopId);
   }, [repository, tabletopId]);
+  const loadTabletopSheetOffers = useCallback(async () => {
+    if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
+    return repository.listTabletopSheetOffers(tabletopId);
+  }, [repository, tabletopId]);
+
   const tabletopPieces = useMemo<TablePieceSource | undefined>(() => {
     if (!repository || !tabletopId || !user || !isAdmin) return;
     const known = new Map<string, { userId: string; characterId: string }>();
