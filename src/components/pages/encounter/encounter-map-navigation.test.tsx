@@ -442,14 +442,14 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(dialog.getByText("Ajustes da sessão", { exact: true }));
   expect(dialog.getByText("Preparação da mesa")).toBeTruthy();
   expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
-  expect(dialog.queryByText("Usar objeto da cena", { exact: true })).toBeNull();
+  expect(dialog.queryByText("Arremessar objeto", { exact: true })).toBeNull();
 
   const npcState = { ...state, participants: { ...state.participants,
     actor: { ...state.participants.actor, userId: "gm", npcCampaignId: "campaign-test" },
   } };
   view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: npcState }} />);
   expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
-  expect(dialog.getByText("Usar objeto da cena", { exact: true })).toBeTruthy();
+  expect(dialog.getByText("Arremessar objeto", { exact: true })).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Fechar sessão da mesa" }));
 
   const apply = vi.fn(async () => {});
@@ -460,15 +460,8 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const actions = within(screen.getByRole("dialog"));
   expect(actions.queryByText("Derrubar", { exact: true })).toBeNull();
 
-  const scene = actions.getByText("Usar objeto da cena", { exact: true }).closest("details")!;
-  fireEvent.click(within(scene).getByText("Usar objeto da cena", { exact: true }));
-  expect(within(scene).queryByLabelText(/Dano de base/)).toBeNull();
-  fireEvent.change(within(scene).getByLabelText("Alvo"), { target: { value: "holder" } });
-  fireEvent.change(within(scene).getByLabelText("Objeto empunhado"), { target: { value: "object" } });
-  fireEvent.submit(scene.querySelector("form")!);
-  expect(apply).toHaveBeenCalledWith(expect.objectContaining({
-    type: "scene-object-attack", participantId: "actor", mode: "improvised-close", baseDamageRank: 0, strengthBased: true,
-  }));
+  const throwPanel = actions.getByText("Arremessar objeto", { exact: true }).closest("details")!;
+  expect(within(throwPanel).queryByRole("option", { name: "Improvisar corpo a corpo" })).toBeNull();
 
   const morale = actions.getByText("Desmoralizar", { exact: true }).closest("details")!;
   fireEvent.click(within(morale).getByText("Desmoralizar", { exact: true }));
@@ -485,6 +478,18 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   expect(trip.queryByLabelText("Perícia do defensor")).toBeNull();
   fireEvent.click(trip.getByRole("button", { name: "Resolver Derrubar" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "trip-maneuver", participantId: "actor", targetId: "holder" }));
+  fireEvent.click(trip.getByRole("button", { name: "Fechar ação" }));
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Ver Holder no mapa" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Improvisar ataque" }));
+  const scene = within(await screen.findByRole("dialog", { name: "Improvisar ataque" }));
+  expect(scene.queryByLabelText("Alvo")).toBeNull();
+  expect(scene.queryByLabelText(/Dano de base/)).toBeNull();
+  fireEvent.change(scene.getByLabelText("Objeto empunhado"), { target: { value: "object" } });
+  fireEvent.click(scene.getByRole("button", { name: "Resolver ataque" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+    type: "scene-object-attack", participantId: "actor", targetId: "holder", mode: "improvised-close",
+    baseDamageRank: 0, strengthBased: true, objectId: "object",
+  }));
 
 });
 

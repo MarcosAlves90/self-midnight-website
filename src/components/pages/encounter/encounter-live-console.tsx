@@ -928,6 +928,14 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "scene-object-close":
+        return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
+          <EncounterSceneObjectAction
+            key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            encounter={encounter} locked={{ actorId: actionTurn.actorId, targetId: actionTargetId }}
+            refereeOptions={isEncounterGm} isApplying={isApplying} onApply={onApplyEvent}
+          />
+        ) : null;
       case "aid":
         return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
           <EncounterAidAction
@@ -1503,6 +1511,7 @@ export function EncounterLiveConsole({
                             encounter={encounter}
                             isApplying={isApplying}
                             onApply={onApplyEvent}
+                            rangedOnly={!!encounter.tabletop}
                           />
                           {!encounter.tabletop && <EncounterTripAction
                             key={`${encounter.id}:${activeParticipantId}:trip`}
@@ -1872,6 +1881,7 @@ export function EncounterLiveConsole({
                     isApplying={isApplying}
                     onApply={onApplyEvent}
                     refereeOptions={false}
+                    rangedOnly
                   />
                   <EncounterDisarmAction
                     encounter={encounter}
