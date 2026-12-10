@@ -22,7 +22,7 @@ import { listElevatedCloudReviews } from "@/modules/encounter-session-state/appl
 import { applyEncounterEvent as previewEncounterEvent } from "@/modules/encounter-state";
 import type { CloudAreaSchedule } from "@/modules/power-uses/domain/cloud-area-schedule";
 
-import { EncounterInterposePanel } from "./encounter-interpose-panel";
+import { EncounterInterposePanel, getInterposePanelAccess } from "./encounter-interpose-panel";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
   DynamicArrayPanel,
@@ -1185,15 +1185,13 @@ export function EncounterLiveConsole({
   const isEncounterGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const canPlayParticipant = (id: string | undefined) =>
     !!id && canPlayEncounterParticipant(encounter.state.participants[id], currentUserId, isEncounterGm);
-  const ownsParticipant = (id: string | undefined) => {
-    const participant = id ? encounter.state.participants[id] : undefined;
-    return !!participant && getEncounterParticipantUserId(participant) === currentUserId;
-  };
-  const { interposeWindow, takedownWindow, redirectAttackWindow } = encounter.state;
+  const { takedownWindow, redirectAttackWindow } = encounter.state;
+  const interpose = getInterposePanelAccess(encounter, currentUserId, isAdministrator);
+  const hasInterposeReaction = Boolean(onInterpose && interpose.eligible.length > 0);
+  const needsInterposeRuling = Boolean(onInterpose && interpose.pending && interpose.gm);
   const hasReactionWindow = encounter.status === "active" && Boolean(
-    (interposeWindow && onInterpose && (isEncounterGm || interposeWindow.eligibleIds.some(ownsParticipant))) ||
-    (takedownWindow && (canPlayParticipant(takedownWindow.actorId))) ||
-    (redirectAttackWindow && (canPlayParticipant(redirectAttackWindow.tricksterId)))
+    hasInterposeReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
+    (redirectAttackWindow && canPlayParticipant(redirectAttackWindow.tricksterId))
   );
   const disarmReactionAvailable = encounter.tabletop && !isEncounterGm &&
     encounter.state.pendingDisarmCounter?.allowedVersion === encounter.version &&
@@ -1202,6 +1200,7 @@ export function EncounterLiveConsole({
   const attentionLabels = [
     getVisibleExtraEffortResistanceOptions(encounter, currentUserId).length > 0 && "Resistência disponível",
     (hasReactionWindow || disarmReactionAvailable) && "Reação disponível",
+    needsInterposeRuling && !hasInterposeReaction && "Interposição pendente",
     isEncounterGm && activeParticipantId && encounter.session &&
       getImposedActionConditions(encounter.session, activeParticipantId).length > 0 && "Decisão do mestre",
   ].filter(Boolean);
@@ -2056,7 +2055,7 @@ export function EncounterLiveConsole({
         )}
         <EncounterAidReceipt encounter={encounter} />
         {sensoryPanel}
-        {onInterpose && encounter.state.interposeWindow && (
+        {onInterpose && (hasInterposeReaction || needsInterposeRuling) && (
           <EncounterInterposePanel
             encounter={encounter}
             uid={currentUserId}
