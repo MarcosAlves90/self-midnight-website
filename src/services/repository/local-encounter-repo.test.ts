@@ -1,3 +1,4 @@
+import { sceneAssetWriteFixture, sceneAssetWriteLocks, sceneAssetWrites } from "@/test/fixtures/tabletop-scene-asset-write-locks";
 import { LocalEncounterFixtureRepository as LocalEncounterRepository } from "@/test/fixtures/local-encounter-fixture-repository";
 import { getDirectAttackVisibilityModifiers } from "@/modules/encounter-session-state/application/direct-attack-visibility";
 import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
@@ -68,6 +69,44 @@ function complicationCharacterData(userId: string): CharacterData {
     customDescriptors: [],
   };
 }
+
+describe("local tabletop scene asset write fence", () => {
+  afterEach(() => {
+    resetLocalEncounterRepositoryForTests();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(sceneAssetWriteLocks)("keeps persisted and live state unchanged while $message", async ({ patch, message }) => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const player = "local-gm";
+    const table = await new LocalEncounterRepository(player, true)
+      .createEncounter({ title: "Scene write fence", tabletop: true, participants: [] });
+    const storageKey = "midnight-local-encounters";
+    const original = JSON.stringify([{ ...table, state: { ...table.state, ...patch, tabletopAssets: sceneAssetWriteFixture } }]);
+    storage.set(storageKey, original);
+    resetLocalEncounterRepositoryForTests();
+    const repo = new LocalEncounterRepository(player, true);
+    const observed = vi.fn();
+    const unsubscribe = repo.onAvailableEncounters(observed);
+    try {
+      await Promise.resolve();
+      expect(observed).toHaveBeenCalledOnce();
+      for (const command of sceneAssetWrites(table.version)) {
+        await expect(repo.updateTabletop(table.id, command), command.type).rejects.toThrow(message);
+        expect(storage.get(storageKey)).toBe(original);
+      }
+      expect(observed).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+    }
+  });
+});
 
 describe("targeted local Cure concurrency", () => {
   afterEach(() => {

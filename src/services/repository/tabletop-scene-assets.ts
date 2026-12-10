@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { sceneObjectParticipantId, type TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "./encounter-repo";
 import { addTabletopObject, placeExistingTabletopPiece, TabletopError } from "./tabletop-roster";
@@ -11,6 +12,7 @@ export function applyTabletopSceneAssetCommand(
 ): EncounterDocument {
   if (command.expectedVersion !== document.version)
     throw new TabletopError(409, "A mesa mudou. Confira a cena e tente novamente.");
+  assertEncounterMutationAllowed(document.state);
   const { library, markers } = document.state.tabletopAssets ?? { library: [], markers: [] };
   const save = (nextLibrary = library, nextMarkers = markers): EncounterDocument => ({
     ...document,
