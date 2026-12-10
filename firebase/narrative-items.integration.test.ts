@@ -64,6 +64,19 @@ integration("narrative item transfer transactions", () => {
     const offer = { type:"offer", sourceId:"alice", destinationId:"bob", quantity:4, stackId:item.id, sourceVersion:item.version };
     expect((await call("bob",{...offer,nonce:randomUUID()})).status).toBe(403);
     expect((await call("alice",{...offer,nonce:randomUUID(),quantity:9})).status).toBe(409);
+    const declinedOffer = {...offer,nonce:randomUUID(),quantity:1};
+    const cancelledOffer = {...offer,nonce:randomUUID(),quantity:1};
+    const declinedId = (await call("alice",declinedOffer)).body.id;
+    const cancelledId = (await call("alice",cancelledOffer)).body.id;
+    expect((await call("bob",{type:"respond",offerId:declinedId,version:1,decision:"decline"})).status).toBe(200);
+    expect((await call("alice",{type:"respond",offerId:cancelledId,version:1,decision:"cancel"})).status).toBe(200);
+    expect((await call("alice",declinedOffer)).status).toBe(409);
+    expect((await call("alice",cancelledOffer)).status).toBe(409);
+    expect((await call("bob")).body.offers).toEqual([]);
+    for (const terminalId of [declinedId,cancelledId]) {
+      const marker = await db.collection("encounters").doc(id).collection("narrativeOffers").doc(terminalId).get();
+      expect(marker.data()).toEqual({status:"resolved"});
+    }
     const left = (await call("alice",{...offer,nonce:randomUUID()})).body.id;
     const parallel = (await call("alice",{...offer,nonce:randomUUID(),quantity:1})).body.id;
     expect((await call("keeper")).body.offers).toHaveLength(0);

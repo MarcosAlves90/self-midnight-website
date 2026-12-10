@@ -29,7 +29,7 @@ const response = (body: unknown, status = 200) => NextResponse.json(body, {
 const invalid = () => new EncounterRouteHttpError(400, "Operação de itens inválida.");
 const denied = () => new EncounterRouteHttpError(403, "Sua conta não pode realizar esta operação.");
 const validHash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-const validDoc = (value: string) => value.length > 0 && value !== "." && value !== ".." && !value.includes("/");
+const validDoc = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value !== "." && value !== ".." && !value.includes("/");
 const safeVersion = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 const readStack = (snapshot: DocumentSnapshot): NarrativeItemStack | undefined => {
   const item = snapshot.data();
@@ -134,7 +134,9 @@ export async function POST(request: Request, { params }: Context) {
             (input.decision === "cancel" ? offer.ownerId !== actor.uid : offer.targetOwnerId !== actor.uid)) throw denied();
         await assertAccountsNotUnderErasure(getAdminDb(), [offer.ownerId, offer.targetOwnerId], transaction);
         const clearOffer = () => {
-          transaction.delete(ref);
+          // Keep only an anonymous nonce marker. A retry of the original POST
+          // must not recreate a refused, cancelled, or already delivered offer.
+          transaction.set(ref, { status: "resolved" });
           transaction.delete(table.pointers(offer.ownerId).doc(ref.id));
           transaction.delete(table.pointers(offer.targetOwnerId).doc(ref.id));
         };
