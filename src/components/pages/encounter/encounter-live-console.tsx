@@ -929,6 +929,15 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "grab-target":
+        return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
+          <EncounterGrabAction
+            key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            encounter={encounter} locked={{ actorId: actionTurn.actorId, targetId: actionTargetId }}
+            currentUserId={currentUserId} isAdministrator={isEncounterGm} isApplying={isApplying}
+            onApply={onApplyEvent} onLoadPowers={onLoadPersonalPowerOptions}
+          />
+        ) : null;
       case "feint-target":
       case "demoralize-target": {
         if (!encounter.tabletop || !actionTargetId || !actionTurn || !canPlayParticipant(actionTurn.actorId)) return null;

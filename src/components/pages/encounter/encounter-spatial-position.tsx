@@ -1,5 +1,6 @@
 "use client";
 
+import { canOpenMapGrab } from "./encounter-grab-action";
 import { getSessionActionRestriction } from "@/modules/session-state";
 import { canOpenMapSceneObject } from "./encounter-scene-object-action";
 import { canOpenMapAid } from "./encounter-aid-action";
@@ -84,6 +85,7 @@ export type EncounterActionPanel =
   | "team-weaken"
   | "affliction"
   | "weaken"
+  | "grab-target"
   | "feint-target"
   | "demoralize-target"
   | "scene-object-close"
@@ -112,6 +114,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "team-weaken": "Team Attack · Enfraquecer",
   affliction: "Aflição",
   weaken: "Enfraquecer",
+  "grab-target": "Agarrar",
   "feint-target": "Fintar",
   "demoralize-target": "Desmoralizar",
   "scene-object-close": "Improvisar ataque",
@@ -1467,7 +1470,8 @@ export function EncounterSpatialPosition({
     const socialActions: CardAction[] = [];
     if (onOpenAction && encounter.tabletop && canTargetFromPerspective && activeId && maneuverTurnActor === activeId && activeId !== participant.id &&
         !encounter.state.interposeWindow) {
-      const socialChoices = ["feint-target", ...(allowDemoralize ? ["demoralize-target" as const] : [])] as const;
+      const socialChoices = ["feint-target", ...(allowDemoralize ? ["demoralize-target" as const] : []),
+        ...(canOpenMapGrab(encounter, activeId, participant.id) ? ["grab-target" as const] : [])] as const;
       for (const id of socialChoices) socialActions.push({
         id, label: ENCOUNTER_ACTION_PANEL_LABELS[id], icon: Hand,
         onSelect: () => { selectParticipant(participant.id); onOpenAction(id, participant.id, undefined, activeId); },
