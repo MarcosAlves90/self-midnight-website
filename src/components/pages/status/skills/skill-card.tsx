@@ -3,6 +3,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { getColorClasses } from "@/lib/colors";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
@@ -210,15 +217,31 @@ function SkillCard({
     onRoll?.(skillSnapshot);
   };
 
+  const trainingLabel = onlyTrained
+    ? id === "ESPECIALIDADE"
+      ? "Sim*"
+      : "Sim"
+    : "Não";
+  const nameTrigger = (
+    <DialogTrigger asChild>
+      <button
+        type="button"
+        className="block min-h-6 w-full truncate rounded-sm text-left text-xs font-medium leading-snug underline decoration-dotted underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring sm:text-sm"
+      >
+        {name}
+      </button>
+    </DialogTrigger>
+  );
+
   return (
     <tr
       className={`group hover:bg-muted/50 transition-colors border-b border-muted/20 last:border-0`}
     >
       <td
-        className={`px-1 py-1.5 align-middle border-l-2 sm:px-2 ${colorClasses.border}`}
+        className={`px-1 py-0.5 align-middle border-l-2 sm:px-2 ${colorClasses.border}`}
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 sm:gap-x-2">
+          <div className="flex min-w-0 items-center">
             <button
               onClick={handleRollSkill}
               aria-label={`Rolar perícia ${name}`}
@@ -230,6 +253,7 @@ function SkillCard({
             {onRemove && !disabled && (
               <button
                 onClick={onRemove}
+                type="button"
                 aria-label={`Remover perícia ${name}`}
                 className="p-0.5 hover:bg-destructive/20 rounded transition-colors cursor-pointer text-destructive/60 hover:text-destructive"
               >
@@ -237,7 +261,7 @@ function SkillCard({
               </button>
             )}
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <div className="min-w-0">
             {exceedsLimit && (
               <SkillWarning
                 type="skill-limit"
@@ -273,46 +297,49 @@ function SkillCard({
                 <span>Total indisponível por limite de precisão.</span>
               </div>
             )}
-            <div className="flex min-w-0 flex-col items-start">
+            <Dialog>
               {description ? (
                 <Tip
                   content={
-                    <div className="max-w-xs text-xs space-y-1.5">
+                    <div className="max-w-xs space-y-1.5 text-xs">
                       <p>{description}</p>
-                      <div className="pt-1 border-t border-muted/20 flex flex-col gap-0.5">
-                        <span className="text-[10px] opacity-80">
-                          <strong className="text-primary">Ação:</strong>{" "}
-                          {action || "—"}
-                        </span>
-                        <span className="text-[10px] opacity-80">
-                          <strong className="text-primary">
-                            Apenas Treinado:
-                          </strong>{" "}
-                          {onlyTrained
-                            ? id === "ESPECIALIDADE"
-                              ? "Sim*"
-                              : "Sim"
-                            : "Não"}
-                        </span>
+                      <div className="border-t border-muted/20 pt-1 text-[10px]">
+                        <p>
+                          <strong>Ação:</strong> {action || "-"}
+                        </p>
+                        <p>
+                          <strong>Apenas treinado:</strong> {trainingLabel}
+                        </p>
                       </div>
                     </div>
                   }
-                  side="top"
                   align="start"
                 >
-                  <span className="wrap-anywhere text-xs font-medium leading-snug sm:text-sm cursor-help decoration-dotted underline underline-offset-2">
-                    {name}
-                  </span>
+                  {nameTrigger}
                 </Tip>
               ) : (
-                <span className="wrap-anywhere text-xs font-medium leading-snug sm:text-sm">
-                  {name}
-                </span>
+                nameTrigger
               )}
-              <span className="text-[9px] text-muted-foreground sm:hidden mt-0.5 font-mono">
-                {attribute}
-              </span>
-            </div>
+              <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                <DialogTitle className="wrap-anywhere pr-6 leading-snug">
+                  {name}
+                </DialogTitle>
+                <DialogDescription className="wrap-anywhere">
+                  {description || "Detalhes da perícia."}
+                </DialogDescription>
+                {description && (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                    <dt className="font-medium">Ação</dt>
+                    <dd>{action || "—"}</dd>
+                    <dt className="font-medium">Apenas treinado</dt>
+                    <dd>{trainingLabel}</dd>
+                  </dl>
+                )}
+              </DialogContent>
+            </Dialog>
+            <span className="block text-[9px] leading-none text-muted-foreground sm:hidden font-mono">
+              {attribute}
+            </span>
           </div>
         </div>
       </td>
@@ -321,8 +348,8 @@ function SkillCard({
         {attribute}
       </td>
 
-      <td className="px-1 py-1 align-middle text-center">
-        <div className="flex items-center justify-center gap-1">
+      <td className="px-1 py-0 align-middle text-center">
+        <div className="flex flex-wrap items-center justify-center gap-0.5">
           {valueState.value < 0 && (
             <Tip
               content={
@@ -377,7 +404,7 @@ function SkillCard({
         </div>
       </td>
 
-      <td className="px-1 py-1 align-middle text-center">
+      <td className="px-1 py-0 align-middle text-center">
         {disabled ? (
           <span className="wrap-anywhere text-sm font-medium tabular-nums text-foreground">
             {othersState.value}

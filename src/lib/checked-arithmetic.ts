@@ -221,6 +221,36 @@ function checkedSumInternal(values: Iterable<number>): number {
   return Number(`${scaledSum}e-${maxScale}`);
 }
 
+/**
+ * Sums independent values exactly in canonical decimal space, validating the
+ * final aggregate rather than running prefixes. Use for summaries where rows
+ * can cancel in any order, not for a sequence of individually checked changes.
+ */
+export function checkedFinalSum(values: readonly number[]): number {
+  const ten = BigInt(10);
+  const atScale = (amount: { value: bigint; scale: number }, scale: number) =>
+    amount.value * ten ** BigInt(scale - amount.scale);
+
+  let sum = { value: BI.ZERO, scale: 0 };
+  for (const value of values) {
+    assertOperand(value);
+    const amount = parseDecimalToScaled(value.toString());
+    const scale = Math.max(sum.scale, amount.scale);
+    sum = { value: atScale(sum, scale) + atScale(amount, scale), scale };
+  }
+
+  const result = Number(`${sum.value}e-${sum.scale}`);
+  assertResult(result, "sum", [...values]);
+
+  // Catch decimal loss or an out-of-range sum masked by float64 rounding.
+  const canonical = parseDecimalToScaled(result.toString());
+  const scale = Math.max(sum.scale, canonical.scale);
+  if (atScale(sum, scale) !== atScale(canonical, scale)) {
+    throw new PrecisionOverflowError("sum", [...values], result);
+  }
+  return result;
+}
+
 export function checkedAdd(...values: number[]): number {
   return checkedSumInternal(values);
 }
