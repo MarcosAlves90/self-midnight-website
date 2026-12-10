@@ -25,7 +25,7 @@ describe("EncounterPage map-first composition", () => {
     expect(source).not.toContain("onConfigureAnother=");
   });
 
-  it("redirects retired dashboard links and rejects old maps before selection", async () => {
+  it("redirects retired dashboard links to the global selector", async () => {
     const redirects = await nextConfig.redirects?.();
     expect(redirects).toEqual(expect.arrayContaining(
       ["encontro", "encontros", "campanha", "campanhas"].map((route) => ({
@@ -34,9 +34,6 @@ describe("EncounterPage map-first composition", () => {
         permanent: false,
       })),
     ));
-    expect(source).toContain("setEncounters(nextEncounters.filter((encounter) => encounter.tabletop === true))");
-    expect(source).toContain("const activeEncounter = encounters.find");
-    expect(source).toContain("!activeEncounter");
   });
 
   it("shows a tabletop empty state and opens setup separately", () => {

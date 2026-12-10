@@ -62,6 +62,7 @@ export async function POST(
       const sourceSnapshot = await transaction.get(sourceReference);
       if (!sourceSnapshot.exists) throw new CloneTableError(404, "Mesa não encontrada.");
       const source = mapStoredEncounter(sourceSnapshot.id, sourceSnapshot.data() as Record<string, unknown>);
+      if (source.tabletop !== true) throw new CloneTableError(404, "Mesa não encontrada.");
       if (!canManageEncounter(source, user.uid, user.isAdministrator))
         throw new CloneTableError(403, "Somente o mestre pode clonar a mesa.");
       if (source.status !== "active") throw new CloneTableError(409, "Esta mesa não está disponível para clonar.");

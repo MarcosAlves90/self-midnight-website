@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { EncounterPage } from "./encounter-page";
+
+const fixture = vi.hoisted(() => ({
+  documents: [] as EncounterDocument[],
+  uid: "guest",
+}));
+
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({ user: stableUser, isAdmin: false, loading: false }),
+}));
+const stableUser = { uid: fixture.uid };
+vi.mock("@/lib/runtime-mode", () => ({ isLocalMode: true }));
+vi.mock("@/services/repository/lazy-encounter-repo", () => ({
+  LazyEncounterRepository: class {
+    onAvailableEncounters(callback: (documents: EncounterDocument[]) => void) {
+      callback(fixture.documents);
+      return () => undefined;
+    }
+    async listAvailableCharacters() { return []; }
+  },
+}));
+vi.mock("./encounter-live-console", () => ({
+  EncounterLiveConsole: ({ encounter, tabletopRoster }: {
+    encounter: EncounterDocument;
+    tabletopRoster: React.ReactNode;
+  }) => <main><h2>{encounter.title}</h2>{tabletopRoster}</main>,
+}));
+
+function table(id: string, title: string, tabletop?: true): EncounterDocument {
+  return {
+    id, title, tabletop, adminId: "gm", participantUserIds: [fixture.uid],
+    status: "active", state: { started: false, participants: {} },
+  } as EncounterDocument;
+}
+
+describe("canonical Mesas selection", () => {
+  afterEach(cleanup);
+
+  it("leaves persisted legacy records untouched and lets an authorized guest open the shared canonical roster", async () => {
+    fixture.documents = [table("legacy", "Mapa legado"), table("canonical", "Mesa compartilhada", true)];
+    render(<EncounterPage initialTableId="legacy" />);
+    expect(await screen.findByText("Essa mesa não está disponível para a sua conta.")).toBeTruthy();
+    expect(screen.queryByText("Mapa legado")).toBeNull();
+    expect(screen.queryByText("Nova mesa")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Mesa compartilhada/ }));
+    expect(await screen.findByRole("heading", { name: "Mesa compartilhada" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Participantes e fichas" })).toBeTruthy();
+    expect(fixture.documents.map(({ id }) => id)).toEqual(["legacy", "canonical"]);
+  });
+
+  it("opens a canonical table directly without showing the global selector", async () => {
+    fixture.documents = [table("canonical", "Mesa compartilhada", true)];
+    render(<EncounterPage initialTableId="canonical" />);
+    expect(await screen.findByRole("region", { name: "Participantes e fichas" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Escolha uma mesa" })).toBeNull();
+  });
+});

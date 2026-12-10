@@ -1,3 +1,4 @@
+import { LocalEncounterFixtureRepository as LocalEncounterRepository } from "@/test/fixtures/local-encounter-fixture-repository";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { CharacterAsset } from "@/modules/character-assets";
@@ -10,7 +11,6 @@ import {
   resolveEncounterParticipantDrafts,
 } from "./encounter-repo";
 import {
-  LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
 } from "./local-encounter-repo";
 import { LocalCampaignRepository } from "./local-campaign-repo";

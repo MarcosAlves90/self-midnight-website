@@ -25,7 +25,7 @@ import {
   campaignFromDocument,
   vehicleFromDocument,
 } from "../campaigns/campaign-api";
-import { parseCreateEncounterInput } from "./encounter-api";
+import { parseCreateTabletopInput } from "./encounter-api";
 import { serializeEncounter } from "./encounter-document";
 
 export const runtime = "nodejs";
@@ -520,7 +520,7 @@ export async function POST(request: Request) {
   }
   let input;
   try {
-    input = parseCreateEncounterInput(await request.json());
+    input = parseCreateTabletopInput(await request.json());
   } catch (cause) {
     return NextResponse.json(
       { message: cause instanceof Error ? cause.message : "Entrada inválida" },
