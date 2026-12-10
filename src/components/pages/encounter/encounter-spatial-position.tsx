@@ -1,5 +1,6 @@
 "use client";
 
+import { canOpenMapAid } from "./encounter-aid-action";
 import { canOpenMapTrip } from "./encounter-trip-action";
 import { canOpenMapFinishing } from "./encounter-map-finishing";
 
@@ -22,6 +23,7 @@ import {
   AlertTriangle,
   Ban,
   Ear,
+  Hand,
   HeartPulse,
   LocateFixed,
   Move,
@@ -80,6 +82,7 @@ export type EncounterActionPanel =
   | "team-weaken"
   | "affliction"
   | "weaken"
+  | "aid"
   | "trip"
   | "finishing"
   | "vehicle-move";
@@ -103,6 +106,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "team-weaken": "Team Attack · Enfraquecer",
   affliction: "Aflição",
   weaken: "Enfraquecer",
+  aid: "Auxílio",
   trip: "Derrubar",
   finishing: "Finalização desarmada",
   "vehicle-move": "Mover veículo",
@@ -520,6 +524,7 @@ function EncounterToken({
   onConditionAttack,
   onFinishTarget,
   onTripTarget,
+  onAidTarget,
   onCureTarget,
   onWakeHearing,
   onChoosePerspective,
@@ -548,6 +553,7 @@ function EncounterToken({
   onConditionAttack?: (action: "affliction" | "weaken") => void;
   onFinishTarget?: () => void;
   onTripTarget?: () => void;
+  onAidTarget?: () => void;
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
@@ -575,6 +581,10 @@ function EncounterToken({
       id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
       onSelect: () => onConditionAttack(action),
     })) : []),
+    ...(onAidTarget && !tray ? [{
+      id: "aid-target", label: ENCOUNTER_ACTION_PANEL_LABELS.aid, icon: Hand,
+      onSelect: onAidTarget,
+    }] : []),
     ...(onTripTarget && !tray ? [{
       id: "trip-target", label: ENCOUNTER_ACTION_PANEL_LABELS.trip, icon: Swords,
       onSelect: onTripTarget,
@@ -1465,6 +1475,11 @@ export function EncounterSpatialPosition({
       }, onConditionAttack: (action: "affliction" | "weaken") => {
         selectParticipant(participant.id);
         onOpenAction?.(action, participant.id, undefined, activeId);
+      } } : {}),
+      ...(onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
+          encounter.tabletop && canOpenMapAid(encounter, activeId, participant.id) ? { onAidTarget: () => {
+        selectParticipant(participant.id);
+        onOpenAction?.("aid", participant.id, undefined, activeId);
       } } : {}),
       ...(encounter.tabletop && onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
           canOpenMapTrip(encounter, activeId, participant.id) ? { onTripTarget: () => {

@@ -379,3 +379,26 @@ it.each(["owner", "spectator", "gm-visiting", "wall", "distant", "legacy-owner"]
   expect(open).toHaveBeenCalledWith("trip", "holder", undefined, "actor");
   expect(open).toHaveBeenCalledOnce();
 });
+
+
+it.each(["owner", "other-gm", "no-ally", "non-tabletop"] as const)("scopes token Aid to its selected actor and opponent (%s)", async (scenario) => {
+  const encounter = fixture();
+  if (scenario !== "non-tabletop") encounter.tabletop = true;
+  if (scenario !== "no-ally") {
+    encounter.state.participants.ally = { ...encounter.state.participants.holder, id: "ally", label: "Ally", position: { x: 5, y: 0 } };
+    encounter.session = applySessionEvent(encounter.session!, {
+      type: "register-participant", participantId: "ally", kind: "character",
+    }).state;
+  }
+  const open = vi.fn();
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId={scenario === "other-gm" ? "gm" : "actor"}
+    isAdministrator={scenario === "other-gm"} onApplyEvent={vi.fn()} onOpenAction={open} />);
+  const target = screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ });
+  fireEvent.contextMenu(target);
+  if (scenario !== "owner") {
+    expect(screen.queryByRole("menuitem", { name: "Auxílio" })).toBeNull();
+    return;
+  }
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Auxílio" }));
+  expect(open).toHaveBeenCalledWith("aid", "holder", undefined, "actor");
+});
