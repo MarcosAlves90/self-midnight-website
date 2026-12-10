@@ -2696,7 +2696,7 @@ export class LocalEncounterRepository implements EncounterRepository {
             actorId,
             actorCharacter,
           ),
-        ], targets, current.state, current.session, actorId, actorCharacter,
+        ], targets, current.state, session, actorId, actorCharacter,
       ),
       secondaries: listCharacterAfflictionSecondaryOptions(actorCharacter),
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
@@ -3218,7 +3218,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterWeakenAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
       current.state,
       current.session,
@@ -3230,7 +3230,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       actorId,
       attacks: withDirectPowerTargets(
-        listCharacterWeakenAttackOptions(actorCharacter), targets, current.state, current.session, actorId, actorCharacter,
+        listCharacterWeakenAttackOptions(actorCharacter), targets, current.state, session, actorId, actorCharacter,
       ),
       multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
       splits: listCharacterWeakenSplitOptions(actorCharacter),
