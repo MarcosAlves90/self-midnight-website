@@ -2355,6 +2355,10 @@ it("drops a completed-turn Parry before the next hosted attack, not just on read
   const privateReads = () => adminFirestore.transactionGet.mock.calls.filter(([ref]) => ref.path?.includes("/characters/"));
   adminFirestore.setIdentity({ uid: "outsider", admin: false });
   expect((await send()).status).toBe(403);
+  // Generic event admission must also reject without touching private sheets.
+  expect((await POST(new Request("http://test.invalid/events", {
+    method: "POST", headers, body: JSON.stringify({ event: { type: "advance-turn" } }),
+  }), params)).status).toBe(403);
   expect(privateReads()).toHaveLength(0);
   adminFirestore.setIdentity({ uid: "actor", admin: false });
   expect((await send({ extraEffortBonusVersion: 2 })).status).toBe(409);

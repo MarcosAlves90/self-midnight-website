@@ -313,11 +313,24 @@ export async function POST(
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
 
       const storedSession = current.session;
-      // Existing command-specific guards retain their replay/stale semantics.
-      // Do not read any private sheet if a versioned command is stale.
-      if (current.session && (!("expectedVersion" in event) || event.expectedVersion === undefined ||
-          event.expectedVersion === current.version) &&
-          (event.type !== "advance-turn" || !event.cloudReview || event.cloudReview.expectedVersion === current.version))
+      // Some commands have a later session-aware authorization layer. The
+      // early projection must not read sheets for an outsider, stale command,
+      // or a command rejected by the ordinary policy.
+      let canProjectBeforeAction = false;
+      if (current.session && (canReferee || current.participantUserIds.includes(user.uid)) &&
+          (!("expectedVersion" in event) || event.expectedVersion === undefined || event.expectedVersion === current.version) &&
+          (event.type !== "advance-turn" || !event.cloudReview || event.cloudReview.expectedVersion === current.version)) {
+        try {
+          assertEncounterEventAuthorized({
+            tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
+            adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event,
+          });
+          canProjectBeforeAction = true;
+        } catch {
+          // Keep the command-specific denial or session-aware authorization below.
+        }
+      }
+      if (canProjectBeforeAction && current.session)
         current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
 
       if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {

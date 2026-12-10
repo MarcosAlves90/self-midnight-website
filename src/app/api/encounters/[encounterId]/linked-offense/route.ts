@@ -59,7 +59,7 @@ export async function GET(request: Request, { params }: Context) {
     const snap = await db.collection("encounters").doc(encounterId).get();
     if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
     const current = mapStoredEncounter(snap.id, snap.data() ?? {});
-    const { actorId, session: loadedSession } = currentActor(current, auth.uid);
+    const { actorId, session } = currentActor(current, auth.uid);
     const member = linkedMember(current, actorId);
     const character = readSheet(await sheetRef(db, member).get(), member);
     const projected = projectEncounterPowerOptions(current.state, session, actorId, character);
@@ -117,7 +117,7 @@ export async function POST(request: Request, { params }: Context) {
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
-      const { actorId, session } = currentActor(current, auth.uid);
+      const { actorId, session: loadedSession } = currentActor(current, auth.uid);
       if (current.version !== input.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Atualize antes de atacar.");
       const actor = linkedMember(current, actorId);
