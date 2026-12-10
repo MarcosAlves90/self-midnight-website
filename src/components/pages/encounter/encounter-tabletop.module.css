@@ -343,3 +343,13 @@
 
 
 }
+
+
+@media (orientation: landscape) and (max-height: 544px) {
+  /* Leave the lower-right camera controls and the upper-right selection dock
+     a clear hit area even while the GM art tools are visible. */
+  .toolRail {
+    inset-block-start: 4.875rem;
+    inset-inline-end: calc(var(--tabletop-gutter) + 6.75rem);
+  }
+}
