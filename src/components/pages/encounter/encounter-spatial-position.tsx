@@ -147,7 +147,7 @@ export interface EncounterSpatialPositionProps {
   isAdministrator: boolean;
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
-  onConfirmCanvasPosition?: (event: Extract<EncounterEventCommand, { type: "set-position" }>) => Promise<EncounterDocument | undefined>;
+  onConfirmCanvasPosition?: (event: Extract<EncounterEventCommand, { type: "set-position" | "set-vehicle-position" }>) => Promise<EncounterDocument | undefined>;
   onSelectParticipant?: (participantId: string) => void;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string, attackKey?: string) => void;
   allowDemoralize?: boolean;
@@ -194,7 +194,7 @@ interface VisibleSquareMap {
   lastRow: number;
 }
 
-type CanvasGridTarget = { participantId: string; marker?: never } | {
+type CanvasGridTarget = { participantId: string; marker?: never; version: number; tableId: string; remote?: boolean } | {
   participantId?: never;
   marker: { id: string; tableId: string; version: number };
 };
@@ -668,22 +668,29 @@ export function EncounterSpatialPosition({
   const [placingBusy, setPlacingBusy] = useState(false);
   const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
-  const [removal, setRemoval] = useState<{ id: string; label: string; version: number }>();
+  const [removal, setRemoval] = useState<{ id: string; label: string; version: number; tableId: string; remote?: boolean }>();
   const [removalError, setRemovalError] = useState("");
   const [removalBusy, setRemovalBusy] = useState(false);
   const [removalNotice, setRemovalNotice] = useState("");
   const removalPending = useRef(false);
   const removalFocus = useRef<HTMLElement | null>(null);
-  const staleRemoval = removal !== undefined && removal.version !== encounter.version;
+  const staleRemoval = removal !== undefined && (removal.tableId !== encounter.id || removal.version !== encounter.version);
 
   async function confirmRemoval() {
-    if (!removal || !onRemoveTabletopPiece || staleRemoval || removalPending.current) return;
+    if (!isAdministrator || !removal || staleRemoval || removalPending.current) return;
     removalPending.current = true;
     setRemovalBusy(true);
     setRemovalError("");
     try {
-      await onRemoveTabletopPiece(removal.id, removal.version);
-      setRemovalNotice(removal.label + " foi removido do mapa.");
+      if (removal.remote && onConfirmCanvasPosition) {
+        const result = await onConfirmCanvasPosition({ type: "set-vehicle-position",
+          participantId: removal.id, position: null, expectedVersion: removal.version });
+        if (result?.state.participants[removal.id]?.vehicleControlMode !== "attached")
+          throw new Error("O veículo não foi anexado ao personagem.");
+      } else if (!removal.remote && onRemoveTabletopPiece) {
+        await onRemoveTabletopPiece(removal.id, removal.version);
+      } else return;
+      setRemovalNotice(removal.label + (removal.remote ? " foi anexado ao personagem." : " foi removido do mapa."));
       removalFocus.current = null;
       setRemoval(undefined);
     } catch (cause) {
@@ -876,9 +883,9 @@ export function EncounterSpatialPosition({
     if (!canSelectMapArt || canvasPicker?.tableId !== encounter.id || !viewport || artPointerOwnership.hasOwner()) return false;
     const current = canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
     if (!current) return false;
-    if (current.kind === "participant") selectParticipant(current.id);
+    if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
     else setSelectedArt({ table: encounter.id, key: current.kind + ":" + current.id });
-    pickerFocus.current = current.kind === "participant" ? current.element :
+    pickerFocus.current = current.kind === "participant" || current.kind === "remote-vehicle" ? current.element :
       current.element.querySelector<HTMLElement>('button[aria-label^="Opções da"], button[aria-label^="Ações de"]') ?? null;
     setCanvasPicker(undefined);
     if (settingsDock?.open) settingsDock.close();
@@ -1039,11 +1046,14 @@ export function EncounterSpatialPosition({
   const handleTokenPointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>,
     participantId: string,
+    remote = false,
   ) => {
     const participant = encounter.state.participants[participantId];
     if (!participant) return;
-    const start = participant.position ? getPositionCell(participant.position) : getPointerCell(event.clientX, event.clientY);
-    if (start && beginGridDrag(event, start, { participantId })) selectParticipant(participantId);
+    const position = remote ? participant.vehiclePosition : participant.position;
+    const start = position ? getPositionCell(position) : getPointerCell(event.clientX, event.clientY);
+    if (start && beginGridDrag(event, start, { participantId, remote, tableId: encounter.id, version: encounter.version }))
+      selectParticipant(participantId, remote);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1060,7 +1070,7 @@ export function EncounterSpatialPosition({
       tokenDrag.column = nextCell.column;
       tokenDrag.row = nextCell.row;
       setTokenDragPreview({
-        ...(tokenDrag.marker ? { marker: tokenDrag.marker } : { participantId: tokenDrag.participantId }),
+        ...(tokenDrag.marker ? { marker: tokenDrag.marker } : { participantId: tokenDrag.participantId, remote: tokenDrag.remote, tableId: tokenDrag.tableId, version: tokenDrag.version }),
         column: nextCell.column,
         row: nextCell.row,
       });
@@ -1145,15 +1155,19 @@ export function EncounterSpatialPosition({
           .finally(() => { markerMovePending.current = false; });
         return;
       }
+      if (tokenDrag.tableId !== encounter.id) return;
+      if (tokenDrag.version !== encounter.version) { setValidationError("A mesa mudou. Selecione a peça novamente."); return; }
       const participant = encounter.state.participants[tokenDrag.participantId];
-      const previousPosition = participant?.position;
+      const previousPosition = tokenDrag.remote ? participant?.vehiclePosition : participant?.position;
       if (
         participant &&
         (!previousPosition ||
           getPositionCell(previousPosition).column !== cell.column ||
           getPositionCell(previousPosition).row !== cell.row)
       ) {
-        moveParticipant(tokenDrag.participantId, nextX, nextY);
+        if (tokenDrag.remote) void onApplyEvent({ type: "set-vehicle-position", participantId: tokenDrag.participantId,
+          position: { x: nextX, y: nextY }, expectedVersion: tokenDrag.version });
+        else moveParticipant(tokenDrag.participantId, nextX, nextY, tokenDrag.version);
       }
       return;
     }
@@ -1311,7 +1325,7 @@ export function EncounterSpatialPosition({
     }));
   };
 
-  const moveParticipant = (participantId: string, x: number, y: number) => {
+  const moveParticipant = (participantId: string, x: number, y: number, expectedVersion?: number) => {
     if (
       !isAdministrator ||
       isApplying ||
@@ -1329,6 +1343,7 @@ export function EncounterSpatialPosition({
       type: "set-position",
       participantId,
       position: { x, y },
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
     });
   };
 
@@ -1643,16 +1658,16 @@ export function EncounterSpatialPosition({
         : [],
       allowHeroPointRecovery,
       allowVehicleMove: participant.vehicleControlMode !== "remote" && canMoveVehicle(participant),
-      isDragging: tokenDragPreview?.participantId === participant.id,
+      isDragging: !tokenDragPreview?.marker && !tokenDragPreview?.remote && tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
       ...(onConfirmCanvasPosition && isAdministrator && !isApplying && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
         onMovePiece: () => {
           if (!participant.position) return;
           setMoveCanvasPiece({ table: encounter.id, name: participant.label, adapter: {
             position: participant.position, step: MAP_CELL_FEET, version: encounter.version,
-            commit: async (position) => {
+            commit: async (position, expectedVersion) => {
               if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
-              const updated = await onConfirmCanvasPosition({ type: "set-position", participantId: participant.id, position });
+              const updated = await onConfirmCanvasPosition({ type: "set-position", participantId: participant.id, position, expectedVersion });
               const applied = updated?.state.participants[participant.id]?.position;
               if (!applied || applied.x !== position.x || applied.y !== position.y)
                 throw new Error("A posição não foi confirmada pela mesa.");
@@ -1666,7 +1681,7 @@ export function EncounterSpatialPosition({
             .find((token) => token.dataset.encounterParticipantId === participant.id) ?? null;
           setRemovalError("");
           setRemovalNotice("");
-          setRemoval({ id: participant.id, label: form?.effectId === "morfar" ? form.alternateAppearance : participant.label, version: encounter.version });
+          setRemoval({ id: participant.id, label: form?.effectId === "morfar" ? form.alternateAppearance : participant.label, version: encounter.version, tableId: encounter.id });
         },
       } : {}),
       ...(isGm && encounter.session?.participants[participant.id]?.conditions.some(
@@ -1733,9 +1748,9 @@ export function EncounterSpatialPosition({
           const target = removalFocus.current;
           (target?.isConnected ? target : viewportRef.current)?.focus();
         }}>
-          <AlertDialogTitle>Remover {removal?.label} da mesa?</AlertDialogTitle>
+          <AlertDialogTitle>{removal?.remote ? "Anexar " + removal.label + " ao personagem?" : "Remover " + removal?.label + " da mesa?"}</AlertDialogTitle>
           <AlertDialogDescription>
-            A peça sai do mapa. A ficha original e o acesso da conta não serão apagados.
+            {removal?.remote ? "O veículo deixa de aparecer como peça separada. O personagem e o veículo são preservados." : "A peça sai do mapa. A ficha original e o acesso da conta não serão apagados."}
           </AlertDialogDescription>
           {removalError && <p className="text-sm text-destructive" role="alert">{removalError}</p>}
           {staleRemoval && <p className="text-sm text-muted-foreground" role="status">
@@ -1909,18 +1924,46 @@ export function EncounterSpatialPosition({
           {remoteVehicleParticipants.map((participant) => {
             const vehiclePosition = participant.vehiclePosition;
             if (!vehiclePosition) return null;
-            const cell = getPositionCell(vehiclePosition);
+            const cell = tokenDragPreview && !tokenDragPreview.marker && tokenDragPreview.remote && tokenDragPreview.participantId === participant.id
+              ? tokenDragPreview : getPositionCell(vehiclePosition);
             if (!cell) return null;
-            const actions: CardAction[] = !isApplying && onOpenAction && canMoveVehicle(participant) ? [{
+            const standardActions: CardAction[] = !isApplying && onOpenAction && canMoveVehicle(participant) ? [{
               id: "vehicle-move", label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"], icon: Move,
               onSelect: () => {
                 selectParticipant(participant.id, true);
                 onOpenAction("vehicle-move", participant.id, undefined, participant.id);
               },
             }] : [];
+            const moveRemote = isAdministrator && !isApplying && onConfirmCanvasPosition ? () => {
+              setMoveCanvasPiece({ table: encounter.id, name: participant.vehicleLabel ?? participant.label, adapter: {
+                position: vehiclePosition, step: MAP_CELL_FEET, version: encounter.version,
+                commit: async (position, expectedVersion) => {
+                  if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
+                  const updated = await onConfirmCanvasPosition({ type: "set-vehicle-position",
+                    participantId: participant.id, position, expectedVersion });
+                  const applied = updated?.state.participants[participant.id]?.vehiclePosition;
+                  if (!applied || applied.x !== position.x || applied.y !== position.y)
+                    throw new Error("A posição remota não foi confirmada pela mesa.");
+                },
+              }});
+            } : undefined;
+            if (isAdministrator && onConfirmCanvasPosition && participant.position?.x === vehiclePosition.x &&
+                participant.position?.y === vehiclePosition.y) {
+              standardActions.push({
+                id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, submenu: [{
+                  id: "attach-remote-vehicle", label: "Anexar ao personagem", disabled: isApplying,
+                  onSelect: () => {
+                    removalFocus.current = null;
+                    setRemovalError("");
+                    setRemoval({ id: participant.id, label: participant.vehicleLabel ?? participant.label,
+                      tableId: encounter.id, version: encounter.version, remote: true });
+                  },
+                }],
+              });
+            }
+            const actions = canvasObjectActions(standardActions, { busy: isApplying, move: moveRemote });
             return (
-              <CardActionsMenu key={participant.id + ":remote-vehicle"} title="Ações do veículo" actions={actions}
-                disabled={actions.length === 0} modal={false}>
+              <CanvasObjectMenu key={participant.id + ":remote-vehicle"} title="Ações do veículo" actions={actions}>
                 <div
                   className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
                   style={{
@@ -1937,6 +1980,7 @@ export function EncounterSpatialPosition({
                   <button
                     type="button"
                     data-encounter-token="true"
+                    data-remote-vehicle-id={participant.id}
                     className={
                       "flex items-center justify-center rounded-full border-2 border-amber-300 bg-amber-950 text-xs font-bold text-amber-100 shadow-lg " +
                       (selectedId === participant.id
@@ -1954,6 +1998,7 @@ export function EncounterSpatialPosition({
                       participant.label
                     }
                     aria-pressed={remoteDockActive && selectedId === participant.id}
+                    onPointerDown={(event) => handleTokenPointerDown(event, participant.id, true)}
                     onClick={() => selectParticipant(participant.id, true)}
                   >
                     V
@@ -1965,7 +2010,7 @@ export function EncounterSpatialPosition({
                     </div>
                   ), actionDock)}
                 </div>
-              </CardActionsMenu>
+              </CanvasObjectMenu>
             );
           })}
         </div>

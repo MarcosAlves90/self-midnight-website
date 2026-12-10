@@ -664,6 +664,15 @@ describe("encounter API input", () => {
     ).toThrow(/graus/i);
   });
 
+  it.each(["set-position", "set-vehicle-position"])("preserves and validates optional position preconditions (%s)", (type) => {
+    const event = { type, participantId: "token", position: { x: 5, y: 0 } };
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    expect(parseEncounterEvent({ event: { ...event, expectedVersion: 3 } })).toEqual({ ...event, expectedVersion: 3 });
+    for (const expectedVersion of [-1, 2.5, "3", null]) {
+      expect(() => parseEncounterEvent({ event: { ...event, expectedVersion } })).toThrow();
+    }
+  });
+
   it("strictly parses and normalizes spatial position events", () => {
     expect(
       parseEncounterEvent({

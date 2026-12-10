@@ -634,11 +634,13 @@ export type EncounterEvent =
       type: "set-position";
       participantId: string;
       position: EncounterPosition | null;
+      expectedVersion?: number;
     }
   | {
       type: "set-vehicle-position";
       participantId: string;
       position: EncounterPosition | null;
+      expectedVersion?: number;
     }
   | {
       type: "move-vehicle";

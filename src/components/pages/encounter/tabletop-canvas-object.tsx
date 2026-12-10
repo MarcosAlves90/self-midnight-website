@@ -112,7 +112,7 @@ export function CanvasObjectMoveDialog({ name, move, currentVersion, close }: {
 }
 
 export type CanvasMountedEntry = {
-  kind: "participant" | "marker" | "image" | "stroke";
+  kind: "participant" | "remote-vehicle" | "marker" | "image" | "stroke";
   id: string;
   label: string;
   element: HTMLElement;
@@ -122,7 +122,7 @@ export type CanvasMountedEntry = {
 export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[] {
   const entries: CanvasMountedEntry[] = [];
   for (const element of viewport.querySelectorAll<HTMLElement>(
-    "[data-encounter-participant-id], [data-scene-marker-id], [data-map-art-object][data-map-art-id]",
+    "[data-encounter-participant-id], [data-remote-vehicle-id], [data-scene-marker-id], [data-map-art-object][data-map-art-id]",
   )) {
     const hidden = element.closest('[hidden], [aria-hidden="true"]');
     // The modal may aria-hide the whole board; that does not unmount its entries.
@@ -130,8 +130,8 @@ export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[
         viewport.ownerDocument.defaultView?.getComputedStyle(element).visibility === "hidden") continue;
     const data = element.dataset;
     const artKind = data.mapArtObject === "image" || data.mapArtObject === "stroke" ? data.mapArtObject : undefined;
-    const kind = data.encounterParticipantId ? "participant" : data.sceneMarkerId ? "marker" : artKind;
-    const id = data.encounterParticipantId || data.sceneMarkerId || data.mapArtId;
+    const kind = data.encounterParticipantId ? "participant" : data.remoteVehicleId ? "remote-vehicle" : data.sceneMarkerId ? "marker" : artKind;
+    const id = data.encounterParticipantId || data.remoteVehicleId || data.sceneMarkerId || data.mapArtId;
     const label = element.getAttribute("aria-label") ?? element.querySelector("button[aria-label]")?.getAttribute("aria-label");
     if (kind && id && label) entries.push({ kind, id, label, element });
   }
