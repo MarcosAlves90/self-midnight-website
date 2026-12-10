@@ -1729,8 +1729,10 @@ export function EncounterSpatialPosition({
           revision={encounter.version}
           present={(isGm && tabletopPieces ? participantIds : unpositionedParticipants).flatMap((id) => {
             const piece = encounter.state.participants[id];
-            return piece ? [{ id, label: piece.label, positioned: piece.position !== undefined,
-              placeable: !isCreatedObjectParticipant(encounter.state, id), owned: isOwn(piece) }] : [];
+            if (!piece) return [];
+            const category = piece.kind === "object" ? "objects" : piece.kind === "vehicle" ? "mounts" : "characters";
+            return [{ id, label: piece.label, category, positioned: piece.position !== undefined,
+              placeable: !isCreatedObjectParticipant(encounter.state, id), owned: isOwn(piece) }];
           })}
           token={(id) => <EncounterToken {...tokenProps(encounter.state.participants[id])} tray />}
           onSelect={selectTablePiece}

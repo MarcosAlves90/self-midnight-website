@@ -3,7 +3,8 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { createEncounterDocument, type EncounterDocument } from "@/services/repository/encounter-repo";
+import { placeExistingTabletopPiece } from "@/services/repository/tabletop-roster";
 import { EncounterSpatialPosition } from "./encounter-spatial-position";
 import { acceptTabletopCommit, reconcileTabletopSnapshot } from "./tabletop-live-state";
 
@@ -93,4 +94,43 @@ it("preserves the pending destination, retries a rejected placement and displays
   fireEvent.click(screen.getByRole("button", { name: "Receber snapshot anterior" }));
   expect(within(board).getByRole("button", { name: /Batedor/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
+});
+
+it("places an existing manual scene object from Objetos, never from Personagens", async () => {
+  const fixture = createEncounterDocument({
+    title: "Mesa com objetos", tabletop: true, participants: [{
+      kind: "object", participantId: "stone-wall", label: "Parede de pedra", initiative: 0,
+      objectProfile: { material: "stone", baseToughness: 5, thicknessRankAdjustment: 3 },
+    }],
+  }, "object-tray", "gm");
+  expect(fixture.state.participants["stone-wall"]).toMatchObject({ kind: "object" });
+  expect(fixture.state.participants["stone-wall"].position).toBeUndefined();
+  const place = vi.fn(async (id: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => {
+    expect(existing).toBe(true);
+    return placeExistingTabletopPiece(fixture, { type: "place-existing-piece", participantId: id, position, expectedVersion });
+  });
+  function Table() {
+    const [loaded, setLoaded] = useState(fixture);
+    const [source] = useState(() => ({
+      load: async () => [],
+      place: async (...args: Parameters<typeof place>) => setLoaded(await place(...args)),
+    }));
+    return <EncounterSpatialPosition encounter={loaded} tabletopPieces={source}
+      currentUserId="gm" isAdministrator onApplyEvent={async () => {}} />;
+  }
+  render(<Table />);
+  const board = screen.getByRole("group", { name: /interativa do mapa/ });
+  vi.spyOn(board, "getBoundingClientRect").mockReturnValue({
+    width: 1280, height: 720, x: 0, y: 0, left: 0, top: 0, right: 1280, bottom: 720,
+  } as DOMRect);
+  fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+  expect(screen.queryByRole("button", { name: "Posicionar Parede de pedra" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Objetos" }));
+  const existing = within(screen.getByLabelText(/J. na mesa/)).getByRole("button", { name: "Posicionar Parede de pedra" });
+  fireEvent.click(existing);
+  expect(document.activeElement).toBe(board);
+  await act(async () => { fireEvent.keyDown(board, { key: "Enter" }); });
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(place).toHaveBeenCalledWith("stone-wall", { x: 0, y: 0 }, true, fixture.version);
+  expect(within(board).getByRole("button", { name: /Parede de pedra/ })).toBeTruthy();
 });

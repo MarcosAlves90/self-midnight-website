@@ -159,7 +159,7 @@ export function TablePieceTray({
   const catalog = usePiecePages(source, category, source?.loadPage ? needle : "", expanded && browseSheets);
   const { result } = catalog;
   const renderCustom = renderCategory ?? source?.renderCategory;
-  const matches = ({ label, owner, category: subtype }: TablePiece) => (subtype ?? "characters") === category &&
+  const matches = ({ label, owner, category: subtype }: TablePiece) => (!source || (subtype ?? "characters") === category) &&
     (!needle || fold(label).includes(needle) || fold(owner ?? "").includes(needle));
   const presentIds = new Set(present.map(({ id }) => id));
   const groupMap = new Map<string, { label: string; code?: string; pieces: TablePiece[] }>();
@@ -255,7 +255,7 @@ export function TablePieceTray({
               Posiciona a ficha no mapa sem vincular um cavaleiro ou alterar suas regras.
             </p>}
           </div>}
-          {!browseSheets && !renderCustom && category !== "mounts" &&
+          {!browseSheets && !renderCustom && category !== "mounts" && !placed.length &&
             <p className="px-1 py-1 text-xs">Nenhuma peça disponível nesta categoria.</p>}
           {browseSheets && <div id="table-pieces-sheets" aria-label="Disponíveis" className="space-y-2">
             <Input aria-label="Buscar peças" placeholder="Buscar ficha ou conta" value={query} maxLength={80}
