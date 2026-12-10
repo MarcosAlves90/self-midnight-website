@@ -287,18 +287,24 @@ export function usePowerBuilder(editingPower?: Power) {
   const swapAlternativeWithPrimary = useCallback(
     (id: string) => {
       const target = alternatives.find((alt) => alt.id === id);
-      if (!target) return;
+      if (!target || target.modifiers.some(isRemovableModifier)) return;
 
       const previousPrimary = {
         name: primaryArrangementName,
         effects: selectedEffects,
-        modifiers: selectedModifierInstances,
+        modifiers: selectedModifierInstances.filter(
+          (entry) => !isRemovableModifier(entry),
+        ),
         effectOptions,
         rank,
       };
 
       setSelectedEffects(target.effects || []);
-      setSelectedModifierInstances(target.modifiers || []);
+      // Removable describes the entire device, not the promoted member.
+      setSelectedModifierInstances([
+        ...selectedModifierInstances.filter(isRemovableModifier),
+        ...target.modifiers,
+      ]);
       setEffectOptions(target.effectOptions || {});
       setRank(target.rank || 1);
       setPrimaryArrangementName(target.name || "");

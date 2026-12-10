@@ -9,6 +9,7 @@ import type {
   Power,
 } from "./types";
 import {
+  calculateArrayMemberBudget,
   calculatePowerCostDomain,
   calculatePowerTotalCostDomain,
 } from "./power-cost";
@@ -211,7 +212,7 @@ describe("Removable power point pricing", () => {
     ).toBe(3);
   });
 
-  it("preserves both alternate-array fees and the standalone-only Removable discount", () => {
+  it("counts every array fee before applying the flaw once", () => {
     const base: Power = {
       id: "primary",
       name: "Primary",
@@ -232,14 +233,65 @@ describe("Removable power point pricing", () => {
     expect(calculatePowerTotalCostDomain(base)).toBe(4);
     expect(
       calculatePowerTotalCostDomain({ ...base, alternatives: [member] }),
-    ).toBe(8);
+    ).toBe(6);
     expect(
       calculatePowerTotalCostDomain({
         ...base,
         modifiers: [...base.modifiers, dynamic],
         alternatives: [member],
       }),
-    ).toBe(9);
+    ).toBe(7);
+  });
+
+  it.each([
+    ["normal", false, 16],
+    ["easy", false, 11],
+    ["easy", true, 12],
+  ])(
+    "prices the canonical whole array with mode %s and Indestructible %s",
+    (removableMode, indestructible, cost) => {
+      const base: Power = {
+        id: "base",
+        name: "Utility belt",
+        rank: 20,
+        effects: [first],
+        descriptors: [],
+        modifiers: [makeInstance(removable, { removableMode, indestructible })],
+      };
+      const alternate = { ...base, id: "alt", modifiers: [] };
+      expect(
+        calculatePowerTotalCostDomain({ ...base, alternatives: [alternate] }),
+      ).toBe(cost);
+      expect(
+        calculateArrayMemberBudget(base.effects, base.modifiers, {}, 20),
+      ).toBe(20);
+    },
+  );
+
+  it("does not apply a member flaw or expand a targeted legacy flaw to the whole array", () => {
+    const flaw = makeInstance(removable);
+    const base: Power = {
+      id: "base",
+      name: "Base",
+      rank: 6,
+      effects: [first],
+      modifiers: [],
+      descriptors: [],
+    };
+    const alt = { ...base, id: "alt", modifiers: [flaw] };
+    for (const modifiers of [
+      [],
+      [{ ...flaw, appliesTo: [first.id] }],
+      [flaw, flaw],
+    ]) {
+      expect(
+        calculatePowerTotalCostDomain({
+          ...base,
+          modifiers,
+          alternatives: [alt],
+        }),
+      ).toBe(7);
+    }
   });
 
   it("supports only unambiguous legacy target scope, no guessed discount or duplicates", () => {

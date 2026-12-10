@@ -1,7 +1,12 @@
 import {
   AFLICAO_GRAU_1_CONDICOES, AFLICAO_GRAU_2_CONDICOES, AFLICAO_GRAU_3_CONDICOES,
 } from "@/lib/powers/effect-constants";
-import { calculatePowerCostDomain } from "./power-cost";
+import {
+  calculatePowerCostDomain,
+  calculatePowerTotalCostDomain,
+  getWholePowerRemovable,
+  isRemovableModifier,
+} from "./power-cost";
 import { getPowerEffectProfile } from "./power-effect-profile";
 import type { Power } from "./types";
 
@@ -300,7 +305,11 @@ export function reviewStaticDamageArray(power: Power): StaticArrayReview {
     }
   }
 
-  const profiles = members.map(reviewStaticArrayMember);
+  const removable = getWholePowerRemovable(power.effects, power.modifiers, true);
+  const pricedPrimary = removable
+    ? { ...power, modifiers: power.modifiers.filter((entry) => !isRemovableModifier(entry)) }
+    : power;
+  const profiles = [pricedPrimary, ...power.alternatives].map(reviewStaticArrayMember);
   if (profiles.some((profile) => profile === undefined)) {
     return {
       status: "not-evaluable",
@@ -326,7 +335,7 @@ export function reviewStaticDamageArray(power: Power): StaticArrayReview {
   return {
     status: "eligible",
     primaryBudget: primary.cost,
-    constructionCost,
+    constructionCost: removable ? calculatePowerTotalCostDomain(power) : constructionCost,
     members: [primary, ...alternatives],
   };
 }

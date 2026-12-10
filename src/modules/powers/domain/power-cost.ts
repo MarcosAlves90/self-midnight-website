@@ -12,35 +12,51 @@ export const REMOVABLE_MODIFIER_ID = "removivel";
 export const isRemovableModifier = (instance: ModifierInstance): boolean =>
   instance.modifierId === REMOVABLE_MODIFIER_ID;
 
-export const hasSupportedRemovableScope = (
+const hasSupportedRemovableScope = (
   effects: Effect[],
   instance: ModifierInstance,
+  isArray = false,
 ): boolean => {
   const targets = instance.appliesTo ?? instance.modifier.appliesTo;
   if (targets === undefined || targets.length === 0) return true;
   // Compatible with legacy entries selected from the only effect's card.
   return (
-    effects.length === 1 && targets.length === 1 && targets[0] === effects[0].id
+    !isArray &&
+    effects.length === 1 &&
+    targets.length === 1 &&
+    targets[0] === effects[0].id
   );
 };
 
-export const calculateRemovableDiscount = (
-  gross: number,
-  modifier: ModifierInstance,
-): number => {
-  if (!Number.isSafeInteger(gross) || gross < 1) return 0;
-  const mode = modifier.options?.removableMode;
-  const indestructible = modifier.options?.indestructible;
+export function getWholePowerRemovable(
+  effects: Effect[],
+  modifiers: ModifierInstance[],
+  isArray = false,
+): ModifierInstance | undefined {
+  const entries = modifiers.filter(isRemovableModifier);
+  if (entries.length !== 1) return;
+  const [entry] = entries;
+  const { removableMode, indestructible } = entry.options ?? {};
   if (
-    (mode !== undefined && mode !== "normal" && mode !== "easy") ||
-    (indestructible !== undefined && typeof indestructible !== "boolean")
+    hasSupportedRemovableScope(effects, entry, isArray) &&
+    (removableMode === undefined ||
+      removableMode === "normal" ||
+      removableMode === "easy") &&
+    (indestructible === undefined || typeof indestructible === "boolean")
   )
-    return 0;
+    return entry;
+}
+
+const applyRemovableDiscount = (
+  gross: number,
+  entry?: ModifierInstance,
+): number => {
+  if (!entry || !Number.isSafeInteger(gross) || gross < 1) return gross;
+  const mode = entry.options?.removableMode;
+  const indestructible = entry.options?.indestructible;
   const perBlock = mode === "easy" ? 2 : 1;
-  return Math.max(
-    0,
-    Math.ceil(gross / 5) * perBlock - (indestructible ? 1 : 0),
-  );
+  const discount = Math.ceil(gross / 5) * perBlock - (indestructible ? 1 : 0);
+  return Math.max(1, gross - discount);
 };
 
 export interface ResolvedModifierEffectPricing {
@@ -197,17 +213,33 @@ export const calculatePowerCostDomain = (
     .reduce((sum, cost) => sum + cost, 0);
 
   const gross = Math.max(1, effectsCost + flatModifiersTotal);
-  const removable = selectedModifierInstances.filter(isRemovableModifier);
-  if (
-    !allowRemovable ||
-    removable.length !== 1 ||
-    !hasSupportedRemovableScope(selectedEffects, removable[0])
-  )
-    return gross;
-  return Math.max(1, gross - calculateRemovableDiscount(gross, removable[0]));
+  return allowRemovable
+    ? applyRemovableDiscount(
+        gross,
+        getWholePowerRemovable(selectedEffects, selectedModifierInstances),
+      )
+    : gross;
 };
 
 export const DYNAMIC_ALTERNATE_MODIFIER_ID = "efeito-alternativo-dinamico";
+
+// The slot budget excludes both switch fees and the whole-device discount.
+export function calculateArrayMemberBudget(
+  effects: Effect[],
+  modifiers: ModifierInstance[],
+  effectOptions: Record<string, EffectOptions>,
+  rank: number,
+): number {
+  return calculatePowerCostDomain(
+    effects,
+    modifiers.filter(
+      ({ modifierId }) => modifierId !== DYNAMIC_ALTERNATE_MODIFIER_ID,
+    ),
+    effectOptions,
+    rank,
+    false,
+  );
+}
 
 export function calculateArrayPurchaseCost(
   effects: Effect[],
@@ -216,19 +248,17 @@ export function calculateArrayPurchaseCost(
   rank: number,
   alternatives: readonly Power[] = [],
 ): number {
+  if (alternatives.length === 0) {
+    return calculatePowerCostDomain(effects, modifiers, effectOptions, rank);
+  }
   const baseDynamic = modifiers.some(
     (modifier) => modifier.modifierId === DYNAMIC_ALTERNATE_MODIFIER_ID,
   );
-  const baseCost = calculatePowerCostDomain(
+  const baseCost = calculateArrayMemberBudget(
     effects,
-    alternatives.length
-      ? modifiers.filter(
-          (modifier) => modifier.modifierId !== DYNAMIC_ALTERNATE_MODIFIER_ID,
-        )
-      : modifiers,
+    modifiers,
     effectOptions,
     rank,
-    alternatives.length === 0,
   );
   const alternativeCost = alternatives.reduce(
     (total, alternate) =>
@@ -240,9 +270,13 @@ export function calculateArrayPurchaseCost(
         : 1),
     0,
   );
-  return (
-    baseCost + alternativeCost + (alternatives.length && baseDynamic ? 1 : 0)
-  );
+  const gross = baseCost + alternativeCost + (baseDynamic ? 1 : 0);
+  return baseCost > 0
+    ? applyRemovableDiscount(
+        gross,
+        getWholePowerRemovable(effects, modifiers, true),
+      )
+    : gross;
 }
 
 export const calculatePowerTotalCostDomain = (power: Power): number =>

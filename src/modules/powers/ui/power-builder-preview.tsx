@@ -7,6 +7,9 @@ import { PowerCard } from "./power-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
+  calculateArrayMemberBudget,
+  calculatePowerTotalCostDomain,
+  DYNAMIC_ALTERNATE_MODIFIER_ID,
   doesModifierApplyToEffectDomain,
   getPowerModifierCostPerRankDomain,
   isRemovableModifier,
@@ -111,10 +114,16 @@ export const PowerBuilderPreview = memo(
       ],
     );
 
+    const isArray = Boolean(power.alternatives?.length);
     const flatCost = useMemo(
       () =>
         selectedModifierInstances
-          .filter((instance) => !isRemovableModifier(instance))
+          .filter(
+            (instance) =>
+              !isRemovableModifier(instance) &&
+              (!isArray ||
+                instance.modifierId !== DYNAMIC_ALTERNATE_MODIFIER_ID),
+          )
           .flatMap((m) => {
             const effect = selectedEffects.find(
               (candidate) =>
@@ -131,8 +140,29 @@ export const PowerBuilderPreview = memo(
             ];
           })
           .reduce((acc, cost) => acc + cost, 0),
-      [power.effectOptions, selectedEffects, selectedModifierInstances],
+      [
+        power.effectOptions,
+        selectedEffects,
+        selectedModifierInstances,
+        isArray,
+      ],
     );
+
+    const totalCost = calculateCost();
+    const grossCost = calculatePowerTotalCostDomain({
+      ...power,
+      modifiers: power.modifiers.filter((entry) => !isRemovableModifier(entry)),
+    });
+    const removableDiscount = grossCost - totalCost;
+    const arrayFees = isArray
+      ? grossCost -
+        calculateArrayMemberBudget(
+          power.effects,
+          power.modifiers,
+          power.effectOptions ?? {},
+          power.rank,
+        )
+      : 0;
 
     return (
       <div className={cn("min-w-0 space-y-3", className)}>
@@ -166,9 +196,21 @@ export const PowerBuilderPreview = memo(
                   </div>
                 </>
               )}
+              {arrayFees > 0 && (
+                <div className="flex justify-between gap-2">
+                  <dt>Taxas do arranjo</dt>
+                  <dd className="shrink-0">+{arrayFees} PP</dd>
+                </div>
+              )}
+              {removableDiscount > 0 && (
+                <div className="flex justify-between gap-2">
+                  <dt>Desconto por removibilidade</dt>
+                  <dd className="shrink-0">−{removableDiscount} PP</dd>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2 border-t pt-2 font-semibold">
                 <dt>Total final</dt>
-                <dd className="shrink-0 text-primary">{calculateCost()} PP</dd>
+                <dd className="shrink-0 text-primary">{totalCost} PP</dd>
               </div>
             </dl>
           </CardContent>

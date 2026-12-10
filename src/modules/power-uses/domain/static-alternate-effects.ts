@@ -4,7 +4,7 @@ import { hasSuppressedArray } from "./nullify-suppression-ledger";
 import type { CharacterDocument } from "@/lib/types/character";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
-import { DYNAMIC_ALTERNATE_MODIFIER_ID } from "@/modules/powers/domain/power-cost";
+import { DYNAMIC_ALTERNATE_MODIFIER_ID, isRemovableModifier } from "@/modules/powers/domain/power-cost";
 import { reviewStaticDamageArray, selectVerifiedStaticPreview, type StaticArrayReview } from "@/modules/powers/domain/static-array-readiness";
 import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
 import type { Power } from "@/modules/powers/domain/types";
@@ -149,7 +149,7 @@ export function projectStaticArrayPowers<T extends Pick<CharacterDocument, "powe
       if (!selectVerifiedStaticPreview(review, selectedId)) return [];
       const selected = [power, ...(power.alternatives ?? [])].find((entry) => entry.id === selectedId);
       if (!selected) return [];
-      const projected = { ...selected };
+      const projected = { ...selected, modifiers: selected.modifiers.filter((entry) => !isRemovableModifier(entry)) };
       delete projected.alternatives;
       delete projected.primaryArrangementName;
       return [projected];

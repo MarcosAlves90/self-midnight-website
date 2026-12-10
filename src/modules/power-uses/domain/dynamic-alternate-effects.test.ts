@@ -76,6 +76,32 @@ const initial = {
 };
 
 describe("Dynamic Alternate Effects", () => {
+  it("does not reduce the usable pool of a Removable dynamic device", () => {
+    const removable = {
+      ...dynamic,
+      id: "removable",
+      modifierId: "removivel",
+      modifier: { ...dynamic.modifier, id: "removivel", type: "falha" as const, costPerRank: -1 },
+      options: { removableMode: "easy" },
+    };
+    const device = { ...base, modifiers: [...base.modifiers, removable] };
+    expect(calculatePowerTotalCostDomain(device)).toBe(8);
+    expect(listDynamicArrays(initial, session, "hero", [device])[0]).toMatchObject({ pool: 10, spent: 10 });
+    const result = allocateDynamicArray(initial, session, "hero", [device], input(entry("base", 4), entry("alt", 3)));
+    expect(result.dynamicArrayHistory).toMatchObject([{ points: 10 }]);
+    expect(projectDynamicPowers(initial, "hero", { powers: [device], assets: [] }).powers[0]).toMatchObject({ id: "base", modifiers: [] });
+    expect(projectDynamicPowers(result, "hero", { powers: [device], assets: [] }).powers.map(({ id }) => id)).toEqual(["base", "alt"]);
+
+    const mixed = {
+      ...device,
+      modifiers: [removable],
+      alternatives: [power("alt", 5, 2), power("second-alt", 10, 1)],
+    };
+    expect(listDynamicArrays(initial, session, "hero", [mixed])[0]).toMatchObject({
+      pool: 10, activeStaticMemberId: "base", entries: [],
+    });
+    expect(projectDynamicPowers(initial, "hero", { powers: [mixed], assets: [] }).powers[0]).toMatchObject({ id: "base", modifiers: [] });
+  });
   it("prices 1 PP for a dynamic base and 2 total for a dynamic alternative, outside the shared pool", () => {
     expect(calculatePowerTotalCostDomain(base)).toBe(14);
     expect(

@@ -257,3 +257,82 @@ it("links a ranged specialty through the real editor and preserves it on save", 
     "solar",
   );
 });
+
+it("requires explicit removal before promoting a variation with an imported Removable flaw", async () => {
+  const base: Power = {
+    id: "device",
+    name: "Cinto",
+    rank: 6,
+    descriptors: [],
+    modifiers: [],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        description: "",
+        baseCost: 1,
+        category: "ataque",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
+  };
+  const removable = {
+    id: "imported-flaw",
+    modifierId: "removivel",
+    modifier: {
+      id: "removivel",
+      name: "Removível",
+      description: "",
+      type: "falha" as const,
+      costPerRank: -1,
+      isFlat: true,
+    },
+  };
+  const alternate = {
+    ...base,
+    id: "alt",
+    name: "Variação",
+    rank: 8,
+    modifiers: [removable],
+  };
+  const save = vi.fn();
+  render(
+    <PowerBuilderModal
+      editingPower={{ ...base, alternatives: [alternate] }}
+      onClose={() => {}}
+      onSave={save}
+    />,
+  );
+  const editor = within(screen.getByRole("dialog", { name: "Editar poder" }));
+  fireEvent.click(editor.getByRole("button", { name: "Variações" }));
+  const promote = editor.getByRole<HTMLButtonElement>("button", {
+    name: "Tornar Principal",
+  });
+  expect(promote.disabled).toBe(true);
+  fireEvent.click(
+    editor.getByRole("button", { name: "Remover falha da variação" }),
+  );
+  expect(promote.disabled).toBe(false);
+  fireEvent.click(promote);
+  fireEvent.click(editor.getByRole("button", { name: /Efeitos/ }));
+  fireEvent.change(editor.getByLabelText("Removibilidade do conjunto"), {
+    target: { value: "normal" },
+  });
+  expect(
+    editor.getByText("Taxas do arranjo").closest("div")?.textContent,
+  ).toContain("+1 PP");
+  expect(
+    editor.getByText("Desconto por removibilidade").closest("div")?.textContent,
+  ).toContain("−2 PP");
+  fireEvent.click(editor.getByRole("button", { name: "Salvar poder" }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][0]).toMatchObject({
+    rank: 8,
+    modifiers: [
+      { modifierId: "removivel", options: { removableMode: "normal" } },
+    ],
+    alternatives: [{ rank: 6, modifiers: [] }],
+  });
+});
