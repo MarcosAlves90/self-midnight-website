@@ -1,11 +1,19 @@
 # Contributing
 
-Prose in the public-facing docs — **README.md**, **CHANGELOG.md**, **.github/ISSUE_TEMPLATE/standard.md**, and this file — must be written in English.
+Prose in the public-facing docs — **README.md**, **CHANGELOG.md**, **.github/ISSUE_TEMPLATE/standard.yml**, and this file — must be written in English.
 
 This rule applies only to those four files. It does **not** apply to:
 
 - `.polis/`
 - Internal development documentation
+
+## Issue specifications
+
+Use the **Issue specification** form for every new ticket. Issues opened by
+automation must include the same sections and pass the readiness checklist.
+GitHub checks that the form is filled in; triage checks that the requirements
+and acceptance criteria are specific and testable. Mark an issue as not ready
+while a required decision, dependency, or piece of evidence is missing.
 
 ## Visual evidence for pull requests
 

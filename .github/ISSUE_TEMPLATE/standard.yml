@@ -1,0 +1,122 @@
+name: Issue specification
+description: Specify a bug, feature, UX change, or maintenance task before implementation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue should describe one independently verifiable outcome. Split larger work into linked sub-issues and state which one must land first.
+        Complete every required section. If a point genuinely does not apply, explain why in that section. If a decision is unknown, state the question and who can answer it rather than guessing.
+        Do not include credentials, personal data, private logs, or vulnerability details.
+
+  - type: dropdown
+    id: issue-type
+    attributes:
+      label: 1. Issue type
+      options:
+        - Bug
+        - Feature
+        - UX or accessibility change
+        - Documentation
+        - Maintenance or refactor
+    validations:
+      required: true
+
+  - type: input
+    id: area
+    attributes:
+      label: 2. Affected area and entry point
+      description: Name the feature, page, route, or component and where the affected user enters the flow.
+      placeholder: "Tables → Map → Cursor; tablet and desktop"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 3. Problem, impact, and priority
+      description: Who is affected, what outcome is blocked, how often, what workaround exists, and why this matters now? Separate confirmed facts from assumptions.
+    validations:
+      required: true
+
+  - type: textarea
+    id: current
+    attributes:
+      label: 4. Current behavior and evidence
+      description: For bugs, list prerequisites, numbered reproduction steps, actual result, environment and version. For changes, describe the existing flow and where it falls short. Link sanitized screenshots, recordings, logs, or a baseline when available; otherwise state what you could verify.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: 5. Scope, non-goals, and dependencies
+      description: List what changes, what must stay unchanged, linked parent or sub-issues, dependency order, and any blocking decisions. Explain any exclusions instead of leaving them implicit.
+      placeholder: |
+        In scope:
+        Out of scope / must remain unchanged:
+        Dependencies, links, and open decisions:
+    validations:
+      required: true
+
+  - type: textarea
+    id: requirements
+    attributes:
+      label: 6. Functional requirements
+      description: Number requirements as R1, R2, and so on. Write one observable behavior per requirement, naming the actor, trigger, and result. Cover the normal flow and what the user sees when something goes wrong.
+      placeholder: |
+        R1. The GM can select a visible drawing with the cursor.
+        R2. Dragging the canvas background moves the camera without editing artwork.
+    validations:
+      required: true
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 7. Rules, permissions, and quality constraints
+      description: Identify rules or source references, affected roles and forbidden actions, data and compatibility, and measurable quality constraints. For UI changes, cover keyboard, touch, feedback, and applicable viewports. Explain which aspects do not apply.
+      placeholder: |
+        Game rules or source:
+        Roles and permissions:
+        Data, compatibility, or migration:
+        Accessibility, responsive behavior, or performance:
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 8. Acceptance criteria
+      description: Number criteria as AC1, AC2, and so on and map each to a requirement. Use Given / When / Then or an equivalent pass/fail statement. Verify every requirement. Include denied actions and unchanged behavior where relevant.
+      placeholder: |
+        AC1 (R1). Given a visible drawing and a GM, when they click it with Cursor active, then its edit controls appear.
+        AC2 (R2). Given an empty map area, when it is dragged, then only the camera position changes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: test-plan
+    attributes:
+      label: 9. Test plan and completion evidence
+      description: For each acceptance criterion, specify setup, test, and expected result. Include negative, edge, and regression tests. Name the browsers, viewport sizes, test accounts, and screenshots or recordings needed when applicable. Label evidence that is still planned.
+    validations:
+      required: true
+
+  - type: textarea
+    id: delivery
+    attributes:
+      label: 10. Release, risk, and rollback
+      description: State what needs deploying or migrating, likely failure modes, how to verify after release, and how to revert safely. If there is no runtime or release impact, say why.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: readiness
+    attributes:
+      label: 11. Readiness checklist
+      options:
+        - label: I searched for duplicates and linked related issues or explained that none were found.
+          required: true
+        - label: Every functional requirement has a testable acceptance criterion and a planned validation.
+          required: true
+        - label: I separated confirmed details from assumptions, explained exclusions, and called out any unresolved decision.
+          required: true

@@ -30,7 +30,8 @@
 .github/*
 !/.github/ISSUE_TEMPLATE/
 .github/ISSUE_TEMPLATE/*
-!/.github/ISSUE_TEMPLATE/standard.md
+!/.github/ISSUE_TEMPLATE/standard.yml
+!/.github/ISSUE_TEMPLATE/config.yml
 !/.github/workflows/
 AGENTS.md
 set-admin.ts
