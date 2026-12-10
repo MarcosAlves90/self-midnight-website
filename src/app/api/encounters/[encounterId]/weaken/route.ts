@@ -249,6 +249,7 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     "attackTradeoff",
     "attackTradeoffVersion",
     "minionRoutineVersion",
+    "expectedVersion",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Enfraquecer contém campos não permitidos");
@@ -266,6 +267,10 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
       "A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5",
     );
   }
+  const version = input.expectedVersion;
+  if (version !== undefined && (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1)) {
+    throw new Error("Versão da mesa inválida.");
+  }
   const routineVersion = input.minionRoutineVersion;
   if (routineVersion !== undefined && (typeof routineVersion !== "number" ||
       !Number.isSafeInteger(routineVersion) || routineVersion < 1 ||
@@ -273,6 +278,7 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     throw new Error("A solicitação de ataque de rotina é inválida.");
   return {
     ...readAttackTradeoffSubmission(input),
+    ...(version === undefined ? {} : { expectedVersion: version }),
     ...(routineVersion === undefined ? {} : { minionRoutineVersion: routineVersion }),
     powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
@@ -503,6 +509,9 @@ export async function POST(
         "weaken",
       );
       assertActionContext(current, user.uid);
+      if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+        throw new EncounterWeakenHttpError(409, "A mesa mudou. Abra o menu do alvo de novo.");
+      }
       assertEncounterMutationAllowed(current.state);
 
       const actorId = getActiveEncounterParticipantIdForUser(

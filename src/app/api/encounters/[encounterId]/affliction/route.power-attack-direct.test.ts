@@ -512,3 +512,19 @@ it("does not draw or write when a positioned target is behind a private barrier"
   expect(die).not.toHaveBeenCalled();
   expect(transaction.update).not.toHaveBeenCalled();
 });
+
+
+it("requires a current table version for a versioned map attack before rolling or writing", async () => {
+  const { transaction } = fixture();
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.55);
+  for (const expectedVersion of [0, 1.5, "1", null]) {
+    expect((await execute({ ...payload, expectedVersion })).status).toBe(400);
+  }
+  expect((await execute({ ...payload, expectedVersion: 2 })).status).toBe(409);
+  expect(random).not.toHaveBeenCalled();
+  expect(transaction.update).not.toHaveBeenCalled();
+  const response = await execute({ ...payload, expectedVersion: 1 });
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect((await response.json()).summary).toMatchObject({targetId: payload.targetId});
+  expect(transaction.update).toHaveBeenCalledTimes(1);
+});

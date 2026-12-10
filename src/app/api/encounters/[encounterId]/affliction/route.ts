@@ -385,6 +385,7 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     "attackTradeoff",
     "attackTradeoffVersion",
     "minionRoutineVersion",
+    "expectedVersion",
     "mountedVehicleAssetId",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -407,6 +408,10 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     throw new Error("O valor de Ataque Poderoso é inválido");
   }
   if (input.attackTradeoff !== undefined && input.mountedVehicleAssetId !== undefined) throw new Error("Manobra não disponível no ataque montado.");
+  const version = input.expectedVersion;
+  if (version !== undefined && (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1)) {
+    throw new Error("Versão da mesa inválida.");
+  }
   const routineVersion = input.minionRoutineVersion;
   if (routineVersion !== undefined && (typeof routineVersion !== "number" ||
       !Number.isSafeInteger(routineVersion) || routineVersion < 1 ||
@@ -414,6 +419,7 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     throw new Error("A solicitação de ataque de rotina é inválida.");
   return {
     ...readAttackTradeoffSubmission(input),
+    ...(version === undefined ? {} : { expectedVersion: version }),
     ...(routineVersion === undefined ? {} : { minionRoutineVersion: routineVersion }),
     powerId: requiredText(input.powerId, "O poder da Aflição é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito da Aflição é obrigatório"),
@@ -707,6 +713,9 @@ export async function POST(
         "affliction",
       );
       assertActionContext(current, user.uid);
+      if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+        throw new EncounterAfflictionHttpError(409, "A mesa mudou. Abra o menu do alvo de novo.");
+      }
       assertEncounterMutationAllowed(current.state);
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
