@@ -1,4 +1,4 @@
-import { planStableTraitSources } from "./execute-enhanced-trait";
+import { planStableTraitSources, pruneUnstableTraitSources } from "./execute-enhanced-trait";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
@@ -47,7 +47,7 @@ export function executePersonalSize(
   if (operation === "end") {
     if (!saved || saved.powerId !== powerId) throw new Error("O efeito de tamanho não está ativo.");
     const spent = consumeEncounterAction(encounter, participantId, "free", current, undefined, "physical");
-    return { encounter: spent.encounter, session: setPersonalSizeSnapshot(current, participantId, undefined) };
+    return { encounter: spent.encounter, session: pruneUnstableTraitSources(encounter, setPersonalSizeSnapshot(current, participantId, undefined), participantId, character) };
   }
 
   const listed = character.powers.filter(({ id }) => id === powerId);

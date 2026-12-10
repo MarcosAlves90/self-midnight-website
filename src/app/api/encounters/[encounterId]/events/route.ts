@@ -18,7 +18,7 @@ import { executeLuckBestow } from "@/modules/encounter-session-state/application
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
-import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
+import { reconcileLoadedTraitSources, reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
@@ -171,6 +171,37 @@ function createEncounterScheduledRoller(seed: number, check: string) {
 function createEncounterInitiativeRoller(seed: number) {
   let index = 0;
   return () => (hashText(`${seed}:${index++}`) % 20) + 1;
+}
+
+/** Firestore snapshots alone cannot validate other players' private sheets.
+ * Rehydrate the active sources server-side and return only the visible encounter.
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ encounterId: string }> }) {
+  const user = await verifyRequest(request);
+  if (!user) return NextResponse.json({ message: "Usuário não autenticado" }, { status: 401 });
+  const { encounterId } = await params;
+  const db = getAdminDb();
+  const document = await db.runTransaction(async (transaction) => {
+    await assertAccountNotUnderErasure(db, user.uid, transaction);
+    const snap = await transaction.get(db.collection("encounters").doc(encounterId));
+    if (!snap.exists) return null;
+    const current = mapStoredEncounter(snap.id, snap.data() ?? {});
+    if (!canManageEncounter(current, user.uid, user.isAdministrator) &&
+        !current.participantUserIds.includes(user.uid)) return null;
+    const session = current.session && await reconcileLoadedTraitSources(current.state, current.session, async (id) => {
+      const actor = current.state.participants[id];
+      if (!actor?.characterId) return null;
+      const owner = getEncounterParticipantUserId(actor);
+      if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
+      const sheet = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(actor.characterId));
+      return sheet.exists ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : null;
+    });
+    return { ...current, session };
+  });
+  if (!document) return NextResponse.json({ message: "Encontro não encontrado" }, { status: 404 });
+  return NextResponse.json({ encounter: serializeEncounter(document) }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 export async function POST(
@@ -1793,8 +1824,17 @@ export async function POST(
       const reconciledObjects = objectSession === undefined
         ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
       const objectState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
-      const settled = reconciledObjects
-        ? await settleHostedImmortality(db, transaction, current, objectState, reconciledObjects.session)
+      const settledTraits = reconciledObjects && await reconcileLoadedTraitSources(objectState, reconciledObjects.session, async (id) => {
+        const actor = objectState.participants[id];
+        if (!actor?.characterId) return null;
+        const owner = getEncounterParticipantUserId(actor);
+        if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
+        const ref = db.collection("users").doc(owner).collection("characters").doc(actor.characterId);
+        const sheet = await transaction.get(ref);
+        return sheet.exists ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : null;
+      });
+      const settled = settledTraits
+        ? await settleHostedImmortality(db, transaction, current, objectState, settledTraits)
         : undefined;
       const nextState = settled?.encounter ?? objectState;
       const sessionPatch = settled && settled.session !== objectSession ? { session: settled.session } : {};

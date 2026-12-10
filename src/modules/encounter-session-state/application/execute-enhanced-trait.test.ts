@@ -1,3 +1,5 @@
+import { advanceEncounterTurn } from "../domain/advance-encounter-turn";
+import { reconcileLoadedTraitSources, rehydrateEnhancedTraits } from "./reconcile-sustained-personal-effects";
 import { listPersonalPowerOptions } from "./personal-power-options";
 import { executeCharacterDamageAttack } from "./execute-character-damage-attack";
 import { activateProjectedDexterity, enhancedAttackCapFixture } from "./enhanced-attack-cap.fixture";
@@ -166,7 +168,7 @@ it("checks defensive PL against the combined signed offsets, not their individua
 });
 
 
-it("does not let another trait borrow a reduction that can expire independently", () => {
+it("does not let another trait borrow a reduction that can expire independently", async () => {
   const { encounter, actor, session } = disarmFixture();
   const losing = {
     ...source("strength", "PRE", 1),
@@ -205,6 +207,18 @@ it("does not let another trait borrow a reduction that can expire independently"
     ...sources,
     { powerId: "parry", kind: "defense", pointsPerRank: 1, maintainedRound: 1, additions: [{ traitId: "APARAR", rank: 2 }] },
   ]);
+  const loaded = JSON.parse(JSON.stringify(setEnhancedTraitSources(stale, "actor",
+    stale.participants.actor.activeEnhancedTraits!.map((entry) =>
+      entry.powerId === "strength" ? entry : { ...entry, maintainedRound: 2 })))) as typeof stale;
+  const roundTwo = { ...stable.encounter, round: 2 };
+  const synced = rehydrateEnhancedTraits(roundTwo, loaded, () => character);
+  expect(getEnhancedTraitRank(synced, "actor", "defense", "APARAR")).toBe(0);
+  const advanced = advanceEncounterTurn(roundTwo, loaded);
+  expect(getEnhancedTraitRank(advanced.session, "actor", "ability", "VIG")).toBe(0);
+  const persisted = await reconcileLoadedTraitSources(advanced.encounter, advanced.session,
+    async (id) => id === "actor" ? character : null);
+  expect(getEnhancedTraitRank(persisted, "actor", "defense", "APARAR")).toBe(0);
+  expect(getEnhancedTraitRank(persisted, "actor", "ability", "INT")).toBe(1);
   const recovered = executeEnhancedTrait(stable.encounter, stale, 4, { ...activate, operation: "end" }, character);
   expect(getEnhancedTraitRank(recovered.session, "actor", "ability", "VIG")).toBe(0);
   expect(getEnhancedTraitRank(recovered.session, "actor", "defense", "APARAR")).toBe(0);
@@ -227,4 +241,29 @@ it("allows a linked reduction alongside an independently legal size effect", () 
   expect(getEnhancedTraitRank(result.session, "actor", "ability", "PRE")).toBe(1);
   expect(getEnhancedTraitRank(result.session, "actor", "defense", "VONTADE")).toBe(-1);
   expect(result.session.participants.actor.activePersonalSize?.powerId).toBe("size");
+});
+
+it.each(["strength", "will"])("allows two independent atomic linked sources and ends %s first", (first) => {
+  const { encounter, actor, session } = disarmFixture();
+  const form = (id: string, traitId: string, reducedId: string) => ({
+    ...source(id, traitId, 2),
+    effectOptions: { [effectId]: { rank: 2, enhancedTraitRows: [
+      { traitId, rank: 2, reductions: [{ traitId: reducedId, rank: 2 }] },
+    ] } },
+  });
+  const sheet = {
+    ...actor, status: { ...actor.status, powerLevel: 5 },
+    attributes: actor.attributes.map((a) => ({ ...a, value:
+      a.id === "VIG" || a.id === "PRO" ? 5 : a.id === "LUT" || a.id === "AGI" ? 3 : 0 })),
+    defenses: {}, skills: [], assets: [], advantages: [],
+    powers: [form("strength", "FORTITUDE", "PRO"), form("will", "VONTADE", "VIG")],
+  };
+  const a = executeEnhancedTrait(encounter, session, 4, activate, sheet);
+  const b = executeEnhancedTrait(a.encounter, a.session, 4, { ...activate, powerId: "will" }, sheet);
+  expect(b.session.participants.actor.activeEnhancedTraits?.map(({ powerId }) => powerId)).toEqual(["strength", "will"]);
+  const ended = executeEnhancedTrait(b.encounter, b.session, 4, { ...activate, powerId: first, operation: "end" }, sheet);
+  const second = first === "will" ? "strength" : "will";
+  expect(ended.session.participants.actor.activeEnhancedTraits?.map(({ powerId }) => powerId)).toEqual([second]);
+  const empty = executeEnhancedTrait(ended.encounter, ended.session, 4, { ...activate, powerId: second, operation: "end" }, sheet);
+  expect(empty.session.participants.actor.activeEnhancedTraits).toBeUndefined();
 });
