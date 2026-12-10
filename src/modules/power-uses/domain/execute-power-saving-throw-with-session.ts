@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import type { D20Roller } from "../../check-resolution";
 import {
   type EncounterEvent,
@@ -73,7 +74,7 @@ export function executePowerSavingThrowWithSession(
     session,
     request.targetId,
     "salvamento",
-    request.power.descriptors,
+    getEffectDescriptors(request.power, request.rule.effectId),
   );
   const characterModifiers =
     request.targetCharacter === undefined
@@ -167,7 +168,7 @@ export function executePowerSavingThrowWithSessionOutcome(
     session,
     request.targetId,
     "salvamento",
-    request.power.descriptors,
+    getEffectDescriptors(request.power, request.rule.effectId),
   );
   const characterModifier = createCharacterSavingThrowModifier({
     character: request.targetCharacter,

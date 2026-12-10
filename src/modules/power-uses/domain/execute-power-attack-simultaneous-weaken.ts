@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   resolveSavingThrow,
@@ -290,7 +291,7 @@ export function executePowerAttackWithSimultaneousWeaken(
     session,
     request.use.targetId,
     "salvamento",
-    request.use.power.descriptors,
+    getEffectDescriptors(request.use.power, request.use.rule.effectId),
   );
   const effectiveRank = getWeakenEffectiveRank(
     request.use.power,
@@ -361,7 +362,7 @@ export function executePowerAttackWithSimultaneousWeaken(
       source:
         current?.source ?? `power:${attack.powerId}:effect:${attack.effectId}`,
       descriptors: current?.descriptors ?? [
-        ...attack.request.power.descriptors,
+        ...getEffectDescriptors(attack.request.power, attack.request.rule.effectId),
       ],
       ...(current?.incurable ||
       hasPowerModifier(

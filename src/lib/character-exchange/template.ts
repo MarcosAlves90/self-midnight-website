@@ -217,7 +217,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "3. Para cada personagem, preencha identity. name e heroName são obrigatórios; os demais campos de texto podem ser vazios quando a informação não existir.",
     "4. Preencha attributes usando os IDs oficiais (FOR, VIG, AGI, DES, LUT, INT, PRO e PRE). Informe somente o valor numérico de cada atributo.",
     "5. Preencha skills usando os IDs oficiais. Para uma especialização, use um ID próprio, parentId com o ID da perícia-modelo e specialization com o nome da especialização.",
-    "6. Modele cada poder com um id local único, effects, modifiers, descriptors e rank. Use effectOptions para configurar a graduação ou opções de um efeito.",
+    "6. Modele cada poder com um id local único, effects, modifiers, descriptors e rank. Use effectOptions para graduações e opções, e effectDescriptors para descritores exclusivos de um efeito.",
     "7. Se a ficha tiver bens, use assets. equipment representa equipamento comum e consome o orçamento de ranks da vantagem equipamento × 5; device representa um dispositivo e deve apontar para pelo menos um poder existente em powers por linkedPowerIds.",
     "8. Preencha status, defenses e customDescriptors. Inclua defenses mesmo que todos os valores sejam zero para deixar a intenção explícita.",
     "9. Valide referências: todo folderKey deve existir em folders; todo parentKey deve existir em folders; todo appliesTo e toda chave de effectOptions deve apontar para um efeito do mesmo poder; todo linkedPowerIds deve apontar para um poder do personagem.",
@@ -753,7 +753,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
             required: true,
             example: "5",
           }),
-          descriptors: guideEntry("Descritores temáticos do poder.", {
+          descriptors: guideEntry("Descritores compartilhados do poder ou arranjo. Use effectDescriptors[ID] para descritores exclusivos de um efeito.", {
             type: "array",
             required: true,
             example: '["fogo", "energia"]',

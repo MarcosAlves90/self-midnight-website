@@ -847,3 +847,30 @@ it("retires the one linked Summon without reusing or inventing its NPC sheet on 
   expect(result.encounter.initiativeOrder).toEqual(base.initiativeOrder);
   expect(result.encounter.retiredSceneSummons).toMatchObject([{ token, templateId: "char-helper", canReturn: true }]);
 });
+
+it("matches shared or selected-effect descriptors in options and execution, never a sibling-only descriptor", () => {
+  const actor = character("actor", [
+    nullifyPower({ id: "magic", descriptors: [], effectDescriptors: { nulificar: ["MAGIA"] } }),
+    nullifyPower({ id: "fire", descriptors: [], effectDescriptors: { nulificar: ["Fogo"] } }),
+    nullifyPower({ id: "ice", descriptors: [], effectDescriptors: { nulificar: ["Gelo"] } }),
+  ]);
+  const target = character("target", [targetPower({
+    descriptors: ["Magia"],
+    effects: [effect("protecao", "Barreira ígnea"), effect("imunidade", "Barreira de gelo")],
+    effectDescriptors: { protecao: ["Fogo", "mágia"], imunidade: ["Gelo"] },
+  })]);
+  const options = listCharacterNullifyOptions(actor, [{ participantId: "target", label: "Target", character: target }]);
+  expect(options.targets[0].effects).toEqual([
+    expect.objectContaining({ effectId: "protecao", descriptors: ["Magia", "Fogo"], compatiblePowerIds: ["magic", "fire"] }),
+    expect.objectContaining({ effectId: "imunidade", descriptors: ["Magia", "Gelo"], compatiblePowerIds: ["magic", "ice"] }),
+  ]);
+  const wrongRoll = vi.fn();
+  expect(() => executeCharacterNullify(startedEncounter(), session(),
+    { ...request(), powerId: "ice", actorCharacter: actor, targetCharacter: target }, wrongRoll)).toThrow(/descriptors do not match/);
+  expect(wrongRoll).not.toHaveBeenCalled();
+  for (const powerId of ["magic", "fire"]) {
+    const result = executeCharacterNullify(startedEncounter(), session(),
+      { ...request(), powerId, actorCharacter: actor, targetCharacter: target }, vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(20).mockReturnValueOnce(1));
+    expect(result.summary.outcome).toBe("nullified");
+  }
+});

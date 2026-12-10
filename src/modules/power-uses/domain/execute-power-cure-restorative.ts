@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import type {
   EncounterActionType,
   EncounterEvent,
@@ -189,7 +190,7 @@ export function executePowerCureRestorative(
   }
   if (
     !matchesRestorativeDescriptors(
-      request.power.descriptors,
+      getEffectDescriptors(request.power, request.rule.effectId),
       weakenedTrait.descriptors,
     )
   ) {

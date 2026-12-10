@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import {
   counteringManifestationRef,
@@ -91,7 +92,7 @@ function eligibleCountering(
       !sourceAction ||
       counter.effectId === "nulificar" ||
       counter.rank < 1 ||
-      counterPower.descriptors.length === 0
+      getEffectDescriptors(counterPower, counter.effectId).length === 0
     ) {
       throw new Error(
         "Use uma contrapartida com ação e descritores compatíveis.",
@@ -107,7 +108,7 @@ function eligibleCountering(
       counterEffect: {
         label: `${counterPower.name} · ${counter.effect.name}`,
         rank: counter.rank,
-        descriptors: [...counterPower.descriptors],
+        descriptors: [...getEffectDescriptors(counterPower, counter.effectId)],
         action: counterAction,
         range: counter.range,
       },
@@ -164,8 +165,8 @@ function eligibleCountering(
   )
     throw new Error("Aflições com agendamento próprio não são compatíveis.");
   if (
-    counterPower.descriptors.length === 0 ||
-    appliedPower.descriptors.length === 0
+    getEffectDescriptors(counterPower, counter.effectId).length === 0 ||
+    getEffectDescriptors(appliedPower, source.effectId).length === 0
   ) {
     throw new Error(
       "Ambos os poderes precisam de descritores para julgamento do GM.",
@@ -192,7 +193,7 @@ function eligibleCountering(
   ): CounteringManifestation => ({
     label: `${power.name} · ${profile.effect.name}`,
     rank: profile.rank,
-    descriptors: [...power.descriptors],
+    descriptors: getEffectDescriptors(power, profile.effectId),
     action,
     range: profile.range,
   });
@@ -262,7 +263,7 @@ export function listCounteringPowers(
         const profile = getPowerEffectProfile(power, effect.id);
         if (
           !Object.hasOwn(supportedActions, profile.action) ||
-          !power.descriptors.length ||
+          !getEffectDescriptors(power, effect.id).length ||
           profile.rank < 1 ||
           (role === "source"
             ? effect.id !== "aflicao"
@@ -275,7 +276,7 @@ export function listCounteringPowers(
             effectId: effect.id,
             label: `${power.name} · ${effect.name}`,
             rank: profile.rank,
-            descriptors: power.descriptors,
+            descriptors: getEffectDescriptors(power, effect.id),
           },
         ];
       } catch {

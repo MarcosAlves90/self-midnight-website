@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { resolveSecondChance } from "@/modules/advantages/domain/second-chance";
 import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
@@ -504,7 +505,7 @@ export function resolvePowerWeakenAfterHit(
     input.encounter !== undefined && input.linkedResistance === undefined &&
       request.use.rule.effectId === "enfraquecer" &&
       allowsEncounterSecondChance(input.encounter, request.use.targetId, request.targetCharacter, {
-        kind: "effect", effectId: "enfraquecer", sourceDescriptors: request.use.power.descriptors,
+        kind: "effect", effectId: "enfraquecer", sourceDescriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId),
       }),
     () => resolveSavingThrow(
       {
@@ -573,7 +574,7 @@ export function resolvePowerWeakenAfterHit(
     points: currentPoints + loss,
     maximum: effectiveRank,
     source,
-    descriptors: [...attack.request.power.descriptors],
+    descriptors: [...getEffectDescriptors(attack.request.power, attack.request.rule.effectId)],
     ...(hasPowerModifier(
       attack.request.power,
       attack.effectId,
@@ -623,7 +624,7 @@ function createWeakenResistanceModifiers(
     session,
     request.use.targetId,
     "salvamento",
-    request.use.power.descriptors,
+    getEffectDescriptors(request.use.power, request.use.rule.effectId),
   );
   const characterModifiers =
     request.targetCharacter === undefined
@@ -998,7 +999,7 @@ export function executeProgressivePowerWeaken(
     session,
     request.targetId,
     "salvamento",
-    request.power.descriptors,
+    getEffectDescriptors(request.power, request.effectId),
   );
   const resistance = resolveSavingThrow(
     {

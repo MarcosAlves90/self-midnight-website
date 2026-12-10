@@ -43,6 +43,7 @@ import {
   isRemovableModifier,
 } from "../domain/power-cost";
 import { filterModifiers } from "@/modules/powers";
+import { uniqueDescriptors } from "../domain/effect-descriptors";
 import { HubEffectItem } from "./components/hub-effect-item";
 import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
 
@@ -67,7 +68,8 @@ interface PowerCompositionHubProps {
   availableExtras: Modifier[];
   availableFlaws: Modifier[];
   selectedDescriptors: string[];
-  onToggleDescriptor: (d: string) => void;
+  onDescriptorsChange: (descriptors: string[]) => void;
+  onUpdateEffectDescriptors: (effectId: string, values: string[]) => void;
   notes: string;
   onNotesChange: (n: string) => void;
   alternatives: Power[];
@@ -99,7 +101,8 @@ export const PowerCompositionHub = memo(
     availableExtras,
     availableFlaws,
     selectedDescriptors,
-    onToggleDescriptor,
+    onDescriptorsChange,
+    onUpdateEffectDescriptors,
     notes,
     onNotesChange,
     alternatives,
@@ -297,7 +300,8 @@ export const PowerCompositionHub = memo(
                 </Card>
                 <HubGlobalConfig
                   selectedDescriptors={selectedDescriptors}
-                  onToggleDescriptor={onToggleDescriptor}
+                  isArray={alternatives.length > 0}
+                  onDescriptorsChange={onDescriptorsChange}
                   notes={notes}
                   onNotesChange={onNotesChange}
                   customDescriptors={customDescriptors}
@@ -350,6 +354,9 @@ export const PowerCompositionHub = memo(
                       <HubEffectItem
                         key={eff.id}
                         effect={eff}
+                        inheritedDescriptors={uniqueDescriptors(selectedDescriptors, previewPower.primaryArrangementDescriptors)}
+                        effectDescriptors={previewPower.effectDescriptors?.[eff.id]}
+                        onEffectDescriptorsChange={(values) => onUpdateEffectDescriptors(eff.id, values)}
                         isExpanded={expandedEffectId === eff.id}
                         onToggle={() =>
                           setExpandedEffectId((prev) =>
@@ -400,6 +407,7 @@ export const PowerCompositionHub = memo(
                       <AlternativeSlotCard
                         key={alt.id}
                         alt={alt}
+                        sharedDescriptors={selectedDescriptors}
                         basePowerLimit={basePowerCost}
                         expandedEffectId={expandedAltEffects[alt.id] || null}
                         onToggleEffect={(effectId) =>
@@ -483,6 +491,7 @@ export const PowerCompositionHub = memo(
 PowerCompositionHub.displayName = "PowerCompositionHub";
 
 interface AlternativeSlotCardProps {
+  sharedDescriptors: string[];
   alt: Power;
   basePowerLimit: number;
   expandedEffectId: string | null;
@@ -496,6 +505,7 @@ interface AlternativeSlotCardProps {
 const AlternativeSlotCard = memo(
   ({
     alt,
+    sharedDescriptors,
     basePowerLimit,
     expandedEffectId,
     onToggleEffect,
@@ -549,9 +559,10 @@ const AlternativeSlotCard = memo(
       (effect: Effect) => {
         onUpdateAlternative(alt.id, {
           effects: alt.effects.filter((e) => e.id !== effect.id),
+          effectDescriptors: Object.fromEntries(Object.entries(alt.effectDescriptors ?? {}).filter(([id]) => id !== effect.id)),
         });
       },
-      [alt.id, alt.effects, onUpdateAlternative],
+      [alt.id, alt.effects, alt.effectDescriptors, onUpdateAlternative],
     );
 
     const handleUpdateEffectOptions = useCallback(
@@ -687,6 +698,11 @@ const AlternativeSlotCard = memo(
               <HubEffectItem
                 key={eff.id}
                 effect={eff}
+                inheritedDescriptors={uniqueDescriptors(sharedDescriptors, alt.descriptors)}
+                effectDescriptors={alt.effectDescriptors?.[eff.id]}
+                onEffectDescriptorsChange={(values) => onUpdateAlternative(alt.id, {
+                  effectDescriptors: { ...(alt.effectDescriptors ?? {}), [eff.id]: values },
+                })}
                 isExpanded={expandedEffectId === eff.id}
                 onToggle={() => onToggleEffect(eff.id)}
                 overrideHandlers={{

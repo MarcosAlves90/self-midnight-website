@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { hasLinkedOffensiveModifier } from "@/modules/powers/domain/linked-offensive-profile";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
@@ -384,7 +385,6 @@ export async function GET(request: Request, { params }: Context) {
         sheet,
       ).powers.filter(
         (power) =>
-          power.descriptors.length &&
           isEncounterDevicePowerAvailable(
             encounter.state,
             encounter.session,
@@ -397,7 +397,7 @@ export async function GET(request: Request, { params }: Context) {
           try {
             const profile = getPowerEffectProfile(power, effect.id);
             if (
-              effect.id === "nulificar" ||
+              effect.id === "nulificar" || !getEffectDescriptors(power, effect.id).length ||
               profile.rank < 1 ||
               !["padrao", "movimento", "livre", "reacao"].includes(
                 profile.action,
@@ -684,7 +684,7 @@ export async function POST(request: Request, { params }: Context) {
           ]);
           if (
             !sameCounteringDescriptors(
-              incomingPower.descriptors,
+              getEffectDescriptors(incomingPower, pending.incoming.effectId),
               declaration.descriptors,
             )
           )

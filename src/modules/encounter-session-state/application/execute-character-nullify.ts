@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { reconcileSceneEnvironmentFields } from "./execute-scene-environment";
 import { retireSceneSummon } from "./scene-summon-lifecycle";
@@ -182,7 +183,7 @@ export function createCharacterNullifyBroadAuthorization(
   if (!encounterAdminId.trim()) return undefined;
   if (
     !modifierAppliesToEffect(power, effectId, BROAD_NULLIFY_MODIFIER_ID) ||
-    power.descriptors.length !== 1
+    getEffectDescriptors(power, effectId).length !== 1
   ) {
     return undefined;
   }
@@ -196,15 +197,15 @@ export function createCharacterNullifyBroadAuthorization(
   if (
     !targetPower ||
     !targetEffect ||
-    targetPower.descriptors.length === 0 ||
+    getEffectDescriptors(targetPower, targetEffectId).length === 0 ||
     modifierAppliesToEffect(targetPower, targetEffectId, INNATE_MODIFIER_ID) ||
-    matchesPowerDescriptors(power.descriptors, targetPower.descriptors)
+    matchesPowerDescriptors(getEffectDescriptors(power, effectId), getEffectDescriptors(targetPower, targetEffectId))
   ) {
     return undefined;
   }
 
   return {
-    descriptor: power.descriptors[0],
+    descriptor: getEffectDescriptors(power, effectId)[0],
     effectIds: [targetEffect.id],
   };
 }
@@ -246,7 +247,7 @@ function getSupportedNullifyProfile(
   if (profile.duration !== "instantaneo") {
     throw new Error("Nullify attack duration is not supported by this flow");
   }
-  if (power.descriptors.length === 0) {
+  if (getEffectDescriptors(power, effectId).length === 0) {
     throw new Error("Nullify attack requires a descriptor");
   }
   getNullifyResistance(power, effectId);
@@ -312,7 +313,7 @@ function getTargetEffectOption(
     label:
       targetPower.name.trim() || profile.effect.name.trim() || targetEffect.id,
     rank: profile.rank,
-    descriptors: [...targetPower.descriptors],
+    descriptors: getEffectDescriptors(targetPower, targetEffect.id),
     innate: false,
     compatiblePowerIds: [...compatiblePowerIds],
     broadCompatiblePowerIds: [...broadCompatiblePowerIds],
@@ -345,24 +346,24 @@ function listCompatibleTargetEffects(
         trackedActiveEffectIds.has(JSON.stringify([targetPower.id, targetEffect.id])),
       );
       const compatiblePowerIds = eligible
-        .filter(({ power }) =>
-          matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
+        .filter(({ power, profile }) =>
+          matchesPowerDescriptors(getEffectDescriptors(power, profile.effectId), getEffectDescriptors(targetPower, targetEffect.id)),
         )
         .map(({ power }) => power.id);
       const broadCompatiblePowerIds = allowBroad
         ? eligible
             .filter(
               ({ power, profile }) =>
-                power.descriptors.length === 1 &&
-                targetPower.descriptors.length > 0 &&
+                getEffectDescriptors(power, profile.effectId).length === 1 &&
+                getEffectDescriptors(targetPower, targetEffect.id).length > 0 &&
                 modifierAppliesToEffect(
                   power,
                   profile.effectId,
                   BROAD_NULLIFY_MODIFIER_ID,
                 ) &&
                 !matchesPowerDescriptors(
-                  power.descriptors,
-                  targetPower.descriptors,
+                  getEffectDescriptors(power, profile.effectId),
+                  getEffectDescriptors(targetPower, targetEffect.id),
                 ),
             )
             .map(({ power }) => power.id)
@@ -418,7 +419,7 @@ export function listCharacterNullifyOptions(
       rank: profile.rank,
       range: "ranged" as const,
       resistance: getNullifyResistance(power, profile.effectId),
-      descriptors: [...power.descriptors],
+      descriptors: getEffectDescriptors(power, profile.effectId),
     }))
     .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
   return { actorId: "", attacks, targets: compatibleTargets };
@@ -453,8 +454,8 @@ function assertTargetEffectCompatibility(
   }
   if (
     !matchesPowerDescriptors(
-      nullifyPower.descriptors,
-      targetPower.descriptors,
+      getEffectDescriptors(nullifyPower, "nulificar"),
+      getEffectDescriptors(targetPower, targetEffectId),
     ) &&
     broadAuthorization === undefined
   ) {
@@ -539,7 +540,7 @@ export function executeCharacterNullify(
   if (
     request.broadAuthorization !== undefined &&
     (!modifierAppliesToEffect(power, effectId, BROAD_NULLIFY_MODIFIER_ID) ||
-      power.descriptors.length !== 1)
+      getEffectDescriptors(power, effectId).length !== 1)
   ) {
     throw new Error(
       "Nullify Broad authorization requires one declared descriptor and amplo",
@@ -596,7 +597,7 @@ export function executeCharacterNullify(
       targetEffect: {
         effectId: targetEffectId,
         effectRank: targetProfile.rank,
-        descriptors: targetPower.descriptors,
+        descriptors: getEffectDescriptors(targetPower, targetEffectId),
         innate: false,
         targetRole: "user",
         targetCharacter: {
@@ -685,7 +686,7 @@ export function executeCharacterNullify(
           targetProfile.effect.name.trim() ||
           targetEffect.id,
         rank: targetProfile.rank,
-        descriptors: [...targetPower.descriptors],
+        descriptors: getEffectDescriptors(targetPower, targetEffect.id),
       },
       counter:
         engine.counter === null

@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import {
   applyEncounterEvent,
   type EncounterState,
@@ -123,7 +124,7 @@ export function listPersistentCounteringManifestations(
     if (
       !Object.hasOwn(state.participants, reference.participantId) ||
       !Object.hasOwn(state.participants, reference.subjectId) ||
-      power.descriptors.length === 0
+      getEffectDescriptors(power, reference.effectId).length === 0
     )
       return [];
     try {
@@ -139,10 +140,10 @@ export function listPersistentCounteringManifestations(
         {
           reference,
           power,
-          binding: JSON.stringify([binding, rank, power.descriptors]),
+          binding: JSON.stringify([binding, rank, getEffectDescriptors(power, reference.effectId)]),
           label: `${power.name} · ${profile.effect.name}`,
           rank,
-          descriptors: [...power.descriptors],
+          descriptors: [...getEffectDescriptors(power, reference.effectId)],
         },
       ];
     } catch {

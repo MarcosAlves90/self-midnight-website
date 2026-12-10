@@ -37,10 +37,12 @@ export function usePowerBuilder(editingPower?: Power) {
   const [selectedEffects, setSelectedEffects] = useState<Effect[]>(
     editingPower?.effects || [],
   );
+  const [primaryArrangementDescriptors, setPrimaryArrangementDescriptors] = useState(editingPower?.primaryArrangementDescriptors);
   const [rank, setRank] = useState(editingPower?.rank || 1);
   const [selectedModifierInstances, setSelectedModifierInstances] = useState<
     ModifierInstance[]
   >(editingPower?.modifiers || []);
+  const [effectDescriptors, setEffectDescriptors] = useState(editingPower?.effectDescriptors ?? {});
   const [selectedDescriptors, setSelectedDescriptors] = useState<string[]>(
     editingPower?.descriptors || [],
   );
@@ -104,6 +106,9 @@ export function usePowerBuilder(editingPower?: Power) {
       const next = isSelected
         ? prev.filter((e) => e.id !== effect.id)
         : [...prev, effect];
+
+      if (isSelected) setEffectDescriptors((options) => Object.fromEntries(
+        Object.entries(options).filter(([id]) => id !== effect.id)));
 
       // Remover modificadores específicos que não se aplicam mais a nenhum efeito selecionado
       setSelectedModifierInstances((current) =>
@@ -202,12 +207,10 @@ export function usePowerBuilder(editingPower?: Power) {
     [],
   );
 
-  const toggleDescriptor = useCallback((descriptor: string) => {
-    setSelectedDescriptors((prev) =>
-      prev.includes(descriptor)
-        ? prev.filter((d) => d !== descriptor)
-        : [...prev, descriptor],
-    );
+  const updateEffectDescriptors = useCallback((effectId: string, descriptors: string[]) => {
+    setEffectDescriptors((previous) => descriptors.length
+      ? { ...previous, [effectId]: descriptors }
+      : Object.fromEntries(Object.entries(previous).filter(([id]) => id !== effectId)));
   }, []);
 
   const updateEffectOptions = useCallback(
@@ -239,8 +242,10 @@ export function usePowerBuilder(editingPower?: Power) {
       name: name.trim() || "Novo Poder",
       primaryArrangementName: primaryArrangementName.trim() || undefined,
       effects: selectedEffects,
+      ...(primaryArrangementDescriptors?.length ? { primaryArrangementDescriptors } : {}),
       rank,
       descriptors: selectedDescriptors,
+      ...(Object.keys(effectDescriptors).length ? { effectDescriptors } : {}),
       modifiers: selectedModifierInstances,
       notes: notes.trim() || "",
       effectOptions,
@@ -253,9 +258,11 @@ export function usePowerBuilder(editingPower?: Power) {
       editingPower?.id,
       name,
       primaryArrangementName,
+      primaryArrangementDescriptors,
       selectedEffects,
       rank,
       selectedDescriptors,
+      effectDescriptors,
       selectedModifierInstances,
       notes,
       effectOptions,
@@ -297,6 +304,8 @@ export function usePowerBuilder(editingPower?: Power) {
 
       const previousPrimary = {
         name: primaryArrangementName,
+        descriptors: primaryArrangementDescriptors ?? [],
+        effectDescriptors,
         effects: selectedEffects,
         modifiers: selectedModifierInstances.filter(
           (entry) => !isRemovableModifier(entry),
@@ -306,6 +315,8 @@ export function usePowerBuilder(editingPower?: Power) {
       };
 
       setSelectedEffects(target.effects || []);
+      setPrimaryArrangementDescriptors(target.descriptors);
+      setEffectDescriptors(target.effectDescriptors ?? {});
       // Removable describes the entire device, not the promoted member.
       setSelectedModifierInstances([
         ...selectedModifierInstances.filter(isRemovableModifier),
@@ -321,6 +332,8 @@ export function usePowerBuilder(editingPower?: Power) {
             ? {
                 ...alt,
                 name: previousPrimary.name,
+                descriptors: previousPrimary.descriptors,
+                effectDescriptors: previousPrimary.effectDescriptors,
                 effects: previousPrimary.effects,
                 modifiers: previousPrimary.modifiers,
                 effectOptions: previousPrimary.effectOptions,
@@ -400,7 +413,8 @@ export function usePowerBuilder(editingPower?: Power) {
     removeModifierInstance,
     updateModifierOptions,
     selectedDescriptors,
-    toggleDescriptor,
+    setSelectedDescriptors,
+    updateEffectDescriptors,
     notes,
     setNotes,
     effectOptions,

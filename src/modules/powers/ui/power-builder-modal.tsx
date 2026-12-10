@@ -51,7 +51,8 @@ function PowerBuilderModalContent({
     removeModifierInstance,
     updateModifierOptions,
     selectedDescriptors,
-    toggleDescriptor,
+    setSelectedDescriptors,
+    updateEffectDescriptors,
     notes,
     setNotes,
     effectOptions,
@@ -203,7 +204,8 @@ function PowerBuilderModalContent({
               availableExtras={filteredExtras}
               availableFlaws={filteredFlaws}
               selectedDescriptors={selectedDescriptors}
-              onToggleDescriptor={toggleDescriptor}
+              onDescriptorsChange={setSelectedDescriptors}
+              onUpdateEffectDescriptors={updateEffectDescriptors}
               notes={notes}
               onNotesChange={setNotes}
               alternatives={alternatives}

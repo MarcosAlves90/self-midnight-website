@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { getAdvantageDefinition, getAdvantageRankLimit } from "@/modules/advantages/catalog";
 import { ENHANCED_TRAIT_ID, findBuildTrait, readEnhancedBuildRows } from "./enhanced-trait-build";
 import { getHandbookEffect } from "./handbook-effect-catalog";
@@ -197,11 +198,12 @@ function diagnoseProfile(
         : "Escopo reconhecido no editor. Não há caminho de execução comprovado para esta combinação na matriz." });
   }
   const descriptorSource = "Power Descriptors, pp. 204–207";
-  const descriptors = power.descriptors;
-  if (!Array.isArray(descriptors) || descriptors.some((value) => typeof value !== "string" || value.trim() === "")) {
+  const scopes = [power.descriptors, ...(power.primaryArrangementDescriptors === undefined ? [] : [power.primaryArrangementDescriptors]),
+    ...Object.values(power.effectDescriptors ?? {})];
+  if (scopes.some((descriptors) => !Array.isArray(descriptors) || descriptors.some((value) => typeof value !== "string" || value.trim() === ""))) {
     result.push({ state: "not-evaluable", configurationProblem: true, component: "Descritores",
       source: descriptorSource, message: "Há um descritor vazio ou inválido no formato importado. Ele não foi alterado." });
-  } else if (descriptors.length === 0) {
+  } else if (!power.effects.some(({ id }) => getEffectDescriptors(power, id).length) && !power.descriptors.length) {
     result.push({ state: "gm", component: "Descritores", source: descriptorSource,
       message: "Defina com o mestre o que origina ou caracteriza o poder. A ausência de tags não modifica a ficha automaticamente." });
   } else {

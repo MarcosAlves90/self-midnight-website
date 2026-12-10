@@ -403,3 +403,30 @@ it("keeps catalog Removable pricing when exporting, parsing and importing a devi
   pack.characters[0].powers[0].modifiers[0].options = { removableMode: "forged", indestructible: true };
   expect(parseCharacterPack(serializeCharacterPack(pack)).ok).toBe(false);
 });
+
+it("round-trips old shared descriptors and new effect scopes under stable rekeyed bindings", () => {
+  const first = fixtureCharacter.powers[0];
+  const alternate = first.alternatives![0];
+  const scoped = {
+    ...first, descriptors: ["Magia"], primaryArrangementDescriptors: ["Fonte antiga"],
+    effectDescriptors: { [first.effects[0].id]: ["Fogo", "Pressão"] },
+    alternatives: [{ ...alternate, descriptors: ["Fonte alternativa"],
+      effectDescriptors: { [alternate.effects[0].id]: ["Gelo"] } }],
+  };
+  const serialized = serializeCharacterPack(exportCharacterPack({
+    characters: [{ ...fixtureCharacter, skills: [], powers: [scoped, { ...first, id: "old-power", alternatives: [] }] }], folders: [],
+  }));
+  const parsed = parseCharacterPack(serialized);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+  let id = 0;
+  const imports = remapImportedPowers(parsed.pack.characters[0].powers, (kind) => `${kind}-scope-${++id}`);
+  const [modern, legacy] = imports;
+  expect(modern.descriptors).toEqual(["Magia"]);
+  expect(modern.primaryArrangementDescriptors).toEqual(["Fonte antiga"]);
+  expect(modern.effectDescriptors?.[modern.effects[0].id]).toEqual(["Fogo", "Pressão"]);
+  const variation = modern.alternatives![0];
+  expect(variation.descriptors).toEqual(["Fonte alternativa"]);
+  expect(variation.effectDescriptors?.[variation.effects[0].id]).toEqual(["Gelo"]);
+  expect(legacy.descriptors).toEqual(first.descriptors);
+  expect(legacy.effectDescriptors?.[legacy.effects[0].id]).toBeUndefined();
+});

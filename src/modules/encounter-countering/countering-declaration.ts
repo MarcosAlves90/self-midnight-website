@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
@@ -81,7 +82,7 @@ export function declareIncomingDamage(
   if (
     !power ||
     power.id !== input.incoming.powerId ||
-    !power.descriptors.length ||
+    !getEffectDescriptors(power, input.incoming.effectId).length ||
     input.incoming.effectId !== "dano" ||
     !state.started ||
     input.incoming.participantId === input.subjectId ||
@@ -117,7 +118,7 @@ export function declareIncomingDamage(
     ownerId,
     status: "announced",
     label: `${power.name} · ${profile.effect.name}`,
-    descriptors: [...power.descriptors],
+    descriptors: [...getEffectDescriptors(power, input.incoming.effectId)],
     declaredRound: state.round,
   };
   return {

@@ -102,6 +102,7 @@ export function rekeyPower(
         },
       };
     }),
+    ...(portable.effectDescriptors === undefined ? {} : { effectDescriptors: rekeyEffectRecord(portable.effectDescriptors) }),
     ...(portable.effectOptions === undefined
       ? {}
       : { effectOptions: rekeyEffectRecord(portable.effectOptions) }),

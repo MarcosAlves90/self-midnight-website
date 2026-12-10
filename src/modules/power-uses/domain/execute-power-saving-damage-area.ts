@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { getAreaEvasionModifier } from "../../advantages/domain/combat-advantage-profile";
 import type {
   CheckModifier,
@@ -485,7 +486,7 @@ export function executePowerSavingThrowWithDamageArea(
       nextSession,
       target.targetId,
       "defesa",
-      request.power.descriptors,
+      getEffectDescriptors(request.power, request.rule.effectId),
     );
     nextSession = temporaryDodge.state;
     events.push(...temporaryDodge.events);
