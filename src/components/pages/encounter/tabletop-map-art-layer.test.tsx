@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MapArtBackdrop } from "./tabletop-map-art-layer";
+import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -57,3 +57,80 @@ it("does not display an old table response after switching tables", async () => 
   expect(container.querySelector("[data-map-art-image]")).toBeNull();
   expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
+
+function artGesture(
+  surface: HTMLElement,
+  type: string,
+  x: number,
+  y: number,
+  options: { id?: number; primary?: boolean; button?: number } = {},
+) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: options.button ?? 0 });
+  Object.defineProperties(event, {
+    pointerId: { value: options.id ?? 1 },
+    isPrimary: { value: options.primary ?? true },
+  });
+  fireEvent(surface, event);
+}
+
+function configureSurface(surface: HTMLElement) {
+  let captured: number | undefined;
+  vi.spyOn(surface, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 40, 200, 150));
+  Object.assign(surface, {
+    setPointerCapture: vi.fn((id: number) => { captured = id; }),
+    hasPointerCapture: (id: number) => captured === id,
+    releasePointerCapture: vi.fn(() => { captured = undefined; }),
+  });
+}
+
+it("owns the primary drawing gesture, clamps to the map edge, and never bubbles to camera handlers", async () => {
+  mocks.request.mockResolvedValue(respond());
+  const camera = vi.fn();
+  render(<div onPointerDown={camera} onPointerMove={camera} onPointerUp={camera}>
+    <MapArtMarks tableId="board" view={view} tool="draw" stopTool={vi.fn()} />
+  </div>);
+  const surface = screen.getByRole("group");
+  configureSurface(surface);
+  expect(document.activeElement).toBe(surface);
+  artGesture(surface, "pointerdown", 55, 85);
+  artGesture(surface, "pointercancel", 60, 90, { id: 2, primary: false });
+  artGesture(surface, "pointermove", 260, 300);
+  artGesture(surface, "pointerup", 260, 300);
+  expect(surface.setPointerCapture).toHaveBeenCalledWith(1);
+  expect(surface.releasePointerCapture).toHaveBeenCalledWith(1);
+  expect(camera).not.toHaveBeenCalled();
+  await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
+  expect(mocks.request.mock.calls[0][1].stroke.points).toEqual([{ x: 1, y: 1 }, { x: 7.6, y: 5.2 }]);
+});
+
+it.each(["pointercancel", "lostpointercapture", "blur", "Escape", "tool-change", "focus-moved"])(
+  "cancels unfinished strokes on %s without sending or trapping the next gesture",
+  async (interruption) => {
+    mocks.request.mockResolvedValue(respond());
+    const stop = vi.fn();
+    const marks = (tool: "draw" | "pointer") =>
+      <><button>Other control</button><MapArtMarks tableId="board" view={view} tool={tool} stopTool={stop} /></>;
+    const { rerender } = render(marks("draw"));
+    const surface = screen.getByRole("group");
+    configureSurface(surface);
+    artGesture(surface, "pointerdown", 55, 85);
+    artGesture(surface, "pointermove", 100, 105);
+    if (interruption === "Escape") fireEvent.keyDown(surface, { key: "Escape" });
+    else if (interruption === "blur") fireEvent.blur(window);
+    else if (interruption === "focus-moved") act(() => screen.getByRole("button").focus());
+    else if (interruption === "tool-change") rerender(marks("pointer"));
+    else artGesture(surface, interruption, 100, 105);
+    artGesture(surface, "pointerup", 100, 105);
+    expect(surface.releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledTimes(interruption === "Escape" ? 1 : 0);
+
+    rerender(marks("pointer"));
+    artGesture(surface, "pointerdown", 55, 85, { primary: false });
+    artGesture(surface, "pointerdown", 55, 85, { button: 2 });
+    expect(mocks.request).not.toHaveBeenCalled();
+    await act(async () => fireEvent.keyDown(surface, { key: "Enter" }));
+    expect(mocks.request).toHaveBeenCalledOnce();
+    expect(mocks.request).toHaveBeenCalledWith("board", { type: "pointer", point: { x: 3.6, y: 2.2 } }, expect.any(AbortSignal));
+  },
+);

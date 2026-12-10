@@ -663,6 +663,7 @@ export function EncounterSpatialPosition({
   const [placingPiece, setPlacingPiece] = useState<TablePiece & { expectedVersion: number }>();
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
+  const activeMapTool = !placingPiece && (mapArt?.tool === "draw" || mapArt?.tool === "pointer") ? mapArt.tool : null;
   const [placingBusy, setPlacingBusy] = useState(false);
   const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
@@ -957,7 +958,7 @@ export function EncounterSpatialPosition({
   }
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (activeMapTool || placingPiece || !event.isPrimary || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -973,7 +974,7 @@ export function EncounterSpatialPosition({
     event: ReactPointerEvent<HTMLButtonElement>,
     participantId: string,
   ) => {
-    if (panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
+    if (activeMapTool || panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
     const participant = encounter.state.participants[participantId];
     if (!participant) return;
     const startCell = participant.position
@@ -1037,7 +1038,7 @@ export function EncounterSpatialPosition({
   };
 
 
-  const clearTokenDrag = (pointerId: number): ActiveTokenDrag | null => {
+  const clearTokenDrag = useCallback((pointerId: number): ActiveTokenDrag | null => {
     const tokenDrag = tokenDragRef.current;
     if (!tokenDrag || tokenDrag.pointerId !== pointerId) return null;
     tokenDragRef.current = null;
@@ -1046,20 +1047,30 @@ export function EncounterSpatialPosition({
       tokenDrag.captureTarget.releasePointerCapture(pointerId);
     }
     return tokenDrag;
-  };
+  }, []);
 
-  const stopPanning = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (panRef.current?.pointerId !== event.pointerId) return;
+  const stopPanning = useCallback((pointerId: number) => {
+    if (panRef.current?.pointerId !== pointerId) return;
     panRef.current = null;
     if (panFrame.current !== null) cancelAnimationFrame(panFrame.current);
     panFrame.current = null;
     flushPan();
     setIsPanning(false);
     const viewport = viewportRef.current;
-    if (viewport?.hasPointerCapture(event.pointerId)) {
-      viewport.releasePointerCapture(event.pointerId);
+    if (viewport?.hasPointerCapture(pointerId)) {
+      viewport.releasePointerCapture(pointerId);
     }
-  };
+  }, [flushPan]);
+
+  useEffect(() => {
+    function cancelMapDrag() {
+      if (panRef.current) stopPanning(panRef.current.pointerId);
+      if (tokenDragRef.current) clearTokenDrag(tokenDragRef.current.pointerId);
+    }
+    if (activeMapTool) cancelMapDrag();
+    window.addEventListener("blur", cancelMapDrag);
+    return () => window.removeEventListener("blur", cancelMapDrag);
+  }, [activeMapTool, clearTokenDrag, stopPanning]);
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const tokenDrag = clearTokenDrag(event.pointerId);
@@ -1086,7 +1097,7 @@ export function EncounterSpatialPosition({
       }
       return;
     }
-    stopPanning(event);
+    stopPanning(event.pointerId);
   };
 
   const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1094,11 +1105,15 @@ export function EncounterSpatialPosition({
       event.preventDefault();
       return;
     }
-    stopPanning(event);
+    stopPanning(event.pointerId);
   };
 
   const handleWheel = useCallback((event: WheelEvent) => {
     if (!event.ctrlKey && !event.metaKey) return;
+    if (activeMapTool) {
+      event.preventDefault();
+      return;
+    }
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect || event.deltaY === 0) return;
     event.preventDefault();
@@ -1124,7 +1139,7 @@ export function EncounterSpatialPosition({
           pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
       };
     });
-  }, [flushPan]);
+  }, [activeMapTool, flushPan]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -1149,6 +1164,7 @@ export function EncounterSpatialPosition({
 
   const handleMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (
+      activeMapTool ||
       event.target !== event.currentTarget ||
       event.ctrlKey ||
       event.metaKey ||
@@ -1628,14 +1644,14 @@ export function EncounterSpatialPosition({
         </AlertDialogContent>
       </AlertDialog>
       <p id="encounter-map-keyboard" className="sr-only">
-        Arraste o fundo para mover o mapa. No teclado, use as setas e pressione
-        Home para centralizar.
+        {activeMapTool ? "Saia da ferramenta para mover o mapa." :
+          "Arraste o fundo para mover o mapa. No teclado, use as setas e pressione Home para centralizar."}
       </p>
       <div
         ref={viewportRef}
         className={
           "absolute inset-0 touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary " +
-          (tokenDragPreview || isPanning ? "cursor-grabbing" : "cursor-grab")
+          (activeMapTool ? "cursor-crosshair" : tokenDragPreview || isPanning ? "cursor-grabbing" : "cursor-grab")
         }
         role="group"
         aria-label="Área interativa do mapa"
@@ -1678,7 +1694,7 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
-          {mapArt && <MapArtMarks tableId={encounter.id} view={visibleMap} tool={placingPiece ? null : mapArt.tool} stopTool={mapArt.stopTool} />}
+          {mapArt && <MapArtMarks tableId={encounter.id} view={visibleMap} tool={activeMapTool} stopTool={mapArt.stopTool} />}
           {placingPiece && placementCell && (
             <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : knownFootprint ? "border-primary bg-primary/20" : "border-dashed border-muted-foreground bg-muted/20")}
               style={{ left: visibleMap.originX + placementCell.column * visibleMap.cellSize,
