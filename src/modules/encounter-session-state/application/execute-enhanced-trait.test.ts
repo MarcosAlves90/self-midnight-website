@@ -1,3 +1,4 @@
+import { listPersonalPowerOptions } from "./personal-power-options";
 import { executeCharacterDamageAttack } from "./execute-character-damage-attack";
 import { activateProjectedDexterity, enhancedAttackCapFixture } from "./enhanced-attack-cap.fixture";
 import { expect, it } from "vitest";
@@ -130,6 +131,10 @@ it("does not automate an unadjudicated Limited condition", () => {
       { traitId: "FOR", rank: 3, reductions: [{ traitId: "VIG", rank: 1 }] },
     ] } },
   };
-  expect(() => executeEnhancedTrait(encounter, session, 4, activate, { ...actor, powers: [form] }))
-    .toThrow(/não está disponível/);
+  const character = { ...actor, powers: [form] };
+  expect(() => executeEnhancedTrait(encounter, session, 4, activate, character)).toThrow(/não está disponível/);
+  expect(listPersonalPowerOptions(encounter, session, character)).toContainEqual({
+    powerId: "strength", name: "Aumentar", kind: "manual-enhanced-trait",
+    hint: "Aplicação manual com o mestre. Condição: Apenas à noite",
+  });
 });

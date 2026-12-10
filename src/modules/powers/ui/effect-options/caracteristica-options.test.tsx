@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
-import { afterEach, expect, it } from "vitest";
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
 import type { EffectOptions } from "../types";
 import { CaracteristicaOptions } from "./caracteristica-options";
+
+vi.hoisted(() => {
+  const originalNavigator = globalThis.navigator;
+  Object.defineProperty(globalThis, "navigator", {
+    value: { ...originalNavigator, userAgent: "Node.js/26", get locks() { return originalNavigator.locks; } },
+    configurable: true,
+  });
+});
 
 afterEach(cleanup);
 
 function Harness({ initial = {} }: { initial?: EffectOptions }) {
-  const [options, setOptions] = useState(initial);
+  const [options, setOptions] = React.useState(initial);
   return <CaracteristicaOptions options={options} rank={3} onChange={setOptions} />;
 }
 
@@ -18,11 +26,11 @@ it("adds a skill without dropping a previous ability and links a real reduction"
   const first = screen.getByRole("group", { name: "Aumento 1" });
   const second = screen.getByRole("group", { name: "Aumento 2" });
   fireEvent.change(within(second).getByLabelText("Característica"), { target: { value: "INTIMIDACAO" } });
-  expect(within(first).getByLabelText("Característica")).toHaveValue("FOR");
-  expect(within(second).getByLabelText("Característica")).toHaveValue("INTIMIDACAO");
+  expect((within(first).getByLabelText("Característica") as HTMLSelectElement).value).toBe("FOR");
+  expect((within(second).getByLabelText("Característica") as HTMLSelectElement).value).toBe("INTIMIDACAO");
   fireEvent.click(within(first).getByRole("button", { name: "Adicionar redução" }));
   fireEvent.change(within(first).getByLabelText("Característica diminuída"), { target: { value: "VIG" } });
-  expect(within(first).getByText(/Redução fixa: −2 PP/)).toBeInTheDocument();
+  expect(within(first).getByText(/Redução fixa: −2 PP/)).toBeTruthy();
   expect(within(second).queryByRole("option", { name: "Vigor" })).toBeNull();
 });
 
@@ -30,6 +38,6 @@ it("asks for a specialty on advantages whose scope requires a choice", () => {
   render(<Harness />);
   fireEvent.click(screen.getByRole("button", { name: "Adicionar característica" }));
   fireEvent.change(screen.getByLabelText("Característica"), { target: { value: "esforco_supremo" } });
-  expect(screen.getByLabelText("Especialidade ou uso")).toBeRequired();
-  expect(screen.getByLabelText("Graduação")).toHaveValue(1);
+  expect((screen.getByLabelText("Especialidade ou uso") as HTMLInputElement).required).toBe(true);
+  expect((screen.getByLabelText("Graduação") as HTMLInputElement).value).toBe("1");
 });

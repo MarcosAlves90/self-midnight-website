@@ -30,7 +30,7 @@ import {
   ModifierInstance,
 } from "./types";
 import { Plus, Trash2, Search, Minus, X } from "lucide-react";
-import { ENHANCED_TRAIT_ID, REDUCED_TRAIT_ID, findBuildTrait } from "../domain/enhanced-trait-build";
+import { ENHANCED_TRAIT_ID, REDUCED_TRAIT_ID, findBuildTrait, readEnhancedBuildRows } from "../domain/enhanced-trait-build";
 import { filterModifiersForEffectAction } from "../application/modifier-filter";
 import {
   getModifierEffectPricingDomain,
@@ -428,7 +428,7 @@ const SelectedModifierRow = memo(
     onRemove,
     onUpdateModifierOptions,
   }: SelectedModifierRowProps) => {
-    const traitRows = effect.id === ENHANCED_TRAIT_ID ? effectOptions.enhancedTraitRows : undefined;
+    const traitRows = effect.id === ENHANCED_TRAIT_ID ? readEnhancedBuildRows(effectOptions, true) : undefined;
     const traitScope = typeof inst.options?.enhancedTraitId === "string" ? inst.options.enhancedTraitId : "";
     const scopedRow = traitRows?.find(({ traitId }) => traitId === traitScope);
     const condition = typeof inst.options?.enhancedTraitCondition === "string" ? inst.options.enhancedTraitCondition : "";

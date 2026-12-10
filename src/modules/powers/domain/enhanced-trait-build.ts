@@ -84,11 +84,12 @@ const validRank = (value: unknown, maxRank: number): value is number =>
 
 export function readEnhancedBuildRows(
   options: EffectOptions,
+  draft = false,
 ): EnhancedBuildRow[] | undefined {
   const input = options.enhancedTraitRows;
   if (
     !Array.isArray(input) ||
-    input.length === 0 ||
+    (!draft && input.length === 0) ||
     input.length > MAX_ENHANCED_ROWS
   )
     return;
@@ -114,9 +115,8 @@ export function readEnhancedBuildRows(
       !validRank(rank, trait.maxRank) ||
       gained.has(traitId) ||
       (trait.specialty
-        ? typeof specialty !== "string" ||
-          !specialty.trim() ||
-          specialty.length > 120
+        ? !(draft && specialty === undefined) &&
+          (typeof specialty !== "string" || (!draft && !specialty.trim()) || specialty.length > 120)
         : specialty !== undefined) ||
       !Array.isArray(reductions) ||
       reductions.length > MAX_ENHANCED_ROWS
@@ -142,7 +142,7 @@ export function readEnhancedBuildRows(
       traitId,
       rank,
       reductions: checked,
-      ...(specialty === undefined ? {} : { specialty: specialty.trim() }),
+      ...(specialty === undefined ? {} : { specialty: draft ? specialty : specialty.trim() }),
     });
   }
   if ([...lost].some((id) => gained.has(id))) return;

@@ -12,6 +12,7 @@ import {
   getReducedTraitDiscount,
   MAX_ENHANCED_ROWS,
   priceEnhancedRank,
+  readEnhancedBuildRows,
   type BuildTraitKind,
   type EnhancedBuildRow,
 } from "../../domain/enhanced-trait-build";
@@ -54,7 +55,8 @@ export function CaracteristicaOptions({
 }) {
   const prefix = useId();
   const existing = legacyRows(options, rank);
-  const rows = options.enhancedTraitRows ?? existing ?? [];
+  const configured = options.enhancedTraitRows === undefined ? existing : readEnhancedBuildRows(options, true);
+  const rows = configured ?? [];
   const update = (next: readonly EnhancedBuildRow[]) => {
     const rest = { ...options };
     delete rest.sub;
@@ -73,11 +75,11 @@ export function CaracteristicaOptions({
   const addable = buildTraits.find(
     ({ id }) => !allGains.has(id) && !allLosses.has(id),
   );
-  if (!options.enhancedTraitRows && !existing)
+  if (!configured)
     return (
       <p className="text-sm text-muted-foreground">
-        A seleção antiga não identifica uma característica específica. Remova e
-        adicione o efeito de novo para escolher uma característica.
+        A configuração salva não identifica características válidas. Remova e
+        adicione o efeito de novo para configurar as características.
       </p>
     );
   return (
