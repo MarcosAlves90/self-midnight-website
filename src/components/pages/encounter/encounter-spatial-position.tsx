@@ -75,7 +75,6 @@ import { Label } from "@/components/ui/label";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 import {
   CardActionsButton,
-  CardActionsMenu,
   type CardAction,
 } from "@/components/ui/custom/card-actions-menu";
 
