@@ -1,0 +1,18 @@
+[
+  {
+    "fullName": "maps and session aligns the combat status above the room controls and keeps eligible feedback while collapsed",
+    "status": "passed"
+  },
+  {
+    "fullName": "maps and session shows the compact own-turn cue for the GM's NPC without taking the guest's turn",
+    "status": "passed"
+  },
+  {
+    "fullName": "maps and session closes open rail resources when collapsing and keeps free play free of a turn indicator",
+    "status": "passed"
+  },
+  {
+    "fullName": "maps and session groups the controls over one persistent canvas and keeps dialog focus reversible",
+    "status": "passed"
+  }
+]
