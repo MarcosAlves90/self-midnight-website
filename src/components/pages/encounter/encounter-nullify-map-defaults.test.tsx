@@ -47,9 +47,12 @@ it("derives the geometry and the only compatible effect from the board and avail
   const geometry = await screen.findByRole("button", { name: /Explosão/ });
   expect(geometry.getAttribute("aria-pressed")).toBe("true");
   const submit = await screen.findByRole<HTMLButtonElement>("button", { name: "Usar Nulificar em Área" });
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Casa 0, 0" }));
   await waitFor(() => expect(submit.disabled).toBe(false));
   fireEvent.click(submit);
   expect(execute).toHaveBeenCalledWith(expect.objectContaining({
+    expectedVersion: 2,
     geometry: { shape: "burst", origin: { x: 0, y: 0 } },
     targets: [{ targetId: "holder", targetPowerId: "shield", targetEffectId: "protecao" }],
   }));
