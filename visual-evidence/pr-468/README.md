@@ -11,3 +11,7 @@ Source snapshot: `f0ebee058793c2ae8439961065351c1f3e525d67`. Edge headless on Re
 | guest-reload.png | 1440 × 900 | Saved image and drawing after a guest reload; no GM tools |
 
 Interactive checks covered staged upload feedback, drawn points, guest-view synchronization, pointer expiry, Escape focus restoration, and menu bounds. API behavior (permissions, upload normalization, caps and replay) and image load recovery are independently covered by automated tests in the PR.
+
+## Merged-layout smoke check
+
+The two integrated screenshots use the actual merged encounter console on commit 874df05c. Checked both left and right rails, camera button hit targets, the image menu, and Escape focus after brush and Activity at 320 × 740 and 740 × 360. These are local Edge fixtures and do not access Firebase.
