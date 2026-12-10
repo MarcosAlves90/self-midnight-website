@@ -13,3 +13,9 @@ Additional cases on the same code:
 - **Touch, 390 × 844:** a GM opened a visual mount's management actions; a guest opened the note read-only, without the Mestre menu or an editable field.
 - **Synthetic crowded-board selector:** 60 extra synthetic notes, three open-to-visible trials (437, 398, 415 ms; median 415 ms). A smoke measurement of this selector on RedSprite, not an application-wide or production latency benchmark.
 - **Local concurrency:** two independent local repository clients issuing a move with the same encountered version produced exactly one committed move and one stale refusal.
+
+## Menu transition and cross-client reload, exact cabef30565f59602eefb63581f662e8df8e1ebe5
+
+- **Previous two-menu observation resolved:** nested token submenu → Escape → right-click image → right-click token → right-click image. Each target has the only accessible Mestre entry; no outside dismissal between swaps. The application unmounts the displaced tree immediately rather than retaining a closing Radix submenu.
+- **Independent browser contexts, 1440 × 900 GM and 390 × 844 guest:** the GM moved one note one square. A separate guest context saw the result and retained it after reload. An older version received an HTTP 409 and the fixture state did not advance again. This was a synthetic same-origin HTTP compare-and-set, not the deployed Firebase project.
+- **Turn and rider reducer:** position change moves the existing linked passenger with the independent remote vehicle, leaves the pilot token still, and leaves active participant, round, initiative and action budgets unchanged. Reattaching while separated remains rejected.
