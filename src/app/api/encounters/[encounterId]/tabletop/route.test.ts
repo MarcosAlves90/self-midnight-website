@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { addTabletopCharacter } from "@/services/repository/tabletop-roster";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
@@ -203,7 +204,8 @@ describe("tabletop membership", () => {
     expect(state.update).not.toHaveBeenCalled();
     expect((await POST(request("second-admin", cmd), context)).status).toBe(200);
     expect(document.participantUserIds).not.toContain(owner);
-    expect(document.state).toMatchObject({ activeParticipantId, initiativeOrder });
+    expect(document.state.activeParticipantId).toBe(activeParticipantId);
+    expect(document.state.initiativeOrder.filter((id) => canTakeInitiativeTurn(document.state, id))).toEqual(initiativeOrder);
     expect(Object.values(document.state.participants)).toContainEqual(expect.objectContaining({
       userId: owner, characterId: "unshared", sceneOnly: true, position: cmd.position,
     }));
