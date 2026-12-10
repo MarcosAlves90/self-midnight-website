@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   FolderOpen,
   House,
-  Store,
   Swords,
   VenetianMask,
 } from "lucide-react";
@@ -22,7 +21,6 @@ const navMain = [
   { title: "Visão geral", url: "/dashboard", icon: House },
   { title: "Galeria", url: "/dashboard/galeria", icon: FolderOpen },
   { title: "Mesas", url: "/dashboard/mesas", icon: Swords },
-  { title: "Loja", url: "/dashboard/loja", icon: Store },
   {
     title: "Personagem",
     icon: VenetianMask,

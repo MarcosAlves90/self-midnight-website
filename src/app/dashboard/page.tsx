@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { FolderOpen, Plus, Store, Swords } from "lucide-react";
+import { FolderOpen, Plus, Swords } from "lucide-react";
 import type { CharacterDocument } from "@/lib/types/character";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +44,7 @@ export default function DashboardPage() {
       <PageHeading
         id="dashboard-heading"
         title="Visão geral"
-        description="Abra uma ficha, prepare um encontro ou organize sua campanha."
+        description="Abra uma ficha ou entre em uma mesa."
         actions={
           <>
             <Button
@@ -72,18 +72,12 @@ export default function DashboardPage() {
         <h2 id="dashboard-shortcuts" className="sr-only">
           Atalhos
         </h2>
-        <div className="grid grid-cols-1 gap-2 @min-[20rem]/main:grid-cols-2 @lg/main:gap-4">
+        <div className="grid gap-2 @lg/main:gap-4">
           <QuickActionLink
             href="/dashboard/mesas"
             icon={<Swords aria-hidden="true" />}
             title="Mesas"
             description="Crie um mapa ou entre em uma mesa compartilhada."
-          />
-          <QuickActionLink
-            href="/dashboard/loja"
-            icon={<Store aria-hidden="true" />}
-            title="Loja"
-            description="Consulte equipamentos e serviços."
           />
         </div>
       </section>
