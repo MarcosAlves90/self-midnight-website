@@ -317,14 +317,18 @@ it.each([["affliction", "Aflição"], ["weaken", "Enfraquecer"]] as const)(
   "locks %s to the right-clicked token and acting sheet",
   async (action, label) => {
     const open = vi.fn();
+    const power = { powerId: "test-power", effectId: action, label: "Poder", rank: 3 };
     render(<EncounterSpatialPosition encounter={fixture()} currentUserId="actor" isAdministrator={false}
-      onApplyEvent={vi.fn()} onOpenAction={open} />);
+      onApplyEvent={vi.fn()} onOpenAction={open}
+      conditionAttackOptions={{ [action]: { actorId: "actor", attacks: [power], targets: [{ participantId: "holder" }] } }} />);
     const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
     fireEvent.click(target);
-    expect(screen.queryByRole("menuitem", { name: label })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
     fireEvent.contextMenu(target);
-    fireEvent.click(await screen.findByRole("menuitem", { name: label }));
-    expect(open).toHaveBeenCalledTimes(1); expect(open).toHaveBeenCalledWith(action, "holder", undefined, "actor");
+    fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Atacar" }), { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Poder · " + label }));
+    expect(open).toHaveBeenCalledExactlyOnceWith(action, "holder", undefined, "actor",
+      JSON.stringify(["test-power", action, null]));
   },
 );
 
@@ -482,9 +486,9 @@ it.each(["owner", "other-gm", "no-ally", "non-tabletop"] as const)("scopes token
   const target = screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ });
   fireEvent.contextMenu(target);
   if (scenario !== "owner") {
-    expect(screen.queryByRole("menuitem", { name: "Auxílio" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Ajudar" })).toBeNull();
     return;
   }
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Auxílio" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Ajudar" }));
   expect(open).toHaveBeenCalledWith("aid", "holder", undefined, "actor");
 });
