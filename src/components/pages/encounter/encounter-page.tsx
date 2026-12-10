@@ -254,14 +254,14 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
           return { id, label: entry.label, image: entry.portrait };
         });
       },
-      async place(pieceId, position, existing) {
+      async place(pieceId, position, existing, expectedVersion) {
         const candidate = known.get(pieceId);
         const command = existing
-          ? { type: "place-existing-piece" as const, participantId: pieceId, position }
+          ? { type: "place-existing-piece" as const, participantId: pieceId, position, expectedVersion }
           : candidate?.userId === user.uid
-            ? { type: "add-character" as const, characterId: candidate.characterId, position }
+            ? { type: "add-character" as const, characterId: candidate.characterId, position, expectedVersion }
             : candidate
-              ? { type: "add-offered-sheet" as const, userId: candidate.userId, characterId: candidate.characterId, position }
+              ? { type: "add-offered-sheet" as const, userId: candidate.userId, characterId: candidate.characterId, position, expectedVersion }
               : null;
         if (!command) throw new Error("A ficha n\u00e3o est\u00e1 mais dispon\u00edvel.");
         await repository.updateTabletop(tabletopId, command);

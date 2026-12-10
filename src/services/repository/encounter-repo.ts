@@ -309,17 +309,17 @@ export interface CreateEncounterInput {
 export type TabletopPlacement = { x: number; y: number };
 
 export type TabletopCommand =
-  | { type: "place-existing-piece"; participantId: string; position: TabletopPlacement }
+  | { type: "place-existing-piece"; participantId: string; position: TabletopPlacement; expectedVersion: number }
   | { type: "invite"; email: string }
   | { type: "remove-table"; expectedVersion: number }
   | { type: "offer-sheet"; characterId: string }
   | { type: "withdraw-sheet"; characterId: string }
-  | { type: "add-offered-sheet"; userId: string; characterId: string; position?: TabletopPlacement }
+  | { type: "add-offered-sheet"; userId: string; characterId: string; position?: TabletopPlacement; expectedVersion?: number }
   | { type: "end-combat"; expectedVersion: number }
   | { type: "join-combat"; participantId: string; expectedVersion: number }
   | { type: "add-object"; label: string; material: Exclude<import("@/modules/session-state").InanimateObjectMaterial, "super-alloy"> }
   | { type: "revoke"; userId: string }
-  | { type: "add-character"; characterId: string; vehicleAssetId?: string; position?: TabletopPlacement };
+  | { type: "add-character"; characterId: string; vehicleAssetId?: string; position?: TabletopPlacement; expectedVersion?: number };
 
 export interface TabletopGuest {
   userId: string;

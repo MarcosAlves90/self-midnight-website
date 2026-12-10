@@ -11,6 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
+import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import {
   useCallback,
@@ -776,7 +777,7 @@ export function EncounterSpatialPosition({
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
   const viewportRef = useRef<HTMLDivElement>(null);
   const trayReturnRef = useRef<HTMLButtonElement>(null);
-  const [placingPiece, setPlacingPiece] = useState<TablePiece>();
+  const [placingPiece, setPlacingPiece] = useState<TablePiece & { expectedVersion: number }>();
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
   const [placingBusy, setPlacingBusy] = useState(false);
@@ -977,9 +978,15 @@ export function EncounterSpatialPosition({
     };
   };
 
+  const previewError = placingPiece && placementCell ? placingPiece.expectedVersion !== encounter.version
+    ? "A mesa mudou. Selecione a peça novamente." : getTabletopPlacementError(encounter, {
+    x: placementCell.column * MAP_CELL_FEET, y: placementCell.row * MAP_CELL_FEET,
+  }, placingPiece.id) : undefined;
+
   function clearPiecePlacement() {
     setPlacingPiece(undefined);
     setPlacementCell(undefined);
+    setPlacementError(undefined);
     requestAnimationFrame(() => trayReturnRef.current?.focus());
   }
 
@@ -988,22 +995,31 @@ export function EncounterSpatialPosition({
     const rect = viewportRef.current?.getBoundingClientRect();
     const initial = rect && getPointerCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (!initial) return;
-    setPlacingPiece(piece);
+    setPlacingPiece({ ...piece, expectedVersion: encounter.version });
     setPlacementCell(initial);
     setPlacementError(undefined);
     viewportRef.current?.focus();
   }
 
-  function submitPiecePlacement(pieceId: string, cell: { column: number; row: number }) {
+  function submitPiecePlacement(pieceId: string, cell: { column: number; row: number }, expectedVersion = placingPiece?.expectedVersion) {
     if (!isGm || isApplying || !tabletopPieces || placementPending.current) return;
     const { column, row } = cell;
     const position = { x: column * MAP_CELL_FEET, y: row * MAP_CELL_FEET };
     if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
         row < visibleMap.firstRow || row > visibleMap.lastRow || !isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) return;
+    if (expectedVersion !== encounter.version) {
+      setPlacementError("A mesa mudou. Selecione a peça novamente.");
+      return;
+    }
+    const error = getTabletopPlacementError(encounter, position, pieceId);
+    if (error) {
+      setPlacementError(error);
+      return;
+    }
     placementPending.current = true;
     setPlacingBusy(true);
     setPlacementError(undefined);
-    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId)).then(clearPiecePlacement, (error: unknown) => {
+    void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(clearPiecePlacement, (error: unknown) => {
       setPlacementError(error instanceof Error ? error.message : "N\u00e3o foi poss\u00edvel posicionar a pe\u00e7a.");
     }).finally(() => {
       placementPending.current = false;
@@ -1663,9 +1679,10 @@ export function EncounterSpatialPosition({
         onDrop={(event) => {
           if (!event.dataTransfer.types.includes(TABLE_PIECE_MIME)) return;
           event.preventDefault();
-          const id = event.dataTransfer.getData(TABLE_PIECE_MIME);
+          const [version, ...parts] = event.dataTransfer.getData(TABLE_PIECE_MIME).split("|");
+          const id = parts.join("|");
           const cell = getPointerCell(event.clientX, event.clientY);
-          if (id && cell) submitPiecePlacement(id, cell);
+          if (id && cell) submitPiecePlacement(id, cell, Number(version));
         }}
         onContextMenu={(event) => event.preventDefault()}
       >
@@ -1683,7 +1700,7 @@ export function EncounterSpatialPosition({
           }}
         >
           {placingPiece && placementCell && (
-            <div aria-hidden="true" className="pointer-events-none absolute z-10 border-2 border-primary bg-primary/20"
+            <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : "border-primary bg-primary/20")}
               style={{ left: visibleMap.originX + placementCell.column * visibleMap.cellSize,
                 top: visibleMap.originY + placementCell.row * visibleMap.cellSize,
                 width: visibleMap.cellSize, height: visibleMap.cellSize }} />
@@ -1856,6 +1873,8 @@ export function EncounterSpatialPosition({
           token={(id) => <EncounterToken {...tokenProps(encounter.state.participants[id])} tray />}
           onSelect={selectTablePiece}
           selected={placingPiece}
+          destinationLabel={placementCell && placingPiece ? "Coluna " + placementCell.column +
+            ", linha " + placementCell.row + ". " + (previewError ?? "Posição disponível.") : undefined}
           error={placementError}
           onCancel={clearPiecePlacement}
           disabled={isApplying || placingBusy}

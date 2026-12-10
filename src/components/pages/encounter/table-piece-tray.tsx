@@ -34,11 +34,11 @@ export interface TablePiece {
 
 export interface TablePieceSource {
   load: () => Promise<readonly TablePiece[]>;
-  place: (pieceId: string, position: { x: number; y: number }, existing: boolean) => Promise<void>;
+  place: (pieceId: string, position: { x: number; y: number }, existing: boolean, expectedVersion: number) => Promise<void>;
 }
 
 export function TablePieceTray({
-  source, revision, present, token, onSelect, selected, disabled, error, onCancel, toggleRef,
+  source, revision, present, token, onSelect, selected, destinationLabel, disabled, error, onCancel, toggleRef,
 }: {
   source?: TablePieceSource;
   toggleRef?: Ref<HTMLButtonElement>;
@@ -47,6 +47,7 @@ export function TablePieceTray({
   token: (id: string) => ReactNode;
   onSelect: (piece: TablePiece) => void;
   selected?: TablePiece;
+  destinationLabel?: string;
   disabled: boolean;
   error?: string;
   onCancel: () => void;
@@ -78,7 +79,7 @@ export function TablePieceTray({
   const drag = (piece: TablePiece): DragEventHandler<HTMLButtonElement> => (event) => {
     if (disabled) return;
     event.dataTransfer.effectAllowed = "copy";
-    event.dataTransfer.setData(TABLE_PIECE_MIME, piece.id);
+    event.dataTransfer.setData(TABLE_PIECE_MIME, revision + "|" + piece.id);
   };
   const pick = (piece: TablePiece) => {
     onSelect(piece);
@@ -87,6 +88,7 @@ export function TablePieceTray({
   return (
     <section aria-label="Peças da mesa" data-map-control="true"
       className="pointer-events-auto absolute inset-x-3 bottom-[4.75rem] z-30 max-w-[36rem] rounded-md border border-border bg-slate-950/95 shadow-xl sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]">
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{destinationLabel}</span>
       <div className="flex items-center justify-between gap-2 p-1">
         <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 gap-2 text-left" disabled={!!selected}
           aria-controls="table-pieces-body"

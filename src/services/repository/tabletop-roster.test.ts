@@ -84,13 +84,13 @@ describe("shared tabletop roster", () => {
     const candidate = { type: "add-character", characterId: sheet.characterId };
     const position = { x: -10, y: 15 };
     expect(() => assertTabletopCommand(before, "player", parseTabletopCommand(candidate))).not.toThrow();
-    expect(() => assertTabletopCommand(before, "player", parseTabletopCommand({ ...candidate, position }))).toThrow();
-    expect(() => assertTabletopCommand(before, "host", parseTabletopCommand({ ...candidate, position }), true)).not.toThrow();
+    expect(() => assertTabletopCommand(before, "player", parseTabletopCommand({ ...candidate, position, expectedVersion: before.version }))).toThrow();
+    expect(() => assertTabletopCommand(before, "host", parseTabletopCommand({ ...candidate, position, expectedVersion: before.version }), true)).not.toThrow();
     for (const bad of [{ x: 1, y: 5 }, { x: 10, y: Infinity }, [5, 5], null, { x: 0, y: 0, z: 0 }])
       expect(() => parseTabletopCommand({ ...candidate, position: bad })).toThrow();
     const withSheet = addTabletopCharacter(before, sheet);
     const participantId = createCharacterEncounterParticipantId("player", "hero");
-    const command = { type: "place-existing-piece", participantId, position } as const;
+    const command = { type: "place-existing-piece", participantId, position, expectedVersion: withSheet.version } as const;
     expect(parseTabletopCommand(command)).toEqual(command);
     expect(() => assertTabletopCommand(withSheet, "player", command)).toThrow();
     const placed = placeExistingTabletopPiece(withSheet, command);
@@ -98,6 +98,28 @@ describe("shared tabletop roster", () => {
     expect(Object.keys(placed.state.participants)).toEqual([participantId]);
     expect(placed.version).toBe(withSheet.version + 1);
     expect(() => placeExistingTabletopPiece(placed, { ...command, position: { x: 0, y: 0 } })).toThrow();
+  });
+
+  it("blocks occupied and obstructed cells atomically on new and existing pieces", () => {
+    const first = { userId: "host", characterId: "first", label: "First", initiative: 10 };
+    const second = { ...first, characterId: "second", label: "Second" };
+    const firstPosition = { x: 0, y: 0 };
+    const wall = { x: 10, y: 0 };
+    const staged = addTabletopCharacter(empty(), first, firstPosition);
+    const scene = { ...staged, state: { ...staged.state,
+      lineOfEffectBlockers: [{ id: "wall", start: { x: 12, y: -10 }, end: { x: 12, y: 10 } }],
+    } };
+    expect(() => addTabletopCharacter(scene, second, firstPosition)).toThrow(/ocupada/);
+    expect(() => addTabletopCharacter(scene, second, wall)).toThrow(/barreira/);
+    const withSecond = addTabletopCharacter(scene, second);
+    const command = { type: "place-existing-piece", participantId: createCharacterEncounterParticipantId("host", "second"),
+      expectedVersion: withSecond.version, position: wall } as const;
+    expect(() => placeExistingTabletopPiece(withSecond, command)).toThrow(/barreira/);
+    expect(() => placeExistingTabletopPiece(withSecond, { ...command, position: firstPosition })).toThrow(/ocupada/);
+    expect(() => placeExistingTabletopPiece(withSecond, { ...command, position: { x: 5, y: 0 }, expectedVersion: withSecond.version - 1 })).toThrow(/mudou/);
+    expect(placeExistingTabletopPiece(withSecond, { ...command, position: { x: 5, y: 0 } }).state.participants[command.participantId].position)
+      .toEqual({ x: 5, y: 0 });
+    expect(withSecond.state.participants[command.participantId].position).toBeUndefined();
   });
 
   it("revokes access without dropping an actor from the map", () => {
