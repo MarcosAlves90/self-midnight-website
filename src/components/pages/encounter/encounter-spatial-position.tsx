@@ -1661,7 +1661,8 @@ export function EncounterSpatialPosition({
         data-map-viewport="true"
         tabIndex={0}
         onKeyDown={(event) => {
-          if (mapArt?.tool === "edit" && event.key === "Escape" && !event.defaultPrevented) {
+          const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
+          if (mapArt?.tool === "edit" && event.key === "Escape" && !event.defaultPrevented && !insidePopup) {
             event.preventDefault();
             setSelectedArt(undefined);
             mapArt.stopTool();
