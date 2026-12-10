@@ -81,6 +81,9 @@ export interface EncounterTurnViewProps {
 
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
   floating?: boolean;
+  rail?: boolean;
+  initiativeTools?: ReactNode;
+  onPanelOpen?: () => void;
   initiativeNote?: string;
   onConvertSurpriseMove?: () => void;
   surpriseMovementBlocked?: boolean;
@@ -1212,6 +1215,9 @@ function TurnActionControls({
 
 export function EncounterTurnSidebar({
   floating = false,
+  rail = false,
+  initiativeTools,
+  onPanelOpen,
   initiativeNote,
   encounter,
   currentUserId,
@@ -1247,16 +1253,47 @@ export function EncounterTurnSidebar({
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
     turnOrder.length > 1;
-  const control = floating ? "min-h-11 min-w-11 px-2" : "min-h-11 min-w-0 px-2";
+  const control = rail ? "min-h-11 min-w-11 justify-start px-3" : floating ? "min-h-11 min-w-11 px-2" : "min-h-11 min-w-0 px-2";
   const panelTrigger = useRef<HTMLButtonElement>(null);
   const showPanel = (panel: "initiative" | "actions", trigger: HTMLButtonElement) => {
+    onPanelOpen?.();
     panelTrigger.current = trigger;
     setOpenPanel(panel);
   };
 
+  const deferredTurnControl = encounter.surpriseRound && onConvertSurpriseMove ? (
+          <Button
+            type="button"
+            variant="outline"
+            className={floating ? control : "min-h-11 whitespace-normal"}
+            aria-label="Trocar por movimento"
+            title="Trocar por movimento"
+            disabled={!canChooseAction || surpriseMovementBlocked || (activeBudget?.standard ?? 0) < 1}
+            aria-describedby={surpriseMovementBlocked ? "surprise-move-blocked" : undefined}
+            onClick={onConvertSurpriseMove}
+          >
+            {floating && <Footprints className="size-4" aria-hidden="true" />}
+            {floating && !rail ? <span className="hidden lg:inline">Trocar por movimento</span> : "Trocar por movimento"}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className={control}
+            data-turn-control="true"
+            title="Adiar turno"
+            aria-label="Adiar turno"
+            disabled={!canDelay}
+            onClick={onDelay}
+          >
+            <Clock3 className="size-4" aria-hidden="true" />
+            {floating && !rail ? <span className="hidden lg:inline">Adiar turno</span> : "Adiar turno"}
+          </Button>
+        );
+
   return (
     <aside className="min-w-0 space-y-3" aria-label="Controles do turno">
-      <div className={floating ? "flex flex-wrap gap-1" : "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"}>
+      <div className={rail ? "grid w-full gap-1 [&>button]:w-full [&>button]:justify-start" : floating ? "flex flex-wrap gap-1" : "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"}>
         {encounter.surpriseRound && surpriseMovementBlocked && canPlayTurn && (
           <p id="surprise-move-blocked" className={floating ? "sr-only" : "col-span-2 basis-full text-sm text-muted-foreground"}>
             A condição atual impede trocar a ação por movimento.
@@ -1278,7 +1315,7 @@ export function EncounterTurnSidebar({
           onClick={(event) => showPanel("initiative", event.currentTarget)}
         >
           <ListOrdered className="size-4" aria-hidden="true" />
-          {floating ? <span className="hidden lg:inline">Iniciativa</span> : "Iniciativa"}
+          {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Iniciativa</span> : "Iniciativa"}
         </Button>
         <Button
           type="button"
@@ -1292,37 +1329,9 @@ export function EncounterTurnSidebar({
           onClick={(event) => showPanel("actions", event.currentTarget)}
         >
           <Swords className="size-4" aria-hidden="true" />
-          {floating ? <span className="hidden lg:inline">Ações</span> : "Ações"}
+          {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Ações</span> : "Ações"}
         </Button>
-        {encounter.surpriseRound && onConvertSurpriseMove ? (
-          <Button
-            type="button"
-            variant="outline"
-            className={floating ? control : "min-h-11 whitespace-normal"}
-            aria-label="Trocar por movimento"
-            title="Trocar por movimento"
-            disabled={!canChooseAction || surpriseMovementBlocked || (activeBudget?.standard ?? 0) < 1}
-            aria-describedby={surpriseMovementBlocked ? "surprise-move-blocked" : undefined}
-            onClick={onConvertSurpriseMove}
-          >
-            {floating && <Footprints className="size-4" aria-hidden="true" />}
-            {floating ? <span className="hidden lg:inline">Trocar por movimento</span> : "Trocar por movimento"}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            className={control}
-            data-turn-control="true"
-            title="Adiar turno"
-            aria-label="Adiar turno"
-            disabled={!canDelay}
-            onClick={onDelay}
-          >
-            <Clock3 className="size-4" aria-hidden="true" />
-            {floating ? <span className="hidden lg:inline">Adiar turno</span> : "Adiar turno"}
-          </Button>
-        )}
+        {!rail && deferredTurnControl}
         <Button
           type="button"
           className={control}
@@ -1333,7 +1342,7 @@ export function EncounterTurnSidebar({
           onClick={onAdvance}
         >
           <ArrowRight className="size-4" aria-hidden="true" />
-          {floating ? <span className="hidden lg:inline">Próximo turno</span> : "Próximo turno"}
+          {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Próximo turno</span> : "Próximo turno"}
         </Button>
         {onReset && (
           <Button
@@ -1353,7 +1362,7 @@ export function EncounterTurnSidebar({
 
       <Sheet open={openPanel !== null} onOpenChange={(open) => !open && setOpenPanel(null)}>
         <SheetContent
-          side="right"
+          side={rail ? "left" : "right"}
           closeLabel="Fechar painel do turno"
           className="w-full overflow-y-auto sm:max-w-md"
           onCloseAutoFocus={(event) => {
@@ -1385,6 +1394,12 @@ export function EncounterTurnSidebar({
                 </p>
               )}
               {initiativeNote && <p className="mt-2 text-sm text-muted-foreground">{initiativeNote}</p>}
+              {rail && (canPlayTurn || initiativeTools) && (
+                <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Gerenciar combate">
+                  {canPlayTurn && deferredTurnControl}
+                  {initiativeTools}
+                </div>
+              )}
               <ol className="mt-3 space-y-2">
                 {turnOrder.map((participantId, index) => {
                   const participant = encounter.participants[participantId];

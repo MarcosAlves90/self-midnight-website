@@ -53,11 +53,12 @@ describe("EncounterLiveConsole", () => {
     const updates = source.indexOf('aria-label="Atualizações da mesa"');
     expect(canvas).toBeGreaterThan(source.indexOf("<EncounterTurnSidebar"));
     const room = source.indexOf('data-tabletop-zone="room"');
-    const scene = source.indexOf('data-tabletop-zone="scene"');
+    const play = source.indexOf('data-tabletop-zone="play"');
     expect(updates).toBeGreaterThan(room);
-    expect(updates).toBeLessThan(scene);
-    expect(source.slice(updates, scene)).toContain("<EncounterInterposePanel");
-    expect(source.slice(updates, scene)).toContain("<EncounterExtraEffortResistance");
+    expect(room).toBeGreaterThan(play);
+    expect(updates).toBeLessThan(canvas);
+    expect(source.slice(updates, canvas)).toContain("<EncounterInterposePanel");
+    expect(source.slice(updates, canvas)).toContain("<EncounterExtraEffortResistance");
     const tools = source.slice(source.indexOf('closeLabel="Fechar ferramentas"'), canvas);
     expect(tools).toContain('title="Condições e recursos"');
     expect(tools).toContain('title="Planos e complicações"');

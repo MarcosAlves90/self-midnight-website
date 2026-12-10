@@ -37,6 +37,8 @@ describe("map turn toolbar", () => {
       <>
         <EncounterTurnSidebar
           encounter={makeEncounter()}
+          rail
+          initiativeTools={<button type="button">Encerrar combate</button>}
           currentUserId="one"
           isAdministrator
           onAdvance={advance}
@@ -53,10 +55,14 @@ describe("map turn toolbar", () => {
     const actions = screen.getByRole("button", { name: "Mostrar ações do turno" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText("Ação extra de teste")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Adiar turno" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Encerrar combate" })).toBeNull();
 
     await user.click(initiative);
     const initiativeDialog = screen.getByRole("dialog", { name: "Ordem de iniciativa" });
     expect(within(initiativeDialog).getAllByRole("listitem")).toHaveLength(2);
+    expect(initiativeDialog.classList.contains("left-0")).toBe(true);
+    expect(within(initiativeDialog).getByRole("button", { name: "Encerrar combate" })).toBeTruthy();
     expect(map.isConnected).toBe(true);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(document.activeElement).toBe(initiative));
@@ -70,11 +76,13 @@ describe("map turn toolbar", () => {
     expect(advance).toHaveBeenCalledOnce();
   });
 
-  it("leaves turn advancement disabled for spectators", () => {
+  it("leaves turn advancement and delayed turns unavailable to spectators", async () => {
+    const user = userEvent.setup();
     render(
       <EncounterTurnSidebar
         encounter={makeEncounter()}
         currentUserId="spectator"
+        rail
         isAdministrator={false}
         onAdvance={vi.fn()}
         onDelay={vi.fn()}
@@ -83,6 +91,10 @@ describe("map turn toolbar", () => {
     );
     const advance = screen.getByRole("button", { name: "Próximo turno" });
     expect(advance.hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Mostrar ordem de iniciativa" }).hasAttribute("disabled")).toBe(false);
+    const initiative = screen.getByRole("button", { name: "Mostrar ordem de iniciativa" });
+    expect(initiative.hasAttribute("disabled")).toBe(false);
+    await user.click(initiative);
+    const dialog = screen.getByRole("dialog", { name: "Ordem de iniciativa" });
+    expect(within(dialog).queryByRole("button", { name: "Adiar turno" })).toBeNull();
   });
 });
