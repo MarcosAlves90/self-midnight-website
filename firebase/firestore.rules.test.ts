@@ -180,8 +180,19 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertFails(getDoc(doc(outsider, base)));
 
     let stop: () => void = () => undefined;
+    let stopPlayer: () => void = () => undefined;
     try {
-      await new Promise<void>((resolve, reject) => {
+      const playerStillConnected = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("The invited player did not receive the private update")), 15_000);
+        stopPlayer = onSnapshot(doc(player, base), { includeMetadataChanges: true }, snapshot => {
+          if (!snapshot.metadata.fromCache && snapshot.data()?.hiddenFromOtherAdmins) {
+            clearTimeout(timer);
+            if (snapshot.data()?.version === 2) resolve();
+            else reject(new Error("The player received an unexpected table version"));
+          }
+        }, error => { clearTimeout(timer); reject(error); });
+      });
+      const adminRevoked = new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("The unauthorized table listener was not revoked")), 15_000);
         let hid = false;
         const fail = (error: unknown) => { clearTimeout(timer); reject(error); };
@@ -201,7 +212,8 @@ firestoreRulesDescribe("Firestore security rules", () => {
           else resolve();
         });
       });
-    } finally { stop(); }
+      await Promise.all([playerStillConnected, adminRevoked]);
+    } finally { stop(); stopPlayer(); }
 
     await assertSucceeds(getDoc(doc(host, base)));
     await assertSucceeds(getDoc(doc(player, base)));

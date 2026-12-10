@@ -195,6 +195,8 @@ describe("account erasure with a credential-free Firestore test double", () => {
     const other = "synthetic-keeper";
     const char = "synthetic-erasure-character";
     const user = db.doc("users/" + uid);
+    const tableRole = db.doc("privateTableAccountRoles/" + uid);
+    await tableRole.set({ admin: false, blocked: false, disabled: false });
     const campaign = db.doc("campaigns/synthetic-erasure-campaign");
     const grant = campaign.collection("powerPointGrants").doc("synthetic-shared-grant");
     const membership = (userId: string, role: "member" | "administrator", characterIds: string[]) =>
@@ -243,6 +245,7 @@ describe("account erasure with a credential-free Firestore test double", () => {
 
     expect(await runAccountErasureJob(accepted.jobId, deps)).toEqual({ status: "complete" });
     expect((await user.get()).exists).toBe(false);
+    expect((await tableRole.get()).exists).toBe(false);
     expect((await user.collection("notes").doc("synthetic-notes").get()).exists).toBe(false);
     expect((await db.doc(OWNED_MEDIA_COLLECTION + "/" + media.assetKey).get()).exists).toBe(false);
     expect(deleteOwnedImage).toHaveBeenCalledWith(media.publicId);
