@@ -14,6 +14,10 @@ The project offers a digital hub for campaigns in the _MidNight Blue_ universe, 
 - Dashboard with campaign and status modules
 - Modern UI with Radix UI + Tailwind CSS
 
+## Rules reference
+
+- [Enhanced Trait, Reduced Trait, and Limited (Portuguese)](public/rules/enhanced-trait.md)
+
 ## Stack
 
 - **Next.js 16** (App Router) + **React 19**
