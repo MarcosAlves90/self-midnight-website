@@ -87,7 +87,7 @@ it("ends stale size and removes the dependent over-cap enhancement even after re
   const { encounter, session, actor } = disarmFixture();
   const sheet = { ...actor, status: { ...actor.status, powerLevel: 5 },
     attributes: actor.attributes.map((a) => ({ ...a, value: a.id === "LUT" ? 6 : a.id === "FOR" ? 4 : 0 })),
-    defenses: {}, skills: [], advantages: [] };
+    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 }, skills: [], advantages: [] };
   const size = setPersonalSizeSnapshot(session, "actor", {
     powerId: "shrink", effect: "encolhimento", normalSizeRank: -2, rank: 4, maintainedRound: encounter.round,
   });

@@ -255,7 +255,7 @@ it.each(["strength", "will"])("allows two independent atomic linked sources and 
     ...actor, status: { ...actor.status, powerLevel: 5 },
     attributes: actor.attributes.map((a) => ({ ...a, value:
       a.id === "VIG" || a.id === "PRO" ? 5 : a.id === "LUT" || a.id === "AGI" ? 3 : 0 })),
-    defenses: {}, skills: [], assets: [], advantages: [],
+    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 }, skills: [], assets: [], advantages: [],
     powers: [form("strength", "FORTITUDE", "PRO"), form("will", "VONTADE", "VIG")],
   };
   const a = executeEnhancedTrait(encounter, session, 4, activate, sheet);
