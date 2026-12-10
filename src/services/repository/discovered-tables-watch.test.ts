@@ -60,6 +60,21 @@ describe("authorized table discovery subscriptions", () => {
     close();
   });
 
+  it("publishes a successful empty list after a failed discovery", async () => {
+    const update = vi.fn(), error = vi.fn();
+    const discover = vi.fn().mockRejectedValueOnce(new Error("temporary")).mockResolvedValue([]);
+    const close = watchDiscoveredTables<string>({
+      discover, watch: vi.fn(), update, error, intervalMs: 50,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(error).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith([]);
+    close();
+  });
+
   it("never opens a listener from discovery completing after cleanup", async () => {
     let answer: (ids: string[]) => void = () => undefined;
     const watch = vi.fn();

@@ -25,6 +25,7 @@ export function watchDiscoveredTables<T>(options: Options<T>): () => void {
   const controller = new AbortController();
   let scheduled: ReturnType<typeof setTimeout> | undefined;
   let discovering = false;
+  let recovering = false;
   let last: T[] | undefined;
 
   const publish = () => {
@@ -48,6 +49,11 @@ export function watchDiscoveredTables<T>(options: Options<T>): () => void {
     try {
       const next = new Set(await options.discover(controller.signal));
       if (controller.signal.aborted) return;
+      if (recovering) {
+        // A successful empty discovery must clear the consumer's prior error.
+        recovering = false;
+        last = undefined;
+      }
 
       let removed = false;
       for (const id of entries.keys()) {
@@ -79,6 +85,7 @@ export function watchDiscoveredTables<T>(options: Options<T>): () => void {
       if (controller.signal.aborted) return;
       for (const id of entries.keys()) drop(id);
       publish();
+      recovering = true;
       options.error?.(cause instanceof Error ? cause : new Error("Não foi possível listar as mesas."));
     } finally {
       discovering = false;
