@@ -4,6 +4,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterPage } from "./encounter-page";
 
+// Keep React DOM's navigator detection consistent with the map interaction suite.
+vi.hoisted(() => {
+  const originalNavigator = globalThis.navigator;
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      ...originalNavigator,
+      userAgent: "Node.js/26",
+      get locks() { return originalNavigator.locks; },
+    },
+    configurable: true,
+  });
+});
+
 const fixture = vi.hoisted(() => ({
   documents: [] as EncounterDocument[],
   uid: "guest",
