@@ -354,3 +354,28 @@ it("does not report success when the mutation returned no confirmation", async (
   expect((await screen.findByRole("alert")).textContent).toContain("não confirmou a manobra");
   expect(screen.queryByText("Acertou.")).toBeNull();
 });
+
+
+it.each(["owner", "spectator", "gm-visiting", "wall", "distant"] as const)("orders Trip from the target menu: %s", async (viewer) => {
+  const encounter = fixture();
+  encounter.tabletop = true;
+  encounter.state.participants.actor.position = { x: 0, y: 0 };
+  encounter.state.participants.holder.position = { x: viewer === "distant" ? 20 : 5, y: 0 };
+  if (viewer === "wall") encounter.state = applyEncounterEvent(encounter.state, { type: "add-line-of-effect-blocker",
+    blocker: { id: "wall", start: { x: 2, y: -1 }, end: { x: 2, y: 1 } } }).state;
+  const open = vi.fn();
+  render(<EncounterSpatialPosition encounter={encounter}
+    currentUserId={viewer === "spectator" ? "spectator" : viewer === "gm-visiting" ? "other-gm" : "actor"} isAdministrator={viewer === "gm-visiting"}
+    onApplyEvent={vi.fn()} onOpenAction={open} />);
+  const target = screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ });
+  fireEvent.click(target);
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.contextMenu(target);
+  if (viewer !== "owner") {
+    expect(screen.queryByRole("menuitem", { name: "Derrubar" })).toBeNull();
+    return;
+  }
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Derrubar" }));
+  expect(open).toHaveBeenCalledWith("trip", "holder", undefined, "actor");
+  expect(open).toHaveBeenCalledOnce();
+});

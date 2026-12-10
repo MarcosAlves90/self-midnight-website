@@ -448,7 +448,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
     actor: { ...state.participants.actor, userId: "gm", npcCampaignId: "campaign-test" },
   } };
   view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: npcState }} />);
-  expect(dialog.getByText("Derrubar", { exact: true })).toBeTruthy();
+  expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
   expect(dialog.getByText("Usar objeto da cena", { exact: true })).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Fechar sessão da mesa" }));
 
@@ -458,12 +458,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
     encounter={tabletop} onApplyEvent={apply} onExecuteDemoralize={demoralize} />);
   fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
   const actions = within(screen.getByRole("dialog"));
-  const trip = actions.getByText("Derrubar", { exact: true }).closest("details")!;
-  fireEvent.click(within(trip).getByText("Derrubar", { exact: true }));
-  fireEvent.change(within(trip).getByLabelText("Alvo"), { target: { value: "holder" } });
-  expect(within(trip).queryByLabelText("Perícia do defensor")).toBeNull();
-  fireEvent.click(within(trip).getByRole("button", { name: "Resolver Derrubar" }));
-  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "trip-maneuver", participantId: "actor", targetId: "holder" }));
+  expect(actions.queryByText("Derrubar", { exact: true })).toBeNull();
 
   const scene = actions.getByText("Usar objeto da cena", { exact: true }).closest("details")!;
   fireEvent.click(within(scene).getByText("Usar objeto da cena", { exact: true }));
@@ -482,6 +477,15 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(within(morale).getByRole("button", { name: "Resolver desmoralização" }));
   await Promise.resolve();
   expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", leverage: 0, interaction: "understands" }));
+  fireEvent.click(actions.getByRole("button", { name: "Fechar painel do turno" }));
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Ver Holder no mapa" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Derrubar" }));
+  const trip = within(await screen.findByRole("dialog", { name: "Derrubar" }));
+  expect(trip.queryByLabelText("Alvo")).toBeNull();
+  expect(trip.queryByLabelText("Perícia do defensor")).toBeNull();
+  fireEvent.click(trip.getByRole("button", { name: "Resolver Derrubar" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "trip-maneuver", participantId: "actor", targetId: "holder" }));
+
 });
 
 it("plays a complete scripted fight through the console with sheet-driven Damage", async () => {
