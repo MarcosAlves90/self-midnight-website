@@ -1125,8 +1125,18 @@ export function EncounterSpatialPosition({
       if (tokenDragRef.current) clearTokenDrag(tokenDragRef.current.pointerId);
     }
     if (activeMapTool) cancelMapDrag();
+    function cancelDragOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || !tokenDragRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      clearTokenDrag(tokenDragRef.current.pointerId);
+    }
     window.addEventListener("blur", cancelMapDrag);
-    return () => window.removeEventListener("blur", cancelMapDrag);
+    window.addEventListener("keydown", cancelDragOnEscape, true);
+    return () => {
+      window.removeEventListener("blur", cancelMapDrag);
+      window.removeEventListener("keydown", cancelDragOnEscape, true);
+    };
   }, [activeMapTool, clearTokenDrag, stopPanning]);
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
