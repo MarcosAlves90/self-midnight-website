@@ -811,6 +811,7 @@ export function EncounterSpatialPosition({
     : undefined;
   const remoteDockActive = remoteVehicleSelected && selectedParticipantId === selectedId &&
     selectedParticipant?.vehicleControlMode === "remote" && selectedParticipant.vehiclePosition !== undefined;
+  if (remoteVehicleSelected && !remoteDockActive) setRemoteVehicleSelected(false);
   const canMoveVehicle = (participant: EncounterParticipant): boolean =>
     !isApplying && encounter.state.started === true &&
     participant.id === encounter.state.activeParticipantId &&
@@ -903,6 +904,10 @@ export function EncounterSpatialPosition({
     tokenDragPreview,
     visibleMap,
   ]);
+
+  const renderedParticipantIds = selectedId && !remoteDockActive && positionedParticipants.includes(selectedId) && !visibleParticipantIds.includes(selectedId)
+    ? [...visibleParticipantIds, selectedId]
+    : visibleParticipantIds;
 
   useEffect(() => {
     setDrafts(draftsFromEncounter(encounter));
@@ -1619,7 +1624,7 @@ export function EncounterSpatialPosition({
             />
           )}
 
-          {visibleParticipantIds.map((participantId) => {
+          {renderedParticipantIds.map((participantId) => {
             const participant = encounter.state.participants[participantId];
             const position = participant?.position;
             const dragPreview =
@@ -1668,6 +1673,7 @@ export function EncounterSpatialPosition({
                 key={participant.id}
                 className="absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-75 ease-out"
                 style={{
+                  visibility: visibleParticipantIds.includes(participantId) ? undefined : "hidden",
                   left:
                     left +
                     (visibleMap.cellSize * occupiedCells) / 2 +

@@ -61,3 +61,17 @@ it.each(["pilot", "remote", "guest", "gm-observer", "spent"] as const)(
     }
   },
 );
+
+it("does not resurrect a removed remote selection if the vehicle is redeployed", () => {
+  const onOpenAction = vi.fn();
+  const props = { currentUserId: "actor", isAdministrator: false, onApplyEvent: vi.fn(), onOpenAction };
+  const view = render(<EncounterSpatialPosition {...props} encounter={fixture(true)} />);
+  const remoteLabel = /Abrir ações do veículo de Actor/;
+  fireEvent.click(screen.getByRole("button", { name: /Veículo remoto Carro de Actor/ }));
+  expect(screen.getByRole("button", { name: remoteLabel })).toBeTruthy();
+  view.rerender(<EncounterSpatialPosition {...props} encounter={{ ...fixture(false), version: 4 }} />);
+  expect(screen.queryByRole("button", { name: remoteLabel })).toBeNull();
+  view.rerender(<EncounterSpatialPosition {...props} encounter={{ ...fixture(true), version: 5 }} />);
+  expect(screen.queryByRole("button", { name: remoteLabel })).toBeNull();
+  expect(screen.getByRole("button", { name: /Veículo remoto Carro de Actor/ }).getAttribute("aria-pressed")).toBe("false");
+});

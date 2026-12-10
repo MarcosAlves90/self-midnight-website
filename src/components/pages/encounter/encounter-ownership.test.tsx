@@ -27,8 +27,9 @@ const npc = { id: "npc", userId: "gm", characterId: "npc-sheet", npcCampaignId: 
 const scene = { id: "scene", label: "Cena", initiative: 1 } satisfies EncounterParticipant;
 const object = { id: "object", userId: "gm", kind: "object", label: "Caixa", initiative: 0 } satisfies EncounterParticipant;
 
-function encounter(activeParticipantId = red.id): EncounterDocument {
-  const participants = [red, blue, green, npc];
+function encounter(activeParticipantId = red.id, placed = false): EncounterDocument {
+  const participants = [red, blue, green, npc].map((sheet, index) =>
+    placed ? { ...sheet, position: { x: index * 5, y: 0 } } : sheet);
   return {
     id: "ownership-test",
     adminId: "gm",
@@ -67,7 +68,7 @@ describe("tabletop participant ownership", () => {
     const onSelectParticipant = vi.fn();
     const onApplyEvent = vi.fn(async () => {});
     const view = render(
-      <EncounterSpatialPosition encounter={encounter()} currentUserId="player" isAdministrator={false}
+      <EncounterSpatialPosition encounter={encounter(red.id, true)} currentUserId="player" isAdministrator={false}
         onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} />,
     );
     expect(screen.getByRole("button", { name: /^Ver Vermelha no mapa, seu personagem/ })).toBeTruthy();
@@ -86,13 +87,28 @@ describe("tabletop participant ownership", () => {
     expect(onApplyEvent).not.toHaveBeenCalled();
 
     view.rerender(
-      <EncounterSpatialPosition encounter={encounter(blue.id)} currentUserId="guest" isAdministrator={false}
+      <EncounterSpatialPosition encounter={encounter(blue.id, true)} currentUserId="guest" isAdministrator={false}
         onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} />,
     );
     expect(screen.getByRole("button", { name: /^Ver Azul no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Abrir ações de Azul" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
   });
+  it("keeps the focused dock action when its selected token moves out of view", () => {
+    const ready = encounter(red.id, true);
+    const props = { currentUserId: "player", isAdministrator: false, onApplyEvent: vi.fn(async () => {}) };
+    const view = render(<EncounterSpatialPosition {...props} encounter={ready} />);
+    const trigger = screen.getByRole("button", { name: "Abrir ações de Vermelha" });
+    trigger.focus();
+    view.rerender(<EncounterSpatialPosition {...props} encounter={{ ...ready, version: 2, state: {
+      ...ready.state, participants: { ...ready.state.participants, red: { ...ready.state.participants.red,
+        position: { x: 100000, y: 100000 } } },
+    } }} />);
+    expect(screen.queryByRole("button", { name: /^Ver Vermelha no mapa/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir ações de Vermelha" })).toBe(trigger);
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("lets the GM advance a guest turn, but only the guest can spend its actions", () => {
     const onAdvance = vi.fn();
     const onSpendAction = vi.fn();
