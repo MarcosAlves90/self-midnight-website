@@ -103,13 +103,13 @@ it("owns the primary drawing gesture, clamps to the map edge, and never bubbles 
   expect(mocks.request.mock.calls[0][1].stroke.points).toEqual([{ x: 1, y: 1 }, { x: 7.6, y: 5.2 }]);
 });
 
-it.each(["pointercancel", "lostpointercapture", "blur", "Escape", "tool-change", "focus-moved"])(
+it.each(["pointercancel", "lostpointercapture", "blur", "Escape", "tool-change", "focus-moved", "viewport-change"])(
   "cancels unfinished strokes on %s without sending or trapping the next gesture",
   async (interruption) => {
     mocks.request.mockResolvedValue(respond());
     const stop = vi.fn();
-    const marks = (tool: "draw" | "pointer") =>
-      <><button>Other control</button><MapArtMarks tableId="board" view={view} tool={tool} stopTool={stop} /></>;
+    const marks = (tool: "draw" | "pointer", mapView = view) =>
+      <><button>Other control</button><MapArtMarks tableId="board" view={mapView} tool={tool} stopTool={stop} /></>;
     const { rerender } = render(marks("draw"));
     const surface = screen.getByRole("group");
     configureSurface(surface);
@@ -119,6 +119,7 @@ it.each(["pointercancel", "lostpointercapture", "blur", "Escape", "tool-change",
     else if (interruption === "blur") fireEvent.blur(window);
     else if (interruption === "focus-moved") act(() => screen.getByRole("button").focus());
     else if (interruption === "tool-change") rerender(marks("pointer"));
+    else if (interruption === "viewport-change") rerender(marks("draw", { ...view, originX: 42 }));
     else artGesture(surface, interruption, 100, 105);
     artGesture(surface, "pointerup", 100, 105);
     expect(surface.releasePointerCapture).toHaveBeenCalledWith(1);

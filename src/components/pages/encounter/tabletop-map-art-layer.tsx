@@ -132,6 +132,12 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
     return () => window.removeEventListener("blur", cancel);
   }, [cancel, tableId, tool]);
 
+  useEffect(() => {
+    // A resize or an explicit camera command can still change the grid.
+    // Never append samples in a new projection to a captured stroke.
+    if (gestureRef.current !== undefined) cancel();
+  }, [cancel, view.cellSize, view.originX, view.originY]);
+
   async function send(command: MapArtCommand) {
     if (requestRef.current) return;
     const request = new AbortController();
