@@ -9,7 +9,6 @@ import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CAMPAIGNS_PATH, clearCampaignInvitation } from "@/lib/campaign-route";
 import { NativeSelect } from "@/components/ui/native-select";
-import { CampaignShopAdmin } from "./campaign-shop-admin";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -1101,13 +1100,6 @@ export function CampaignManagementPage() {
                 </label>
               )}
 
-              {isAdministrator && user && (
-                <CampaignShopAdmin
-                  key={detail.campaign.id}
-                  actor={user}
-                  campaignId={detail.campaign.id}
-                />
-              )}
 
               <section className="space-y-2" aria-label="Membros da campanha">
                 <h3 className="font-semibold">Membros</h3>
