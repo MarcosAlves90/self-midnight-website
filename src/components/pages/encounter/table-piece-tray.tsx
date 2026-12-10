@@ -202,9 +202,13 @@ export function TablePieceTray({
   return (
     <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={currentMode}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || currentMode !== "expanded") return;
+        if (event.key !== "Escape" || event.defaultPrevented || (!selected && currentMode !== "expanded")) return;
         event.preventDefault();
         event.stopPropagation();
+        if (selected) {
+          if (!placingBusy) onCancel();
+          return;
+        }
         setMode("compact");
         trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
       }}

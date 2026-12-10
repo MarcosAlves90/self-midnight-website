@@ -43,6 +43,21 @@ describe("table piece tray", () => {
     await act(async () => {});
   });
 
+  it.each([false, true])("handles Escape from expanded search with a selected piece (saving: %s)", async (placingBusy) => {
+    const view = mount();
+    const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+    const search = screen.getByRole("textbox", { name: "Buscar peças" });
+    view.rerender(<TablePieceTray {...view.props} selected={options[0]} placingBusy={placingBusy} />);
+    search.focus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(view.props.onCancel).toHaveBeenCalledTimes(placingBusy ? 0 : 1);
+    expect(document.activeElement).toBe(search);
+    expect(view.container.querySelector("[data-tray-mode]")?.getAttribute("data-tray-mode")).toBe("expanded");
+    await act(async () => {});
+  });
+
   it("coalesces turn and movement revisions, then still refreshes the latest offered sheets", async () => {
     vi.useFakeTimers();
     try {

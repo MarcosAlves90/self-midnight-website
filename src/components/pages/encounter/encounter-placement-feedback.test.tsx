@@ -52,7 +52,23 @@ it("preserves the pending destination, retries a rejected placement and displays
   vi.spyOn(board, "getBoundingClientRect").mockReturnValue({
     width: 1280, height: 720, x: 0, y: 0, left: 0, top: 0, right: 1280, bottom: 720,
   } as DOMRect);
-  fireEvent.click(screen.getByRole("button", { name: "Peças da mesa" }));
+  const tray = screen.getByRole("button", { name: "Peças da mesa" });
+  fireEvent.click(tray);
+  await screen.findByRole("button", { name: "Posicionar Batedor" });
+  fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
+  const search = screen.getByRole("textbox", { name: "Buscar peças" });
+  search.focus();
+  fireEvent.click(screen.getByRole("button", { name: "Posicionar Batedor" }));
+  expect(document.activeElement).toBe(board);
+  const cancel = screen.getByRole("button", { name: "Cancelar" });
+  cancel.focus();
+  fireEvent.keyDown(cancel, { key: "Escape" });
+  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  expect(document.activeElement).toBe(tray);
+  expect(slow).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
+
+  fireEvent.click(tray);
   fireEvent.click(await screen.findByRole("button", { name: "Posicionar Batedor" }));
   fireEvent.keyDown(board, { key: "Enter" });
   expect(screen.getByText(/Posicionando peça/)).toBeTruthy();
