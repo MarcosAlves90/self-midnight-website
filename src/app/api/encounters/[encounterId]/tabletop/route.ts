@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
+import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -138,10 +139,7 @@ export async function POST(request: Request, { params }: Context) {
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
       if (command.type === "invite" && guestId !== undefined) {
-        await assertAccountsNotUnderErasure(db, [guestId], transaction);
-        const guest = await transaction.get(db.collection("users").doc(guestId));
-        if (!guest.exists || guest.data()?.disabled === true)
-          throw new TabletopError(404, "Não foi possível adicionar essa conta. Confira se a pessoa já entrou no MidNight.");
+        await assertEligibleTabletopAccount(db, transaction, guestId);
         updated = inviteToTabletop(current, guestId);
         if (updated !== current) transaction.update(ref, {
           participantUserIds: updated.participantUserIds,

@@ -1,5 +1,7 @@
 "use client";
 
+import { TabletopParticipantManager } from "./tabletop-participant-manager";
+
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +62,6 @@ export function TabletopRoster({
   const [offerError, setOfferError] = useState(false);
   const [offerRetry, setOfferRetry] = useState(0);
   const [offerChoice, setOfferChoice] = useState("");
-  const [email, setEmail] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
   const [objectName, setObjectName] = useState("");
@@ -85,14 +86,14 @@ export function TabletopRoster({
   }, [host, canInvite, loadGuests, guestKey, guestRetry]);
 
   useEffect(() => {
-    if (!canInvite) return;
+    if (!canInvite || host) return;
     let active = true;
     void loadOffers().then(
       (rows) => { if (active) { setOffers(rows); setOfferError(false); } },
       () => { if (active) { setOffers(null); setOfferError(true); } },
     );
     return () => { active = false; };
-  }, [canInvite, loadOffers, encounter.version, offerRetry]);
+  }, [canInvite, host, loadOffers, encounter.version, offerRetry]);
 
   useEffect(() => {
     let active = true;
@@ -106,7 +107,10 @@ export function TabletopRoster({
   const available = options?.filter(({ id }) => !Object.hasOwn(
     encounter.state.participants, createCharacterEncounterParticipantId(uid, id),
   ));
-  const selected = available?.find(({ id }) => characterId === id);
+  const hostedMaster = host && canInvite;
+  const ownPlacementOptions = hostedMaster ? available?.filter(({ vehicles }) =>
+    vehicles.some((vehicle) => vehicle.campaignId === undefined)) : available;
+  const selected = ownPlacementOptions?.find(({ id }) => characterId === id);
   const vehicles = selected?.vehicles.filter((vehicle) => vehicle.campaignId === undefined) ?? [];
   const submit = async (command: TabletopCommand, success: string) => {
     setBusy(true);
@@ -122,11 +126,11 @@ export function TabletopRoster({
       <div>
         <h3 className="text-sm font-semibold">Participantes e fichas</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {host ? "Convide quem vai jogar e escolha as fichas que o grupo disponibilizou para esta mesa." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
+          {host ? "Gerencie quem pode abrir a mesa e consulte as fichas de uma conta sem colocar peças no mapa." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
         </p>
       </div>
       {started && <p className="text-sm text-muted-foreground">Novas fichas entram na cena sem interromper o combate.</p>}
-      {loadError ? (
+      {(!hostedMaster || ownPlacementOptions?.length) ? (loadError ? (
         <Button type="button" variant="outline" onClick={() => { setLoadError(false); setRetry((value) => value + 1); }}>
           Tentar carregar fichas novamente
         </Button>
@@ -141,50 +145,33 @@ export function TabletopRoster({
           event.preventDefault();
           if (busy || !selected) return;
           const vehicleAssetId = vehicles.find(({ id }) => id === vehicleId)?.id;
+          if (hostedMaster && !vehicleAssetId) return;
           if (await submit({ type: "add-character", characterId: selected.id, ...(vehicleAssetId ? { vehicleAssetId } : {}) },
             started ? "Ficha adicionada à cena, fora do combate." : "Ficha adicionada à mesa.")) {
             setCharacterId("");
             setVehicleId("");
           }
         }}>
-          <Label htmlFor="tabletop-character">Sua ficha</Label>
+          <Label htmlFor="tabletop-character">{hostedMaster ? "Sua ficha com veículo" : "Sua ficha"}</Label>
           <NativeSelect id="tabletop-character" className="min-h-11" value={selected?.id ?? ""}
             onChange={(event) => { setCharacterId(event.target.value); setVehicleId(""); }}>
             <option value="">Selecione uma ficha</option>
-            {available.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            {ownPlacementOptions?.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </NativeSelect>
           {vehicles.length > 0 && (
             <>
               <Label htmlFor="tabletop-vehicle">Veículo (opcional)</Label>
               <NativeSelect id="tabletop-vehicle" className="min-h-11" value={vehicleId}
                 onChange={(event) => setVehicleId(event.target.value)}>
-                <option value="">Sem veículo</option>
+                <option value="">{hostedMaster ? "Selecione um veículo" : "Sem veículo"}</option>
                 {vehicles.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </NativeSelect>
             </>
           )}
-          <Button type="submit" className="min-h-11" disabled={busy || !selected}>Adicionar ficha</Button>
+          <Button type="submit" className="min-h-11" disabled={busy || !selected || (hostedMaster && !vehicleId)}>Adicionar ficha</Button>
         </form>
-      )}
-      {host && canInvite && (
-        <form className="space-y-2" onSubmit={async (event) => {
-          event.preventDefault();
-          if (busy) return;
-          if (await submit({ type: "invite", email }, "A mesa está disponível para essa conta.")) setEmail("");
-        }}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Label htmlFor="tabletop-guest">E-mail do participante</Label>
-            <EncounterGmBadge />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Input id="tabletop-guest" className="min-w-0 flex-1" autoComplete="off" type="email"
-              maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
-            <Button type="submit" variant="outline" className="min-h-11" disabled={busy || !email.trim()}>
-              Compartilhar
-            </Button>
-          </div>
-        </form>
-      )}
+      )) : null}
+      {host && canInvite && <TabletopParticipantManager encounterId={encounter.id} creatorId={encounter.adminId} memberIds={encounter.participantUserIds} />}
       {host && canInvite && (
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -199,7 +186,7 @@ export function TabletopRoster({
           ) : guests === null ? (
             <p className="text-sm text-muted-foreground" role="status">Carregando acessos…</p>
           ) : (
-            <ul aria-label="Contas convidadas" className="divide-y text-sm">
+            <ul aria-label="Contas com acesso" className="divide-y text-sm">
               {guests.filter(({ userId }) => encounter.participantUserIds.includes(userId)).map(({ userId, label }) => (
                 <li key={userId} className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 break-words">{label}</span>
@@ -217,33 +204,14 @@ export function TabletopRoster({
           )}
         </div>
       )}
-      {canInvite && (
+      {canInvite && !host && (
         <div className="space-y-2 rounded-md border p-3">
-          <h4 className="text-sm font-medium">{host ? "Fichas disponíveis ao mestre" : "Fichas que você disponibilizou"}</h4>
+          <h4 className="text-sm font-medium">Fichas que você disponibilizou</h4>
           {offerError ? (
             <Button type="button" variant="outline" onClick={() => setOfferRetry((value) => value + 1)}>
               Recarregar fichas compartilhadas
             </Button>
-          ) : !offers ? <p role="status" className="text-sm text-muted-foreground">Carregando fichas compartilhadas.</p> : host ? (
-            offers.filter((offer) => offer.userId !== uid && !Object.hasOwn(encounter.state.participants,
-              createCharacterEncounterParticipantId(offer.userId, offer.characterId))).length === 0
-              ? <p className="text-sm text-muted-foreground">Nenhum jogador disponibilizou uma ficha para você ainda.</p>
-              : <ul className="space-y-2">
-                  {offers.filter((offer) => offer.userId !== uid && !Object.hasOwn(encounter.state.participants,
-                    createCharacterEncounterParticipantId(offer.userId, offer.characterId))).map((offer) => (
-                    <li key={createCharacterEncounterParticipantId(offer.userId, offer.characterId)}
-                      className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm">{offer.label} <span className="text-muted-foreground">
-                        ({guests?.find(({ userId }) => userId === offer.userId)?.label ?? "Jogador"})
-                      </span></span>
-                      <Button type="button" variant="outline" className="min-h-11" disabled={busy}
-                        aria-label={`Adicionar ${offer.label} à mesa`}
-                        onClick={() => void submit({ type: "add-offered-sheet", userId: offer.userId, characterId: offer.characterId },
-                          started ? "Ficha adicionada à cena, fora do combate." : "Ficha adicionada à mesa.")}>Adicionar ficha</Button>
-                    </li>
-                  ))}
-                </ul>
-          ) : (
+          ) : !offers ? <p role="status" className="text-sm text-muted-foreground">Carregando fichas compartilhadas.</p> : (
             <>
               <p className="text-sm text-muted-foreground">Só o mestre vê esta lista. Você continua sendo o titular da ficha.</p>
               {offers.filter((offer) => offer.userId === uid).map((offer) => (

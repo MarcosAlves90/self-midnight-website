@@ -1,0 +1,24 @@
+export interface TabletopAccount {
+  userId: string;
+  displayName: string;
+  identifier: string;
+  member: boolean;
+}
+
+export interface TabletopAccountSheet {
+  userId: string;
+  displayName: string;
+  identifier: string;
+  characterId: string;
+  label: string;
+  portrait?: string;
+}
+
+export interface TabletopAccountSheetView extends TabletopAccountSheet {
+  powerLevel: number;
+  attributes: { label: string; rank: number }[];
+  skills: { label: string; rank: number }[];
+  defenses: { label: string; rank: number }[];
+  powers: string[];
+  advantages: string[];
+}

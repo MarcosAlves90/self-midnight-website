@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createEncounterDocument, type EncounterDocument } from "@/services/repository/encounter-repo";
+
+const mocks = vi.hoisted(() => ({
+  profiles: new Map<string, Record<string, unknown>>(),
+  auth: new Map<string, { uid: string; disabled: boolean; customClaims?: { admin: boolean } }>(),
+  rows: new Map<string, Record<string, unknown>>(),
+  update: vi.fn(), lookup: vi.fn(), access: vi.fn(),
+  read: vi.fn(),
+}));
+
+vi.mock("@/lib/firebaseAdmin", () => {
+  function collection(path: string) {
+    return { path, doc: (id: string) => {
+      const key = path + "/" + id;
+      return { id, path: key, collection: (child: string) => collection(key + "/" + child) };
+    }};
+  }
+  function snapshot(path: string, id: string) {
+    const data = path.startsWith("users/") && path.split("/").length === 2
+      ? mocks.profiles.get(id) : mocks.rows.get(path);
+    return { id, exists: data !== undefined, data: () => data };
+  }
+  async function get(ref: { path: string; id?: string }) {
+    mocks.read(ref.path);
+    if (ref.id) return snapshot(ref.path, ref.id);
+    const docs = Array.from(mocks.rows.keys()).filter((key) =>
+      key.startsWith(ref.path + "/") && !key.slice(ref.path.length + 1).includes("/"))
+      .map((key) => snapshot(key, key.split("/").at(-1)!));
+    return { docs, empty: !docs.length };
+  }
+  return {
+    verifyIdToken: (token: string) => mocks.access(token),
+    getAdminAuth: () => ({
+      getUserByEmail: mocks.lookup,
+      getUser: async (uid: string) => {
+        const account = mocks.auth.get(uid);
+        if (account) return account;
+        throw { code: "auth/user-not-found" };
+      },
+    }),
+    getAdminDb: () => ({
+      collection,
+      runTransaction: (operation: (tx: unknown) => unknown) =>
+        operation({ get, getAll: (...refs: { path: string; id: string }[]) => Promise.all(refs.map(get)), update: mocks.update }),
+    }),
+  };
+});
+
+import { POST } from "./route";
+
+const tablePath = "encounters/table";
+const ctx = { params: Promise.resolve({ encounterId: "table" }) };
+const send = (token: string | undefined, body: unknown) => POST(new Request("https://midnight.test/tabletop/accounts", {
+  method: "POST",
+  headers: token ? { Authorization: "Bearer " + token } : {},
+  body: JSON.stringify(body),
+}), ctx);
+
+describe("GM account actions", () => {
+  function stored(): EncounterDocument { return mocks.rows.get(tablePath) as unknown as EncounterDocument; }
+  const lookup = { action: "find", email: "guest@example.test" };
+  const add = { action: "add", userId: "guest" };
+  const sheets = { action: "sheets", userId: "guest" };
+  const sheet = { action: "sheet", userId: "guest", characterId: "hero" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.rows.clear(); mocks.profiles.clear(); mocks.auth.clear();
+    const initial = createEncounterDocument({ title: "GM table", tabletop: true, participants: [] }, "table", "gm");
+    mocks.rows.set(tablePath, initial as unknown as Record<string, unknown>);
+    mocks.update.mockImplementation((ref: { path: string }, value: object) => {
+      mocks.rows.set(ref.path, { ...mocks.rows.get(ref.path), ...value });
+    });
+    mocks.access.mockImplementation(async (token: string) => ({ uid: token, admin: token === "gm" }));
+    mocks.auth.set("gm", { uid: "gm", disabled: false, customClaims: { admin: true } });
+    mocks.auth.set("guest", { uid: "guest", disabled: false });
+    mocks.profiles.set("guest", { displayName: "Conta de teste", email: "never-return@example.test", privateMarker: "private" });
+    mocks.lookup.mockImplementation(async (email: string) => {
+      if (email === "guest@example.test") return mocks.auth.get("guest");
+      throw { code: "auth/user-not-found" };
+    });
+  });
+
+  it("looks up exact account with minimal output, adds without a sheet, and never changes initiative", async () => {
+    const initial = stored();
+    const found = await send("gm", { ...lookup, email: " Guest@EXAMPLE.test " });
+    expect(found.status).toBe(200);
+    expect(found.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await found.json()).toEqual({ account: { userId: "guest", displayName: "Conta de teste", identifier: expect.stringMatching(/^[0-9A-F]{10}$/), member: false } });
+    expect(await (await send("gm", sheets)).json()).toEqual({ sheets: [] });
+    expect(await (await send("gm", add)).json()).toEqual({ added: true });
+    expect(await (await send("gm", add)).json()).toEqual({ added: false });
+    expect(stored().participantUserIds).toEqual(["guest"]);
+    expect(stored().state).toEqual(initial.state);
+    expect(stored().session).toEqual(initial.session);
+    expect(stored().version).toBe(initial.version + 1);
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    const member = await send("gm", lookup);
+    expect((await member.json()).account.member).toBe(true);
+    for (const action of [lookup, add, sheets, sheet]) expect((await send("guest", action)).status).toBe(403);
+  });
+
+  it("lists and opens only eligible owned sheets before adding an account, without modifying anything", async () => {
+    const base = { userId: "guest", identity: { heroName: "Farol Azul", history: "story" }, notes: "not in DTO" };
+    mocks.rows.set("users/guest/characters/hero", base);
+    mocks.rows.set("users/guest/characters/hidden", { ...base, adminHidden: true });
+    mocks.rows.set("users/guest/characters/wrong", { ...base, userId: "other" });
+    const listed = await send("gm", sheets);
+    expect(listed.status).toBe(200);
+    expect((await listed.json()).sheets).toEqual([{ userId: "guest", displayName: "Conta de teste", identifier: expect.any(String), characterId: "hero", label: "Farol Azul" }]);
+    const opened = await send("gm", sheet);
+    expect(opened.status).toBe(200);
+    const result = (await opened.json()).sheet;
+    expect(result).toMatchObject({ userId: "guest", characterId: "hero", label: "Farol Azul", powerLevel: 10 });
+    expect(result).not.toHaveProperty("notes");
+    expect(result).not.toHaveProperty("identity");
+    expect(result.attributes.length).toBeGreaterThan(0);
+    for (const characterId of ["hidden", "wrong", "missing"]) {
+      expect((await send("gm", { ...sheet, characterId })).status).toBe(404);
+    }
+    expect(stored().participantUserIds).toEqual([]);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("matches Gallery for nested hidden folders, keeps own hidden sheets visible, and checks each fresh read", async () => {
+    const base = (userId: string) => ({ userId, identity: { heroName: "Paládio" } });
+    for (const owner of ["guest", "gm"]) {
+      const root = "users/" + owner;
+      mocks.rows.set(root + "/folders/hidden", { adminHidden: true });
+      mocks.rows.set(root + "/folders/child", { parentId: "hidden" });
+      mocks.rows.set(root + "/folders/grandchild", { parentId: "child" });
+      mocks.rows.set(root + "/folders/visible", { parentId: "absent" });
+      mocks.rows.set(root + "/characters/hidden-sheet", { ...base(owner), folderId: "hidden" });
+      mocks.rows.set(root + "/characters/nested-sheet", { ...base(owner), folderId: "grandchild" });
+      mocks.rows.set(root + "/characters/visible-sheet", { ...base(owner), folderId: "visible" });
+      mocks.rows.set(root + "/characters/missing-folder", { ...base(owner), folderId: "absent" });
+      mocks.rows.set(root + "/characters/directly-hidden", { ...base(owner), adminHidden: true });
+    }
+    const listed = await send("gm", sheets);
+    expect((await listed.json()).sheets.map(({ characterId }: { characterId: string }) => characterId))
+      .toEqual(["missing-folder", "visible-sheet"]);
+    expect(mocks.read.mock.calls.filter(([path]) => path === "users/guest/folders")).toHaveLength(1);
+    for (const characterId of ["hidden-sheet", "nested-sheet", "directly-hidden"]) {
+      expect((await send("gm", { ...sheet, characterId })).status).toBe(404);
+      expect((await send("gm", { ...sheet, userId: "gm", characterId })).status).toBe(200);
+    }
+    const owner = await send("gm", { ...sheets, userId: "gm" });
+    expect((await owner.json()).sheets).toHaveLength(5);
+    expect(mocks.read.mock.calls.filter(([path]) => path === "users/gm/folders")).toHaveLength(0);
+    expect((await send("gm", { ...sheet, characterId: "visible-sheet" })).status).toBe(200);
+    mocks.rows.set("users/guest/folders/visible", { parentId: "hidden" });
+    expect((await send("gm", { ...sheet, characterId: "visible-sheet" })).status).toBe(404);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("rechecks Auth, profile, transition and erasure after a successful lookup", async () => {
+    expect((await send("gm", lookup)).status).toBe(200);
+    const account = mocks.auth.get("guest")!;
+    account.disabled = true;
+    for (const action of [add, sheets, sheet]) expect((await send("gm", action)).status).toBe(409);
+    account.disabled = false;
+    mocks.profiles.set("guest", { disabled: true });
+    expect((await send("gm", add)).status).toBe(409);
+    mocks.profiles.delete("guest");
+    mocks.rows.set("privateAccountPrivilegeMutations/guest", { token: "pending" });
+    expect((await send("gm", add)).status).toBe(409);
+    mocks.rows.clear();
+    mocks.rows.set(tablePath, createEncounterDocument({ title: "GM table", tabletop: true, participants: [] }, "table", "gm") as unknown as Record<string, unknown>);
+    const { ACCOUNT_ERASURE_LOCKS_COLLECTION } = await import("@/lib/account-erasure-media");
+    mocks.rows.set(ACCOUNT_ERASURE_LOCKS_COLLECTION + "/guest", { active: true });
+    expect((await send("gm", sheet)).status).toBe(409);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects unauthorized, invalid, missing and stale-GM actions without returning private metadata", async () => {
+    expect((await send(undefined, lookup)).status).toBe(401);
+    expect((await send("guest", lookup)).status).toBe(403);
+    expect(mocks.lookup).not.toHaveBeenCalled();
+    expect((await send("gm", { ...lookup, email: "guest" })).status).toBe(400);
+    expect((await send("gm", { ...lookup, email: "missing@example.test" })).status).toBe(404);
+    expect((await send("gm", { ...add, userId: "missing" })).status).toBe(404);
+    expect((await send("gm", { ...sheet, characterId: "../other" })).status).toBe(400);
+    mocks.auth.get("gm")!.customClaims = { admin: false };
+    expect((await send("gm", lookup)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("adds a real active Auth account even before it creates a profile", async () => {
+    mocks.profiles.delete("guest");
+    expect((await send("gm", lookup)).status).toBe(200);
+    expect(await (await send("gm", add)).json()).toEqual({ added: true });
+    expect(stored().participantUserIds).toEqual(["guest"]);
+  });
+});
