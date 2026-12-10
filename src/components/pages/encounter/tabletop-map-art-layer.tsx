@@ -1,11 +1,6 @@
 "use client";
-<<<<<<< HEAD
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
-=======
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
->>>>>>> 06d54d39b7f6128cf2b31dd6e8b877a1649de06e
+import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
 import { EditableMapArt } from "./tabletop-map-art-object";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -122,12 +117,6 @@ export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }:
     const timeout = setTimeout(() => setExpired(marker.expiresAt), Math.max(0, Math.min(mapPointerLifetime, marker.expiresAt - Date.now())));
     return () => clearTimeout(timeout);
   }, [marker]);
-<<<<<<< HEAD
-  useEffect(() => {
-    if (tool === "draw" || tool === "pointer") layerRef.current?.focus();
-  }, [tool]);
-=======
->>>>>>> 06d54d39b7f6128cf2b31dd6e8b877a1649de06e
   useEffect(() => () => requestRef.current?.abort(), []);
 
   function locate(clientX: number, clientY: number) {
@@ -253,14 +242,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }:
         </g>}
       </svg>
     ) : null}
-<<<<<<< HEAD
     {(tool === "draw" || tool === "pointer") && <div
-      ref={layerRef} tabIndex={0} role="group" data-map-art-hit-area="true"
-      aria-label={tool === "draw" ? "Lápis no mapa. Esc para sair." : "Ponteiro no mapa. Enter aponta ao centro, Esc sai."}
-      className="absolute inset-0 z-30 touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-      onPointerDown={begin} onPointerMove={extend} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel}
-=======
-    {tool && <div
       ref={layerRef} tabIndex={0} role="group" data-map-art-hit-area="true" data-map-control="true"
       aria-label={tool === "draw" ? "Lápis no mapa. Arraste para desenhar. Esc sai." : "Ponteiro no mapa. Clique ou toque para apontar. Enter aponta ao centro, Esc sai."}
       className="absolute inset-0 z-[35] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
@@ -269,7 +251,6 @@ export function MapArtMarks({ tableId, view, tool, stopTool, selected, select }:
       onLostPointerCapture={(event) => { if (gestureRef.current === event.pointerId) cancel(); }}
       onBlur={cancel}
       onClick={(event) => event.stopPropagation()}
->>>>>>> 06d54d39b7f6128cf2b31dd6e8b877a1649de06e
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); stopTool(); }

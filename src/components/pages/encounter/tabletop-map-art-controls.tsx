@@ -52,7 +52,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
       if (request.signal.aborted) return;
       setBusy("sending");
       await requestMapArt(tableId, body, request.signal);
-      if (!request.signal.aborted) setNotice({ label: "Imagem adicionada." });
+      if (!request.signal.aborted) setNotice({ label: "Imagem adicionada perto do centro do grid." });
     } catch (error) {
       if (!request.signal.aborted) setNotice({ error: true, label: error instanceof Error ? error.message : "Não foi possível atualizar o mapa." });
     } finally {
