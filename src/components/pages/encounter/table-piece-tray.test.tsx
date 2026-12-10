@@ -75,9 +75,9 @@ describe("table piece tray", () => {
 
     const entry = await screen.findByRole("button", { name: "Posicionar Alfa, de Casa Verde · A1B2" });
     expect(lookupAccount).toHaveBeenCalledWith("verde@example.test");
-    expect(screen.getByRole("button", { name: "Posicionar Alfa", exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Posicionar Alfa$/ })).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: /Buscar peças/ }), { target: { value: "casa verde" } });
-    expect(screen.queryByRole("button", { name: "Posicionar Alfa", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Posicionar Alfa$/ })).toBeNull();
     fireEvent.click(entry);
     expect(props.onSelect).toHaveBeenCalledWith(echo);
   });
