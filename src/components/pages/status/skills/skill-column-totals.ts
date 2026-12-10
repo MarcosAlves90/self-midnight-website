@@ -1,38 +1,36 @@
+import {
+  checkedFinalSum,
+  PrecisionOverflowError,
+} from "@/lib/checked-arithmetic";
+
 type SkillAmounts = {
   isTemplate?: boolean;
   value?: number;
   others?: number;
 };
 
-const safeLimit = BigInt(Number.MAX_SAFE_INTEGER);
-
-function toSafeNumber(value: bigint | null) {
-  return value !== null && value >= -safeLimit && value <= safeLimit
-    ? Number(value)
-    : null;
-}
-
-function addSkillAmount(total: bigint | null, value = 0) {
-  return total !== null && Number.isSafeInteger(value)
-    ? total + BigInt(value)
-    : null;
+function sumOrUnavailable(values: readonly number[]) {
+  try {
+    return checkedFinalSum(values);
+  } catch (error) {
+    if (error instanceof PrecisionOverflowError) return null;
+    throw error;
+  }
 }
 
 export function getSkillColumnTotals(skills: readonly SkillAmounts[]) {
-  let count = 0;
-  let ranks: bigint | null = BigInt(0);
-  let others: bigint | null = BigInt(0);
+  const ranks: number[] = [];
+  const others: number[] = [];
   for (const skill of skills) {
     if (skill.isTemplate) continue;
-    count++;
-    ranks = addSkillAmount(ranks, skill.value);
-    others = addSkillAmount(others, skill.others);
+    ranks.push(skill.value ?? 0);
+    others.push(skill.others ?? 0);
   }
-  const combined = ranks === null || others === null ? null : ranks + others;
+
   return {
-    count,
-    ranks: toSafeNumber(ranks),
-    others: toSafeNumber(others),
-    combined: toSafeNumber(combined),
+    count: ranks.length,
+    ranks: sumOrUnavailable(ranks),
+    others: sumOrUnavailable(others),
+    combined: sumOrUnavailable(ranks.concat(others)),
   };
 }
