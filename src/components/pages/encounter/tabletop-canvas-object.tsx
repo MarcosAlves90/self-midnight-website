@@ -156,7 +156,7 @@ export function CanvasObjectPicker({ entries, close, choose, restoreFocus }: {
         {entries.map((entry, index) => <li key={entry.kind + ":" + entry.id}>
           <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
             onClick={() => { if (!choose(entry)) setMissing(true); }}>
-            <span className="shrink-0 text-muted-foreground" aria-hidden="true">{index + 1}.</span>
+            <span className="shrink-0 text-muted-foreground">{index + 1}.</span>
             {entry.label}
           </Button>
         </li>)}
