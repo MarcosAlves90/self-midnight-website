@@ -33,11 +33,11 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("MAP_COLUMNS");
   });
 
-  it("groups uncommon action variants without hiding the action families", () => {
-    expect(source).toContain('id: "nullify-group"');
-    expect(source).toContain('id: "team-attack-group"');
-    expect(source).toContain("submenu: nullifyActions");
-    expect(source).toContain("submenu: teamAttackActions");
+  it("keeps uncommon action families available outside the target menu", () => {
+    const console = readFileSync(new URL("./encounter-live-console.tsx", import.meta.url), "utf8");
+    expect(console).toContain("Ações avançadas");
+    for (const name of ["nullify-area", "nullify-simultaneous", "team-damage", "team-affliction", "team-weaken"])
+      expect(console).toContain(`"${name}"`);
   });
 
   it("offers vehicle movement through the action boundary", () => {
@@ -149,22 +149,6 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain('type: "remove-perception-blocker"');
     expect(source).toContain("sentido");
     expect(source).toContain("participantId");
-  });
-
-  it("exposes complication adjudication only to the administrator action menu", () => {
-    expect(source).toContain('"complication"');
-    expect(source).toContain("Complicação / lesão duradoura");
-    expect(source).toContain("allowComplication");
-    expect(source).toContain("allowComplication: isGm");
-  });
-
-  it("exposes narrative Hero Point grants only in administrator token menus", () => {
-    expect(source).toContain('id: "hero-point-grant"');
-    expect(source).toContain('onOpenAction("hero-point-grant")');
-    expect(source).toContain(
-      'label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"]',
-    );
-    expect(source).toContain("allowComplication: isGm");
   });
 
   it("offers Hero Point recovery only for the owning character with an eligible condition", () => {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ownedInventoryImageUrl, readInventoryItemMedia, readInventoryMediaBinding } from "./inventory-media-reference";
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
 import {
   ACCOUNT_ERASURE_LOCKS_COLLECTION,
@@ -40,7 +41,9 @@ export async function reserveMediaUpload(
   return reservation;
 }
 
-export async function finalizeMediaUpload(db: Database, uid: string, reservation: AccountMediaReservation) {
+export async function finalizeMediaUpload(db: Database, uid: string, reservation: AccountMediaReservation, providerUrl?: string) {
+  const inventoryUrl = reservation.scope === "inventory-item" ? ownedInventoryImageUrl(providerUrl, reservation.publicId) : undefined;
+  if (reservation.scope === "inventory-item" && !inventoryUrl) throw new Error("Unusable inventory provider URL");
   const assetKey = getAccountMediaKey(reservation.publicId);
   if (!assetKey || assetKey !== reservation.assetKey) throw new Error("Invalid media reservation");
   const ref = db.collection(OWNED_MEDIA_COLLECTION).doc(assetKey);
@@ -50,12 +53,22 @@ export async function finalizeMediaUpload(db: Database, uid: string, reservation
       record?.uid !== uid || record.state !== "uploading" || record.reconcileToken != null ||
       matchOwnedAccountMedia(reservation.publicId, record) !== reservation.scope
     ) throw new Error("Media ownership changed before registration");
-    tx.update(ref, { state: "ready", updatedAt: new Date() });
+    const now = Date.now();
+    tx.update(ref, {
+      state: "ready", updatedAt: new Date(now),
+      ...(inventoryUrl
+        ? { inventoryProtocol: 1, inventoryUrl, inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) }
+        : {}),
+    });
   });
 }
 
+export const ATTACHED_INVENTORY_RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** A URL or public ID by itself never authorizes an image deletion. */
-export async function claimMediaDeletion(db: Database, uid: string, publicId: string) {
+export async function claimMediaDeletion(
+  db: Database, uid: string, publicId: string, expectedScope?: AccountMediaScope, dueAt?: number,
+) {
   const assetKey = getAccountMediaKey(publicId);
   if (!assetKey) return undefined;
   const ref = db.collection(OWNED_MEDIA_COLLECTION).doc(assetKey);
@@ -65,9 +78,45 @@ export async function claimMediaDeletion(db: Database, uid: string, publicId: st
     const record = snapshot.data();
     const scope = matchOwnedAccountMedia(publicId, record);
     if (
-      !scope || !record || record.uid !== uid ||
+      !scope || !record || record.uid !== uid || (expectedScope && scope !== expectedScope) ||
       (record.state !== "ready" && record.state !== "deleting")
     ) return undefined;
+    if (dueAt !== undefined && (scope !== "inventory-item" || !(timestampMillis(record.inventoryCleanupAfter) <= dueAt))) return;
+    if (scope === "inventory-item") {
+      // Pre-protocol rows could have URL references outside the server-
+      // controlled binding and must never be interpreted as collectable.
+      if (record.inventoryProtocol !== 1) return;
+      const binding = readInventoryMediaBinding(record.inventoryBinding);
+      if (record.inventoryBinding !== undefined && (!binding || binding.userId !== uid)) return;
+      if (binding) {
+        const owner = db.collection("users").doc(binding.userId);
+        const inventoryRef = owner.collection("inventoryItemMedia").doc(binding.characterId);
+        const [sheet, inventory] = await Promise.all([
+          tx.get(owner.collection("characters").doc(binding.characterId)), tx.get(inventoryRef),
+        ]);
+        const photos = readInventoryItemMedia(inventory.data()?.photos);
+        if (photos[binding.itemId]?.publicId === publicId) {
+          const assets = sheet.data()?.assets;
+          const stillAttached = Array.isArray(assets) && assets.some((item) => item?.id === binding.itemId);
+          if (stillAttached) {
+            // Keep exact periodic checks for out-of-band whole-sheet deletions.
+            if (dueAt !== undefined) tx.update(ref, { inventoryCleanupAfter: new Date(dueAt + ATTACHED_INVENTORY_RECHECK_MS) });
+            return;
+          }
+          // A direct client cannot recreate this server-only row. Remove a
+          // dangling binding atomically with claiming the provider deletion.
+          delete photos[binding.itemId];
+          if (Object.keys(photos).length > 0) tx.set(inventoryRef, { photos });
+          else tx.delete(inventoryRef);
+        }
+      }
+      // The attachment transaction reads and updates this same record,
+      // requiring "ready". This claim and a new bind cannot both win.
+      const now = dueAt ?? Date.now();
+      tx.update(ref, { state: "deleting", updatedAt: new Date(now),
+        inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) });
+      return { ref, scope };
+    }
     if (record.state !== "deleting") tx.update(ref, { state: "deleting", updatedAt: new Date() });
     return { ref, scope };
   });
@@ -135,4 +184,21 @@ export async function reconcileAbandonedMediaUpload(
     tx.delete(ref);
     return true;
   });
+}
+
+/** Internal worker only: recheck a trusted, due inventory record which may
+ * have been abandoned after upload or retained after a provider timeout. */
+export async function reconcileInventoryMedia(
+  db: Database, assetKey: string, deleteReservedImage: (publicId: string) => Promise<unknown>,
+  now = Date.now(),
+): Promise<boolean> {
+  const publicId = OWNED_MEDIA_PREFIX + assetKey;
+  if (getAccountMediaKey(publicId) !== assetKey) return false;
+  const record = (await db.collection(OWNED_MEDIA_COLLECTION).doc(assetKey).get()).data();
+  if (typeof record?.uid !== "string" || !record.uid) return false;
+  const claimed = await claimMediaDeletion(db, record.uid, publicId, "inventory-item", now);
+  if (!claimed) return false;
+  await deleteReservedImage(publicId);
+  await claimed.ref.delete();
+  return true;
 }

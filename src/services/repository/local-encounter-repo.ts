@@ -1,5 +1,6 @@
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
+import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, settleLocalEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
@@ -2695,21 +2696,24 @@ export class LocalEncounterRepository implements EncounterRepository {
       await this.loadEncounterCharacter(current, actorId),
     );
 
+    const targets = this.listCombatTargets(current, actorId);
     return {
       actorId,
-      attacks: [
-        ...listCharacterAfflictionAttackOptions(actorCharacter),
-        ...listMountedAfflictionAttackOptions(
-          current.state,
-          session,
-          actorId,
-          actorCharacter,
-        ),
-      ],
+      attacks: withDirectPowerTargets(
+        [
+          ...listCharacterAfflictionAttackOptions(actorCharacter),
+          ...listMountedAfflictionAttackOptions(
+            current.state,
+            session,
+            actorId,
+            actorCharacter,
+          ),
+        ], targets, current.state, session, actorId, actorCharacter,
+      ),
       secondaries: listCharacterAfflictionSecondaryOptions(actorCharacter),
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
       splits: listCharacterAfflictionSplitOptions(actorCharacter),
-      targets: this.listCombatTargets(current, actorId),
+      targets,
       areaPerceptions: listCharacterAfflictionAreaOptions(actorCharacter),
       areaTargets: this.listAfflictionAreaTargets(current),
       attackTradeoffCaps: getAttackTradeoffCaps(actorCharacter.advantages),
@@ -3226,7 +3230,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterWeakenAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
       current.state,
       current.session,
@@ -3234,12 +3238,15 @@ export class LocalEncounterRepository implements EncounterRepository {
       await this.loadEncounterCharacter(current, actorId),
     );
 
+    const targets = this.listCombatTargets(current, actorId);
     return {
       actorId,
-      attacks: listCharacterWeakenAttackOptions(actorCharacter),
+      attacks: withDirectPowerTargets(
+        listCharacterWeakenAttackOptions(actorCharacter), targets, current.state, session, actorId, actorCharacter,
+      ),
       multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
       splits: listCharacterWeakenSplitOptions(actorCharacter),
-      targets: this.listCombatTargets(current, actorId),
+      targets,
       attackTradeoffCaps: getAttackTradeoffCaps(actorCharacter.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
         ? 5

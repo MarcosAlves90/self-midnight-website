@@ -81,6 +81,13 @@ describe("account media API trust boundary", () => {
     expect(await response.json()).toMatchObject({ result: { public_id: reservation.publicId } });
   });
 
+  it("assigns inventory images to the account-owned inventory scope", async () => {
+    const response = await POST(request("POST", { image, folder: "midnight-blue/inventory" }));
+    expect(response.status).toBe(200);
+    expect(mocks.reserve).toHaveBeenCalledWith(expect.anything(), "synthetic-owner", "inventory-item");
+    expect(trace).toEqual(["reserve", "upload", "finalize"]);
+  });
+
   it("does not expose a new image before its ownership is committed", async () => {
     mocks.finalize.mockRejectedValueOnce(new Error("storage failure"));
     const failed = await POST(request("POST", { image, folder: "midnight-blue/characters" }));
@@ -104,6 +111,14 @@ describe("account media API trust boundary", () => {
     expect(await mismatch.text()).not.toContain(unrelated);
     expect(mocks.quarantine).toHaveBeenCalledWith(expect.anything(), "synthetic-owner", reservation);
     expect(mocks.finalize).not.toHaveBeenCalled();
+    expect(mocks.removeCloud).not.toHaveBeenCalled();
+  });
+
+  it("limits inventory cleanup to a trusted inventory claim; denial never reaches the provider", async () => {
+    mocks.claim.mockResolvedValueOnce(undefined);
+    const response = await DELETE(request("DELETE", { public_id: reservation.publicId, inventoryOnly: true }));
+    expect(response.status).toBe(404);
+    expect(mocks.claim).toHaveBeenCalledWith(expect.anything(), "synthetic-owner", reservation.publicId, "inventory-item");
     expect(mocks.removeCloud).not.toHaveBeenCalled();
   });
 

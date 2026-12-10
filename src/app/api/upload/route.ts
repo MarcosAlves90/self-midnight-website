@@ -18,6 +18,7 @@ const dataImage = /^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+={0,2
 const folders: Readonly<Record<string, AccountMediaScope>> = {
   "midnight-blue/avatars": "avatar",
   "midnight-blue/characters": "character",
+  "midnight-blue/inventory": "inventory-item",
   "midnight-blue/powers": "shared-power",
 };
 
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
       await quarantineMediaUploadIdentity(db, uid, reservation);
       return fail("Não foi possível registrar o arquivo com segurança.", 503);
     }
-    await finalizeMediaUpload(db, uid, reservation);
+    await finalizeMediaUpload(db, uid, reservation, result.secure_url || result.url);
     return NextResponse.json({
       ok: true,
       result: {
@@ -94,7 +95,9 @@ export async function DELETE(request: Request) {
   const publicId = body?.public_id;
   if (typeof publicId !== "string") return fail("Identificador de imagem inválido.", 400);
   try {
-    const owned = await claimMediaDeletion(getAdminDb(), uid, publicId);
+    const owned = body?.inventoryOnly === true
+      ? await claimMediaDeletion(getAdminDb(), uid, publicId, "inventory-item")
+      : await claimMediaDeletion(getAdminDb(), uid, publicId);
     if (!owned) return fail("Imagem não encontrada nesta conta.", 404);
     await deleteImage(publicId);
     await owned.ref.delete();

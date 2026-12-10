@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { conditionAttackKey as keyOf } from "./encounter-token-attack-choices";
 import { NativeSelect } from "@/components/ui/native-select";
 
 type Attack = {
@@ -11,6 +12,7 @@ type Attack = {
   mountedVehicleAssetId?: string;
   label: string;
   rank: number;
+  eligibleTargetIds?: readonly string[];
 };
 type Options = {
   actorId: string;
@@ -21,10 +23,9 @@ type Intent = Pick<Attack, "powerId" | "effectId" | "mountedVehicleAssetId"> & {
   expectedVersion: number;
   targetId: string;
 };
-const keyOf = (power: Attack) => JSON.stringify([power.powerId, power.effectId, power.mountedVehicleAssetId]);
 
 export function EncounterMapConditionAttack({
-  label, actorId, actorName, targetId, targetName, version, isExecuting, load, execute,
+  label, actorId, actorName, targetId, targetName, version, isExecuting, load, execute, powerKey,
 }: {
   label: string;
   actorId: string;
@@ -32,6 +33,7 @@ export function EncounterMapConditionAttack({
   targetId: string;
   targetName?: string;
   version: number;
+  powerKey?: string;
   isExecuting: boolean;
   load: () => Promise<Options>;
   execute: (intent: Intent) => Promise<unknown>;
@@ -57,7 +59,8 @@ export function EncounterMapConditionAttack({
   const options = snapshot?.options;
   const powers = targetName && options?.actorId === actorId &&
     options.targets.some((target) => target.participantId === targetId)
-    ? options.attacks : [];
+    ? options.attacks.filter((power) => !powerKey ||
+      (keyOf(power) === powerKey && power.eligibleTargetIds?.includes(targetId))) : [];
   const selected = powers.length === 1 ? powers[0] : powers.find((power) => keyOf(power) === selection);
   const submit = async () => {
     if (!selected || inFlight.current || isExecuting || result) return;

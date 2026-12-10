@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 export interface CardAction {
   id: string;
   label: string;
+  badge?: string;
   icon: LucideIcon;
   onSelect?: () => void;
   submenu?: CardAction[];
@@ -57,12 +58,24 @@ function ActionIcon({ action }: { action: CardAction }) {
 
   return (
     <Icon
+      aria-hidden="true"
       className={cn(
         "size-4 shrink-0",
         action.destructive ? "text-destructive" : "text-primary",
       )}
     />
   );
+}
+
+function ActionLabel({ action }: { action: CardAction }) {
+  return <>
+    <span className="min-w-0 flex-1 break-words">{action.label}</span>
+    {action.badge && (
+      <span className="shrink-0 rounded border border-primary/45 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+        {action.badge}
+      </span>
+    )}
+  </>;
 }
 
 function ActionMenuItems({
@@ -113,58 +126,49 @@ function ActionMenuItem({
   kind: ActionMenuKind;
 }) {
   if (action.submenu) {
+    const label = <><ActionIcon action={action} /><ActionLabel action={action} /></>;
     if (kind === "dropdown") {
       return (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger
-            onPointerDown={stopPropagation}
-            onClick={stopPropagation}
-          >
-            <ActionIcon action={action} />
-            {action.label}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-52">
-            <ActionMenuItems
-              actions={action.submenu}
-              title={action.label}
-              kind={kind}
-              showTitle={false}
-            />
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <>
+          {action.separatorBefore && <DropdownMenuSeparator />}
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="pointer-coarse:min-h-11"
+              onPointerDown={stopPropagation} onClick={stopPropagation}>
+              {label}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
+              <ActionMenuItems actions={action.submenu} title={action.label} kind={kind} showTitle={false} />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </>
       );
     }
 
     return (
-      <ContextMenuSub>
-        <ContextMenuSubTrigger
-          onPointerDown={stopPropagation}
-          onClick={stopPropagation}
-        >
-          <ActionIcon action={action} />
-          {action.label}
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent className="w-52">
-          <ActionMenuItems
-            actions={action.submenu}
-            title={action.label}
-            kind={kind}
-            showTitle={false}
-          />
-        </ContextMenuSubContent>
-      </ContextMenuSub>
+      <>
+        {action.separatorBefore && <ContextMenuSeparator />}
+        <ContextMenuSub>
+          <ContextMenuSubTrigger className="pointer-coarse:min-h-11"
+            onPointerDown={stopPropagation} onClick={stopPropagation}>
+            {label}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="max-h-[var(--radix-context-menu-content-available-height)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
+            <ActionMenuItems actions={action.submenu} title={action.label} kind={kind} showTitle={false} />
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      </>
     );
   }
 
   const content = (
     <>
       <ActionIcon action={action} />
-      {action.label}
+      <ActionLabel action={action} />
     </>
   );
   const onSelect = runAction(action.onSelect);
   const className = cn(
-    "cursor-pointer gap-2 py-2",
+    "cursor-pointer gap-2 py-2 pointer-coarse:min-h-11",
     action.destructive &&
       "text-destructive focus:bg-destructive/10 focus:text-destructive",
   );

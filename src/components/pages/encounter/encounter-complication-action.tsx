@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
 export interface EncounterComplicationActionProps {
+  targetParticipantId?: string;
   encounter: {
     id: string;
     version: number;
@@ -48,6 +49,7 @@ function createOccurrenceId(): string {
 
 export function EncounterComplicationAction({
   encounter,
+  targetParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -70,7 +72,8 @@ export function EncounterComplicationAction({
     setLoadError(null);
     setActionError(null);
     try {
-      const next = await onLoadOptions();
+      const loaded = await onLoadOptions();
+      const next = targetParticipantId ? { ...loaded, targets: loaded.targets.filter((target) => target.participantId === targetParticipantId) } : loaded;
       setOptions(next);
       const nextTargetId = next.targets.some(
         (target) => target.participantId === selectedParticipantId,
@@ -295,6 +298,7 @@ export function EncounterComplicationAction({
 }
 
 export interface EncounterHeroPointGrantActionProps {
+  targetParticipantId?: string;
   encounter: EncounterDocument;
   isExecuting?: boolean;
   onExecute: (
@@ -320,6 +324,7 @@ function heroPointGrantErrorMessage(cause: unknown): string {
 
 export function EncounterHeroPointGrantAction({
   encounter,
+  targetParticipantId,
   isExecuting = false,
   onExecute,
 }: EncounterHeroPointGrantActionProps) {
@@ -329,6 +334,7 @@ export function EncounterHeroPointGrantAction({
         const sessionParticipant =
           encounter.session?.participants[participant.id];
         if (
+          (targetParticipantId && participant.id !== targetParticipantId) ||
           participant.kind === "object" ||
           !sessionParticipant ||
           sessionParticipant.kind === "object"
@@ -342,7 +348,7 @@ export function EncounterHeroPointGrantAction({
           },
         ];
       }),
-    [encounter],
+    [encounter, targetParticipantId],
   );
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
   const [source, setSource] =
@@ -430,7 +436,7 @@ export function EncounterHeroPointGrantAction({
                 id="encounter-hero-point-grant-target"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedParticipantId}
-                disabled={isExecuting}
+                disabled={isExecuting || Boolean(targetParticipantId)}
                 onChange={(event) => {
                   setSelectedParticipantId(event.target.value);
                   resetPendingGrant();
