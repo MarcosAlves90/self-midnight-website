@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -102,24 +102,41 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
     const timeout = setTimeout(() => setExpired(marker.expiresAt), Math.max(0, Math.min(mapPointerLifetime, marker.expiresAt - Date.now())));
     return () => clearTimeout(timeout);
   }, [marker]);
-  useEffect(() => {
-    if (tool) layerRef.current?.focus();
-  }, [tool]);
   useEffect(() => () => requestRef.current?.abort(), []);
 
   function locate(clientX: number, clientY: number) {
     const bounds = layerRef.current?.getBoundingClientRect();
-    return bounds ? parseMapArtPoint({
-      x: (clientX - bounds.left - view.originX) / view.cellSize,
-      y: (clientY - bounds.top - view.originY) / view.cellSize,
-    }) : null;
+    if (!bounds || !bounds.width || !bounds.height || view.cellSize <= 0) return null;
+    // Captured pencil events can leave the map. Finish at the visible edge.
+    const x = Math.max(0, Math.min(bounds.width, clientX - bounds.left));
+    const y = Math.max(0, Math.min(bounds.height, clientY - bounds.top));
+    return parseMapArtPoint({ x: (x - view.originX) / view.cellSize, y: (y - view.originY) / view.cellSize });
   }
 
-  function cancel() {
+  const cancel = useCallback(() => {
+    const pointerId = gestureRef.current;
+    const layer = layerRef.current;
     pointsRef.current = undefined;
     gestureRef.current = undefined;
     setPreview(undefined);
-  }
+    if (pointerId !== undefined && layer?.hasPointerCapture(pointerId)) {
+      layer.releasePointerCapture(pointerId);
+    }
+  }, []);
+
+  useEffect(() => {
+    cancel();
+    if (!tool) return;
+    layerRef.current?.focus();
+    window.addEventListener("blur", cancel);
+    return () => window.removeEventListener("blur", cancel);
+  }, [cancel, tableId, tool]);
+
+  useEffect(() => {
+    // A resize or an explicit camera command can still change the grid.
+    // Never append samples in a new projection to a captured stroke.
+    if (gestureRef.current !== undefined) cancel();
+  }, [cancel, view.cellSize, view.originX, view.originY]);
 
   async function send(command: MapArtCommand) {
     if (requestRef.current) return;
@@ -144,9 +161,12 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
   }
 
   function begin(event: PointerEvent<HTMLDivElement>) {
-    if (saving || !event.isPrimary || event.button !== 0 || gestureRef.current !== undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (requestRef.current || !event.isPrimary || event.button !== 0 || gestureRef.current !== undefined) return;
     const point = locate(event.clientX, event.clientY);
     if (!point) return;
+    event.currentTarget.focus({ preventScroll: true });
     if (tool === "pointer") {
       void send({ type: "pointer", point });
       return;
@@ -154,10 +174,11 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
     gestureRef.current = event.pointerId;
     pointsRef.current = [point];
     setPreview(pointsRef.current);
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function extend(event: PointerEvent<HTMLDivElement>) {
+    event.stopPropagation();
     const points = pointsRef.current;
     if (gestureRef.current !== event.pointerId || !points || points.length >= maxMapStrokePoints) return;
     const next = locate(event.clientX, event.clientY);
@@ -168,6 +189,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
   }
 
   function finish(event: PointerEvent<HTMLDivElement>) {
+    event.stopPropagation();
     if (gestureRef.current !== event.pointerId) return;
     extend(event);
     const points = pointsRef.current;
@@ -195,10 +217,14 @@ export function MapArtMarks({ tableId, view, tool, stopTool }: {
       </svg>
     ) : null}
     {tool && <div
-      ref={layerRef} tabIndex={0} role="group" data-map-art-hit-area="true"
-      aria-label={tool === "draw" ? "Lápis no mapa. Esc para sair." : "Ponteiro no mapa. Enter aponta ao centro, Esc sai."}
-      className="absolute inset-0 z-30 touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-      onPointerDown={begin} onPointerMove={extend} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel}
+      ref={layerRef} tabIndex={0} role="group" data-map-art-hit-area="true" data-map-control="true"
+      aria-label={tool === "draw" ? "Lápis no mapa. Arraste para desenhar. Esc sai." : "Ponteiro no mapa. Clique ou toque para apontar. Enter aponta ao centro, Esc sai."}
+      className="absolute inset-0 z-[35] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      onPointerDown={begin} onPointerMove={extend} onPointerUp={finish}
+      onPointerCancel={(event) => { if (gestureRef.current === event.pointerId) cancel(); }}
+      onLostPointerCapture={(event) => { if (gestureRef.current === event.pointerId) cancel(); }}
+      onBlur={cancel}
+      onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); stopTool(); }
