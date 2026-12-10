@@ -215,7 +215,7 @@ export function TablePieceTray({
           <p className="px-3 pt-2 text-xs text-muted-foreground">{placementFeedback || destinationStatus}</p>}
       </div>
       <div ref={trayDisclosure} className="flex items-center justify-between gap-2 p-1">
-        <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 min-w-0 gap-2 px-2 text-left" disabled={!!selected}
+        <Button ref={toggleRef} type="button" variant="ghost" className="min-h-11 min-w-0 flex-1 shrink justify-start gap-2 px-2 text-left" disabled={!!selected}
           aria-controls="table-pieces-body" aria-expanded={mode !== "closed"}
           onClick={() => setMode(mode === "closed" ? "compact" : "closed")}>
           <Layers3 aria-hidden="true" /> <span className="min-w-0 whitespace-normal leading-tight">Peças da mesa</span>
