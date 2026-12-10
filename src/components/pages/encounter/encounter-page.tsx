@@ -75,7 +75,7 @@ import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { applyEncounterPageEvent } from "./encounter-event-application";
 import type { TablePieceSource } from "./table-piece-tray";
-import { findTabletopAccount, listTabletopAccountSheets } from "@/lib/tabletop-account-client";
+import { listTabletopAccounts, listTabletopAccountSheets } from "@/lib/tabletop-account-client";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -256,15 +256,17 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         });
       },
       ...(!isLocalMode ? {
-        async lookupAccount(email: string) {
-          const account = await findTabletopAccount(tabletopId, email);
-          const sheets = await listTabletopAccountSheets(tabletopId, account.userId);
-          const owner = account.displayName + " · " + account.identifier;
-          return { owner, pieces: sheets.map((sheet) => {
-            const id = createCharacterEncounterParticipantId(account.userId, sheet.characterId);
-            known.set(id, { userId: account.userId, characterId: sheet.characterId, viaAccount: true });
-            return { id, label: sheet.label, image: sheet.portrait, owner };
-          }) };
+        accounts: {
+          list: (name, cursor) => listTabletopAccounts(tabletopId, name, cursor),
+          async loadSheets(account) {
+            const sheets = await listTabletopAccountSheets(tabletopId, account.userId);
+            const owner = account.displayName + " · " + account.identifier;
+            return { owner, pieces: sheets.map((sheet) => {
+              const id = createCharacterEncounterParticipantId(account.userId, sheet.characterId);
+              known.set(id, { userId: account.userId, characterId: sheet.characterId, viaAccount: true });
+              return { id, label: sheet.label, image: sheet.portrait, owner };
+            }) };
+          },
         },
       } : {}),
       async place(pieceId, position, existing, expectedVersion) {

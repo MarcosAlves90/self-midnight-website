@@ -61,20 +61,32 @@ describe("table piece tray", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("looks up another account only in the expanded GM tray and labels same-name pieces with their owner", async () => {
+  it("searches an account by name only in the expanded GM tray and keeps same-name pieces distinct", async () => {
     const { props } = mount();
     cleanup();
     const echo = { id: "different-owner", label: "Alfa", owner: "Casa Verde · A1B2" };
-    const lookupAccount = vi.fn(async () => ({ owner: echo.owner, pieces: [echo] }));
-    render(<TablePieceTray {...props} source={{ ...props.source, lookupAccount }} />);
+    const owner = { userId: "green", displayName: "Casa Verde", identifier: "A1B2", member: false };
+    const list = vi.fn(async (name: string, cursor?: string) => {
+      if (!name) return { accounts: [] };
+      return cursor ? { accounts: [owner, { ...owner, userId: "other", identifier: "C3D4" }] } : { accounts: [], nextCursor: "more" };
+    });
+    const loadSheets = vi.fn(async () => ({ owner: echo.owner, pieces: [echo] }));
+    render(<TablePieceTray {...props} source={{ ...props.source, accounts: { list, loadSheets } }} />);
     fireEvent.click(screen.getByRole("button", { name: /Peças da mesa/ }));
-    expect(screen.queryByRole("button", { name: "Buscar conta" })).toBeNull();
+    expect(screen.queryByLabelText("Buscar pelo nome")).toBeNull();
+    expect(list).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
-    fireEvent.change(screen.getByLabelText("Fichas de outra conta"), { target: { value: "verde@example.test" } });
-    fireEvent.click(screen.getByRole("button", { name: "Buscar conta" }));
+    fireEvent.change(screen.getByLabelText("Buscar pelo nome"), { target: { value: "verde" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver mais contas" }));
+    const accounts = within(await screen.findByRole("list", { name: "Contas do MidNight" }));
+    expect(accounts.getByRole("button", { name: /Casa Verde.*C3D4/ })).toBeTruthy();
+    expect(loadSheets).not.toHaveBeenCalled();
+    fireEvent.click(accounts.getByRole("button", { name: /Casa Verde.*A1B2/ }));
 
     const entry = await screen.findByRole("button", { name: "Posicionar Alfa, de Casa Verde · A1B2" });
-    expect(lookupAccount).toHaveBeenCalledWith("verde@example.test");
+    expect(list).toHaveBeenCalledWith("verde", "more");
+    expect(loadSheets).toHaveBeenCalledWith(owner);
     expect(screen.getByRole("button", { name: /^Posicionar Alfa$/ })).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: /Buscar peças/ }), { target: { value: "casa verde" } });
     expect(screen.queryByRole("button", { name: /^Posicionar Alfa$/ })).toBeNull();
@@ -82,20 +94,22 @@ describe("table piece tray", () => {
     expect(props.onSelect).toHaveBeenCalledWith(echo);
   });
 
-  it("ignores a delayed lookup after the GM changes the account email", async () => {
+  it("ignores delayed sheets when the GM changes the name search", async () => {
     const { props } = mount();
     cleanup();
     let release!: (value: { owner: string; pieces: typeof options }) => void;
-    const lookupAccount = vi.fn(() => new Promise<{ owner: string; pieces: typeof options }>((resolve) => { release = resolve; }));
-    render(<TablePieceTray {...props} source={{ ...props.source, lookupAccount }} />);
+    const loadSheets = vi.fn(() => new Promise<{ owner: string; pieces: typeof options }>((resolve) => { release = resolve; }));
+    const list = vi.fn(async () => ({
+      accounts: [{ userId: "first", displayName: "Primeira pessoa", identifier: "A1", member: false }],
+    }));
+    render(<TablePieceTray {...props} source={{ ...props.source, accounts: { list, loadSheets } }} />);
     fireEvent.click(screen.getByRole("button", { name: /Peças da mesa/ }));
     fireEvent.click(screen.getByRole("button", { name: "Expandir bandeja" }));
-    fireEvent.change(screen.getByLabelText("Fichas de outra conta"), { target: { value: "first@example.test" } });
-    fireEvent.click(screen.getByRole("button", { name: "Buscar conta" }));
-    fireEvent.change(screen.getByLabelText("Fichas de outra conta"), { target: { value: "next@example.test" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Primeira pessoa/ }));
+    fireEvent.change(screen.getByLabelText("Buscar pelo nome"), { target: { value: "Segunda" } });
     await act(async () => release({ owner: "Resultado antigo", pieces: [{ id: "old", label: "Ficha antiga" }] }));
     expect(screen.queryByText(/Resultado antigo|Ficha antiga/)).toBeNull();
-    expect((screen.getByRole("button", { name: "Buscar conta" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Buscar", exact: true }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("exposes a versioned drag identity without adding a piece until the map handles a destination", async () => {
