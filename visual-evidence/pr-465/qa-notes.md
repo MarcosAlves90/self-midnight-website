@@ -1,0 +1,7 @@
+# PR 465: RedSprite tray and catalog checks
+
+Visuals use Microsoft Edge on RedSprite. A standalone browser fixture renders the actual EncounterLiveConsole and TablePieceTray with the MidNight CSS; its catalog is in-memory and contains deliberately synthetic names. The fixture wrapper has a standard 48px header and a viewport-height main region. No real account, website session, or production table data appears here.
+
+The independent Firestore Standard emulator check uses the real collection-group query, ascending document-key cursor and field projection on 100 synthetic documents. A 25-row database response was 13,309 raw bytes projected versus 538,884 raw bytes fully hydrated. The next page began at sample-025 after sample-024. That is a comparison of emulator response sizes, not measured user latency. The service/browser integration is additionally covered by the targeted API and encounter tests; production is not part of this evidence.
+
+The character source is still the existing rules sheet. The mount picker explicitly places an existing sheet without attaching a rider or adding mechanics. Vehicle traits remain governed by the Deluxe Hero’s Handbook, third edition, chapter 7, pp. 221–225.
