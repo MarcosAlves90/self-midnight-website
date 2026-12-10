@@ -1,3 +1,7 @@
+import { EncounterAreaOriginBoard } from "./encounter-area-origin-board";
+import { canPlayEncounterParticipant } from "./encounter-ui";
+import { checkDirectDamageRange } from "@/modules/encounter-session-state/application/check-direct-damage-range";
+import { isLineOfEffectBlocked, isValidEncounterPosition, type EncounterPosition } from "@/modules/encounter-state";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -27,6 +31,18 @@ const outcomeLabels = {
   "drag-resisted": "O alvo resistiu. Solte-o para se mover neste turno.",
 } as const;
 
+export function canOpenMapGrab(encounter: EncounterDocument, actorId: string, targetId: string) {
+  const { state, session } = encounter;
+  const actor = state.participants[actorId], target = state.participants[targetId];
+  return !!(encounter.status === "active" && state.started && session && state.activeParticipantId === actorId &&
+    actor?.characterId && target?.characterId && actorId !== targetId && actor.kind !== "object" && target.kind !== "object" &&
+    !state.interposeWindow && !findEncounterGrabHold(state, actorId) && (state.actionsByParticipant[actorId]?.standard ?? 0) > 0 &&
+    getSessionActionRestriction(session, actorId) !== "stunned" &&
+    isValidEncounterPosition(actor.position) && isValidEncounterPosition(target.position) &&
+    checkDirectDamageRange(actor.position, target.position, { range: "close", rank: 0 }).eligible &&
+    !isLineOfEffectBlocked(actor.position, target.position, state.lineOfEffectBlockers));
+}
+
 export function EncounterGrabAction({
   encounter,
   currentUserId,
@@ -34,12 +50,14 @@ export function EncounterGrabAction({
   isApplying,
   onApply,
   onLoadPowers,
+  locked,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
+  locked?: { actorId: string; targetId: string };
   onLoadPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
 }) {
   const [selected, setSelected] = useState("");
@@ -52,6 +70,7 @@ export function EncounterGrabAction({
   const [selectedHolder, setSelectedHolder] = useState("");
   const [skill, setSkill] = useState<"athletics" | "acrobatics">("athletics");
   const [movement, setMovement] = useState<"drag" | "retreat" | null>(null);
+  const [boardDestination, setBoardDestination] = useState<{ version: number; point: EncounterPosition }>();
   const [x, setX] = useState("");
   const [y, setY] = useState("");
   const targetLabelId = useId();
@@ -69,12 +88,13 @@ export function EncounterGrabAction({
     encounter.status !== "active"
   )
     return null;
-  const canControl =
-    (isAdministrator && encounter.adminId === currentUserId) ||
+  const canControl = encounter.tabletop
+    ? canPlayEncounterParticipant(actor, currentUserId, isAdministrator) && (!locked || locked.actorId === actorId)
+    : (isAdministrator && encounter.adminId === currentUserId) ||
     (encounter.participantUserIds.includes(currentUserId) &&
       getEncounterParticipantUserId(actor) === currentUserId);
-  const hold = findEncounterGrabHold(state, actorId);
-  const holders = Object.values(state.participants).filter(
+  const hold = locked ? undefined : findEncounterGrabHold(state, actorId);
+  const holders = locked ? [] : Object.values(state.participants).filter(
     (participant) =>
       findEncounterGrabHold(state, participant.id)?.targetId === actorId,
   );
@@ -84,13 +104,17 @@ export function EncounterGrabAction({
       participant.kind !== "object" &&
       !!participant.characterId,
   );
-  const grabTarget =
-    targets.find((candidate) => candidate.id === selected)?.id ?? "";
+  const target = targets.find((candidate) => candidate.id === (locked?.targetId ?? selected));
+  const grabTarget = target?.id ?? "";
+  const canBegin = !encounter.tabletop || !!locked;
+  const canReachBoundTarget = !locked || (locked.actorId === actorId && canOpenMapGrab(encounter, actorId, locked.targetId));
+  if (encounter.tabletop && !locked && !hold && !holders.length) return null;
   const holderId =
     holders.find((candidate) => candidate.id === selectedHolder)?.id ??
     holders[0]?.id;
   const last =
-    state.lastGrab?.actorId === actorId && state.lastGrab.round === state.round
+    state.lastGrab?.actorId === actorId && state.lastGrab.round === state.round &&
+      (!locked || state.lastGrab.participantId === locked.targetId)
       ? state.lastGrab
       : null;
   if (!canControl && !hold && holders.length === 0 && !last) return null;
@@ -123,6 +147,7 @@ export function EncounterGrabAction({
     !budget?.move ||
     getSessionActionRestriction(session, actorId) === "dazed";
   const destination =
+    encounter.tabletop ? (boardDestination?.version === encounter.version ? boardDestination.point : undefined) :
     x.trim() &&
     y.trim() &&
     Number.isSafeInteger(Number(x)) &&
@@ -130,11 +155,29 @@ export function EncounterGrabAction({
       ? { x: Number(x), y: Number(y) }
       : undefined;
   const showMovement = (mode: "drag" | "retreat") => {
+    setBoardDestination(undefined);
     setX("");
     setY("");
     setMovement(movement === mode ? null : mode);
   };
-  const destinationFields = movement && (
+  const destinationFields = movement && encounter.tabletop ? (actor.position ? (
+    <>
+    <p className="text-xs text-muted-foreground">Escolha o destino. A mesa verifica a distância que sua ficha pode percorrer.</p>
+    <EncounterAreaOriginBoard purpose="destination" center={actor.position} origin={destination} radiusFeet={0}
+      key={JSON.stringify([encounter.id, encounter.version, actorId, movement])}
+      pieces={Object.values(state.participants).flatMap(({ id, label, position }) => position ? [{ id, label, position }] : [])}
+      disabled={moveDisabled} onSelect={(point) => setBoardDestination({ version: encounter.version, point })}
+      isSelectable={(point) => {
+        const from = actor.position;
+        if (!from || (point.x === from.x && point.y === from.y) || isLineOfEffectBlocked(from, point, state.lineOfEffectBlockers)) return false;
+        if (movement !== "drag" || !hold) return true;
+        const dragged = state.participants[hold.targetId]?.position;
+        if (!isValidEncounterPosition(dragged)) return false;
+        const draggedTo = { x: dragged.x + (point.x - from.x), y: dragged.y + (point.y - from.y) };
+        return isValidEncounterPosition(draggedTo) && !isLineOfEffectBlocked(dragged, draggedTo, state.lineOfEffectBlockers);
+      }} />
+    </>
+  ) : <p role="status">Posicione esta ficha no mapa para escolher um destino.</p>) : movement && (
     <fieldset className="grid min-w-0 gap-2">
       <legend className="text-xs font-medium">
         {movement === "drag" ? "Destino do arrasto" : "Destino após escapar"}
@@ -173,13 +216,13 @@ export function EncounterGrabAction({
   return (
     <details
       className="min-w-0 rounded-lg border p-3"
-      open={hold || holderId || last ? true : undefined}
+      open={locked || hold || holderId || last ? true : undefined}
     >
       <summary className="cursor-pointer text-sm font-medium">
         Agarrar e escapar
       </summary>
       <div className="mt-2 grid min-w-0 gap-3">
-        {canControl && onLoadPowers && <details>
+        {canControl && (canBegin || hold) && onLoadPowers && <details>
           <summary className="cursor-pointer text-xs">Membros Extras</summary>
           <div className="mt-2 grid gap-2">
             <Button type="button" variant="outline" size="sm" disabled={disabled || loadingLimbs}
@@ -297,12 +340,12 @@ export function EncounterGrabAction({
             )}
           </div>
         )}
-        {canControl && !hold && targets.length > 0 && (
+        {canControl && canBegin && !hold && (locked || targets.length > 0) && (
           <form
             className="grid min-w-0 gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
             onSubmit={(event) => {
               event.preventDefault();
-              if (grabTarget && budget?.standard)
+              if (grabTarget && budget?.standard && canReachBoundTarget)
                 submit({
                   ...commandBase,
                   kind: "grab",
@@ -314,6 +357,7 @@ export function EncounterGrabAction({
                 });
             }}
           >
+            {locked ? <p className="break-words text-sm">{target ? "Alvo: " + target.label : "O alvo saiu da mesa."}{target && !canReachBoundTarget ? " Agarrar indisponível para este alvo." : ""}</p> : (
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={targetLabelId}>Alvo próximo</Label>
               <NativeSelect
@@ -330,12 +374,12 @@ export function EncounterGrabAction({
                   </option>
                 ))}
               </NativeSelect>
-            </div>
+            </div>)}
             <Button
               type="submit"
               variant="outline"
               className="min-h-11"
-              disabled={disabled || !grabTarget || !budget?.standard}
+              disabled={disabled || !grabTarget || !budget?.standard || !canReachBoundTarget}
             >
               Agarrar
             </Button>
@@ -363,9 +407,9 @@ export function EncounterGrabAction({
                 type="button"
                 variant="outline"
                 className="min-h-11"
-                disabled={disabled || !grabTarget || !budget?.standard}
+                disabled={disabled || !grabTarget || !budget?.standard || !canReachBoundTarget}
                 onClick={() => {
-                  if (grabTarget)
+                  if (grabTarget && canReachBoundTarget)
                     submit({
                       ...commandBase,
                       kind: "fast-grab",

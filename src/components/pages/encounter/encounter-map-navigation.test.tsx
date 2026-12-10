@@ -485,6 +485,14 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "feint", actorId: "actor", targetId: "holder" }));
   fireEvent.click(feint.getByRole("button", {name: /Fechar a/}));
   fireEvent.contextMenu(target);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Agarrar" }));
+  const grab = within(await screen.findByRole("dialog", { name: "Agarrar" }));
+  expect(grab.queryByRole("combobox")).toBeNull();
+  expect(grab.getByText("Alvo: Holder")).toBeTruthy();
+  fireEvent.click(grab.getByRole("button", { name: "Agarrar" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "grab-maneuver", kind: "grab", actorId: "actor", targetId: "holder" }));
+  fireEvent.click(grab.getByRole("button", {name: /Fechar a/}));
+  fireEvent.contextMenu(target);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Derrubar" }));
   const trip = within(await screen.findByRole("dialog", { name: "Derrubar" }));
   expect(trip.queryByLabelText("Alvo")).toBeNull();
