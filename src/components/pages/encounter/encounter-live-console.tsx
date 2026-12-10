@@ -928,6 +928,14 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "trip":
+        return encounter.tabletop && actionTargetId && actionTurn && canPlayParticipant(actionTurn.actorId) ? (
+          <EncounterTripAction
+            key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            encounter={encounter} locked={{ actorId: actionTurn.actorId, targetId: actionTargetId }}
+            refereeOptions={isEncounterGm} isApplying={isApplying} onApply={onApplyEvent}
+          />
+        ) : null;
       case "finishing":
         return actionTargetId && actionTurn ? <EncounterMapFinishing
           key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
@@ -1488,12 +1496,12 @@ export function EncounterLiveConsole({
                             isApplying={isApplying}
                             onApply={onApplyEvent}
                           />
-                          <EncounterTripAction
+                          {!encounter.tabletop && <EncounterTripAction
                             key={`${encounter.id}:${activeParticipantId}:trip`}
                             encounter={encounter}
                             isApplying={isApplying}
                             onApply={onApplyEvent}
-                          />
+                          />}
                         </>
                       )}
                       <EncounterDisarmAction
@@ -1851,12 +1859,6 @@ export function EncounterLiveConsole({
               )}
               {encounter.tabletop && !isEncounterGm && (
                 <>
-                  <EncounterTripAction
-                    encounter={encounter}
-                    isApplying={isApplying}
-                    onApply={onApplyEvent}
-                    refereeOptions={false}
-                  />
                   <EncounterSceneObjectAction
                     encounter={encounter}
                     isApplying={isApplying}
