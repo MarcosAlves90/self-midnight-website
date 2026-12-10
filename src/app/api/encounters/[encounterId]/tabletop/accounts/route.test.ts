@@ -116,6 +116,28 @@ describe("GM account actions", () => {
     });
   });
 
+  it("excludes admins, existing members and unavailable accounts only from invitations", async () => {
+    mocks.auth.set("other-gm", { uid: "other-gm", disabled: false, customClaims: { admin: true } });
+    mocks.auth.set("existing", { uid: "existing", disabled: false });
+    mocks.auth.set("frozen", { uid: "frozen", disabled: true });
+    mocks.rows.set(tablePath, { ...stored(), participantUserIds: ["existing"] });
+
+    const request = { action: "invite-directory", query: "" };
+    const candidates = await send("gm", request);
+    expect(await candidates.json()).toEqual({ accounts: [
+      { userId: "guest", displayName: "Conta de teste", identifier: expect.any(String), member: false },
+    ] });
+    const general = await (await send("gm", { action: "directory", query: "" })).json();
+    expect(general.accounts).toEqual(expect.arrayContaining([expect.objectContaining({ userId: "other-gm" })]));
+
+    // The account is promoted between search and confirmation.
+    mocks.auth.set("guest", { uid: "guest", disabled: false, customClaims: { admin: true } });
+    const rejected = await send("gm", add);
+    expect(rejected.status).toBe(409);
+    expect((await rejected.json()).message).toMatch(/Administradores/);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("projects non-member sheet previews while honoring all existing visibility rules", async () => {
     mocks.auth.set("frozen", { uid: "frozen", disabled: true });
     mocks.auth.set("other-gm", { uid: "other-gm", disabled: false, customClaims: { admin: true } });

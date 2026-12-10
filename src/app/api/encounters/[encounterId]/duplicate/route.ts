@@ -1,4 +1,6 @@
 import { assertTableAccess } from "../../private-table-access";
+import { ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION } from "@/lib/account-erasure-write-guard";
+import { provenTabletopPlayerIds } from "@/lib/tabletop-membership";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
@@ -69,7 +71,15 @@ export async function POST(
         throw new CloneTableError(403, "Somente o mestre pode clonar a mesa.");
       if (source.status !== "active") throw new CloneTableError(409, "Esta mesa não está disponível para clonar.");
       const copy = duplicateEncounterDocument(source, reference.id, input);
-      transaction.create(reference, copy);
+      if (copy.participantUserIds.length > 0) {
+        const transitions = await transaction.getAll(...copy.participantUserIds.map((uid) =>
+          db.collection(ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION).doc(uid)));
+        if (transitions.some((transition) => transition.exists))
+          throw new CloneTableError(409, "Uma conta da mesa está sendo atualizada. Tente clonar novamente.");
+      }
+      transaction.create(reference, {
+        ...copy, verifiedPlayerMemberIds: provenTabletopPlayerIds(sourceSnapshot.data()!),
+      });
       return copy;
     });
 

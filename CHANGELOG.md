@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Added
 
+- Explain permanent Protection contributions next to Toughness in Status, with exact source names and a touch- and keyboard-accessible breakdown.
+
 - Give GMs a right-side map toolbar for a shared transient pointer, persistent drawing, and an uploaded map background. Guests can view these layers without editing them.
 
 - Resolve verified Immortality returns in encounters using fictional time and round boundaries, with GM-controlled limitations and no duplicate revival after reload.

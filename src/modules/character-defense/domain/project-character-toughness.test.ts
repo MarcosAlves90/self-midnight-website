@@ -89,6 +89,35 @@ describe("projectCharacterToughness", () => {
     expect(projection.total).toBe(8);
   });
 
+  it("names exactly the effects already counted in the Status projection", () => {
+    const secondPower = {
+      ...protectionPower,
+      id: "group",
+      name: "Escudo solar",
+      primaryArrangementName: "Forma principal",
+      effectOptions: { protecao: { rank: 2, customName: "Escudo" } },
+      alternatives: [{ ...protectionPower, id: "alternate", name: "Alternativo" }],
+    };
+    const projection = projectCharacterToughness({
+      ...baseInput,
+      powers: [
+        protectionPower,
+        secondPower,
+        sustainedProtectionPower,
+        { ...protectionPower, id: "zero", effectOptions: { protecao: { rank: 0 } } },
+      ],
+      includePermanentProtectionSources: true,
+    });
+    expect(projection.permanentProtectionSources).toEqual([
+      { id: "protection-1:protecao:0", effect: "Proteção", power: "Armadura", delta: 4 },
+      { id: "group:protecao:0", effect: "Escudo (Proteção)", power: "Escudo solar",
+        arrangement: "Forma principal", delta: 2 },
+    ]);
+    expect(projection.total).toBe(projection.base.total + 6);
+    expect(projectCharacterToughness({ ...baseInput, powers: [protectionPower] })
+      .permanentProtectionSources).toBeUndefined();
+  });
+
   it("projects Impervious ranks from permanent Protection", () => {
     const projection = projectCharacterToughness({
       ...baseInput,

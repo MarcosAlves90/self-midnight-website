@@ -13,7 +13,7 @@ vi.hoisted(() => {
 
 const calls = vi.hoisted(() => ({ directory: vi.fn(), add: vi.fn() }));
 vi.mock("@/lib/tabletop-account-client", () => ({
-  addTabletopAccount: calls.add, listTabletopAccounts: calls.directory,
+  addTabletopAccount: calls.add, listTabletopInviteCandidates: calls.directory,
 }));
 
 const guest = { displayName: "Pessoa sintética", userId: "guest", identifier: "1199AACC4F", member: false };
@@ -38,6 +38,7 @@ it("keeps the directory behind the modal and adds a named account without exposi
   const trigger = open();
   const dialog = await screen.findByRole("dialog", { name: "Adicionar participante" });
   expect(screen.queryByLabelText(/e-mail/i)).toBeNull();
+  expect(screen.getByText(/Administradores têm acesso pelo cargo/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Confirmar acesso" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(await screen.findByRole("button", { name: /Pessoa sintética/ }));
   expect(screen.queryByText("Já convidado")).toBeNull();
