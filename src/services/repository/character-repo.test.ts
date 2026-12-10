@@ -31,11 +31,13 @@ const firestore = vi.hoisted(() => {
       callback: (transaction: {
         get: typeof getTransactionSnapshot;
         set: typeof writeCharacter;
+        update: typeof writeCharacter;
       }) => Promise<unknown>,
     ) =>
       callback({
         get: getTransactionSnapshot,
         set: writeCharacter,
+        update: writeCharacter,
       }),
   );
   const writes: Array<{
@@ -107,6 +109,7 @@ vi.mock("firebase/firestore", () => ({
   orderBy: vi.fn(),
   query: vi.fn(),
   runTransaction: firestore.runTransaction,
+  serverTimestamp: () => "server-time",
   setDoc: firestore.setDoc,
   updateDoc: vi.fn(),
   writeBatch: firestore.writeBatch,
@@ -444,4 +447,45 @@ describe("FirebaseCharacterRepository character-pack imports", () => {
       expect(firestore.commit).not.toHaveBeenCalled();
     },
   );
+});
+
+it("allows ordinary rollback edits without silently writing stale manual defense bonuses", async () => {
+  firestore.reset();
+  vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "false");
+  try {
+    const data = importPlan().characters[0].data;
+    const ranks = { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 };
+    const stored = { ...ranks, manualBonuses: { resistencia: 2 } };
+    firestore.setExistingCharacter({ ...data, userId: "viewer", version: 8, defenses: stored });
+    const repository = new FirebaseCharacterRepository("viewer");
+
+    await expect(repository.updateCharacter("existing-character", { defenses: { ...stored, aparar: 1 } }, {
+      baseVersion: 8,
+    })).resolves.toEqual({ success: true, newVersion: 9 });
+    expect(firestore.characterWrites.at(-1)?.payload.defenses).toEqual({ ...stored, aparar: 1 });
+
+    await repository.patchCharacter("existing-character", { defenses: { ...ranks, esquiva: 2 } });
+    expect(firestore.characterWrites.at(-1)?.payload.defenses).toEqual({ ...stored, esquiva: 2 });
+
+    for (const manualBonuses of [{}, { resistencia: 1 }, { resistencia: 2, vontade: 1 }]) {
+      await expect(repository.updateCharacter("existing-character", { defenses: { ...ranks, manualBonuses } }))
+        .rejects.toThrow(/não está disponível/);
+    }
+    await expect(repository.updateCharacter("existing-character", { defenses: { ...ranks, manualBonuses: {} } }, {
+      baseVersion: 7,
+    })).resolves.toMatchObject({ success: false, conflict: { defenses: stored } });
+    expect(firestore.characterWrites).toHaveLength(2);
+
+    await repository.saveCharacter({ ...data, userId: "viewer", createdAt: new Date(0), updatedAt: new Date(0), version: 8,
+      defenses: { ...ranks, vontade: 1 } }, "existing-character");
+    expect(firestore.characterWrites.at(-1)?.payload.defenses).toEqual({ ...stored, vontade: 1 });
+
+    vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "true");
+    await expect(repository.updateCharacter("existing-character", { defenses: { ...ranks, manualBonuses: {} } }, {
+      baseVersion: 8,
+    })).resolves.toEqual({ success: true, newVersion: 9 });
+    expect(firestore.characterWrites.at(-1)?.payload.defenses).toEqual({ ...ranks, manualBonuses: {} });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

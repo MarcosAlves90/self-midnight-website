@@ -1,3 +1,4 @@
+import { isDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 import { FASCINATE_SKILLS, isFascinateFocusSelection } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
@@ -897,7 +898,10 @@ export function validateCharacterPack(
       const defenses = character.defenses;
       if (!isObject(defenses))
         add(errors, `${path}.defenses`, "deve ser um objeto");
-      else
+      else {
+        if (defenses.manualBonuses !== undefined && !isDefenseManualBonuses(defenses.manualBonuses)) {
+          add(errors, `${path}.defenses.manualBonuses`, "deve conter apenas bônus inteiros de defesa entre -9999 e 9999");
+        }
         DEFENSE_KEYS.forEach((key) => {
           if (defenses[key] !== undefined && !isBoundedNumber(defenses[key]))
             add(
@@ -906,6 +910,7 @@ export function validateCharacterPack(
               "deve ser um número entre 0 e 9999",
             );
         });
+      }
     }
     if (
       !Array.isArray(character.customDescriptors) ||
@@ -1142,6 +1147,7 @@ function toCharacterImportFields(
     fortitude: character.defenses?.fortitude ?? 0,
     resistencia: character.defenses?.resistencia ?? 0,
     vontade: character.defenses?.vontade ?? 0,
+    ...(character.defenses?.manualBonuses === undefined ? {} : { manualBonuses: { ...character.defenses.manualBonuses } }),
   };
   return {
     ...structuredClone(unknownFields),

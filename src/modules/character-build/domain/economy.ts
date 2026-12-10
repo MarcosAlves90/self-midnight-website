@@ -1,3 +1,4 @@
+import { CHARACTER_DEFENSE_IDS } from "@/modules/character-defense/domain/types";
 import { getConstructAbilitySemantics } from "@/modules/constructs/domain/construct-ability-semantics";
 import { calculatePowerTotalCost } from "@/modules/powers";
 import {
@@ -39,8 +40,8 @@ export function calculatePowerPointBreakdown(
 
   // defenses: sum with checked ops
   let defenses = 0;
-  for (const value of Object.values(input.defenses)) {
-    defenses = checkedAdd(defenses, value);
+  for (const id of CHARACTER_DEFENSE_IDS) {
+    defenses = checkedAdd(defenses, input.defenses[id]);
   }
 
   // skills: sum positive originals with checkedSum (preserves decimal precision), then ceil( * 0.5 ) via checkedMultiply to avoid underflow

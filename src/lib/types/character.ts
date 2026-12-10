@@ -107,14 +107,7 @@ export interface CharacterDocument {
     [key: string]: unknown;
   };
   /** Defesas ajustáveis pelo usuário (pontos investidos) */
-  defenses?: {
-    aparar: number;
-    esquiva: number;
-    fortitude: number;
-    resistencia: number;
-    vontade: number;
-    [key: string]: number;
-  };
+  defenses?: import("@/modules/character-defense/domain/types").CharacterDefenseValues;
   customDescriptors: string[];
   /** Opaque provenance from a portable pack; not consumed by the rules engine. */
   packExtensionsJson?: string;

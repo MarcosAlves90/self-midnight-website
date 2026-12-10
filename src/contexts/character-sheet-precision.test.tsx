@@ -1563,3 +1563,82 @@ it.each([0, 2])("allows custom Toughness from %i direct ranks with clear guidanc
   expect(latest?.buildReport?.budget?.remaining).toBe(initialRemaining! + initialRanks);
   expect(view.queryByText(/A ficha tem graduações de Resistência ajustadas manualmente/)).toBeNull();
 });
+
+it("persists manual bonuses separately through Status without spending PP", async () => {
+  vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "false");
+  const c = baseCharacter();
+  const invested = { aparar: 1, esquiva: 1, fortitude: 0, resistencia: 2, vontade: 0 };
+  c.defenses = invested;
+  selectedCharacterRef.current = c;
+  let latest: ProbeSnapshot | undefined;
+  const view = render(
+    <CharacterSheetProvider>
+      <AttributesProvider>
+        <StatusProvider>
+          <DefensesProvider>
+            <AdvancedStatus />
+            <Probe onProbe={(value) => { latest = value; }} />
+          </DefensesProvider>
+        </StatusProvider>
+      </AttributesProvider>
+    </CharacterSheetProvider>,
+  );
+  await waitFor(() => expect(latest?.state?.defenses).toEqual(invested));
+  const initialBudget = latest?.buildReport?.budget;
+  expect(initialBudget).toBeDefined();
+  expect(view.queryByRole("textbox", { name: /Bônus manual: Resist/ })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  expect(view.queryAllByRole("textbox", { name: /Bônus manual:/ })).toHaveLength(0);
+  vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "true");
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  expect(view.getAllByRole("textbox", { name: /Bônus manual:/ })).toHaveLength(5);
+  const toughness = view.getByRole("textbox", { name: /Bônus manual: Resist/ });
+  const dodge = view.getByRole("textbox", { name: /Bônus manual: Esquiva/ });
+  fireEvent.change(toughness, { target: { value: "+2" } });
+  fireEvent.keyDown(toughness, { key: "Enter" });
+  await waitFor(() => expect(latest?.state?.defenses).toEqual({ ...invested, manualBonuses: { resistencia: 2 } }));
+  expect(view.getByText("Ajuste excepcional ativo")).toBeTruthy();
+  expect(latest?.buildReport?.budget).toEqual(initialBudget);
+  expect(persistenceMock.scheduleAutoSave).toHaveBeenLastCalledWith({ defenses: { ...invested, manualBonuses: { resistencia: 2 } } });
+  fireEvent.change(dodge, { target: { value: "-1" } });
+  fireEvent.blur(dodge);
+  await waitFor(() => expect(latest?.state?.defenses?.manualBonuses).toEqual({ resistencia: 2, esquiva: -1 }));
+  fireEvent.change(toughness, { target: { value: "" } });
+  fireEvent.blur(toughness);
+  await waitFor(() => expect(latest?.state?.defenses?.manualBonuses).toEqual({ esquiva: -1 }));
+  expect(latest?.buildReport?.budget).toEqual(initialBudget);
+  vi.unstubAllEnvs();
+});
+
+it.each([[2, "+2", 10], [-2, "-2", 6]] as const)(
+  "discloses Toughness's signed manual bonus %i separately from permanent Protection",
+  async (manualBonus, displayedBonus, expectedTotal) => {
+  const c = baseCharacter();
+  c.attributes = c.attributes.map((attribute) => attribute.id === "VIG" ? { ...attribute, value: 5 } : attribute);
+  expect(c.attributes.some((attribute) => attribute.id === "VIG")).toBe(true);
+  c.defenses = { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0, manualBonuses: { resistencia: manualBonus } };
+  c.powers = [{
+    id: "armor", name: "Pele blindada", rank: 3, descriptors: [], modifiers: [],
+    effects: [{ id: "protecao", name: "Proteção", baseCost: 1, description: "",
+      category: "defesa", action: "nenhuma", range: "pessoal", duration: "permanente" }],
+  }];
+  selectedCharacterRef.current = c;
+  const view = render(
+    <CharacterSheetProvider>
+      <AttributesProvider>
+        <StatusProvider>
+          <DefensesProvider><AdvancedStatus /></DefensesProvider>
+        </StatusProvider>
+      </AttributesProvider>
+    </CharacterSheetProvider>,
+  );
+  fireEvent.click(await view.findByRole("button", { name: `Resistência: ${expectedTotal}. Ver modificadores` }));
+  const detail = view.getByRole("dialog");
+  const rows = Array.from(detail.querySelectorAll("dt")).map((term) => [
+    term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
+  ]);
+  expect(rows).toEqual([
+    ["Valor base", "5"], ["Proteção · Pele blindada", "+3"], ["Bônus manual", displayedBonus], ["Valor final", String(expectedTotal)],
+  ]);
+});

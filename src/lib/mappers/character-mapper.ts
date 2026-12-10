@@ -1,3 +1,4 @@
+import { isDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type {
@@ -114,8 +115,8 @@ function hydrateSkills(saved: SavedSkill[] = []): Skill[] {
  */
 function hydrateDefenses(
   saved: Record<string, unknown> | undefined,
-): Required<CharacterDocument["defenses"]> {
-  const base: Required<CharacterDocument["defenses"]> = {
+): NonNullable<CharacterDocument["defenses"]> {
+  const base: NonNullable<CharacterDocument["defenses"]> = {
     aparar: 0,
     esquiva: 0,
     fortitude: 0,
@@ -130,6 +131,7 @@ function hydrateDefenses(
     fortitude: Number((saved.fortitude as number) ?? base.fortitude),
     resistencia: Number((saved.resistencia as number) ?? base.resistencia),
     vontade: Number((saved.vontade as number) ?? base.vontade),
+    ...(isDefenseManualBonuses(saved.manualBonuses) ? { manualBonuses: { ...saved.manualBonuses } } : {}),
   };
 }
 /**

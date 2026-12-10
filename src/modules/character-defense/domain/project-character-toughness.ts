@@ -1,3 +1,4 @@
+import { checkedAdd } from "@/lib/checked-arithmetic";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getActiveMaintainedProtectionRanks } from "@/modules/power-uses/domain/maintained-protection";
 import { getSessionArmorRank } from "../../character-assets/domain/session-equipment";
@@ -138,7 +139,11 @@ export function projectCharacterToughness(
 
   const armor = getSessionArmorRank(input.session, input.participantId);
   const powerLevel = input.powerLevel;
-  const armoredTotal = defenses.resistencia.total + armor + defensiveRoll;
+  const { resistencia } = defenses;
+  const resolveTotal = (protection: number) => resistencia.manualBonus === 0
+    ? resistencia.total + protection + defensiveRoll
+    : checkedAdd(resistencia.total, protection, defensiveRoll);
+  const armoredTotal = armor > 0 ? resolveTotal(armor) : 0;
   const canUseArmor =
     armor > sheetProtection &&
     typeof powerLevel === "number" &&
@@ -156,9 +161,7 @@ export function projectCharacterToughness(
     impervious,
     defensiveRoll,
     defensiveRollActive,
-    ...(permanentProtectionSources && {
-      permanentProtectionSources,
-    }),
-    total: defenses.resistencia.total + protection + defensiveRoll,
+    ...(permanentProtectionSources && { permanentProtectionSources }),
+    total: resolveTotal(protection),
   };
 }
