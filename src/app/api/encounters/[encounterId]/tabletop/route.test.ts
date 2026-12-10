@@ -213,6 +213,19 @@ describe("tabletop membership", () => {
     expect(state.update).toHaveBeenCalledTimes(1);
   });
 
+  it("consumes only the matching offer when the GM stages an offered sheet via account lookup", async () => {
+    document.participantUserIds = ["guest"];
+    for (const characterId of ["selected", "other"]) {
+      state.offers.set("character:guest:" + characterId, { userId: "guest", characterId });
+      state.records.set("guest/" + characterId, { userId: "guest", identity: { heroName: "Eco" }, version: 1 });
+    }
+    const command = { type: "add-account-sheet", userId: "guest", characterId: "selected", position: { x: 5, y: 0 }, expectedVersion: document.version };
+    expect((await POST(request("host", command), context)).status).toBe(200);
+    expect([...state.offers.keys()]).toEqual(["character:guest:other"]);
+    expect(document.participantUserIds).toEqual(["guest"]);
+    expect(state.update).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects frozen owners, hidden sheets and a revoked live GM claim before placement", async () => {
     state.records.set("another/sheet", { userId: "another", identity: { heroName: "Eco" }, version: 1 });
     const cmd = { type: "add-account-sheet", userId: "another", characterId: "sheet", position: { x: 10, y: 0 }, expectedVersion: document.version };

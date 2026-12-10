@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
-import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
@@ -235,15 +235,18 @@ export async function POST(request: Request, { params }: Context) {
           if (ownerId !== actor.uid) await assertEligibleTabletopAccount(db, transaction, ownerId);
         }
         let claimedOffer;
-        if (command.type === "add-offered-sheet") {
-          if (!current.participantUserIds.includes(ownerId))
-            throw new TabletopError(404, "Esta conta não participa da mesa.");
-          await assertAccountsNotUnderErasure(db, [ownerId], transaction);
+        if (command.type === "add-offered-sheet" && !current.participantUserIds.includes(ownerId))
+          throw new TabletopError(404, "Esta conta não participa da mesa.");
+        if (placesAnotherAccount) {
           const offerRef = ref.collection("sheetOffers").doc(createCharacterEncounterParticipantId(ownerId, command.characterId));
           const offer = await transaction.get(offerRef);
-          if (!offer.exists || offer.data()?.userId !== ownerId || offer.data()?.characterId !== command.characterId)
+          const data = offer.data();
+          if (offer.exists && data?.userId === ownerId && data?.characterId === command.characterId) {
+            // The same sheet may be reachable through both tray sources.
+            claimedOffer = offerRef;
+          } else if (command.type === "add-offered-sheet") {
             throw new TabletopError(404, "Esta ficha não está compartilhada com a mesa.");
-          claimedOffer = offerRef;
+          }
         }
         const sheet = placesAnotherAccount
           ? await readTabletopOwnedSheet(db, transaction, ownerId, command.characterId, actor.uid)
