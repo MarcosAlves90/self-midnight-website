@@ -281,7 +281,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         await repository.updateTabletop(tabletopId, command);
       },
     };
-  }, [repository, tabletopId, user, isAdmin, isLocalMode, loadOwnTabletopCharacters, loadTabletopSheetOffers]);
+  }, [repository, tabletopId, user, isAdmin, loadOwnTabletopCharacters, loadTabletopSheetOffers]);
 
   const applyEvent = async (
     event: EncounterEventCommand,

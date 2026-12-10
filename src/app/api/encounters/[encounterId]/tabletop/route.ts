@@ -58,12 +58,15 @@ export async function GET(request: Request, { params }: Context) {
         if (canManage) {
           const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
           if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode consultar fichas compartilhadas.");
-          for (const uid of new Set(visible.map(({ userId }) => userId))) {
-            try { await assertEligibleTabletopAccount(db, transaction, uid); }
-            catch (error) {
-              if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
-              unavailable.add(uid);
-            }
+          const owners = [...new Set(visible.map(({ userId }) => userId))].filter((uid) => uid !== actor.uid);
+          for (let offset = 0; offset < owners.length; offset += 8) {
+            await Promise.all(owners.slice(offset, offset + 8).map(async (uid) => {
+              try { await assertEligibleTabletopAccount(db, transaction, uid); }
+              catch (error) {
+                if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
+                unavailable.add(uid);
+              }
+            }));
           }
         }
         const eligible = visible.filter(({ userId }) => !unavailable.has(userId));
@@ -206,6 +209,13 @@ export async function POST(request: Request, { params }: Context) {
         updated = { ...current, version: current.version + 1, updatedAt: new Date() };
         transaction.update(ref, { version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "place-existing-piece") {
+        const piece = Object.hasOwn(current.state.participants, command.participantId)
+          ? current.state.participants[command.participantId] : undefined;
+        if (piece && !piece.position && piece.kind !== "object" && piece.userId && piece.userId !== actor.uid) {
+          const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+          if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode posicionar fichas de outra conta.");
+          await assertEligibleTabletopAccount(db, transaction, piece.userId);
+        }
         try {
           updated = placeExistingTabletopPiece(current, command);
         } catch (error) {

@@ -229,6 +229,25 @@ describe("tabletop membership", () => {
     expect(state.update).not.toHaveBeenCalled();
   });
 
+  it("keeps frozen accounts out of the offered tray and blocks positioning an existing unstaged piece", async () => {
+    document.participantUserIds = ["guest"];
+    document = addTabletopCharacter(document, { userId: "guest", characterId: "unstaged", label: "Unstaged", initiative: 10 });
+    state.offers.set("offered", { userId: "guest", characterId: "offered" });
+    state.records.set("guest/offered", { userId: "guest", identity: { heroName: "Offer" }, version: 1 });
+    state.checkAccount.mockImplementation(async (_db, _tx, uid: string) => {
+      if (uid === "guest") throw new TabletopError(409, "Account frozen");
+      return { administrator: true };
+    });
+    const response = await GET(new Request("https://midnight.test/tabletop?sheets=1", {
+      headers: { Authorization: "Bearer host" },
+    }), context);
+    expect(await response.json()).toEqual({ offers: [] });
+    expect(state.txGetAll).not.toHaveBeenCalled();
+    const [participantId] = Object.keys(document.state.participants);
+    expect((await POST(request("host", { type: "place-existing-piece", participantId, position: { x: 10, y: 0 }, expectedVersion: document.version }), context)).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
   it("only lets the GM end a current battle and persists the same playable scene", async () => {
     document = addTabletopCharacter(document, { userId: "host", characterId: "lead", label: "Lead", initiative: 10 });
     document.participantUserIds = ["guest"];
