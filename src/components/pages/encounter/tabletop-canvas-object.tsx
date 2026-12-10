@@ -110,3 +110,55 @@ export function CanvasObjectMoveDialog({ name, move, currentVersion, close }: {
     </DialogContent>
   </Dialog>;
 }
+
+export type CanvasMountedEntry = {
+  kind: "participant" | "marker" | "image" | "stroke";
+  id: string;
+  label: string;
+  element: HTMLElement;
+};
+
+/** Enumerate the objects already on this board, even if one covers another. */
+export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[] {
+  const entries: CanvasMountedEntry[] = [];
+  for (const element of viewport.querySelectorAll<HTMLElement>(
+    "[data-encounter-participant-id], [data-scene-marker-id], [data-map-art-object][data-map-art-id]",
+  )) {
+    if (element.closest('[hidden], [aria-hidden="true"]') ||
+        viewport.ownerDocument.defaultView?.getComputedStyle(element).visibility === "hidden") continue;
+    const data = element.dataset;
+    const artKind = data.mapArtObject === "image" || data.mapArtObject === "stroke" ? data.mapArtObject : undefined;
+    const kind = data.encounterParticipantId ? "participant" : data.sceneMarkerId ? "marker" : artKind;
+    const id = data.encounterParticipantId || data.sceneMarkerId || data.mapArtId;
+    const label = element.getAttribute("aria-label") ?? element.querySelector("button[aria-label]")?.getAttribute("aria-label");
+    if (kind && id && label) entries.push({ kind, id, label, element });
+  }
+  return entries;
+}
+
+export function CanvasObjectPicker({ entries, close, choose, restoreFocus }: {
+  entries: CanvasMountedEntry[];
+  close: () => void;
+  choose: (entry: CanvasMountedEntry) => boolean;
+  restoreFocus: () => void;
+}) {
+  const [missing, setMissing] = useState(false);
+  return <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto"
+      onKeyDown={(event) => event.stopPropagation()}
+      onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
+      <DialogTitle>Selecionar peça no mapa</DialogTitle>
+      <DialogDescription>Use a lista se outra peça estiver por cima. Escolher uma peça não a move nem altera a ficha em uso.</DialogDescription>
+      {missing && <p role="alert" className="text-sm text-destructive">A peça não está mais no mapa.</p>}
+      {entries.length ? <ul className="space-y-1" aria-label="Peças visíveis">
+        {entries.map((entry, index) => <li key={entry.kind + ":" + entry.id}>
+          <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
+            onClick={() => { if (!choose(entry)) setMissing(true); }}>
+            <span className="shrink-0 text-muted-foreground" aria-hidden="true">{index + 1}.</span>
+            {entry.label}
+          </Button>
+        </li>)}
+      </ul> : <p className="text-sm text-muted-foreground">Não há peças visíveis neste trecho do mapa.</p>}
+    </DialogContent>
+  </Dialog>;
+}

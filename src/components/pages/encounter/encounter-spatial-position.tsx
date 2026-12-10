@@ -1,6 +1,6 @@
 "use client";
 
-import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -655,6 +655,8 @@ export function EncounterSpatialPosition({
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
   const [moveCanvasPiece, setMoveCanvasPiece] = useState<{ table: string; name: string; adapter: CanvasMoveAdapter }>();
   useEffect(() => setMoveCanvasPiece(undefined), [encounter.id]);
+  const [canvasPicker, setCanvasPicker] = useState<{ tableId: string; entries: CanvasMountedEntry[] }>();
+  const pickerFocus = useRef<HTMLElement | null>(null);
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
   const trayReturnRef = useRef<HTMLButtonElement>(null);
@@ -862,6 +864,26 @@ export function EncounterSpatialPosition({
       onSelectParticipant?.(participantId);
     }
   };
+
+  function openCanvasPicker(trigger: HTMLElement) {
+    if (!canSelectMapArt || artPointerOwnership.hasOwner() || tokenDragRef.current || !viewportRef.current) return;
+    pickerFocus.current = trigger;
+    setCanvasPicker({ tableId: encounter.id, entries: canvasMountedEntries(viewportRef.current) });
+  }
+
+  function chooseCanvasObject(entry: CanvasMountedEntry) {
+    const viewport = viewportRef.current;
+    if (!canSelectMapArt || canvasPicker?.tableId !== encounter.id || !viewport || artPointerOwnership.hasOwner()) return false;
+    const current = canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
+    if (!current) return false;
+    if (current.kind === "participant") selectParticipant(current.id);
+    else setSelectedArt({ table: encounter.id, key: current.kind + ":" + current.id });
+    pickerFocus.current = current.kind === "participant" ? current.element :
+      current.element.querySelector<HTMLElement>('button[aria-label^="Opções da"], button[aria-label^="Ações de"]') ?? null;
+    setCanvasPicker(undefined);
+    if (settingsDock?.open) settingsDock.toggle();
+    return true;
+  }
 
   const isMapInteractionTarget = (target: EventTarget | null): boolean => {
     return (
@@ -1694,6 +1716,11 @@ export function EncounterSpatialPosition({
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
     >
+      {canSelectMapArt && canvasPicker?.tableId === encounter.id && <CanvasObjectPicker entries={canvasPicker.entries}
+        close={() => setCanvasPicker(undefined)} choose={chooseCanvasObject} restoreFocus={() => {
+          const anchor = pickerFocus.current;
+          (anchor?.isConnected ? anchor : viewportRef.current)?.focus({ preventScroll: true });
+        }} />}
       {isAdministrator && moveCanvasPiece?.table === encounter.id && <CanvasObjectMoveDialog name={moveCanvasPiece.name}
         move={moveCanvasPiece.adapter} currentVersion={encounter.version} close={() => setMoveCanvasPiece(undefined)} />}
       <p role="status" className="sr-only">{removalNotice}</p>
@@ -2027,6 +2054,8 @@ export function EncounterSpatialPosition({
           data-map-control="true" data-tabletop-zone="selection" />}
         <EncounterMapSettings dock={settingsDock}>
           <div className="space-y-4 p-3">
+            {canSelectMapArt && <Button type="button" variant="outline" className="min-h-11"
+              onClick={(event) => openCanvasPicker(event.currentTarget)}>Selecionar peça sobreposta</Button>}
             {validationError && (
               <p
                 role="alert"

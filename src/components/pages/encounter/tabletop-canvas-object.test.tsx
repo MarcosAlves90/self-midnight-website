@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { canvasObjectActions, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -39,4 +39,22 @@ it("confirms the proposed offset once and refuses a stale target or cancelled mo
   await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
   expect(commit).toHaveBeenCalledTimes(1);
   expect(commit).toHaveBeenCalledWith({ x: 10, y: 15 }, 3);
+});
+
+it("indexes overlapping canvas entries by kind and ID without exposing hidden tokens", () => {
+  const board = document.createElement("div");
+  board.innerHTML = `
+    <button data-encounter-participant-id="same" aria-label="Ver Escudo no mapa"></button>
+    <button data-encounter-participant-id="hidden" style="visibility:hidden" aria-label="Ficha escondida"></button>
+    <div data-map-art-object="image" data-map-art-id="same" aria-label="Imagem no mapa"></div>
+    <div data-map-art-object="image" data-map-art-id="neighbor" aria-label="Imagem no mapa"></div>
+    <div data-scene-marker-id="note"><button aria-label="Bilhete no mapa"></button></div>
+    <div data-map-art-hit-area aria-label="Ponteiro temporário"></div>
+  `;
+  document.body.append(board);
+  expect(canvasMountedEntries(board).map(({ kind, id }) => ({ kind, id }))).toEqual([
+    { kind: "participant", id: "same" }, { kind: "image", id: "same" },
+    { kind: "image", id: "neighbor" }, { kind: "marker", id: "note" },
+  ]);
+  board.remove();
 });
