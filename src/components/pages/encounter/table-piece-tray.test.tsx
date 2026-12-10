@@ -73,4 +73,3 @@ describe("table piece tray", () => {
     expect(props.source.place).not.toHaveBeenCalled();
   });
 });
-
