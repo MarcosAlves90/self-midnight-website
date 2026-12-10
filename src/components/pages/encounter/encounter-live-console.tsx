@@ -118,6 +118,7 @@ import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterMapCureAction } from "./encounter-map-cure-action";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
+import type { MapConditionAttackOptions } from "./encounter-token-attack-choices";
 import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recovery-action";
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
@@ -454,6 +455,7 @@ export interface EncounterGmAdjudicationActionProps {
   encounter: EncounterDocument;
   selectedParticipantId?: string | null;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void> | void;
+  lockTarget?: boolean;
 }
 
 function GmAdjudicationSkillFields() {
@@ -523,12 +525,14 @@ const GM_APPROVAL_FIELD = "gm-adjudication-gm-approved";
 export function EncounterGmAdjudicationAction({
   encounter,
   selectedParticipantId,
+  lockTarget,
   onApplyEvent,
 }: EncounterGmAdjudicationActionProps) {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const participantId =
+      (lockTarget ? selectedParticipantId : null) ??
       (
         form.elements.namedItem(
           "gm-adjudication-participant",
@@ -578,6 +582,7 @@ export function EncounterGmAdjudicationAction({
         ? findContextualSkillUse(skillId, contextualUseId)
         : undefined;
 
+    if (lockTarget && (!participantId || !encounter.state.participants[participantId])) return;
     void onApplyEvent({
       type: "gm-adjudicate-skill-check",
       participantId: participantId ?? "",
@@ -607,6 +612,7 @@ export function EncounterGmAdjudicationAction({
           required
           className="w-full"
           defaultValue={selectedParticipantId ?? ""}
+          disabled={lockTarget}
         >
           <option value="">Escolha um participante</option>
           {Object.values(encounter.state.participants).map((p) => (
@@ -813,6 +819,8 @@ export function EncounterLiveConsole({
     null,
   );
   const [actionTargetId, setActionTargetId] = useState<string>();
+  const [actionPowerKey, setActionPowerKey] = useState<string>();
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [actionTurn, setActionTurn] = useState<{ actorId: string; round: number; mapId: string; userId: string }>();
   const actionMatchesTurn = !actionTurn || (actionTurn.mapId === encounter.id &&
     actionTurn.userId === currentUserId && actionTurn.round === encounter.state.round &&
@@ -878,6 +886,25 @@ export function EncounterLiveConsole({
     return () => { cancelled = true; clearTimeout(timer); };
   }, [canPreviewCure, cureActor, cureKey, onLoadCureOptions]);
   const contextualCureOptions = canPreviewCure && curePreview?.key === cureKey ? curePreview.options : undefined;
+  const [conditionPreview, setConditionPreview] = useState<{ key: string; options: MapConditionAttackOptions }>();
+  const canPreviewCondition = encounter.status === "active" && encounter.state.started && !!cureActor &&
+    (encounter.state.actionsByParticipant[cureActor]?.standard ?? 0) > 0;
+  useEffect(() => {
+    if (!canPreviewCondition) return;
+    let cancelled = false;
+    const timer = setTimeout(() => void Promise.allSettled([
+      onLoadAfflictionAttackOptions(), onLoadWeakenAttackOptions(),
+    ]).then(([affliction, weaken]) => {
+      if (cancelled) return;
+      setConditionPreview({ key: cureKey, options: {
+        affliction: affliction.status === "fulfilled" ? affliction.value : undefined,
+        weaken: weaken.status === "fulfilled" ? weaken.value : undefined,
+      } });
+    }), 120);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [canPreviewCondition, cureKey, onLoadAfflictionAttackOptions, onLoadWeakenAttackOptions]);
+  const conditionAttackOptions = canPreviewCondition && conditionPreview?.key === cureKey
+    ? conditionPreview.options : undefined;
   const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(
     ([participantId, participant]) =>
       encounter.state.participants[participantId]
@@ -1022,21 +1049,6 @@ export function EncounterLiveConsole({
             onExecute={onExecuteCure}
           />
         );
-      case "natural-damage-recovery":
-        if (
-          !onLoadNaturalDamageRecoveryOptions ||
-          !onExecuteNaturalDamageRecovery
-        ) {
-          return null;
-        }
-        return (
-          <EncounterNaturalDamageRecoveryAction
-            encounter={encounter}
-            isExecuting={isApplying}
-            onLoadOptions={onLoadNaturalDamageRecoveryOptions}
-            onExecute={onExecuteNaturalDamageRecovery}
-          />
-        );
       case "hero-point-recovery": {
         const targetParticipantId =
           selectedParticipantId ?? activeParticipantId;
@@ -1053,9 +1065,11 @@ export function EncounterLiveConsole({
         );
       }
       case "complication":
-        if (!isAdministrator) return null;
+        if (!isEncounterGm) return null;
         return (
           <EncounterComplicationAction
+            key={actionTargetId}
+            targetParticipantId={actionTargetId}
             encounter={encounter}
             isExecuting={isApplying}
             onLoadOptions={onLoadComplicationOptions}
@@ -1063,9 +1077,11 @@ export function EncounterLiveConsole({
           />
         );
       case "hero-point-grant":
-        if (!isAdministrator) return null;
+        if (!isEncounterGm) return null;
         return (
           <EncounterHeroPointGrantAction
+            key={actionTargetId}
+            targetParticipantId={actionTargetId}
             encounter={encounter}
             isExecuting={isApplying}
             onExecute={onExecuteHeroPointGrant}
@@ -1136,7 +1152,7 @@ export function EncounterLiveConsole({
         if (actionTargetId && actionTurn) {
           const isAffliction = openAction === "affliction";
           return <EncounterMapConditionAttack
-            key={JSON.stringify([openAction, encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            key={JSON.stringify([openAction, encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId, actionPowerKey])}
             label={ENCOUNTER_ACTION_PANEL_LABELS[openAction]}
             actorId={actionTurn.actorId}
             actorName={encounter.state.participants[actionTurn.actorId]?.label ?? "Ficha ativa"}
@@ -1144,6 +1160,7 @@ export function EncounterLiveConsole({
             targetName={encounter.state.participants[actionTargetId]?.label}
             version={encounter.version}
             isExecuting={isApplying}
+            powerKey={actionPowerKey}
             load={isAffliction ? onLoadAfflictionAttackOptions : onLoadWeakenAttackOptions}
             execute={isAffliction ? onExecuteAfflictionAttack : onExecuteWeakenAttack}
           />;
@@ -1168,10 +1185,13 @@ export function EncounterLiveConsole({
           />
         );
       case "gm-adjudication":
+        if (!isEncounterGm) return null;
         return (
           <EncounterGmAdjudicationAction
             encounter={encounter}
-            selectedParticipantId={selectedParticipantId}
+            key={actionTargetId}
+            selectedParticipantId={actionTargetId ?? selectedParticipantId}
+            lockTarget={Boolean(actionTargetId)}
             onApplyEvent={onApplyEvent}
           />
         );
@@ -1640,6 +1660,21 @@ export function EncounterLiveConsole({
                 <div className="space-y-3 px-4 pb-6">
                   <EncounterToolGroup title="Condições e recursos">
                     {movementAndProtection}
+                    {isEncounterGm && onLoadNaturalDamageRecoveryOptions && onExecuteNaturalDamageRecovery && (
+                      <details className="rounded-lg border p-3" open={recoveryOpen} onToggle={(event) => setRecoveryOpen(event.currentTarget.open)}>
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Recuperação natural de Dano <EncounterGmBadge />
+                        </summary>
+                        {recoveryOpen && <div className="mt-2">
+                          <EncounterNaturalDamageRecoveryAction
+                            encounter={encounter}
+                            isExecuting={isApplying}
+                            onLoadOptions={onLoadNaturalDamageRecoveryOptions}
+                            onExecute={onExecuteNaturalDamageRecovery}
+                          />
+                        </div>}
+                      </details>
+                    )}
                     {encounter.state.initiativeOrder.flatMap((participantId) => {
                       const stance = getAttackTradeoffStance(encounter.session, participantId);
                       return stance ? [
@@ -1885,6 +1920,28 @@ export function EncounterLiveConsole({
           }}
           extraActions={
             <>
+              {activeParticipantId === cureActor && canPreviewCondition && (
+                <EncounterToolGroup title="Ações avançadas">
+                  {([
+                    "affliction", "weaken", "cure",
+                    "nullify", "nullify-area", "nullify-simultaneous",
+                    "team-damage", "team-affliction", "team-weaken",
+                  ] as const).map((action) => (
+                    <Button key={action} type="button" variant="outline" className="min-h-11"
+                      disabled={isApplying || !activeParticipantId}
+                      onClick={(event) => {
+                        actionReturnRef.current = event.currentTarget;
+                        setActionTargetId(undefined);
+                        setActionPowerKey(undefined);
+                        setActionTurn(activeParticipantId ? {
+                          actorId: activeParticipantId, round: encounter.state.round,
+                          mapId: encounter.id, userId: currentUserId,
+                        } : undefined);
+                        setOpenAction(action);
+                      }}>{ENCOUNTER_ACTION_PANEL_LABELS[action]}</Button>
+                  ))}
+                </EncounterToolGroup>
+              )}
               {activeParticipantId &&
                 getEncounterParticipantUserId(
                   encounter.state.participants[activeParticipantId],
@@ -2052,10 +2109,12 @@ export function EncounterLiveConsole({
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
             allowDemoralize={!!onExecuteDemoralize}
+            conditionAttackOptions={conditionAttackOptions}
             ordinaryCureTargetIds={contextualCureOptions?.cures.length
               ? new Set(contextualCureOptions.targets.map(({ participantId }) => participantId))
               : undefined}
-            onOpenAction={(action, targetId, trigger, actorId) => {
+            onOpenAction={(action, targetId, trigger, actorId, powerKey) => {
+              setActionPowerKey(powerKey);
               actionReturnRef.current = trigger ?? (targetId ?
                 Array.from(mapSectionRef.current?.querySelectorAll<HTMLElement>("[data-encounter-participant-id]") ?? [])
                   .find((token) => token.dataset.encounterParticipantId === targetId) ?? null : null);
