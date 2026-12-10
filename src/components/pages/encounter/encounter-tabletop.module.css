@@ -262,6 +262,7 @@
 }
 
 .piecesDock {
+  container: tabletop-pieces / inline-size;
   inset: auto 14rem var(--tabletop-bottom) 4.625rem;
   max-width: 36rem;
   margin-inline: auto;
@@ -350,10 +351,10 @@
 
 }
 
-@container (max-width: 26.5rem) {
+@container tabletop-pieces (max-width: 19rem) {
   /* The compact tray shares the width with the play sidebar; keep labels from
      spilling into adjacent buttons on the narrowest phones. */
-  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
+  [data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
