@@ -72,8 +72,8 @@ describe("legacy encounter creation and clone protection", () => {
     const { encounter } = await response.json();
     expect(encounter.participantUserIds).toEqual(["regular"]);
     expect(Object.values(encounter.state.participants)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ userId: "other-admin" }),
-      expect.objectContaining({ userId: "regular" }),
+      expect.objectContaining({ id: "other-admin", label: "Guest admin hero" }),
+      expect.objectContaining({ id: "regular", label: "Regular hero" }),
     ]));
     expect(mocks.write).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       participantUserIds: ["regular"], verifiedPlayerMemberIds: ["regular"],
