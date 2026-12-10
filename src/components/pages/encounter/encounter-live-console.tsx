@@ -809,18 +809,20 @@ export function EncounterLiveConsole({
   const sessionOpen = dockPanel === "session";
   const sceneMenuRef = useRef<HTMLButtonElement>(null);
   const panelsMenuRef = useRef<HTMLButtonElement>(null);
-  const menuHandoff = useRef(false);
+  const menuHandoff = useRef<(() => void) | null>(null);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
   const handoffMenu = (openPanel: () => void) => {
-    menuHandoff.current = true;
-    openPanel();
+    menuHandoff.current = openPanel;
   };
   const onMenuClose = (event: Event) => {
-    if (!menuHandoff.current) return;
-    menuHandoff.current = false;
+    const openPanel = menuHandoff.current;
+    if (!openPanel) return;
+    menuHandoff.current = null;
     event.preventDefault();
+    // The menu releases its keyboard/dismissal scope before the new panel takes focus.
+    openPanel();
   };
-  const closeMapPanel = () => {
+  const closeDockPanel = () => {
     setDockPanel(null);
     panelsMenuRef.current?.focus();
   };
@@ -1325,7 +1327,8 @@ export function EncounterLiveConsole({
                     <Shapes aria-hidden="true" /> <span>Cena</span> <ChevronDown aria-hidden="true" className="size-3" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}>
+                <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+                  className="data-[state=closed]:animate-none">
                   {tabletopRoster && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("roster"))}>
                     <Users aria-hidden="true" /> Participantes e fichas
                   </DropdownMenuItem>}
@@ -1353,7 +1356,8 @@ export function EncounterLiveConsole({
                   <PanelTop aria-hidden="true" /> <span>Painéis</span> <ChevronDown aria-hidden="true" className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}>
+              <DropdownMenuContent align="end" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+                    className="data-[state=closed]:animate-none">
                 <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => setDockPanel("session"))}>
                   <Layers aria-hidden="true" /> Sessão da mesa
                 </DropdownMenuItem>
@@ -1539,7 +1543,7 @@ export function EncounterLiveConsole({
                 </div>
               </SheetContent>
             </Sheet>
-            <EncounterDockPanel placement={{ slot: panelDock, open: dockPanel === "tools", close: closeMapPanel }}
+            <EncounterDockPanel placement={{ slot: panelDock, open: dockPanel === "tools", close: closeDockPanel }}
               title="Ferramentas do encontro" closeLabel="Fechar ferramentas" role="dialog">
               <p className="px-3 py-2 text-sm text-muted-foreground">
                 Consulte regras, recursos e registros sem sair do mapa.
@@ -1971,7 +1975,7 @@ export function EncounterLiveConsole({
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
             underFloatingControls
-            settingsDock={{ slot: panelDock, open: dockPanel === "map", close: closeMapPanel }}
+            settingsDock={{ slot: panelDock, open: dockPanel === "map", close: closeDockPanel }}
             key={encounter.id}
             encounter={encounter}
             currentUserId={currentUserId}

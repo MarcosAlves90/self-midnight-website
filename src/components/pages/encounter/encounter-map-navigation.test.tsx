@@ -234,7 +234,7 @@ describe("maps and session", () => {
       { button: "Ferramentas", title: "Ferramentas do encontro", close: "Fechar ferramentas" },
     ]) {
       const trigger = openToolbarMenuItem("Painéis", panel.button);
-      const dialog = screen.getByRole("dialog", { name: panel.title });
+      const dialog = await screen.findByRole("dialog", { name: panel.title });
       fireEvent.click(within(dialog).getByRole("button", { name: panel.close }));
       await waitFor(() => expect(document.activeElement).toBe(trigger));
       expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
@@ -254,12 +254,12 @@ describe("maps and session", () => {
       .toEqual(["Mesas", "Cena", "Painéis"]);
     expect(screen.queryByText("Ajustes do mapa")).toBeNull();
     const scene = openToolbarMenuItem("Cena", "Participantes e fichas");
-    const roster = screen.getByRole("dialog", { name: "Participantes e fichas" });
+    const roster = await screen.findByRole("dialog", { name: "Participantes e fichas" });
     fireEvent.click(within(roster).getByRole("button", { name: "Fechar participantes" }));
     await waitFor(() => expect(document.activeElement).toBe(scene));
 
     const tools = openToolbarMenuItem("Painéis", "Ajustes do mapa");
-    const settings = screen.getByRole("region", { name: "Ajustes do mapa" });
+    const settings = await screen.findByRole("region", { name: "Ajustes do mapa" });
     const close = within(settings).getByRole("button", { name: "Fechar ajustes do mapa" });
     await waitFor(() => expect(document.activeElement).toBe(close));
     const grid = container.querySelector<HTMLElement>("[data-map-grid]")!;
@@ -305,7 +305,7 @@ describe("maps and session", () => {
     }
     render(<ConsoleWithRepositoryError />);
     openToolbarMenuItem("Painéis", "Sessão da mesa");
-    const dialog = screen.getByRole("dialog", { name: "Sessão da mesa" });
+    const dialog = await screen.findByRole("dialog", { name: "Sessão da mesa" });
     fireEvent.click(within(dialog).getByText("Ajustes da sessão"));
     fireEvent.click(within(dialog).getByRole("button", { name: "− Feature" }));
     expect(repository).toHaveBeenCalledWith(
@@ -365,7 +365,7 @@ describe("tools reserved for the table GM", () => {
     { label: "the host", uid: "gm", isAdministrator: true, gm: true },
     { label: "a guest", uid: "player", isAdministrator: false, gm: false },
     { label: "a site admin visiting another table", uid: "site", isAdministrator: true, gm: false },
-  ])("shows shared tools but only mounts GM tools for $label when authorized", ({ uid, isAdministrator, gm }) => {
+  ])("shows shared tools but only mounts GM tools for $label when authorized", async ({ uid, isAdministrator, gm }) => {
     render(
       <EncounterLiveConsole
         {...consoleProps()}
@@ -378,7 +378,7 @@ describe("tools reserved for the table GM", () => {
       />,
     );
     openToolbarMenuItem("Painéis", "Sessão da mesa");
-    const session = within(screen.getByRole("dialog", { name: "Sessão da mesa" }));
+    const session = within(await screen.findByRole("dialog", { name: "Sessão da mesa" }));
     fireEvent.click(session.getByText("Regras e ajustes da sessão"));
     expect(session.getByText("Opções do jogador")).toBeTruthy();
     if (gm) {
@@ -392,7 +392,7 @@ describe("tools reserved for the table GM", () => {
     }
     fireEvent.click(session.getByRole("button", { name: "Fechar sessão da mesa" }));
     openToolbarMenuItem("Painéis", "Ferramentas");
-    const tools = within(screen.getByRole("dialog", { name: "Ferramentas do encontro" }));
+    const tools = within(await screen.findByRole("dialog", { name: "Ferramentas do encontro" }));
     fireEvent.click(tools.getByText("Planos e complicações"));
     expect(tools.getByText("Avaliação disponível")).toBeTruthy();
     if (gm) {
@@ -449,7 +449,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const props = consoleProps();
   const view = render(<EncounterLiveConsole {...props} encounter={tabletop} gmPrepPanel={<p>Preparação da mesa</p>} />);
   openToolbarMenuItem("Painéis", "Sessão da mesa");
-  const dialog = within(screen.getByRole("dialog", { name: "Sessão da mesa" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Sessão da mesa" }));
   expect(dialog.queryByText("Mapas salvos")).toBeNull();
   expect(dialog.queryByRole("button", { name: "Novo mapa" })).toBeNull();
   fireEvent.click(dialog.getByText("Ajustes da sessão", { exact: true }));
