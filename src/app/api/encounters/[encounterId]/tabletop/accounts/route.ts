@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../../private-table-access";
 import { NextResponse } from "next/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
@@ -126,6 +127,7 @@ export async function POST(request: Request, { params }: Context) {
     const result = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+      await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       const table = mapStoredEncounter(snapshot.id, snapshot.data()!);
       if (!table.tabletop || table.status !== "active") throw new TabletopError(409, "A mesa não está disponível.");
       const currentActor = await assertEligibleTabletopAccount(db, transaction, actor.uid);

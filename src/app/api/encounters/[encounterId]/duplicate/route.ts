@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION } from "@/lib/account-erasure-write-guard";
 import { provenTabletopPlayerIds } from "@/lib/tabletop-membership";
 import { NextResponse } from "next/server";
@@ -63,6 +64,7 @@ export async function POST(
     const duplicate = await db.runTransaction(async (transaction): Promise<EncounterDocument> => {
       const sourceSnapshot = await transaction.get(sourceReference);
       if (!sourceSnapshot.exists) throw new CloneTableError(404, "Mesa não encontrada.");
+      await assertTableAccess(db, transaction, sourceSnapshot.data(), user, () => new CloneTableError(404, "Mesa não encontrada."));
       const source = mapStoredEncounter(sourceSnapshot.id, sourceSnapshot.data() as Record<string, unknown>);
       if (source.tabletop !== true) throw new CloneTableError(404, "Mesa não encontrada.");
       if (!canManageEncounter(source, user.uid, user.isAdministrator))

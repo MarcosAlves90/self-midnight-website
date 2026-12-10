@@ -11,6 +11,11 @@ vi.mock("../encounter-route-support", async (importOriginal) => ({
   ...await importOriginal<Record<string, unknown>>(),
   verifyRequest: async () => state.actor,
 }));
+vi.mock("@/lib/tabletop-account-access", () => ({
+  assertEligibleTabletopAccount: async (_db: unknown, _transaction: unknown, uid: string) => ({
+    userId: uid, administrator: uid !== "guest",
+  }),
+}));
 vi.mock("@/lib/account-erasure-write-guard", () => ({
   assertAccountNotUnderErasure: async () => undefined,
   AccountErasureWriteLocked: class extends Error {},
@@ -53,6 +58,28 @@ describe("map art authorization and transitions", () => {
     expect(state.documents.has(art + "pointer")).toBe(false);
   });
 
+  it("keeps an invited player and owner eligible but excludes another admin from private artwork", async () => {
+    state.documents.set(root, {
+      tabletop: true, status: "active", adminId: "gm", hiddenFromOtherAdmins: true,
+      participantUserIds: ["guest", "legacy-admin"],
+    });
+    const id = "snapshot";
+    state.documents.set(art + "image", { id, width: 8, height: 6 });
+    state.documents.set(art + "imageFile", { id, bytes: Buffer.from([1, 2, 3]) });
+    const image = () => GET(new Request(url + "?id=" + id), params);
+
+    state.actor = { uid: "legacy-admin", isAdministrator: true };
+    expect((await image()).status).toBe(404);
+    expect((await command({ type: "clear-drawing" })).status).toBe(404);
+
+    state.actor = { uid: "guest", isAdministrator: false };
+    expect((await image()).status).toBe(200);
+    expect((await command({ type: "clear-drawing" })).status).toBe(403);
+
+    state.actor = { uid: "gm", isAdministrator: true };
+    expect((await image()).status).toBe(200);
+    expect((await command({ type: "clear-drawing" })).status).toBe(200);
+  });
   it("rate limits pointer writes and never changes the encounter", async () => {
     expect((await command({ type: "pointer", point: { x: 0, y: 1 } })).status).toBe(200);
     const marker = state.documents.get(art + "pointer");

@@ -1,3 +1,4 @@
+import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -537,6 +538,9 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+  if (input.hiddenFromOtherAdmins && process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true") {
+    return NextResponse.json({ message: "Configurações de privacidade indisponíveis." }, { status: 409 });
+  }
   try {
     const db = getAdminDb();
     const userSnapshots = await Promise.all(
@@ -612,12 +616,17 @@ export async function POST(request: Request) {
 
     const reference = db.collection("encounters").doc();
     const document = createEncounterDocument(
-      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative },
+      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative,
+        hiddenFromOtherAdmins: input.hiddenFromOtherAdmins },
       reference.id,
       user.uid,
     );
     const admitted = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
+      if (input.hiddenFromOtherAdmins) {
+        const owner = await assertEligibleTabletopAccount(db, transaction, user.uid, true);
+        if (!owner.administrator) throw new Error("Sua conta não pode criar uma mesa privada.");
+      }
       for (const [key, expectedVersion] of observedCharacterVersions) {
         const separator = key.indexOf("/");
         await assertAccountNotUnderErasure(db, key.slice(0, separator), transaction);
@@ -689,6 +698,9 @@ export async function POST(request: Request) {
       const accounts = await Promise.all(entrantIds.map((uid) => assertEligibleTabletopAccount(db, transaction, uid)));
       const participantUserIds = entrantIds.filter((_uid, index) => !accounts[index].administrator);
       const created = { ...document, participantUserIds };
+      if (input.hiddenFromOtherAdmins) transaction.set(privateTableAccountRole(db, user.uid), {
+        admin: true, disabled: false, blocked: false,
+      });
       transaction.create(reference, { ...created, verifiedPlayerMemberIds: participantUserIds });
       return created;
     });

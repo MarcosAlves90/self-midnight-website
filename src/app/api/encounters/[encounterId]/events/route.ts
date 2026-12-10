@@ -1,3 +1,4 @@
+import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { settleHostedImmortality } from "../../hosted-immortality";
@@ -186,6 +187,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     await assertAccountNotUnderErasure(db, user.uid, transaction);
     const snap = await transaction.get(db.collection("encounters").doc(encounterId));
     if (!snap.exists) return null;
+    if (!await allowsTableAccess(db, transaction, snap.data(), user)) return null;
     const current = mapStoredEncounter(snap.id, snap.data() ?? {});
     if (!canManageEncounter(current, user.uid, user.isAdministrator) &&
         !current.participantUserIds.includes(user.uid)) return null;
@@ -270,6 +272,7 @@ export async function POST(
       if (!snapshot.exists)
         throw new EncounterHttpError(404, "Encontro não encontrado");
 
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => new EncounterHttpError(404, "Encontro não encontrado"));
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       const canReferee = canManageEncounter(current, user.uid, user.isAdministrator);
       if (current.state.standaloneAdventure && event.type === "remove-participant" &&

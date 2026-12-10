@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { NextResponse } from "next/server";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -37,6 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const options = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const stored = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       const isGm = canManageEncounter(stored, user.uid, user.isAdministrator);
       if (!canLoadFortuneOptions(stored.state, actorId, user.uid, isGm))
@@ -72,6 +74,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const stored = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       if (!canExecuteFortuneCommand(stored.state, command, user.uid, canManageEncounter(stored, user.uid, user.isAdministrator))) {
         throw new EncounterRouteHttpError(403, "Somente o titular ou o mestre autorizado pode usar esta vantagem.");

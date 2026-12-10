@@ -1002,9 +1002,14 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
                       <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 flex-1 justify-between whitespace-normal text-left"
                         onClick={() => selectMap(table.id)}>
                         <span className="min-w-0 break-words">{table.title}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{table.adminId === user.uid ? "Sua mesa" : "Compartilhada"}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{table.adminId === user.uid ? table.hiddenFromOtherAdmins ? "Sua mesa · Oculta" : "Sua mesa" : "Compartilhada"}</span>
                       </Button>
-                      {isAdmin && <TableListActions table={table} onClone={duplicateEncounter} onRemove={removeTable} />}
+                      {isAdmin && <TableListActions table={table} onClone={duplicateEncounter} onRemove={removeTable}
+                        onSetVisibility={process.env.NEXT_PUBLIC_MIDNIGHT_PRIVATE_TABLES_ENABLED === "true" && table.adminId === user.uid && repository
+                          ? async (id, hidden, expectedVersion) => {
+                            const updated = await repository.updateTabletop(id, { type: "set-visibility", hiddenFromOtherAdmins: hidden, expectedVersion });
+                            setEncounters(current => acceptTabletopCommit(current, updated));
+                          } : undefined} />}
                     </li>
                   ))}
                 </ul>

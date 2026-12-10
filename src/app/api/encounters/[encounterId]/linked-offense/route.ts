@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { isVerifiedReversibleAffliction, listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
@@ -58,6 +59,7 @@ export async function GET(request: Request, { params }: Context) {
     const db = getAdminDb();
     const snap = await db.collection("encounters").doc(encounterId).get();
     if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+    await assertTableAccess(db, undefined, snap.data(), auth, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
     const current = mapStoredEncounter(snap.id, snap.data() ?? {});
     const { actorId, session } = currentActor(current, auth.uid);
     const member = linkedMember(current, actorId);
@@ -114,6 +116,7 @@ export async function POST(request: Request, { params }: Context) {
     const response = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+      await assertTableAccess(db, tx, snap.data(), auth, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");

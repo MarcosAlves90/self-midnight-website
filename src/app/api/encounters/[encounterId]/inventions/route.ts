@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -137,11 +138,14 @@ function recipeOptions(
 }
 
 async function readEncounter(
+  db: FirebaseFirestore.Firestore,
+  user: NonNullable<Awaited<ReturnType<typeof verifyRequest>>>,
   tx: FirebaseFirestore.Transaction,
   ref: FirebaseFirestore.DocumentReference,
 ) {
   const doc = await tx.get(ref);
   if (!doc.exists) return notFound();
+  await assertTableAccess(db, tx, doc.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
   return mapStoredEncounter(doc.id, doc.data() ?? {});
 }
 
@@ -157,7 +161,7 @@ export async function GET(request: Request, { params }: Context) {
     const db = getAdminDb();
     const result = await db.runTransaction(async (tx) => {
       const current = await readEncounter(
-        tx,
+        db, user, tx,
         db.collection("encounters").doc(encounterId),
       );
       const { ownerId, sheetId } = participant(current, actorId);
@@ -236,7 +240,7 @@ export async function POST(request: Request, { params }: Context) {
     const projectId = randomUUID();
     const dice: number[] = [];
     const result = await db.runTransaction(async (tx) => {
-      const current = await readEncounter(tx, encounterRef);
+      const current = await readEncounter(db, user, tx, encounterRef);
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       const { ownerId, sheetId } = participant(current, command.actorId);

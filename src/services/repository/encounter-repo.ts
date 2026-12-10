@@ -280,6 +280,7 @@ export interface EncounterDocument {
   title: string;
   participantUserIds: readonly string[];
   tabletop?: true;
+  hiddenFromOtherAdmins?: true;
   state: EncounterState;
   session?: SessionState;
   vehicleCollisionLedger?: Readonly<
@@ -302,6 +303,7 @@ export interface EncounterDocument {
 export interface CreateEncounterInput {
   title: string;
   tabletop?: true;
+  hiddenFromOtherAdmins?: true;
   prepareInitiative?: boolean;
   participants: readonly EncounterParticipantDraft[];
 }
@@ -311,6 +313,7 @@ export type TabletopPlacement = { x: number; y: number };
 export type TabletopCommand =
   | import("@/modules/encounter-state/domain/tabletop-scene-assets").TabletopSceneAssetCommand
   | { type: "place-existing-piece"; participantId: string; position: TabletopPlacement; expectedVersion: number }
+  | { type: "set-visibility"; hiddenFromOtherAdmins: boolean; expectedVersion: number }
   | { type: "invite"; email: string }
   | { type: "remove-table"; expectedVersion: number }
   | { type: "remove-piece"; participantId: string; expectedVersion: number }
@@ -1958,6 +1961,7 @@ export function createEncounterDocument(
     participants: readonly ResolvedEncounterParticipant[];
     prepareInitiative?: boolean;
     tabletop?: true;
+    hiddenFromOtherAdmins?: true;
   },
   id: string,
   adminId: string,
@@ -2025,6 +2029,7 @@ export function createEncounterDocument(
     title,
     participantUserIds,
     ...(input.tabletop === true ? { tabletop: true as const } : {}),
+    ...(input.tabletop === true && input.hiddenFromOtherAdmins === true ? { hiddenFromOtherAdmins: true as const } : {}),
     state,
     session,
     status: "active",

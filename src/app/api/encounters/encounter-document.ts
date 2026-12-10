@@ -51,6 +51,7 @@ export function mapStoredEncounter(
         )
       : [],
     ...(data.tabletop === true ? { tabletop: true as const } : {}),
+    ...(data.tabletop === true && data.hiddenFromOtherAdmins === true ? { hiddenFromOtherAdmins: true as const } : {}),
     state: serializePublicEncounterState(data.state as EncounterState),
     ...(data.session === undefined
       ? {}

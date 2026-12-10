@@ -16,14 +16,8 @@ import type {
   ComplicationProposalCommand,
   ComplicationProposalInbox,
 } from "@/modules/encounter-session-state/application/complication-proposals";
-import {
-  collection,
-  onSnapshot,
-  or,
-  query,
-  where,
-  type Unsubscribe,
-} from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
+import { watchDiscoveredTables } from "./discovered-tables-watch";
 import { getAuth } from "firebase/auth";
 import { db } from "@/lib/firebase";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -133,6 +127,7 @@ function mapDocument(
         )
       : [],
     ...(data.tabletop === true ? { tabletop: true as const } : {}),
+    ...(data.tabletop === true && data.hiddenFromOtherAdmins === true ? { hiddenFromOtherAdmins: true as const } : {}),
     state: data.state as EncounterDocument["state"],
     ...(data.session === undefined
       ? {}
@@ -444,48 +439,76 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     callback: (encounters: EncounterDocument[]) => void,
     onError?: (error: Error) => void,
   ): EncounterUnsubscribe {
-    const encounters = collection(db, ENCOUNTERS_COLLECTION);
-    const member = where("participantUserIds", "array-contains", this.userId);
-    const visible = this.isAdministrator
-      ? query(encounters, or(where("tabletop", "==", true), where("adminId", "==", this.userId), member))
-      : query(encounters, member);
-
     let generation = 0;
-    const unsubscribe: Unsubscribe = onSnapshot(
-      visible,
-      (snapshot) => {
-        const documents = snapshot.docs
-          .map((document) => mapDocument(document.id, document.data()))
-          .filter((document) => document.status === "active")
-          .sort(
-            (left, right) =>
-              right.updatedAt.getTime() - left.updatedAt.getTime(),
-          );
+    let lastVisible: EncounterDocument[] = [];
+    const unsubscribe = watchDiscoveredTables<EncounterDocument>({
+      discover: async (signal) => {
+        const result = await this.request<{ tableIds: unknown }>("/api/encounters/discovery", {
+          method: "GET", cache: "no-store", signal,
+        });
+        if (!Array.isArray(result.tableIds) ||
+            result.tableIds.some(id => typeof id !== "string" || !id || id.includes("/"))) {
+          throw new Error("Não foi possível listar as mesas.");
+        }
+        return result.tableIds;
+      },
+      watch: (id, change, unavailable) => onSnapshot(
+        doc(db, ENCOUNTERS_COLLECTION, id),
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+          if (!snapshot.exists()) { unavailable(); return; }
+          const document = mapDocument(snapshot.id, snapshot.data());
+          if (document.tabletop && document.hiddenFromOtherAdmins && this.isAdministrator &&
+              document.adminId !== this.userId) {
+            unavailable();
+            return;
+          }
+          change(document.status === "active" ? document : null);
+        },
+        unavailable,
+      ),
+      update: (documents) => {
+        documents = documents.toSorted((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime());
         const id = ++generation;
         const hasActiveTraits = (document: EncounterDocument) => Object.values(document.session?.participants ?? {})
           .some((participant) => participant.activeEnhancedTraits?.length);
         if (!documents.some(hasActiveTraits)) {
+          lastVisible = documents;
           callback(documents);
           return;
         }
+        const previous = new Map(lastVisible.map(document => [document.id, document]));
+        // Keep validated content for retained tables while the new revision
+        // validates, but never retain a table removed by the access snapshot.
+        lastVisible = documents.flatMap(document => {
+          if (!hasActiveTraits(document)) return [document];
+          const safe = previous.get(document.id);
+          return safe ? [safe] : [];
+        });
+        callback(lastVisible);
         void Promise.all(documents.map(async (document) => {
           if (!hasActiveTraits(document)) return document;
-          const response = await this.request<{ encounter: unknown }>(
-            `/api/encounters/${encodeURIComponent(document.id)}/events`, { method: "GET", cache: "no-store" },
-          );
-          return mapResponse(response.encounter);
+          try {
+            const response = await this.request<{ encounter: unknown }>(
+              `/api/encounters/${encodeURIComponent(document.id)}/events`, { method: "GET", cache: "no-store" },
+            );
+            return mapResponse(response.encounter);
+          } catch {
+            return null;
+          }
         })).then((validated) => {
-          if (generation === id) callback(validated.filter((document) => document.status === "active"));
-        }).catch((cause) => {
-          if (generation === id) onError?.(cause as Error);
+          if (generation !== id) return;
+          lastVisible = validated.filter(
+            (document): document is EncounterDocument => document !== null && document.status === "active",
+          );
+          callback(lastVisible);
         });
       },
-      (cause) => onError?.(cause as Error),
-    );
-
+      error: onError,
+    });
     return () => { generation += 1; unsubscribe(); };
   }
-
   async applyEvent(
     encounterId: string,
     event: EncounterEventCommand,

@@ -1,3 +1,4 @@
+import { resolveTableAccess } from "@/modules/encounter-state/domain/table-access";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
 import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
@@ -383,6 +384,12 @@ function persist(): void {
   }
 }
 
+function availableLocalTable(document: EncounterDocument, uid: string, isAdministrator: boolean): boolean {
+  if (!document.tabletop || !document.hiddenFromOtherAdmins)
+    return canManageEncounter(document, uid, isAdministrator) || document.participantUserIds.includes(uid);
+  return resolveTableAccess(document, { uid, isAdministrator, isEligible: true }) !== "unavailable";
+}
+
 function emit(): void {
   const documents = [...encountersById.values()].sort(
     (left, right) => right.updatedAt.getTime() - left.updatedAt.getTime(),
@@ -394,8 +401,7 @@ function emit(): void {
         .filter(
           (document) =>
             document.status === "active" &&
-            (canManageEncounter(document, listener.userId, listener.isAdministrator) ||
-              document.participantUserIds.includes(listener.userId)),
+            availableLocalTable(document, listener.userId, listener.isAdministrator),
         )
         .map(clone),
     );
@@ -446,6 +452,14 @@ export class LocalEncounterRepository implements EncounterRepository {
   ) {
     if (!userId.trim()) throw new Error("usuário do encontro é obrigatório");
     ensureStorageLoaded();
+  }
+
+  private readEncounter(encounterId: string): EncounterDocument | undefined {
+    const document = encountersById.get(encounterId);
+    if (document?.tabletop &&
+      (document.hiddenFromOtherAdmins || process.env.NEXT_PUBLIC_MIDNIGHT_PRIVATE_TABLES_ENABLED === "true") &&
+      !availableLocalTable(document, this.userId, this.isAdministrator)) return undefined;
+    return document;
   }
 
   async createEncounter(
@@ -511,7 +525,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     );
 
     const document = createEncounterDocument(
-      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative },
+      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative,
+        hiddenFromOtherAdmins: process.env.NEXT_PUBLIC_MIDNIGHT_PRIVATE_TABLES_ENABLED === "true" ? input.hiddenFromOtherAdmins : undefined },
       createId(),
       this.userId,
     );
@@ -524,11 +539,20 @@ export class LocalEncounterRepository implements EncounterRepository {
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
     const { applyTabletopSceneAssetCommand } = await import("./tabletop-scene-assets");
     const { isTabletopSceneAssetCommand } = await import("@/modules/encounter-state/domain/tabletop-scene-assets");
-    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece } = await import("./tabletop-roster");
+    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece } = await import("./tabletop-roster");
     command = parseTabletopCommand(command);
-    const document = encountersById.get(encounterId);
+    const document = this.readEncounter(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
     assertTabletopCommand(document, this.userId, command, this.isAdministrator);
+    if (command.type === "set-visibility") {
+      if (process.env.NEXT_PUBLIC_MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true")
+        throw new Error("Configurações de privacidade indisponíveis.");
+      const updated = changeTableVisibility(document, command);
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return clone(updated);
+    }
     if (isTabletopSceneAssetCommand(command)) {
       const updated = applyTabletopSceneAssetCommand(document, command, createId());
       encountersById.set(encounterId, updated);
@@ -562,7 +586,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const [participant] = await resolveEncounterParticipantDrafts([
       { userId: this.userId, characterId: command.characterId, ...(command.vehicleAssetId === undefined ? {} : { vehicleAssetId: command.vehicleAssetId }) },
     ], async (uid, id) => new LocalCharacterRepository(uid).getCharacter(id));
-    const latest = encountersById.get(encounterId);
+    const latest = this.readEncounter(encounterId);
     if (!latest) throw new Error("Mesa não encontrada.");
     assertTabletopCommand(latest, this.userId, command, this.isAdministrator);
     const updated = addTabletopCharacter(latest, participant, command.position);
@@ -584,7 +608,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: DuplicateEncounterInput,
   ): Promise<EncounterDocument> {
-    const source = encountersById.get(encounterId);
+    const source = this.readEncounter(encounterId);
     if (source?.tabletop !== true) throw new Error("Mesa não encontrada.");
     if (!canManageEncounter(source, this.userId, this.isAdministrator)) {
       throw new Error("somente o administrador do mapa pode duplicá-lo");
@@ -925,7 +949,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     change?: ImmortalityTimelineChange,
     consumedInterposeWindowId?: string,
   ): void {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const completedHeldHit = consumedInterposeWindowId !== undefined &&
       consumedInterposeWindowId === current.state.interposeWindow?.id &&
@@ -955,7 +979,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           return new LocalCharacterRepository(owner).readCharacterSnapshot(participant.characterId);
         },
       });
-      if (encountersById.get(encounterId) !== current)
+      if (this.readEncounter(encounterId) !== current)
         throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
       updated.state = settled.encounter;
       updated.session = settled.session;
@@ -982,7 +1006,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     command: InterposeCommand,
   ): Promise<EncounterDocument> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current || current.status !== "active" || !current.session)
       throw new Error("Encontro indisponível.");
     authorizeInterposeCommand(
@@ -1004,7 +1028,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         command,
       );
       const sheet = await this.loadEncounterCharacter(current, targetId);
-      if (encountersById.get(encounterId) !== current)
+      if (this.readEncounter(encounterId) !== current)
         throw new Error("O encontro mudou. Recarregue para responder.");
       const outcome = finishInterposeWindow(
         current.state,
@@ -1032,7 +1056,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listDynamicArrayOptions(
     encounterId: string,
   ): Promise<EncounterArrayOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
     const { actorId, session } = this.getCombatActor(current);
     const character = await this.loadEncounterCharacter(current, actorId);
@@ -1044,14 +1068,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     raw: EncounterArrayInput,
   ): Promise<EncounterDocument> {
     const input = parseEncounterArrayInput(raw);
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
     const { actorId, session } = this.getCombatActor(current);
     assertEncounterMutationAllowed(current.state);
     const character = await this.loadEncounterCharacter(current, actorId);
     if (
       current.version !== input.encounterVersion ||
-      encountersById.get(encounterId) !== current
+      this.readEncounter(encounterId) !== current
     )
       throw new Error(
         "O encontro mudou. Recarregue antes de alocar novamente.",
@@ -1072,13 +1096,13 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current || (current.tabletop ? !this.isAdministrator : current.adminId !== this.userId))
       throw new Error("Somente o administrador do encontro pode consultar as opções sensoriais.");
     if (!current.session || current.status !== "active")
       throw new Error("O encontro não está ativo.");
     const actor = await this.loadEncounterCharacter(current, actorId);
-    if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+    if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou.");
     return selectEncounterSensoryOptions({ ...current, session: current.session }, actorId, actor);
   }
 
@@ -1086,7 +1110,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (versions.length > 20 || versions.some((item) => !Number.isSafeInteger(item) || item < 1)) {
       throw new Error("Informe até 20 versões do encontro.");
     }
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) return [];
     return localSensoryReceipts.flatMap((receipt) => {
       if (receipt.encounterId !== encounterId || !versions.includes(receipt.actionVersion) ||
@@ -1098,7 +1122,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   async executeSensoryAction(encounterId: string, raw: SensoryEncounterCommand): Promise<SensoryReceiptView> {
     const command = parseSensoryEncounterCommand(raw);
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current || (current.tabletop ? !this.isAdministrator : current.adminId !== this.userId))
       throw new Error("Somente o administrador do encontro pode registrar ações sensoriais.");
     if (!current.session || current.status !== "active" || current.version !== command.expectedVersion)
@@ -1107,7 +1131,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, command.actorId),
       "targetId" in command ? this.loadEncounterCharacter(current, command.targetId) : undefined,
     ]);
-    if (encountersById.get(encounterId) !== current)
+    if (this.readEncounter(encounterId) !== current)
       throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
     const scene = { ...current, session: current.session };
     const sourceRows = isSensoryLedgerCommand(command) ? [...localSensoryEffects.entries()]
@@ -1153,7 +1177,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current || !canInspectPersonalPowerOptions(current, this.userId, canManageEncounter(current, this.userId, this.isAdministrator), chosenActorId))
       throw new Error("Somente o titular da ficha ativa ou o mestre do encontro pode consultar essas opções.");
     const actorId = chosenActorId ?? current.state.activeParticipantId;
@@ -1164,7 +1188,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return empty;
     const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
     if (!sheet) return empty;
-    if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
+    if (this.readEncounter(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
     return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId),
       ...(canManageEncounter(current, this.userId, this.isAdministrator) ? {
         secondChance: listEncounterSecondChanceOptions(current.state, actorId, sheet),
@@ -1177,7 +1201,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current || !canManageEncounter(current, this.userId, this.isAdministrator))
       throw new Error("Só o mestre deste encontro pode consultar essas opções.");
     const actorId = current.state.activeParticipantId;
@@ -1188,14 +1212,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return empty;
     const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
     if (!sheet) return empty;
-    if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
+    if (this.readEncounter(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
     return { actorId, version: current.version, powers: listBasicObjectPowerOptions(current.state, current.session, sheet) };
   }
 
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -1246,7 +1270,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterDamageExecution> {
     if ("counteringDeclarationId" in input && input.counteringDeclarationId)
       throw new Error("A contraposição vinculada a um anúncio está disponível apenas em encontros online.");
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const ricochet = "ricochet" in input && input.ricochet ? parseRicochetSelection(input.ricochet) : undefined;
@@ -1810,7 +1834,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     ]);
     const eligibleIds = await resolveConfiguredInterposerIds(current.state, targetId, (id) =>
       this.loadEncounterCharacter(current, id).catch(() => undefined));
-    if (encountersById.get(encounterId) !== current)
+    if (this.readEncounter(encounterId) !== current)
       throw new Error("O encontro mudou. Recarregue antes de atacar.");
     const stance = readAttackTradeoffSubmission({
       attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
@@ -1863,7 +1887,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -2018,7 +2042,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterCureInput,
   ): Promise<EncounterCureExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     if (input.mode === undefined && input.expectedVersion !== undefined &&
@@ -2273,7 +2297,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, targetId),
     ]);
     if (input.mode === undefined && input.expectedVersion !== undefined &&
-        encountersById.get(encounterId)?.version !== input.expectedVersion) {
+        this.readEncounter(encounterId)?.version !== input.expectedVersion) {
       throw new Error("A mesa mudou. Abra o menu do alvo novamente.");
     }
     if (input.mode === undefined && input.expectedVersion !== undefined) {
@@ -2388,7 +2412,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listNullifyAttackOptions(
     encounterId: string,
   ): Promise<EncounterNullifyAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -2422,7 +2446,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNullifyInput,
   ): Promise<EncounterNullifyAttackExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
@@ -2479,7 +2503,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listNullifyAreaOptions(
     encounterId: string,
   ): Promise<EncounterNullifyAreaOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -2510,7 +2534,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNullifyAreaInput,
   ): Promise<EncounterNullifyAreaExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const expectedVersion = input.expectedVersion;
@@ -2587,7 +2611,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ),
     ]);
-    const latestVersion = encountersById.get(encounterId)?.version;
+    const latestVersion = this.readEncounter(encounterId)?.version;
     assertBoardVersion(latestVersion);
     assertPerceptionVersion(latestVersion);
     if (elevation && latestVersion !== current.version)
@@ -2621,7 +2645,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listNullifySimultaneousOptions(
     encounterId: string,
   ): Promise<EncounterNullifySimultaneousOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -2655,7 +2679,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNullifySimultaneousInput,
   ): Promise<EncounterNullifySimultaneousExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
@@ -2696,7 +2720,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listAfflictionAttackOptions(
     encounterId: string,
   ): Promise<EncounterAfflictionAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -2744,7 +2768,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterAfflictionInput,
   ): Promise<EncounterAfflictionAttackExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
       throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
@@ -2769,7 +2793,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!actorCharacter) {
         throw new Error("a ficha do participante ativo não pôde ser carregada");
       }
-      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou antes do ataque.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou antes do ataque.");
       const result = executeCharacterAfflictionArea(current.state, session, {
         actorId,
         maintenanceOccurrenceId: `area:version:${current.version + 1}`,
@@ -2954,7 +2978,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("Manobra não disponível no ataque montado.");
     if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
       throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
-    if (input.expectedVersion !== undefined && encountersById.get(encounterId)?.version !== input.expectedVersion) {
+    if (input.expectedVersion !== undefined && this.readEncounter(encounterId)?.version !== input.expectedVersion) {
       throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
     }
     const result = executeCharacterAfflictionAttack(current.state, session, {
@@ -2987,7 +3011,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listTeamDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterTeamDamageAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
     const entries = await Promise.all(
@@ -3024,7 +3048,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterTeamDamageInput,
   ): Promise<EncounterTeamDamageAttackExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
@@ -3068,7 +3092,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listTeamWeakenAttackOptions(
     encounterId: string,
   ): Promise<EncounterTeamWeakenAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
     const entries = await Promise.all(
@@ -3105,7 +3129,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterTeamWeakenInput,
   ): Promise<EncounterTeamWeakenAttackExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
@@ -3149,7 +3173,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listTeamAfflictionAttackOptions(
     encounterId: string,
   ): Promise<EncounterTeamAfflictionAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
     const entries = await Promise.all(
@@ -3189,7 +3213,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterTeamAfflictionInput,
   ): Promise<EncounterTeamAfflictionAttackExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
@@ -3238,7 +3262,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listWeakenAttackOptions(
     encounterId: string,
   ): Promise<EncounterWeakenAttackOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectEncounterPowerOptions(
@@ -3270,7 +3294,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterWeakenInput,
   ): Promise<EncounterWeakenAttackExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
       throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
@@ -3302,7 +3326,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ]);
       const targetCharacters = Object.fromEntries(targetEntries);
-      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou antes do ataque.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou antes do ataque.");
       const result =
         input.mode === "multiattack"
           ? executeCharacterWeakenMultiattack(current.state, session, {
@@ -3359,7 +3383,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("O encontro mudou. Confirme a manobra novamente.");
     if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
       throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
-    if (input.expectedVersion !== undefined && encountersById.get(encounterId)?.version !== input.expectedVersion) {
+    if (input.expectedVersion !== undefined && this.readEncounter(encounterId)?.version !== input.expectedVersion) {
       throw new Error("A mesa mudou. Abra o menu do alvo de novo.");
     }
     const result = executeCharacterWeakenAttack(current.state, session, {
@@ -3470,7 +3494,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     event: EncounterEventCommand,
   ): Promise<EncounterStandUpExecution> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
 
@@ -3529,7 +3553,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const [actor, target] = await Promise.all([
         this.loadEncounterCharacter(current, event.participantId), this.loadEncounterCharacter(current, event.targetId),
       ]);
-      if (encountersById.get(encounterId) !== current) throw new Error("A versão do encontro mudou.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("A versão do encontro mudou.");
       const roll = () => Math.floor(Math.random() * 20) + 1;
       const result = event.type === "slam-attack"
         ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
@@ -3549,7 +3573,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Confira Recuperar novamente.");
       const sheet = event.choice === "resistance" ? await this.loadEncounterCharacter(current, event.participantId) : undefined;
-      if (encountersById.get(encounterId) !== current) throw new Error("A versão do encontro mudou.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("A versão do encontro mudou.");
       const result = executeEncounterRecover(current.state, current.session, current.version, event, sheet);
       const updated = { ...current, state: result.encounter, session: result.session,
         version: current.version + 1, updatedAt: new Date() };
@@ -3564,7 +3588,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
         throw new Error("A cena mudou. Confira o som novamente.");
       const linked = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId) !== current)
+      if (this.readEncounter(encounterId) !== current)
         throw new Error("A cena mudou. Confira o som novamente.");
       const latest = new LocalCharacterRepository(linked.userId).readCharacterSnapshot(linked.id);
       if (!latest) throw new Error("A ficha vinculada não está disponível.");
@@ -3606,7 +3630,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           roller: () => Math.floor(Math.random() * 20) + 1,
           loadTargetCharacter: (participantId: string) => this.loadEncounterCharacter(current, participantId),
           beforeRolling: () => {
-            if (encountersById.get(encounterId) !== current)
+            if (this.readEncounter(encounterId) !== current)
               throw new Error("A versão do encontro mudou durante a concentração.");
           },
         };
@@ -3615,7 +3639,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           : event.type === "manage-weaken-concentration"
             ? await manageWeakenConcentration({ ...concentrationInput, event })
             : await manageAfflictionConcentration({ ...concentrationInput, event });
-        if (encountersById.get(encounterId) !== current) {
+        if (this.readEncounter(encounterId) !== current) {
           throw new Error("A versão do encontro mudou durante a concentração.");
         }
         if (result.state === current.state && result.session === current.session)
@@ -3644,7 +3668,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const load = (id: string) => this.loadEncounterCharacter(current, id);
       const [actor, ...relatedSheets] = await Promise.all([load(event.participantId), ...relatedIds.map(load)]);
       const related = new Map(relatedIds.map((id, index) => [id, relatedSheets[index]]));
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
       const resolved = executeContextualAdvantage({
         encounter: current.state, session: current.session, event, actor, related, gmId: this.userId,
@@ -3664,7 +3688,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
       const sheet = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
       const resolved = executeTreatmentRevive(current.state, current.session, event, sheet,
         () => Math.floor(Math.random() * 20) + 1);
@@ -3694,7 +3718,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         this.loadEncounterCharacter(current, actor.id),
         this.loadEncounterCharacter(current, holder.id),
       ]);
-      if (encountersById.get(encounterId)?.version !== current.version) {
+      if (this.readEncounter(encounterId)?.version !== current.version) {
         throw new Error("A versão do encontro mudou.");
       }
       const resolved = executeUnarmedDisarm(
@@ -3776,7 +3800,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           : [],
       ]);
       const interpose = { id: String(current.version + 1), eligibleIds };
-      if (encountersById.get(encounterId) !== current)
+      if (this.readEncounter(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
       const roll = () => Math.floor(Math.random() * 20) + 1;
       const resolved = event.type === "aid-maneuver"
@@ -3810,7 +3834,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? "O encontro mudou. Recarregue antes de sacar a arma."
           : "O encontro mudou. Recarregue antes de mover.");
       const character = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId) !== current)
+      if (this.readEncounter(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
       const resolved = event.type === "draw-session-weapon"
         ? executeDrawSessionWeapon(current.state, current.session, event, character)
@@ -3869,7 +3893,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         current.state.participants[input.actorId]?.characterId
           ? await this.loadEncounterCharacter(current, input.actorId)
           : undefined;
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
       const state = executeReadyCommand(current.state, current.session, input, character);
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
@@ -3894,7 +3918,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? undefined
           : this.loadEncounterCharacter(current, targetId),
       ]);
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
       const resolvedCommand = resolveGrabCommandState(
         current.state, current.session, input, actor, target,
@@ -3923,7 +3947,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         this.loadEncounterCharacter(current, event.actorId),
         this.loadEncounterCharacter(current, event.targetId),
       ]);
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
       const resolved = executeFeint(
         current.state,
@@ -3959,7 +3983,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         current,
         event.participantId,
       );
-      if (encountersById.get(encounterId) !== current) {
+      if (this.readEncounter(encounterId) !== current) {
         throw new Error(
           "O encontro mudou enquanto a ficha era carregada. Recarregue e tente novamente.",
         );
@@ -3993,7 +4017,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         current,
         event.participantId,
       );
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("O encontro mudou; confira o destino novamente.");
       const teleported = resolveCharacterTeleport(
         current.state,
@@ -4024,7 +4048,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         current,
         event.participantId,
       );
-      if (encountersById.get(encounterId)?.version !== current.version)
+      if (this.readEncounter(encounterId)?.version !== current.version)
         throw new Error("O encontro mudou; confira o trajeto novamente.");
       const state = executeCharacterLeap(
         current.state,
@@ -4050,7 +4074,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.status !== "active" || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Confira a aprovação novamente.");
       const sheet = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou.");
       const state = setEncounterSecondChanceApproval(current.state, event.participantId, sheet, event.focus, event.approved);
       if (state === current.state) return { encounter: clone(current) };
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
@@ -4069,7 +4093,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Confira Variável novamente.");
       const sheet = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou.");
       const result = executeSceneVariable(current.state, current.session, current.version, event, sheet);
       if (result.encounter === current.state && result.session === current.session) return { encounter: clone(current) };
       const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
@@ -4088,7 +4112,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Confira o poder novamente.");
       const sheet = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou.");
       const state = executeSceneEnvironment(current.state, current.session, current.version, event, sheet);
       if (state === current.state) return { encounter: clone(current) };
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
@@ -4102,7 +4126,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!current.session || current.version !== event.expectedVersion || current.status !== "active")
         throw new Error("O encontro mudou. Confira o poder novamente.");
       const character = await this.loadEncounterCharacter(current, event.participantId);
-      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou. Confira o poder novamente.");
+      if (this.readEncounter(encounterId) !== current) throw new Error("O encontro mudou. Confira o poder novamente.");
       const result = event.type === "manage-personal-size"
         ? executePersonalSize(current.state, current.session, current.version, event, character)
         : event.type === "manage-enhanced-trait"
@@ -4412,7 +4436,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
     assertProposalAccess(current, this.userId, false, this.isAdministrator);
     const canReview = current.tabletop ? this.isAdministrator : current.adminId === this.userId;
@@ -4433,7 +4457,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   async applyComplicationProposal(encounterId: string, command: ComplicationProposalCommand): Promise<ComplicationProposal> {
     const input = parseComplicationProposalCommand(command);
-    const initial = encountersById.get(encounterId);
+    const initial = this.readEncounter(encounterId);
     if (!initial) throw new ComplicationProposalError(404, "Encontro não encontrado.");
     assertProposalAccess(initial, this.userId, input.action === "review", this.isAdministrator);
     assertEncounterMutationAllowed(initial.state);
@@ -4444,7 +4468,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (previous) return clone(checkProposalReplay(previous, input, this.userId));
       const character = await this.loadEncounterCharacter(initial, input.participantId);
 
-      const current = encountersById.get(encounterId);
+      const current = this.readEncounter(encounterId);
       if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
       assertProposalAccess(current, this.userId, false, this.isAdministrator);
       assertEncounterMutationAllowed(current.state);
@@ -4481,7 +4505,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listComplicationOptions(
     encounterId: string,
   ): Promise<EncounterComplicationOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     this.assertComplicationAdministrator(current);
     if (current.status !== "active") {
@@ -4494,7 +4518,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async listFortuneOptions(encounterId: string, actorId: string): Promise<FortuneOptions> {
-    const stored = encountersById.get(encounterId);
+    const stored = this.readEncounter(encounterId);
     if (!stored?.session || stored.status !== "active" || !stored.state.started) throw new Error("O encontro ainda não está em andamento.");
     const isGm = canManageEncounter(stored, this.userId, this.isAdministrator);
     if (!canLoadFortuneOptions(stored.state, actorId, this.userId, isGm)) throw new Error("Vantagens da ficha não disponíveis.");
@@ -4504,7 +4528,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   async applyFortuneCommand(encounterId: string, command: FortuneCommand): Promise<EncounterDocument> {
     const input = parseFortuneCommand(command);
-    const stored = encountersById.get(encounterId);
+    const stored = this.readEncounter(encounterId);
     if (!stored) throw new Error("Encontro não encontrado.");
     if (!canExecuteFortuneCommand(stored.state, input, this.userId, canManageEncounter(stored, this.userId, this.isAdministrator)))
       throw new Error("Somente o titular ou o mestre autorizado pode usar esta vantagem.");
@@ -4512,7 +4536,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("O encontro mudou; recarregue antes de usar a vantagem.");
     assertEncounterMutationAllowed(stored.state);
     const sheet = input.type === "end-fortune-scene" ? undefined : await this.loadEncounterCharacter(stored, input.actorId);
-    if (encountersById.get(encounterId) !== stored) throw new Error("O encontro mudou; recarregue antes de usar a vantagem.");
+    if (this.readEncounter(encounterId) !== stored) throw new Error("O encontro mudou; recarregue antes de usar a vantagem.");
     const result = applyFortuneCommand(stored.state, stored.session, input, sheet);
     const updated: EncounterDocument = {
       ...stored, state: result.encounter, session: result.session, version: stored.version + 1, updatedAt: new Date(),
@@ -4528,7 +4552,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     input: DemoralizeInput,
   ): Promise<EncounterDocument> {
     const parsed = parseDemoralizeInput(input);
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
     const canReferee = canManageEncounter(current, this.userId, this.isAdministrator);
     if (!current.tabletop && !canReferee) {
@@ -4558,7 +4582,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, parsed.actorId),
       this.loadEncounterCharacter(current, parsed.targetId),
     ]);
-    if (encountersById.get(encounterId)?.version !== parsed.expectedVersion) {
+    if (this.readEncounter(encounterId)?.version !== parsed.expectedVersion) {
       throw new Error("O encontro mudou; recarregue antes de desmoralizar.");
     }
     const result = executeDemoralize(
@@ -4604,7 +4628,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!description)
       throw new Error("a descrição da ocorrência é obrigatória");
 
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     this.assertComplicationAdministrator(current);
@@ -4712,7 +4736,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("a fonte da concessão é inválida");
     }
 
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     this.assertComplicationAdministrator(current);
@@ -4768,7 +4792,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listNaturalDamageRecoveryOptions(
     encounterId: string,
   ): Promise<EncounterNaturalDamageRecoveryOptions> {
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     this.assertNaturalDamageRecoveryAdministrator(current);
     if (current.status !== "active") {
@@ -4791,7 +4815,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("a chave de idempotência é obrigatória");
     }
 
-    const current = encountersById.get(encounterId);
+    const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     this.assertNaturalDamageRecoveryAdministrator(current);

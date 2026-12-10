@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
@@ -62,6 +63,7 @@ export async function POST(
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists)
         throw new InterposeHttpError(404, "Encontro não encontrado.");
+      await assertTableAccess(db, transaction, snapshot.data(), { uid: user.uid, isAdministrator: user.admin === true }, () => new InterposeHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       if (current.status !== "active" || !current.session || current.state.standaloneAdventure?.paused)

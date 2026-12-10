@@ -460,7 +460,10 @@ export function parseCreateTabletopInput(body: unknown) {
   if (!isRecord(body) || body.tabletop !== true) {
     throw new Error("Crie uma mesa pelo fluxo de Mesas; encontros legados não podem ser criados.");
   }
-  return { ...parseCreateEncounterInput(body), tabletop: true as const };
+  if (body.hiddenFromOtherAdmins !== undefined && typeof body.hiddenFromOtherAdmins !== "boolean")
+    throw new Error("Visibilidade da mesa inválida.");
+  return { ...parseCreateEncounterInput(body), tabletop: true as const,
+    ...(body.hiddenFromOtherAdmins === true ? { hiddenFromOtherAdmins: true as const } : {}) };
 }
 
 export function parseCreateEncounterInput(body: unknown): {

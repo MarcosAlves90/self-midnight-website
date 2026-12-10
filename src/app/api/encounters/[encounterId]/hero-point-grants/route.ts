@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
@@ -37,6 +38,7 @@ async function executeNarrativeHeroPointGrant(
     if (!snapshot.exists) {
       throw new EncounterRouteHttpError(404, "Encontro não encontrado");
     }
+    await assertTableAccess(db, transaction, snapshot.data(), { uid: userId, isAdministrator: isSiteAdministrator }, () => new EncounterRouteHttpError(404, "Encontro não encontrado"));
     const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
     await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
     const captureArchive = await prepareEncounterArchiveCapture(

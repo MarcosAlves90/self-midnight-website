@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -60,9 +61,10 @@ async function requireUser(request: Request) {
 function from<T>(snapshot: FirebaseFirestore.DocumentSnapshot) {
   return snapshot.exists ? (snapshot.data() as T) : undefined;
 }
-async function requireGmEncounter(db: Db, read: Read, id: string, uid: string) {
+async function requireGmEncounter(db: Db, read: Read, id: string, uid: string, tx?: FirebaseFirestore.Transaction) {
   const snapshot = await read(db.collection("encounters").doc(id));
   if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
+  await assertTableAccess(db, tx, snapshot.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), true);
   const encounter = mapStoredEncounter(id, snapshot.data()!);
   if (encounter.adminId !== uid)
     throw new HttpError(403, "A preparação é restrita ao GM deste encontro.");
@@ -214,7 +216,7 @@ export async function POST(request: Request, { params }: Context) {
     const result = await db.runTransaction(async (tx) => {
       await assertAccountNotUnderErasure(db, uid, tx);
       const read: Read = (ref) => tx.get(ref);
-      const encounter = await requireGmEncounter(db, read, encounterId, uid);
+      const encounter = await requireGmEncounter(db, read, encounterId, uid, tx);
       if (encounter.status !== "active")
         throw new Error("A preparação requer um encontro ativo.");
       const campaign = await readCampaign(db, read, command.campaignId);

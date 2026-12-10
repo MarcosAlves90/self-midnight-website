@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -94,9 +95,11 @@ async function readEncounter(
   read: Reader,
   id: string,
   uid: string,
+  tx?: FirebaseFirestore.Transaction,
 ) {
   const snapshot = await read(db.collection("encounters").doc(id));
   if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
+  await assertTableAccess(db, tx, snapshot.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), snapshot.data()?.adminId === uid);
   const encounter = mapStoredEncounter(id, snapshot.data()!);
   if (encounter.adminId !== uid && !encounter.participantUserIds.includes(uid))
     throw new HttpError(403, "Sem acesso ao encontro.");
@@ -251,12 +254,13 @@ export async function POST(request: Request, { params }: Context) {
     const response = await db.runTransaction(async (tx) => {
       await assertAccountNotUnderErasure(db, uid, tx);
       const read: Reader = (ref) => tx.get(ref);
-      const encounter = await readEncounter(db, read, encounterId, uid);
+      const encounter = await readEncounter(db, read, encounterId, uid, tx);
       if (encounter.state.standaloneAdventure)
         throw new HttpError(409, "Este mapa pertence a uma aventura independente.");
       const bindingRef = db.collection("encounterLuck").doc(encounterId);
       const binding = optional<LuckBinding>(await read(bindingRef));
       if (command.action === "start" || command.action === "bind") {
+        if (encounter.hiddenFromOtherAdmins) throw new HttpError(409, "Não é possível vincular uma mesa oculta à campanha.");
         requireGm(encounter, uid);
         const campaign = await readCampaign(db, read, command.campaignId);
         requireCampaignGm(campaign, uid);

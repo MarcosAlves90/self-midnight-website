@@ -4,7 +4,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Helper function to check if user is admin
     function isAdmin() {
-      return request.auth != null && request.auth.token.admin == true;
+      return request.auth != null && request.auth.token.get("admin", false) == true;
     }
 
     // Helper para validar campos atualizáveis pelo próprio usuário
@@ -132,17 +132,44 @@ service cloud.firestore {
 
     // Encontros: leitura em tempo real para o admin ou usuários convidados;
     // toda mutação passa pela API autenticada, que aplica o motor em transação.
+    function canReadRestrictedTable(table) {
+      let uid = request.auth.uid;
+      let rolePath = /databases/$(database)/documents/privateTableAccountRoles/$(uid);
+      let role = exists(rolePath) ? get(rolePath).data : {};
+      return !exists(/databases/$(database)/documents/privateAccountPrivilegeMutations/$(uid))
+        && accountAllowsWrites(uid)
+        && !role.get("blocked", false)
+        && !role.get("disabled", false)
+        && !role.get("deletionPending", false)
+        && !role.get("deleted", false)
+        && ((isAdmin() && table.adminId == uid && role.get("admin", false))
+          || (!isAdmin() && !role.get("admin", false) && uid in table.participantUserIds));
+    }
+
+    function canReadEncounter(table) {
+      let tabletop = table.get("tabletop", false) == true;
+      return request.auth != null
+        && (tabletop && table.get("hiddenFromOtherAdmins", false) == true
+          ? canReadRestrictedTable(table)
+          : ((isAdmin() && (tabletop || table.adminId == request.auth.uid))
+              || request.auth.uid in table.participantUserIds));
+    }
+
+    match /privateTableAccountRoles/{userId} {
+      allow read, write: if false;
+    }
+
     match /encounters/{encounterId} {
-      allow read: if request.auth != null
-        && ((isAdmin() && (resource.data.get("tabletop", false) == true || resource.data.adminId == request.auth.uid))
-          || request.auth.uid in resource.data.participantUserIds);
-      allow write: if false;
+      // Authenticated server discovery replaces collection queries so that no
+      // excluded document can invalidate the entire query or leak metadata.
+      allow get: if canReadEncounter(resource.data);
+      allow list, write: if false;
 
       match /mapArt/{layerId} {
         function canReadMapArt() {
           let table = get(/databases/$(database)/documents/encounters/$(encounterId)).data;
           return table.get("tabletop", false) == true && table.status == "active"
-            && (isAdmin() || request.auth.uid in table.participantUserIds);
+            && canReadEncounter(table);
         }
         // Files are served through the authenticated API, never from a public URL.
         allow get: if request.auth != null && layerId in ["pointer", "drawing", "image"] && canReadMapArt();
@@ -249,6 +276,7 @@ service cloud.firestore {
         && collectionName != "privateAccountErasureLocks"
         && collectionName != "privateAccountMedia"
         && collectionName != "privateAccountPrivilegeMutations"
+        && collectionName != "privateTableAccountRoles"
         && collectionName != "campaignHeadquarters"
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"
@@ -273,6 +301,7 @@ service cloud.firestore {
         && collectionName != "privateAccountErasureLocks"
         && collectionName != "privateAccountMedia"
         && collectionName != "privateAccountPrivilegeMutations"
+        && collectionName != "privateTableAccountRoles"
         && collectionName != "campaignHeadquarters"
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"

@@ -45,6 +45,11 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
       throw new TabletopError(400, "Informe um nome e um material válidos para o objeto.");
     return { type: "add-object", label, material: material as keyof typeof INANIMATE_OBJECT_MATERIAL_TOUGHNESS };
   }
+  if (input.type === "set-visibility" && Object.keys(input).every((key) => ["type", "hiddenFromOtherAdmins", "expectedVersion"].includes(key)) &&
+      typeof input.hiddenFromOtherAdmins === "boolean" && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 1) {
+    return { type: "set-visibility", hiddenFromOtherAdmins: input.hiddenFromOtherAdmins, expectedVersion: input.expectedVersion };
+  }
   if (input.type === "invite" && Object.keys(input).every((key) => ["type", "email"].includes(key))) {
     const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -130,6 +135,8 @@ export function assertTabletopCommand(
 ): void {
   const host = canManageEncounter(document, uid, isSiteAdministrator);
   const member = document.participantUserIds.includes(uid);
+  if (command.type === "set-visibility" && document.adminId !== uid)
+    throw new TabletopError(403, "Somente o dono da mesa pode mudar a visibilidade.");
   const mayUpdate = command.type === "offer-sheet" || command.type === "withdraw-sheet"
     ? member : command.type === "add-character" && !command.position ? host || member : host;
   if (!mayUpdate)
@@ -142,6 +149,19 @@ export function assertTabletopCommand(
     throw new TabletopError(409, "A mesa mudou. Confira a posição e tente novamente.");
   if ((command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") && !document.session)
     throw new TabletopError(409, "Esta mesa não está disponível para adicionar fichas.");
+}
+
+export function changeTableVisibility(
+  document: EncounterDocument,
+  command: Extract<TabletopCommand, { type: "set-visibility" }>,
+): EncounterDocument {
+  if (command.expectedVersion !== document.version)
+    throw new TabletopError(409, "A mesa mudou. Confira a visibilidade antes de tentar novamente.");
+  if (Boolean(document.hiddenFromOtherAdmins) === command.hiddenFromOtherAdmins) return document;
+  const next = { ...document, version: document.version + 1, updatedAt: new Date() };
+  if (command.hiddenFromOtherAdmins) next.hiddenFromOtherAdmins = true;
+  else delete next.hiddenFromOtherAdmins;
+  return next;
 }
 
 export function inviteToTabletop(document: EncounterDocument, uid: string): EncounterDocument {

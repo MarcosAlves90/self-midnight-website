@@ -1,3 +1,4 @@
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -255,6 +256,7 @@ export async function GET(
       throw new EncounterNullifyHttpError(404, "Encontro não encontrado");
     }
 
+    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterNullifyHttpError(404, "Encontro não encontrado"));
     const current = mapStoredEncounter(
       encounterSnapshot.id,
       encounterSnapshot.data() ?? {},
@@ -344,6 +346,7 @@ export async function POST(
       if (!encounterSnapshot.exists) {
         throw new EncounterNullifyHttpError(404, "Encontro não encontrado");
       }
+      await assertTableAccess(db, transaction, encounterSnapshot.data(), user, () => new EncounterNullifyHttpError(404, "Encontro não encontrado"));
       const current = mapStoredEncounter(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},

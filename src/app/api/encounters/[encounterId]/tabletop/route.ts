@@ -1,3 +1,5 @@
+import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
+import { assertTableAccess } from "../../private-table-access";
 import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
 import { isTabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { NextResponse } from "next/server";
@@ -13,7 +15,7 @@ import { canManageEncounter, resolveEncounterParticipantDrafts } from "@/service
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import { EncounterMutationBlockedError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
-  addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, endTabletopCombat, joinTabletopCombat,
+  addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, inviteToTabletop, endTabletopCombat, joinTabletopCombat,
   parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
@@ -42,6 +44,7 @@ export async function GET(request: Request, { params }: Context) {
       const offers = await db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(ref);
         if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+        await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
         const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
         if (!document.tabletop || document.status !== "active")
           throw new TabletopError(409, "A mesa não está disponível.");
@@ -87,6 +90,7 @@ export async function GET(request: Request, { params }: Context) {
     }
     const snapshot = await ref.get();
     if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+    await assertTableAccess(db, undefined, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
     const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
     const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
     if (!document.tabletop || document.status !== "active")
@@ -151,6 +155,7 @@ export async function POST(request: Request, { params }: Context) {
     if (command.type === "invite") {
       const initial = await ref.get();
       if (!initial.exists) throw new TabletopError(404, "Mesa não encontrada.");
+      await assertTableAccess(db, undefined, initial.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       assertTabletopCommand(mapStoredEncounter(initial.id, initial.data()!), actor.uid, command, actor.isAdministrator);
       try {
         const guest = await getAdminAuth().getUserByEmail(command.email);
@@ -165,13 +170,36 @@ export async function POST(request: Request, { params }: Context) {
       await assertAccountNotUnderErasure(db, actor.uid, transaction);
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+      await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
       assertTabletopCommand(current, actor.uid, command, actor.isAdministrator);
       const adventure = current.state.standaloneAdventure;
       if ((command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
-      if (isTabletopSceneAssetCommand(command)) {
+      if (command.type === "set-visibility") {
+        if (process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true")
+          throw new TabletopError(409, "Configurações de privacidade indisponíveis.");
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid, true);
+        if (!manager.administrator || current.adminId !== actor.uid)
+          throw new TabletopError(403, "Somente o dono da mesa pode mudar a visibilidade.");
+        if (command.hiddenFromOtherAdmins) {
+          const bindings = await transaction.getAll(
+            db.collection("standaloneAdventureMaps").doc(encounterId),
+            db.collection("encounterLuck").doc(encounterId),
+          );
+          if (current.state.standaloneAdventure || bindings.some(binding => binding.exists))
+            throw new TabletopError(409, "Desvincule a mesa da aventura antes de alterar a privacidade.");
+        }
+        updated = changeTableVisibility(current, command);
+        if (updated !== current && command.hiddenFromOtherAdmins)
+          transaction.set(privateTableAccountRole(db, actor.uid), { admin: true, disabled: false, blocked: false });
+        if (updated !== current) transaction.update(ref, {
+          hiddenFromOtherAdmins: command.hiddenFromOtherAdmins,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+      } else if (isTabletopSceneAssetCommand(command)) {
         const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
         if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode editar as peças da mesa.");
         try { updated = applyTabletopSceneAssetCommand(current, command, sceneAssetId); }
