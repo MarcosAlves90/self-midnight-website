@@ -65,10 +65,10 @@ describe("EncounterSpatialPosition", () => {
       "onContextMenu={(event) => event.preventDefault()}",
     );
     expect(source).toContain("modal={false}");
-    expect(source).not.toContain("dataTransfer");
+    expect(source).toContain("dataTransfer.types.includes(TABLE_PIECE_MIME)");
     expect(source).not.toContain("draggable={canDrag");
-    expect(source).not.toContain("onDrop=");
-    expect(source).toContain("Arraste uma peça para a grade.");
+    expect(source).toContain("onDrop=");
+    expect(source).toContain("<TablePieceTray");
     expect(source).not.toContain("moveSelectedParticipant");
   });
 

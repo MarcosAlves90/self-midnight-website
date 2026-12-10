@@ -59,7 +59,7 @@ import {
 } from "@/modules/encounter-state";
 import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
-import { TablePieceTray, TABLE_PIECE_MIME, getSafeProfileImageSource, type TablePiece, type TablePieceSource } from "./table-piece-tray";
+import { TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -256,6 +256,16 @@ function formatBlocker(blocker: EncounterLineOfEffectBlocker): string {
     blocker.end.y +
     ")"
   );
+}
+
+function getSafeProfileImageSource(profileImage: string | undefined): string | undefined {
+  if (!profileImage) return undefined;
+  try {
+    const url = new URL(profileImage);
+    return url.protocol === "http:" || url.protocol === "https:" ? profileImage : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function getInitials(label: string): string {

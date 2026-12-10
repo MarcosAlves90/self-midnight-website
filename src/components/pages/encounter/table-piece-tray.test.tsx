@@ -3,6 +3,15 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
 
+// Preserve the jsdom user agent in React after the shared Web Locks shim.
+vi.hoisted(() => {
+  const originalNavigator = globalThis.navigator;
+  Object.defineProperty(globalThis, "navigator", {
+    value: { ...originalNavigator, userAgent: "Node.js/26" },
+    configurable: true,
+  });
+});
+
 afterEach(cleanup);
 
 const options = [

@@ -15,11 +15,12 @@ function subscribeViewport(onChange: () => void) {
 function getDesktopViewport() { return typeof window.matchMedia === "function" && window.matchMedia(desktopQuery).matches; }
 function getServerViewport() { return false; }
 
-export function getSafeProfileImageSource(value?: string): string | undefined {
+function getTrayPortrait(value?: string): string | undefined {
   if (!value) return;
   try {
-    const { protocol } = new URL(value);
-    return protocol === "https:" || protocol === "http:" ? value : undefined;
+    const url = new URL(value);
+    // Match the app image allow-list. Offers must not silently load arbitrary tracking URLs.
+    return url.origin === "https://res.cloudinary.com" ? url.href : undefined;
   } catch { return; }
 }
 
@@ -118,8 +119,11 @@ export function TablePieceTray({
                   <Button type="button" variant="outline" disabled={disabled} draggable={!disabled}
                     onDragStart={drag(piece)} onClick={() => pick(piece)}
                     aria-label={`Posicionar ${piece.label}`} className="min-h-11 max-w-44 gap-2">
-                    {getSafeProfileImageSource(piece.image) ? <span aria-hidden="true" className="size-7 shrink-0 rounded bg-cover bg-center" style={{ backgroundImage: `url(${JSON.stringify(getSafeProfileImageSource(piece.image))})` }} /> :
-                      <UserRound className="size-4 shrink-0" aria-hidden="true" />}
+                    <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
+                      <UserRound className="size-4" />
+                      {getTrayPortrait(piece.image) && <span className="absolute inset-0 rounded bg-cover bg-center"
+                        style={{ backgroundImage: `url(${JSON.stringify(getTrayPortrait(piece.image))})` }} />}
+                    </span>
                     <span className="truncate">{piece.label}</span>
                   </Button>
                 </li>)}
