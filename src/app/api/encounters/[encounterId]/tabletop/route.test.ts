@@ -130,7 +130,8 @@ describe("tabletop membership", () => {
       state.records.set("guest/" + id, { userId: "guest", identity: { heroName: "Name " + id }, version: 1 });
     }
     const offer = { type: "offer-sheet", characterId: "offered" };
-    const add = { type: "add-offered-sheet", userId: "guest", characterId: "offered" };
+    const position = { x: 10, y: -5 };
+    const add = { type: "add-offered-sheet", userId: "guest", characterId: "offered", position };
     const list = (uid: string) => GET(new Request("https://midnight.test/tabletop?sheets=1", {
       headers: { Authorization: "Bearer " + uid },
     }), context);
@@ -157,9 +158,13 @@ describe("tabletop membership", () => {
     expect((await POST(request("guest", { type: "withdraw-sheet", characterId: "offered" }), context)).status).toBe(200);
     expect((await POST(request("host", add), context)).status).toBe(404);
     expect((await POST(request("guest", offer), context)).status).toBe(200);
+    const beforePlacement = document.version;
+    const writes = state.update.mock.calls.length;
     expect((await POST(request("second-admin", add), context)).status).toBe(200);
+    expect(document.version).toBe(beforePlacement + 1);
+    expect(state.update.mock.calls).toHaveLength(writes + 1);
     expect(Object.values(document.state.participants)).toEqual([expect.objectContaining({
-      userId: "guest", characterId: "offered", label: "Name offered",
+      userId: "guest", characterId: "offered", label: "Name offered", position,
     })]);
     expect(await (await list("host")).json()).toEqual({ offers: [] });
   });
