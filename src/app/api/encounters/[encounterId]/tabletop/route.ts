@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
-import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
