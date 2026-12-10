@@ -522,13 +522,14 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
-    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop } = await import("./tabletop-roster");
+    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece } = await import("./tabletop-roster");
     command = parseTabletopCommand(command);
     const document = encountersById.get(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
     assertTabletopCommand(document, this.userId, command, this.isAdministrator);
-    if (command.type === "remove-table" || command.type === "place-existing-piece") {
-      const updated = command.type === "remove-table" ? removeTabletop(document, command) : placeExistingTabletopPiece(document, command);
+    if (command.type === "remove-table" || command.type === "place-existing-piece" || command.type === "remove-piece") {
+      const updated = command.type === "remove-table" ? removeTabletop(document, command) :
+        command.type === "remove-piece" ? removeTabletopPiece(document, command) : placeExistingTabletopPiece(document, command);
       encountersById.set(encounterId, updated);
       persist();
       emit();

@@ -44,6 +44,37 @@ function referencesToken(value: unknown, token: string, depth = 0): boolean {
   return ["request", "schedule", "targets", "targetDefense", "target"].some((key) => referencesToken(row[key], token, depth + 1));
 }
 
+/** A reintroduced token may reuse an ID, but never inherits pending actions
+ * (or stale geometry) from its previous appearance. */
+export function clearDepartedTokenLinks(state: EncounterState, token: string): EncounterState {
+  const next = { ...state };
+  for (const field of ["pendingSceneSummonsById", "delayedTurnsByParticipant", "completedTurnRoundByParticipant",
+    "cureUseTurnByParticipant", "constructAuthorityById"] as const) {
+    if (next[field]) {
+      const copy = { ...next[field] };
+      delete copy[token];
+      Object.assign(next, { [field]: copy });
+    }
+  }
+  if (next.minionParticipantIds) next.minionParticipantIds = next.minionParticipantIds.filter((id) => id !== token);
+  if (next.perceptionBlockers) next.perceptionBlockers = next.perceptionBlockers.filter((item) => item.participantId !== token);
+  if (next.directAttackVisibility) next.directAttackVisibility = next.directAttackVisibility.filter((item) => item.attackerId !== token && item.targetId !== token);
+  for (const field of ["homingAttackSchedule", "homingMultiTargetDamageSchedule", "homingMultiTargetAfflictionSchedule",
+    "homingMultiTargetWeakenSchedule", "secondaryEffectSchedule", "afflictionRecoverySchedule",
+    "progressiveAfflictionSchedule", "progressiveWeakenSchedule", "progressiveSimultaneousWeakenSchedule"] as const) {
+    const schedule = next[field];
+    if (schedule) Object.assign(next, { [field]: { ...schedule,
+      pending: schedule.pending.filter((row) => !referencesToken(row, token)) } });
+  }
+  const triggers = Object.entries(next.reactionTriggersById ?? {}).filter(([, row]) =>
+    row.participantId === token || row.sourceParticipantId === token).map(([id]) => id);
+  if (triggers.length) next.reactionTriggersById = Object.fromEntries(
+    Object.entries(next.reactionTriggersById ?? {}).filter(([id]) => !triggers.includes(id)));
+  if (next.reactionDispatchesById) next.reactionDispatchesById = Object.fromEntries(
+    Object.entries(next.reactionDispatchesById).filter(([, row]) => row.actorId !== token && !triggers.includes(row.triggerId)));
+  return next;
+}
+
 function linkedNpc(state: EncounterState, source: SceneSummonSource) {
   const entry = Object.hasOwn(state.participants, source.token) ? state.participants[source.token] : undefined;
   if (!source.token.startsWith("scene-summon:") || entry?.kind === "object" || !entry?.characterId ||
@@ -93,31 +124,7 @@ export function retireSceneSummon(
     sceneSummons: (state.sceneSummons ?? []).filter((item) => item.token !== token),
     retiredSceneSummons: [...current.filter((item) => item.token !== token), history],
   };
-  for (const field of ["pendingSceneSummonsById", "delayedTurnsByParticipant", "completedTurnRoundByParticipant",
-    "cureUseTurnByParticipant", "constructAuthorityById"] as const) {
-    if (next[field]) {
-      const copy = { ...next[field] };
-      delete copy[token];
-      Object.assign(next, { [field]: copy });
-    }
-  }
-  if (next.minionParticipantIds) next.minionParticipantIds = next.minionParticipantIds.filter((id) => id !== token);
-  if (next.perceptionBlockers) next.perceptionBlockers = next.perceptionBlockers.filter((item) => item.participantId !== token);
-  if (next.directAttackVisibility) next.directAttackVisibility = next.directAttackVisibility.filter((item) => item.attackerId !== token && item.targetId !== token);
-  for (const field of ["homingAttackSchedule", "homingMultiTargetDamageSchedule", "homingMultiTargetAfflictionSchedule",
-    "homingMultiTargetWeakenSchedule", "secondaryEffectSchedule", "afflictionRecoverySchedule",
-    "progressiveAfflictionSchedule", "progressiveWeakenSchedule", "progressiveSimultaneousWeakenSchedule"] as const) {
-    const schedule = next[field];
-    if (schedule) Object.assign(next, { [field]: { ...schedule,
-      pending: schedule.pending.filter((row) => !referencesToken(row, token)) } });
-  }
-  const triggers = Object.entries(next.reactionTriggersById ?? {}).filter(([, row]) =>
-    row.participantId === token || row.sourceParticipantId === token).map(([id]) => id);
-  if (triggers.length) next.reactionTriggersById = Object.fromEntries(
-    Object.entries(next.reactionTriggersById ?? {}).filter(([id]) => !triggers.includes(id)));
-  if (next.reactionDispatchesById) next.reactionDispatchesById = Object.fromEntries(
-    Object.entries(next.reactionDispatchesById).filter(([, row]) => row.actorId !== token && !triggers.includes(row.triggerId)));
-  return { encounter: next, session: { ...session, participants: without(session.participants, token)! } };
+  return { encounter: clearDepartedTokenLinks(next, token), session: { ...session, participants: without(session.participants, token)! } };
 }
 
 export function reconcileSceneSummons(

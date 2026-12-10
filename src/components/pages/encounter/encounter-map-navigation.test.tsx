@@ -316,11 +316,11 @@ describe("maps and session", () => {
       .toEqual(["Voltar à lista de mesas", "Cena"]);
     expect(within(screen.getByRole("group", { name: "Ferramentas do mapa" }))
       .getByRole("button", { name: "Ferramentas" })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Participantes e fichas" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Participantes" })).toHaveLength(1);
     expect(screen.queryByText("Ajustes do mapa")).toBeNull();
-    const scene = within(right).getByRole("button", { name: "Participantes e fichas" });
+    const scene = within(right).getByRole("button", { name: "Participantes" });
     fireEvent.click(scene);
-    const roster = await screen.findByRole("dialog", { name: "Participantes e fichas" });
+    const roster = await screen.findByRole("dialog", { name: "Participantes" });
     fireEvent.click(within(roster).getByRole("button", { name: "Fechar participantes" }));
     await waitFor(() => expect(document.activeElement).toBe(scene));
 

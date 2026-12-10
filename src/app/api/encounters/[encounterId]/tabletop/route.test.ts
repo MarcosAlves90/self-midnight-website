@@ -102,10 +102,10 @@ describe("tabletop membership", () => {
     state.update.mockImplementation((_ref, patch) => { document = { ...document, ...patch }; });
     state.userGet.mockResolvedValue({ exists: true, data: () => ({ disabled: false }) });
     state.txGetAll.mockImplementation((...refs: { get: () => unknown }[]) => Promise.all(refs.map((ref) => ref.get())));
-    state.getAll.mockImplementation((...refs: { path?: string; get: () => unknown }[]) =>
+    state.getAll.mockImplementation((...refs: { id?: string; path?: string; get: () => unknown }[]) =>
       refs[0]?.path
         ? Promise.all(refs.map((ref) => ref.get()))
-        : Promise.resolve([{ id: "stable-guest", data: () => ({ displayName: "Guest", email: "changed@example.test" }) }]),
+        : Promise.resolve(refs.map(({ id }) => ({ id, data: () => ({ displayName: id === "host" ? "Mestre" : "Guest", email: "changed@example.test" }) }))),
     );
   });
 
@@ -118,12 +118,34 @@ describe("tabletop membership", () => {
 
     state.getUserByEmail.mockRejectedValue({ code: "auth/user-not-found" });
     const roster = await GET(request("host"), context);
-    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }] });
+    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }, { label: "Mestre", userId: "host" }] });
     const revoked = await POST(request("host", { type: "revoke", userId: "stable-guest" }), context);
     expect(revoked.status).toBe(200);
     expect(document.participantUserIds).toEqual([]);
     expect(state.getUserByEmail).toHaveBeenCalledTimes(1);
     expect(state.getUserByEmail).toHaveBeenCalledWith("before@example.test");
+  });
+
+  it("returns only display names and roster IDs to an invited non-admin", async () => {
+    document.participantUserIds = ["stable-guest"];
+    const roster = await GET(request("stable-guest"), context);
+    expect(roster.status).toBe(200);
+    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }, { label: "Mestre", userId: "host" }] });
+  });
+
+  it("allows only a GM to remove a version-matched piece and keeps the account and sheet", async () => {
+    document.participantUserIds = ["guest"];
+    document = addTabletopCharacter(document, { userId: "guest", characterId: "hero", label: "Guest hero", initiative: 3 }, { x: 5, y: 0 });
+    const participantId = Object.keys(document.state.participants)[0];
+    const remove = { type: "remove-piece", participantId, expectedVersion: document.version };
+    expect((await POST(request("guest", remove), context)).status).toBe(403);
+    expect((await POST(request("second-admin", { ...remove, expectedVersion: 999 }), context)).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+    expect((await POST(request("second-admin", remove), context)).status).toBe(200);
+    expect(document.state.participants[participantId]).toBeUndefined();
+    expect(document.session!.participants[participantId]).toBeUndefined();
+    expect(document.participantUserIds).toEqual(["guest"]);
+    expect(state.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.not.objectContaining({ participantUserIds: expect.anything() }));
   });
 
   it("allows a second admin to remove the table but denies its former creator without the claim", async () => {

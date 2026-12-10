@@ -498,3 +498,41 @@ it.each(["owner", "other-gm", "no-ally", "non-tabletop"] as const)("scopes token
   fireEvent.click(await screen.findByRole("menuitem", { name: "Ajudar" }));
   expect(open).toHaveBeenCalledWith("aid", "holder", undefined, "actor");
 });
+
+
+it("removes only the piece named in the GM menu and handles stale confirmations", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  const remove = vi.fn().mockResolvedValue(undefined);
+  const map = (state: EncounterDocument) => <EncounterSpatialPosition encounter={state} currentUserId="gm" isAdministrator
+    onApplyEvent={vi.fn()} onRemoveTabletopPiece={remove} onOpenAction={vi.fn()} />;
+  const view = render(map(encounter));
+
+  async function openRemoval() {
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Mover Holder pelo mapa" }));
+    fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre Só GM/ }), { key: "ArrowRight" });
+    const option = await screen.findByRole("menuitem", { name: /Remover da mesa Só GM/ });
+    expect(option.dataset.variant === "destructive" || option.querySelector(".text-destructive")).toBeTruthy();
+    fireEvent.click(option);
+    return screen.findByRole("alertdialog", { name: "Remover Holder da mesa?" });
+  }
+
+  const original = await openRemoval();
+  expect(original.textContent).toContain("A ficha original e o acesso da conta não serão apagados.");
+  expect(remove).not.toHaveBeenCalled();
+  view.rerender(map({ ...encounter, version: 4 }));
+  expect((within(original).getByRole("button", { name: "Remover da mesa" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(within(original).getByRole("button", { name: "Cancelar" }));
+  const confirmed = await openRemoval();
+  fireEvent.click(within(confirmed).getByRole("button", { name: "Remover da mesa" }));
+  expect(remove).toHaveBeenCalledExactlyOnceWith("holder", 4);
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(await screen.findByText("Holder foi removido do mapa.")).toBeTruthy();
+});
+
+it("does not show removal to a player who owns the piece", () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="holder" isAdministrator={false}
+    onApplyEvent={vi.fn()} onRemoveTabletopPiece={vi.fn()} />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Holder (pelo mapa|no mapa)/ }));
+  expect(screen.queryByRole("menuitem", { name: /Mestre|Remover da mesa/ })).toBeNull();
+});

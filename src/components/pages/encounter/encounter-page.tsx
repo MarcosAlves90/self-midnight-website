@@ -70,7 +70,7 @@ import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
 import { TABLES_PATH } from "@/lib/table-route";
 import { TableListActions } from "./table-list-actions";
-import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
+import { CreateTabletopForm, TabletopSceneControls, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { applyEncounterPageEvent } from "./encounter-event-application";
@@ -1058,11 +1058,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         ) : undefined}
         tabletopPieces={tabletopPieces}
         tabletopRoster={repository ? (
-          <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
-            canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
-            loadOffers={loadTabletopSheetOffers}
+          <TabletopRoster encounter={activeEncounter} host={canReferee}
+            canInvite={!isLocalMode} loadGuests={loadTabletopGuests}
             update={(command) => repository.updateTabletop(activeEncounter.id, command)} />
         ) : undefined}
+        tabletopSceneControls={repository ? (
+          <TabletopSceneControls encounter={activeEncounter} uid={user.uid} host={canReferee}
+            canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadOffers={loadTabletopSheetOffers}
+            update={(command) => repository.updateTabletop(activeEncounter.id, command)} />
+        ) : undefined}
+        onRemoveTabletopPiece={canReferee && repository ? async (participantId, expectedVersion) => {
+          const updated = await repository.updateTabletop(activeEncounter.id, { type: "remove-piece", participantId, expectedVersion });
+          setEncounters((current) => current.map((table) => table.id === updated.id && table.version < updated.version ? updated : table));
+        } : undefined}
         sessionManagement={isAdmin && !isLocalMode ? (
           <>
             <EncounterArchivePanel
