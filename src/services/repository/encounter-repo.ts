@@ -894,6 +894,7 @@ export interface ExecuteEncounterAfflictionAttackInput extends AttackTradeoffSub
 }
 
 export interface ExecuteEncounterAfflictionAreaInput {
+  expectedVersion?: number;
   mode: "area-perception";
   powerId: string;
   effectId: string;

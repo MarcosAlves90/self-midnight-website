@@ -528,3 +528,23 @@ it("requires a current table version for a versioned map attack before rolling o
   expect((await response.json()).summary).toMatchObject({targetId: payload.targetId});
   expect(transaction.update).toHaveBeenCalledTimes(1);
 });
+
+
+it("rejects an obsolete area selection before a roll and rejects malformed geometry", async () => {
+  const { transaction } = fixture();
+  const random = vi.spyOn(Math, "random");
+  const valid = {
+    mode: "area-perception", powerId: payload.powerId, effectId: payload.effectId,
+    geometry: { shape: "burst", origin: { x: 5, y: 0 } },
+    perception: { sense: "vision", originPerceived: true, targetEvidence: [
+      { targetId: "actor-participant", sense: "vision", targetPointPerceived: true },
+    ] },
+    expectedVersion: 2,
+  };
+  expect((await execute({ ...valid, geometry: { shape: "burst", origin: { x: 0.6, y: 0 } } })).status).toBe(400);
+  expect((await execute({ ...valid, expectedVersion: "2" })).status).toBe(400);
+  expect((await execute({ ...valid, radiusFeet: 100 })).status).toBe(400);
+  expect((await execute(valid)).status).toBe(409);
+  expect(random).not.toHaveBeenCalled();
+  expect(transaction.update).not.toHaveBeenCalled();
+});

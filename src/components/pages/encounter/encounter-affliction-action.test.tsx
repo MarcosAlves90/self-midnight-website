@@ -44,10 +44,12 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain("options.areaPerceptions");
     expect(source).toContain('mode: "area-perception"');
     expect(source).toContain("targetEvidence");
-    expect(source).toContain("Origem X");
-    expect(source).toContain("Origem Y");
+    expect(source).toContain("<EncounterAreaOriginBoard");
+    expect(source).not.toContain("Origem X");
+    expect(source).not.toContain("Origem Y");
+    expect(source).toContain("expectedVersion: encounter.version");
     expect(source).toContain("Cobertura total");
-    expect(source).toContain("sem teste de ataque ou Dodge");
+    expect(source).toContain("Não há teste de ataque nem de Esquiva");
     expect(source).not.toContain("Math.random");
   });
 
