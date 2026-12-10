@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import { resolveWeakenTraitBudget, type WeakenDefenseSheet } from "./weaken-trait-budget";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -237,7 +238,7 @@ function resolvePaidWeakenMaintenance(
 ): ConcentrationPowerWeakenResult {
   const { current, traitId, weakenedTraitId, source } = budget;
   const temporary = consumeTemporaryModifiersForCheck(
-    session, request.targetId, "salvamento", request.power.descriptors,
+    session, request.targetId, "salvamento", getEffectDescriptors(request.power, request.effectId),
   );
   const resistance = resolveSavingThrow({
     attackerId: request.actorId,
@@ -289,7 +290,7 @@ function resolvePaidWeakenMaintenance(
       id: weakenedTraitId,
       participantId: request.targetId,
       source,
-      descriptors: [...request.power.descriptors],
+      descriptors: [...getEffectDescriptors(request.power, request.effectId)],
       ...(hasPowerModifier(request.power, request.effectId, INCURABLE_MODIFIER_ID) ? { incurable: true } : {}),
       ...(request.recoveryPolicy === undefined ? {} : { recoveryPolicy: request.recoveryPolicy }),
     }),

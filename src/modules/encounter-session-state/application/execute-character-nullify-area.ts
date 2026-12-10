@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { evaluatePowerEffectLimit } from "@/modules/powers/domain/power-validation";
 import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { interruptNullifiedArray } from "./interrupt-array-nullified";
@@ -802,7 +803,7 @@ function getSupportedNullifyAreaProfile(
   if (profile.duration !== "instantaneo") {
     throw new Error("Nullify area duration is not supported by this flow");
   }
-  if (power.descriptors.length === 0) {
+  if (getEffectDescriptors(power, effectId).length === 0) {
     throw new Error("Nullify area requires a descriptor");
   }
   getNullifyResistance(power, effectId);
@@ -897,7 +898,7 @@ function targetEffectOption(
     label:
       targetPower.name.trim() || profile.effect.name.trim() || targetEffect.id,
     rank: profile.rank,
-    descriptors: [...targetPower.descriptors],
+    descriptors: getEffectDescriptors(targetPower, targetEffect.id),
     innate: false,
     compatiblePowerIds: [...compatiblePowerIds],
   };
@@ -914,8 +915,8 @@ function listCompatibleTargetEffects(
         continue;
       }
       const compatiblePowerIds = areaPowers
-        .filter(({ power }) =>
-          matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
+        .filter(({ power, profile }) =>
+          matchesPowerDescriptors(getEffectDescriptors(power, profile.effectId), getEffectDescriptors(targetPower, targetEffect.id)),
         )
         .map(({ power }) => power.id);
       const option = targetEffectOption(
@@ -993,7 +994,7 @@ export function listCharacterNullifyAreaOptions(
             ? ("perception" as const)
             : ("ranged" as const),
         resistance: getNullifyResistance(power, profile.effectId),
-        descriptors: [...power.descriptors],
+        descriptors: getEffectDescriptors(power, profile.effectId),
         areaShape,
         ...(perceptionSense === undefined ? {} : { perceptionSense }),
         ...(perceptionBlockMode === undefined ? {} : { perceptionBlockMode }),
@@ -1086,7 +1087,7 @@ function assertTargetEffect(
     throw new Error("Nullify cannot target an innate effect");
   }
   if (
-    !matchesPowerDescriptors(nullifyPower.descriptors, targetPower.descriptors)
+    !matchesPowerDescriptors(getEffectDescriptors(nullifyPower, "nulificar"), getEffectDescriptors(targetPower, targetEffectId))
   ) {
     throw new Error("Nullify area descriptors do not match the target effect");
   }
@@ -1137,7 +1138,7 @@ function createTargetEffect(
       targetEffect: {
         effectId: targetEffectId,
         effectRank: targetProfile.rank,
-        descriptors: [...targetPower.descriptors],
+        descriptors: getEffectDescriptors(targetPower, targetEffectId),
         innate: false,
         targetRole: "user",
         targetCharacter: {

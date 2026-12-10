@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { interruptNullifiedArray } from "./interrupt-array-nullified";
@@ -197,7 +198,7 @@ function getSupportedNullifySimultaneousProfile(
       "Simultaneous Nullify attack duration is not supported by this flow",
     );
   }
-  if (power.descriptors.length === 0) {
+  if (getEffectDescriptors(power, effectId).length === 0) {
     throw new Error("Simultaneous Nullify attack requires a descriptor");
   }
   if (!modifierAppliesToEffect(power, effectId, SIMULTANEOUS_MODIFIER_ID)) {
@@ -261,7 +262,7 @@ function getTargetEffectOption(
     label:
       targetPower.name.trim() || profile.effect.name.trim() || targetEffect.id,
     rank: profile.rank,
-    descriptors: [...targetPower.descriptors],
+    descriptors: getEffectDescriptors(targetPower, targetEffect.id),
     compatiblePowerIds: [...compatiblePowerIds],
     innate: false,
   };
@@ -273,13 +274,12 @@ function listCompatibleTargetEffects(
 ): EncounterNullifySimultaneousTargetEffectOption[] {
   const effects: EncounterNullifySimultaneousTargetEffectOption[] = [];
   for (const targetPower of targetCharacter.powers) {
-    const compatiblePowerIds = nullifyPowers
-      .filter(({ power }) =>
-        matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
-      )
-      .map(({ power }) => power.id);
-    if (compatiblePowerIds.length === 0) continue;
     for (const targetEffect of targetPower.effects) {
+      const targetDescriptors = getEffectDescriptors(targetPower, targetEffect.id);
+      const compatiblePowerIds = nullifyPowers
+        .filter(({ power, profile }) => matchesPowerDescriptors(getEffectDescriptors(power, profile.effectId), targetDescriptors))
+        .map(({ power }) => power.id);
+      if (compatiblePowerIds.length === 0) continue;
       if (
         modifierAppliesToEffect(
           targetPower,
@@ -318,7 +318,7 @@ export function listCharacterNullifySimultaneousOptions(
       rank: profile.rank,
       range: "ranged" as const,
       resistance: getNullifyResistance(power, profile.effectId),
-      descriptors: [...power.descriptors],
+      descriptors: getEffectDescriptors(power, profile.effectId),
       precise: modifierAppliesToEffect(
         power,
         profile.effectId,
@@ -373,15 +373,9 @@ function resolveTargetEffects(
 ): ResolvedTargetEffect[] {
   const effects: ResolvedTargetEffect[] = [];
   for (const targetPower of targetCharacter.powers) {
-    if (
-      !matchesPowerDescriptors(
-        nullifyPower.descriptors,
-        targetPower.descriptors,
-      )
-    ) {
-      continue;
-    }
     for (const targetEffect of targetPower.effects) {
+      if (!matchesPowerDescriptors(getEffectDescriptors(nullifyPower, "nulificar"),
+        getEffectDescriptors(targetPower, targetEffect.id))) continue;
       if (
         modifierAppliesToEffect(
           targetPower,
@@ -404,7 +398,7 @@ function resolveTargetEffects(
           targetProfile.effect.name.trim() ||
           targetEffect.id,
         rank: targetProfile.rank,
-        descriptors: [...targetPower.descriptors],
+        descriptors: getEffectDescriptors(targetPower, targetEffect.id),
         compatiblePowerIds: [nullifyPower.id],
         innate: false,
       };
@@ -416,7 +410,7 @@ function resolveTargetEffects(
             targetEffect.id,
           ),
           effectRank: targetProfile.rank,
-          descriptors: [...targetPower.descriptors],
+          descriptors: getEffectDescriptors(targetPower, targetEffect.id),
           innate: false,
           targetRole: "user",
           targetCharacter: {

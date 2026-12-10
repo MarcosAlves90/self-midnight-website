@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
 import { assertPowerReactionTriggerMatches } from "@/modules/power-uses/domain/validate-power-reaction-trigger";
 import { consumeEncounterAction } from "@/modules/combat-actions";
@@ -92,7 +93,7 @@ function sameEffect(left: CounteringEffectRef, right: CounteringEffectRef) {
 function getCounterProfile(command: CounteringInterruptRequest, power: Power) {
   if (
     command.counter.powerId !== power.id ||
-    !power.descriptors.length ||
+    !getEffectDescriptors(power, command.counter.effectId).length ||
     command.counter.effectId === "nulificar"
   ) {
     throw new Error(
@@ -131,7 +132,7 @@ function getCounterProfile(command: CounteringInterruptRequest, power: Power) {
     profile.rank,
     profile.action,
     profile.range,
-    descriptors(power.descriptors),
+    descriptors(getEffectDescriptors(power, profile.effectId)),
     profile.reactionTrigger
       ? [profile.reactionTrigger.kind, profile.reactionTrigger.description]
       : null,
@@ -172,7 +173,7 @@ export function describeCounteringInterruptCounter(
     counterFingerprint: fingerprint,
     counterDescription: {
       label: `${power.name} · ${profile.effect.name}`,
-      descriptors: [...power.descriptors],
+      descriptors: [...getEffectDescriptors(power, profile.effectId)],
       ...(command.method === "reaction" && profile.reactionTrigger
         ? { reactionTrigger: profile.reactionTrigger.description }
         : {}),
@@ -255,7 +256,7 @@ export function approveCounteringInterrupt(input: {
     !adjudicatorId ||
     encounter.activeParticipantId !== pending.incoming.participantId ||
     incomingPower.id !== pending.incoming.powerId ||
-    incomingPower.descriptors.length === 0
+    getEffectDescriptors(incomingPower, pending.incoming.effectId).length === 0
   ) {
     throw new Error("Julgue a contraposição no turno da fonte vinculada.");
   }
@@ -290,7 +291,7 @@ export function approveCounteringInterrupt(input: {
     approvedBy: adjudicatorId,
     authorizedTurn: turn(encounter),
     counterFingerprint: fingerprint,
-    incomingDescriptors: descriptors(incomingPower.descriptors),
+    incomingDescriptors: descriptors(getEffectDescriptors(incomingPower, pending.incoming.effectId)),
   };
 }
 

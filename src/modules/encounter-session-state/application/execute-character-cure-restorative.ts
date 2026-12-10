@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -205,7 +206,7 @@ function listRestorableTraits(
         Number.isInteger(trait.points) &&
         trait.points > 0 &&
         (allowIncurable || trait.incurable !== true) &&
-        matchesPowerDescriptors(power.descriptors, trait.descriptors),
+        matchesPowerDescriptors(getEffectDescriptors(power, "cura"), trait.descriptors),
     )
     .map((trait) => ({
       traitId: trait.traitId,
@@ -336,7 +337,7 @@ function assertEligibleTrait(
       "Cure Restorative requires Persistente for incurable trait",
     );
   }
-  if (!matchesPowerDescriptors(power.descriptors, trait.descriptors)) {
+  if (!matchesPowerDescriptors(getEffectDescriptors(power, "cura"), trait.descriptors)) {
     throw new Error("Cure Restorative descriptors do not match");
   }
 }

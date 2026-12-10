@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   resolveSavingThrow,
@@ -217,7 +218,7 @@ export function executeProgressiveSimultaneousPowerWeaken(
     session,
     request.targetId,
     "salvamento",
-    request.power.descriptors,
+    getEffectDescriptors(request.power, request.effectId),
   );
   const resistance = resolveSavingThrow(
     {

@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { stageTakedownAfterDamage, type TakedownContinuation } from "@/modules/encounter-state/domain/takedown";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { projectEncounterGrabMovement, findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
@@ -317,7 +318,7 @@ export function openInterposeWindow(
       name: use.power.name,
       rank: hit.effectiveDamageRank!,
       effects: [],
-      descriptors: [...use.power.descriptors],
+      descriptors: getEffectDescriptors(use.power, use.rule.effectId),
       modifiers: use.power.modifiers.filter((modifier) =>
         ["penetrante", "incuravel"].includes(modifier.modifierId),
       ),

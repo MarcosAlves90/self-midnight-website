@@ -1,3 +1,4 @@
+import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { resolveSecondChance } from "@/modules/advantages/domain/second-chance";
 import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { isEncounterMinion } from "../../encounter-state/domain/takedown";
@@ -360,7 +361,7 @@ function createResistanceModifiers(
     session,
     request.use.targetId,
     "salvamento",
-    request.use.power.descriptors,
+    getEffectDescriptors(request.use.power, request.use.rule.effectId),
   );
   const characterModifiers =
     request.targetCharacter === undefined
@@ -424,7 +425,7 @@ export function resolvePowerAfflictionAfterHit(
     input.encounter !== undefined && input.linkedResistance === undefined &&
       request.use.rule.effectId === "aflicao" &&
       allowsEncounterSecondChance(input.encounter, request.use.targetId, request.targetCharacter, {
-        kind: "effect", effectId: "aflicao", sourceDescriptors: request.use.power.descriptors,
+        kind: "effect", effectId: "aflicao", sourceDescriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId),
       }),
     () => resolveSavingThrow(
       {
@@ -453,7 +454,7 @@ export function resolvePowerAfflictionAfterHit(
     resistance,
     input.stages,
     {
-      resistanceDescriptors: request.use.power.descriptors,
+      resistanceDescriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId),
       ...(input.encounter && isEncounterMinion(input.encounter, request.use.targetId)
         ? { forcedFailureDegree: 3 }
         : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, "cumulativo") }),
@@ -558,7 +559,7 @@ export function executePowerAttackWithAffliction(
   }
 
   if (hasVerifiedImmunity({ encounter, session, targetId: request.use.targetId, targetPowers: request.targetCharacter?.powers,
-    cause: "affliction", descriptors: request.use.power.descriptors })) {
+    cause: "affliction", descriptors: getEffectDescriptors(request.use.power, request.use.rule.effectId) })) {
     return { request, attack, resistance: null, immuneBy: "immunity", stages, application: null,
       encounter: attack.execution.encounter, session, events: [] };
   }

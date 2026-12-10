@@ -17,11 +17,13 @@ import {
 } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { DescriptorScopeEditor } from "./descriptor-scope-editor";
 import { PowerImageUpload } from "./power-image-upload";
 
 interface HubGlobalConfigProps {
   selectedDescriptors: string[];
-  onToggleDescriptor: (d: string) => void;
+  onDescriptorsChange: (descriptors: string[]) => void;
+  isArray: boolean;
   notes: string;
   onNotesChange: (n: string) => void;
   customDescriptors: string[];
@@ -34,7 +36,8 @@ interface HubGlobalConfigProps {
 export const HubGlobalConfig = memo(
   ({
     selectedDescriptors,
-    onToggleDescriptor,
+    onDescriptorsChange,
+    isArray,
     notes,
     onNotesChange,
     customDescriptors,
@@ -86,34 +89,8 @@ export const HubGlobalConfig = memo(
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4">
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">
-                  Descritores narrativos
-                </legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {customDescriptors.map((descriptor) => {
-                    const selected = selectedDescriptors.includes(descriptor);
-                    return (
-                      <Button
-                        key={descriptor}
-                        type="button"
-                        variant={selected ? "secondary" : "outline"}
-                        size="toolbar"
-                        aria-pressed={selected}
-                        className="max-w-full whitespace-normal wrap-anywhere"
-                        onClick={() => onToggleDescriptor(descriptor)}
-                      >
-                        {descriptor}
-                      </Button>
-                    );
-                  })}
-                  {!customDescriptors.length && (
-                    <p className="text-sm text-muted-foreground">
-                      Nenhum descritor disponível.
-                    </p>
-                  )}
-                </div>
-              </fieldset>
+              <DescriptorScopeEditor label={isArray ? "Descritores do arranjo" : "Descritores do poder"}
+                values={selectedDescriptors} onChange={onDescriptorsChange} suggestions={customDescriptors} />
               <div className="space-y-2">
                 <Label htmlFor={notesId}>Notas de execução</Label>
                 <Textarea
