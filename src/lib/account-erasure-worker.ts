@@ -1,3 +1,4 @@
+import { narrativeInventoryOwner } from "./narrative-inventory-paths";
 import type { Auth } from "firebase-admin/auth";
 import type { Firestore } from "firebase-admin/firestore";
 import { executeAccountErasure } from "./account-erasure-execution";
@@ -5,7 +6,7 @@ import { isAccountErasureJobId } from "./account-erasure-acceptance";
 import {
   ACCOUNT_ERASURE_JOBS_COLLECTION, createAccountErasureLeaseStore,
 } from "./account-erasure-lease-store";
-import { createAccountErasureInventory, isPrivateEncounterLedgerPath } from "./account-erasure-inventory";
+import { createAccountErasureInventory, isNarrativeOfferPath, isPrivateEncounterLedgerPath } from "./account-erasure-inventory";
 import { planPowerPointGrantErasure } from "./account-erasure-grant-plan";
 import { planCampaignMemberErasure } from "./account-erasure-campaign-plan";
 import {
@@ -146,9 +147,17 @@ export async function runAccountErasureJob(jobId: string, dependencies: AccountE
           if (!row) return;
           if (![row.ownerId, row.gmId, row.targetOwnerId].includes(uid))
             throw new Error("Private encounter ledger ownership could not be verified");
+          if (isNarrativeOfferPath(path)) {
+            const owners: unknown = [row.ownerId, row.targetOwnerId];
+            if (!validIds(owners)) throw new Error("Narrative offer owner references are invalid");
+            for (const owner of new Set(owners)) {
+              tx.delete(narrativeInventoryOwner(db, owner).collection("offers").doc(ref.id));
+            }
+          }
           tx.delete(ref);
         });
       }
+      await db.recursiveDelete(narrativeInventoryOwner(db, uid));
       await db.recursiveDelete(db.collection("users").doc(uid));
     },
     async deleteAuthentication(uid) {

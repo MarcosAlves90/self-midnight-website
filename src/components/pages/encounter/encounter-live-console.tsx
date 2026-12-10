@@ -185,6 +185,7 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
+  tabletopInventory?: React.ReactNode;
   onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
@@ -747,6 +748,7 @@ export function EncounterLiveConsole({
   gmPrepPanel,
   sessionManagement,
   tabletopRoster,
+  tabletopInventory,
   onEndTabletopCombat,
   movementAndProtection,
   heroPointHistory,
@@ -1254,6 +1256,20 @@ export function EncounterLiveConsole({
                   </SheetContent>
                 </Sheet>
               )}
+            {tabletopInventory && <Sheet>
+              <SheetTrigger asChild>
+                <Button type="button" variant="ghost" className={styles.dockButton} aria-label="Itens da mesa">
+                  <span>Itens</span>
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" closeLabel="Fechar itens" className="w-full overflow-y-auto sm:max-w-lg">
+                <SheetHeader>
+                  <SheetTitle>Itens da mesa</SheetTitle>
+                  <SheetDescription>Ofereça ou receba itens da história.</SheetDescription>
+                </SheetHeader>
+                <div className="px-4 pb-6">{tabletopInventory}</div>
+              </SheetContent>
+            </Sheet>}
             <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
               <SheetTrigger asChild>
                 <Button

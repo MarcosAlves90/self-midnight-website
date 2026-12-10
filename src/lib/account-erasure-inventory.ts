@@ -1,3 +1,4 @@
+import { narrativeInventoryOwner } from "./narrative-inventory-paths";
 import type { Firestore, QuerySnapshot, Transaction } from "firebase-admin/firestore";
 import type { ErasureInventory, InspectAccountErasure } from "./account-erasure-acceptance";
 import {
@@ -30,7 +31,11 @@ const PRIVATE_ENCOUNTER_LEDGERS = [
 
 export function isPrivateEncounterLedgerPath(value: unknown): value is string {
   return typeof value === "string" &&
-    /^(encounterAssessments|encounterInventionProjects|encounterInformationOpportunities|encounterSensoryReceipts|encounterSensoryEffects|encounterSensoryChallenges)\/[a-f0-9]{64}$/.test(value);
+    (isNarrativeOfferPath(value) || /^(encounterAssessments|encounterInventionProjects|encounterInformationOpportunities|encounterSensoryReceipts|encounterSensoryEffects|encounterSensoryChallenges)\/[a-f0-9]{64}$/.test(value));
+}
+
+export function isNarrativeOfferPath(value: unknown): value is string {
+  return typeof value === "string" && /^encounters\/(?!\.{1,2}\/)[^/]+\/narrativeOffers\/[a-f0-9]{64}$/.test(value);
 }
 
 const privateCollectionsWithMedia = ["characters", "powers", "notes", "folders", "note_folders"];
@@ -177,9 +182,13 @@ export function createAccountErasureInventory(
         transaction.get(db.collection(collection).where(field, "==", uid).limit(maximumRows + 1)),
       ));
     const privateTables = await Promise.all(privateLookups);
+    const itemPointers = await transaction.get(narrativeInventoryOwner(db, uid)
+      .collection("offers").limit(maximumRows + 1));
+    const itemOfferPaths: unknown[] = itemPointers.docs.map((row) => row.data().path);
+    if (itemPointers.size > maximumRows || !itemOfferPaths.every(isNarrativeOfferPath)) return unresolved;
     if (overBudget(privateTables)) return unresolved;
     const privateEncounterLedgerPaths = [...new Set(privateTables.flatMap((rows) =>
-      rows.docs.map((doc) => doc.ref.path)))];
+      rows.docs.map((doc) => doc.ref.path)).concat(itemOfferPaths))];
     if (privateEncounterLedgerPaths.length > maximumRows ||
         privateEncounterLedgerPaths.some((path) => !isPrivateEncounterLedgerPath(path)))
       return unresolved;
