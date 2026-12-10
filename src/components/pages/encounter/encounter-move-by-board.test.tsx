@@ -12,6 +12,7 @@ vi.hoisted(() => {
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { applyEncounterPageEvent } from "./encounter-event-application";
 import { EncounterMoveByAction } from "./encounter-move-by-action";
 
 afterEach(cleanup);
@@ -40,7 +41,7 @@ it("prevents occupied and blocked destinations and resets the picked cell after 
   model.state = applyEncounterEvent(model.state, { type: "add-line-of-effect-blocker",
     blocker: { id: "wall", start: { x: 2, y: -1 }, end: { x: 2, y: 1 } },
   }).state;
-  const apply = vi.fn(async () => {});
+  const apply = vi.fn(async () => ({ ...model, version: 5 }));
   const props = { currentUserId: "actor", isAdministrator: false, isApplying: false, onApply: apply };
   const view = render(<EncounterMoveByAction {...props} encounter={model} />);
   const cell = (name: string) => screen.getByRole("button", { name });
@@ -69,7 +70,12 @@ it("requires the intervening standard action, limits segment two, and preserves 
   model.state.moveBySequence = {participantId:"actor", round:model.state.round,
     from:{x:0,y:0}, intermediate:{x:0,y:5}, maximumFeet:15, standardUsed:false};
   const apply = vi.fn().mockRejectedValue(new Error("A velocidade mudou."));
-  const props = {currentUserId:"actor",isAdministrator:false,isApplying:false,onApply:apply};
+  const error = vi.fn();
+  const accept = vi.fn();
+  const props = {currentUserId:"actor",isAdministrator:false,isApplying:false,
+    onApply: (event: Parameters<typeof applyEncounterPageEvent>[0]) =>
+      applyEncounterPageEvent(event, {apply, error, accept, applying: vi.fn()}),
+  };
   const view = render(<EncounterMoveByAction {...props} encounter={model} />);
   expect(screen.queryByText("Concluir movimento")).toBeNull();
   view.rerender(<EncounterMoveByAction {...props} encounter={{...model, version:4,
@@ -84,6 +90,7 @@ it("requires the intervening standard action, limits segment two, and preserves 
   expect(apply).toHaveBeenCalledOnce();
   expect(apply).toHaveBeenCalledWith({type:"move-by-action",participantId:"actor",phase:"after",
     destination:{x:0,y:15},expectedVersion:4});
-  expect((await screen.findByRole("alert")).textContent).toBe("A velocidade mudou.");
+  await waitFor(() => expect(error).toHaveBeenLastCalledWith("A velocidade mudou."));
+  expect(accept).not.toHaveBeenCalled();
   expect(edge.getAttribute("aria-pressed")).toBe("true");
 });

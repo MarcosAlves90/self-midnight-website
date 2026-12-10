@@ -18,7 +18,7 @@ export function EncounterMoveByAction({
   currentUserId: string;
   isAdministrator: boolean;
   isApplying: boolean;
-  onApply: (event: EncounterEventCommand) => Promise<void>;
+  onApply: (event: EncounterEventCommand) => Promise<EncounterDocument | undefined>;
 }) {
   const [selection, setSelection] = useState<{ key: string; point: EncounterPosition }>();
   const [error, setError] = useState<string>();
@@ -61,11 +61,11 @@ export function EncounterMoveByAction({
     setSending(true);
     setError(undefined);
     try {
-      await onApply({
+      const result = await onApply({
         type: "move-by-action", participantId, phase, destination,
         expectedVersion: encounter.version,
       });
-      setSelection(undefined);
+      if (result) setSelection(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível mover a ficha.");
     } finally {
