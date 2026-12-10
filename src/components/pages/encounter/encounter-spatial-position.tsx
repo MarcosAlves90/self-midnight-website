@@ -59,6 +59,7 @@ import {
 } from "@/modules/encounter-state";
 import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
+import tabletopStyles from "./encounter-tabletop.module.css";
 import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
@@ -130,6 +131,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 export interface EncounterSpatialPositionProps {
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
+  mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
   tabletopPieces?: TablePieceSource;
   encounter: EncounterDocument;
   currentUserId: string;
@@ -595,6 +597,7 @@ function EncounterMapSettings({ dock, children }: { dock?: EncounterDockPlacemen
 export function EncounterSpatialPosition({
   underFloatingControls = false,
   settingsDock,
+  mapSettingsControl,
   tabletopPieces,
   encounter,
   currentUserId,
@@ -1725,6 +1728,7 @@ export function EncounterSpatialPosition({
 
       <div className="pointer-events-none absolute inset-0">
         <TablePieceTray
+          docked={underFloatingControls}
           toggleRef={trayReturnRef}
           source={isGm ? tabletopPieces : undefined}
           revision={encounter.version}
@@ -1744,7 +1748,8 @@ export function EncounterSpatialPosition({
           disabled={isApplying || placingBusy}
         />
         <div
-          className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
+          className={"pointer-events-auto absolute flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur " + (underFloatingControls ? tabletopStyles.cameraDock : "bottom-3 left-3")}
+          data-tabletop-zone="camera"
           role="group"
           aria-label="Controles do mapa"
         >
@@ -1781,11 +1786,15 @@ export function EncounterSpatialPosition({
           >
             <LocateFixed className="size-4" aria-hidden="true" />
           </Button>
+          {mapSettingsControl && <Button ref={mapSettingsControl.ref} type="button" variant="ghost" size="icon"
+            className="size-11" data-map-control="true" aria-label="Ajustes do mapa" title="Ajustes do mapa"
+            aria-expanded={mapSettingsControl.open} onClick={mapSettingsControl.toggle}>
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+          </Button>}
           <div ref={setActionDock} className="contents" />
-          <span className={`hidden items-center gap-1 px-2 text-[10px] text-slate-400 ${underFloatingControls ? "xl:flex" : "md:flex"}`}>
-            <Move className="size-3" aria-hidden="true" /> Arraste para mover ·
-            Ctrl/Cmd + roda para zoom
-          </span>
+          {!underFloatingControls && <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
+            <Move className="size-3" aria-hidden="true" /> Arraste para mover · Ctrl/Cmd + roda para zoom
+          </span>}
         </div>
 
         <EncounterMapSettings dock={settingsDock}>

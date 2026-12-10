@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getPieceDestinationStatus, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
+import { getPieceDestinationStatus, PIECE_CATALOG_REFRESH_INTERVAL_MS, TABLE_PIECE_MIME, TablePieceTray } from "./table-piece-tray";
 
 // Preserve the jsdom user agent in React after the shared Web Locks shim.
 vi.hoisted(() => {
@@ -29,6 +29,35 @@ const mount = (load = vi.fn(async () => options)) => {
 };
 
 describe("table piece tray", () => {
+  it("coalesces turn and movement revisions, then still refreshes the latest offered sheets", async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn()
+        .mockResolvedValueOnce([{ id: "old", label: "Oferta inicial" }])
+        .mockResolvedValueOnce([{ id: "latest", label: "Oferta atual" }]);
+      const view = mount(load);
+      const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+      if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+      await act(async () => {});
+      expect(load).toHaveBeenCalledTimes(1);
+      for (let revision = 2; revision <= 30; revision++) {
+        view.rerender(<TablePieceTray {...view.props} revision={revision} />);
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(PIECE_CATALOG_REFRESH_INTERVAL_MS - 1); });
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("button", { name: "Posicionar Oferta atual" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Posicionar Oferta inicial" })).toBeNull();
+      view.rerender(<TablePieceTray {...view.props} revision={31} />);
+      fireEvent.click(toggle);
+      await act(async () => { await vi.advanceTimersByTimeAsync(PIECE_CATALOG_REFRESH_INTERVAL_MS * 2); });
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps availability provisional for a sheet without a known footprint", () => {
     const destination = "Coluna 1, linha 2.";
     const { props } = mount();
