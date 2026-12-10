@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getActiveDefenseCondition } from "@/modules/character-defense/domain/project-character-defenses";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
-import { checkDirectDamageRange } from "@/modules/encounter-session-state/application/check-direct-damage-range";
+import { assessDirectSpatialTarget } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import type { FinishingAttackMode, FinishingAttackReceipt } from "@/modules/encounter-session-state/application/execute-finishing-attack";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -20,7 +20,7 @@ export function canOpenMapFinishing(encounter: EncounterDocument, actorId: strin
     !!target?.characterId && targetState?.kind === "character" &&
     !targetState.conditions.some(({ conditionId }) => conditionId === "morto" || conditionId === "dead") &&
     (getActiveDefenseCondition(session, targetId) === "indefeso" || getEncounterGrabDefense(state, targetId) === "defenseless") &&
-    checkDirectDamageRange(actor?.position, target.position, { range: "close", rank: 1 }).eligible);
+    assessDirectSpatialTarget(state, actorId, targetId, { range: "close", rank: 1 }, undefined).status === "verified");
 }
 
 export function EncounterMapFinishing({

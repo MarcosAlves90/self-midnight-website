@@ -18,6 +18,7 @@ import { EncounterMapConditionAttack } from "./encounter-map-condition-attack";
 import { EncounterMapCureAction } from "./encounter-map-cure-action";
 import { listCharacterCureOptions } from "@/modules/encounter-session-state/application/execute-character-cure";
 import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
+import { applyEncounterEvent } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
 
 afterEach(cleanup);
@@ -288,11 +289,17 @@ function finishingFixture(): EncounterDocument {
   return encounter;
 }
 
-it.each(["owner", "other-gm", "npc-gm", "distant"] as const)("scopes map finalization for %s", async (scenario) => {
+it.each(["owner", "other-gm", "npc-gm", "distant", "wall", "cover", "unknown"] as const)("scopes map finalization for %s", async (scenario) => {
   const encounter = finishingFixture();
   const gm = scenario === "other-gm" || scenario === "npc-gm";
   if (scenario === "npc-gm") encounter.state.participants.actor.npcCampaignId = "npc-demo";
   if (scenario === "distant") encounter.state.participants.holder.position = { x: 10, y: 0 };
+  if (scenario === "wall") encounter.state = applyEncounterEvent(encounter.state, { type: "add-line-of-effect-blocker",
+    blocker: { id: "private-wall", start: { x: 2, y: -1 }, end: { x: 2, y: 1 } } }).state;
+  if (scenario === "cover" || scenario === "unknown") encounter.state = applyEncounterEvent(encounter.state, {
+    type: "set-direct-attack-visibility", attackerId: "actor", targetId: "holder", expectedVersion: encounter.version,
+    cover: scenario === "cover" ? "complete" : "none", concealment: scenario === "unknown" ? "unknown-location" : "none",
+  }).state;
   const open = vi.fn();
   render(<EncounterSpatialPosition encounter={encounter} currentUserId={gm ? "gm" : "actor"} isAdministrator={gm}
     onApplyEvent={vi.fn()} onOpenAction={open} />);
@@ -300,7 +307,7 @@ it.each(["owner", "other-gm", "npc-gm", "distant"] as const)("scopes map finaliz
   fireEvent.click(target);
   expect(open).not.toHaveBeenCalled();
   fireEvent.contextMenu(target);
-  if (scenario === "other-gm" || scenario === "distant") {
+  if (scenario !== "owner" && scenario !== "npc-gm") {
     expect(screen.queryByRole("menuitem", { name: "Finalização desarmada" })).toBeNull();
     return;
   }
