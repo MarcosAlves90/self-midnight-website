@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { maxMapImageBytes } from "@/lib/tabletop-map-art";
+import { artImages, maxMapImageBytes, maxMapImages, type MapArtImageManifest } from "@/lib/tabletop-map-art";
 import { GET, POST } from "./route";
 
 const state = vi.hoisted(() => ({
@@ -80,8 +80,8 @@ describe("map art authorization and transitions", () => {
       method: "POST", headers: { "Content-Type": "image/png" }, body: bytes,
     }), params);
     expect((await upload(new Uint8Array(file))).status).toBe(200);
-    const image = state.documents.get(art + "image");
-    const target = url + "?id=" + image?.id;
+    const [image] = artImages(state.documents.get(art + "image") as MapArtImageManifest);
+    const target = url + "?id=" + image.id;
     state.actor = { uid: "unlisted", isAdministrator: false };
     expect((await GET(new Request(target), params)).status).toBe(403);
     state.actor = { uid: "guest", isAdministrator: false };
@@ -94,6 +94,13 @@ describe("map art authorization and transitions", () => {
     expect((await upload(new Uint8Array(maxMapImageBytes + 1))).status).toBe(413);
     expect((await upload(new Uint8Array([1, 2, 3]))).status).toBe(400);
     expect((await command({ type: "remove-image" })).status).toBe(200);
+    expect((await GET(new Request(target), params)).status).toBe(200);
+    for (let i = 1; i < maxMapImages; i += 1) {
+      expect((await upload(new Uint8Array(file))).status).toBe(200);
+    }
+    expect((await upload(new Uint8Array(file))).status).toBe(409);
+    expect((await command({ type: "delete-object", target: { kind: "image", id: image.id, revision: 0 } })).status).toBe(200);
     expect((await GET(new Request(target), params)).status).toBe(404);
+    expect(artImages(state.documents.get(art + "image") as MapArtImageManifest)).toHaveLength(maxMapImages - 1);
   });
 });

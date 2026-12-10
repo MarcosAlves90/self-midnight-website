@@ -1,0 +1,194 @@
+"use client";
+
+import { Ellipsis } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { requestMapArt } from "@/lib/tabletop-map-art-client";
+import type { MapArtCommand, MapArtFrame, MapArtTarget } from "@/lib/tabletop-map-art";
+import type { MapArtView } from "./tabletop-map-art-layer";
+
+type Operation = "move" | "resize";
+type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView };
+type Preview = { revision: number; frame: MapArtFrame };
+
+export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, children }: {
+  tableId: string;
+  view: MapArtView;
+  target: MapArtTarget;
+  frame: MapArtFrame;
+  editing: boolean;
+  selected: boolean;
+  select: () => void;
+  children: (frame: MapArtFrame) => ReactNode;
+}) {
+  const [preview, setPreview] = useState<Preview>();
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const gesture = useRef<Gesture | undefined>(undefined);
+  const request = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = target.kind === "stroke" ? "desenho" : "imagem";
+  useEffect(() => {
+    if (!preview || busy || preview.revision !== target.revision || gesture.current) return;
+    // The transaction succeeded but a disconnected snapshot can lag. Do not lock editing forever.
+    const timeout = setTimeout(() => setPreview(undefined), 5000);
+    return () => clearTimeout(timeout);
+  }, [busy, preview, target.revision]);
+  const display = preview?.revision === target.revision ? preview.frame : frame;
+  const left = view.originX + display.x * view.cellSize;
+  const top = view.originY + display.y * view.cellSize;
+  const width = display.width * view.cellSize;
+  const height = display.height * view.cellSize;
+  const active = editing && selected;
+  const onScreen = !view.viewport || (left < view.viewport.width && top < view.viewport.height && left + width > 0 && top + height > 0);
+  const clampAnchor = (coord: number, extent?: number) => extent === undefined ? coord : Math.max(22, Math.min(extent - 22, coord));
+  const xAt = (coord: number) => clampAnchor(coord, view.viewport?.width) - left - 22;
+  const yAt = (coord: number) => clampAnchor(coord, view.viewport?.height) - top - 22;
+  const imageHandle = target.kind === "image" ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined;
+
+  async function save(command: MapArtCommand) {
+    if (request.current) return;
+    request.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await requestMapArt(tableId, command);
+      setConfirm(false);
+    } catch (cause) {
+      setPreview(undefined);
+      setConfirm(false);
+      setError(cause instanceof Error ? cause.message : "Não foi possível alterar o elemento.");
+    } finally {
+      request.current = false;
+      setBusy(false);
+    }
+  }
+
+  function begin(event: PointerEvent<HTMLButtonElement>, operation: Operation) {
+    if (!event.isPrimary || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
+    event.stopPropagation();
+    select();
+    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  }
+
+  function next(event: PointerEvent<HTMLButtonElement>) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId || start.revision !== target.revision ||
+        start.view.cellSize !== view.cellSize || start.view.originX !== view.originX || start.view.originY !== view.originY) return;
+    const dx = (event.clientX - start.clientX) / start.view.cellSize;
+    const dy = (event.clientY - start.clientY) / start.view.cellSize;
+    if (Math.hypot(dx, dy) * start.view.cellSize < 3) return frame;
+    if (start.operation === "move") {
+      return { ...frame, x: frame.x + dx, y: frame.y + dy };
+    }
+    // Projection onto the diagonal keeps the original proportions and works for near-vertical strokes.
+    const scale = Math.max(0.25 / frame.width, Math.min(4096 / frame.width,
+      1 + (dx * frame.width + dy * frame.height) / (frame.width ** 2 + frame.height ** 2)));
+    return { ...frame, width: frame.width * scale, height: frame.height * scale };
+  }
+
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const updated = next(event);
+    if (updated) setPreview({ revision: target.revision, frame: updated });
+  }
+
+  function cancel() {
+    if (gesture.current) setPreview(undefined);
+    gesture.current = undefined;
+  }
+
+  function finish(event: PointerEvent<HTMLButtonElement>) {
+    const updated = next(event);
+    gesture.current = undefined;
+    if (updated && updated !== frame) {
+      setPreview({ revision: target.revision, frame: updated });
+      void save({ type: "place-object", target, placement: updated });
+    } else setPreview(undefined);
+  }
+
+  function keyboardAdjust(event: KeyboardEvent<HTMLButtonElement>, operation: Operation) {
+    const dx = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const dy = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (!dx && !dy) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat || request.current || preview?.revision === target.revision) return;
+    select();
+    const step = event.shiftKey ? 1 : 0.25;
+    const width = Math.min(4096, Math.max(0.25, frame.width + step * (dx || dy)));
+    const updated = operation === "move" ? { ...frame, x: frame.x + dx * step, y: frame.y + dy * step }
+      : { ...frame, width, height: width * frame.height / frame.width };
+    if (frame.x === updated.x && frame.y === updated.y && frame.width === updated.width) return;
+    setPreview({ revision: target.revision, frame: updated });
+    void save({ type: "place-object", target, placement: updated });
+  }
+  const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancel, onPointerCancel: cancel };
+  return <>
+    {children(display)}
+    {editing && onScreen && <div data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
+      aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
+      className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "border border-dashed border-primary/40")}
+      style={{ left, top, width, height }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !gesture.current) return;
+        event.stopPropagation();
+        cancel();
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        select();
+        setMenu(true);
+      }}>
+      <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
+        className={"pointer-events-auto absolute touch-none cursor-move rounded-md focus-visible:outline-2 focus-visible:outline-primary " +
+          (target.kind === "stroke" ? "inset-0 min-h-6 min-w-6" : "size-11 border border-primary bg-background/85")}
+        style={imageHandle}
+        title="Arraste ou use as setas para mover"
+        onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={select}>
+        {target.kind === "image" && <span className="text-xs font-medium">IMG</span>}
+      </button>
+      {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
+        className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
+        style={{ left: xAt(left + width), top: yAt(top + height) }}
+        title="Arraste ou use as setas para redimensionar"
+        onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
+        <span className="size-3 rounded-sm border-2 border-primary bg-background" />
+      </button>}
+      <DropdownMenu modal={false} open={editing && menu} onOpenChange={(open) => { if (open) select(); setMenu(open); }}>
+        <DropdownMenuTrigger asChild>
+          <Button ref={trigger} size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
+            className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}
+            aria-label={"Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
+            onPointerDown={(event) => event.stopPropagation()}>
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent collisionPadding={8} data-map-control="true">
+          <DropdownMenuItem variant="destructive" className="min-h-11" onSelect={() => setConfirm(true)}>
+            Remover {label}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={confirm} onOpenChange={(open) => { if (!busy) setConfirm(open); }}>
+        <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          trigger.current?.focus();
+        }}>
+          <AlertDialogTitle>Remover {label}?</AlertDialogTitle>
+          <AlertDialogDescription>Este elemento deixará de aparecer para todos na mesa.</AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
+            <Button variant="destructive" disabled={busy} onClick={() => void save({ type: "delete-object", target })}>{busy ? "Removendo…" : "Confirmar remoção"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {error && <p role="alert" className="absolute top-full z-40 w-40 rounded-md border bg-background p-2 text-xs">{error}</p>}
+    </div>}
+  </>;
+}
