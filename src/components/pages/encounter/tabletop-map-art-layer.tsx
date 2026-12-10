@@ -228,7 +228,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
           width: width * view.cellSize, height: height * view.cellSize }}>
         <polyline points={coordinates} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" className="stroke-primary" />
-        {editing && <polyline points={coordinates} stroke="transparent" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round"
+        {editing && <polyline points={coordinates} stroke="transparent" strokeWidth={Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
           className="cursor-grab" onContextMenu={showMenu} />}
       </svg>}

@@ -94,7 +94,6 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="left" collisionPadding={8}>
           <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
-
         </DropdownMenuContent>
       </DropdownMenu>
       <input type="file" ref={fileInput} hidden accept="image/jpeg,image/png,image/webp" aria-label="Arquivo da imagem do mapa" onChange={(event) => {

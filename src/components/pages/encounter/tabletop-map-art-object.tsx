@@ -187,7 +187,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     {editing && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
       className="absolute z-[1] cursor-grab"
-      style={{ left, top, width, height }} onContextMenu={showMenu} />}
+      style={{ left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
+        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={showMenu} />}
     {editing && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
       className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "")}
