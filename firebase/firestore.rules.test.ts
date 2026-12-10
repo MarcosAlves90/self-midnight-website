@@ -233,6 +233,28 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertFails(getDoc(doc(player, "encounters/shared-board")));
   }, 25_000);
 
+  it("isolates table art by membership and keeps binary files server-only", async () => {
+    const base = "encounters/map-art-table";
+    await adminServer().doc(base).set({ adminId: "host", tabletop: true, participantUserIds: ["guest"], status: "active" });
+    for (const layer of ["image", "drawing", "pointer", "imageFile"]) {
+      await adminServer().doc(base + "/mapArt/" + layer).set({ sample: true });
+    }
+    const guest = testEnvironment!.authenticatedContext("guest").firestore();
+    const siteAdmin = testEnvironment!.authenticatedContext("another-admin", { admin: true }).firestore();
+    const outsider = testEnvironment!.authenticatedContext("outsider").firestore();
+    const drawing = base + "/mapArt/drawing";
+    await assertSucceeds(getDoc(doc(guest, drawing)));
+    await assertSucceeds(getDoc(doc(siteAdmin, drawing)));
+    await assertFails(getDoc(doc(outsider, drawing)));
+    await assertFails(getDoc(doc(siteAdmin, base + "/mapArt/imageFile")));
+    await assertFails(getDocs(collection(guest, base + "/mapArt")));
+    await assertFails(updateDoc(doc(siteAdmin, drawing), { sample: false }));
+    await adminServer().doc(base).update({ participantUserIds: [] });
+    await assertFails(getDoc(doc(guest, drawing)));
+    await adminServer().doc(base).update({ status: "ended" });
+    await assertFails(getDoc(doc(siteAdmin, drawing)));
+  });
+
   it("keeps table sheet offers server-only, including for site admins", async () => {
     const path = "encounters/shared-board/sheetOffers/guest-hero";
     await adminServer().doc("encounters/shared-board").set({ adminId: "host", participantUserIds: ["guest"] });

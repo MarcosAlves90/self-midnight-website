@@ -160,15 +160,9 @@
 .toolRail {
   position: absolute;
   inset: 7.875rem var(--tabletop-gutter) auto auto;
-}
-
-.toolRail .controlLabel {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
 }
 
 .panelDock[data-position="camera"] {
@@ -339,7 +333,7 @@
 
   /* On short screens the expanded library is a temporary surface. Do not put
      scene controls (including focusable buttons) on top of its scrolling area. */
-  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.sceneRail > :not(.dockError), .playRail) {
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.sceneRail > :not(.dockError), .playRail, .toolRail) {
     visibility: hidden;
   }
 
@@ -348,4 +342,14 @@
   }
 
 
+}
+
+
+@media (orientation: landscape) and (max-height: 544px) {
+  /* Leave the lower-right camera controls and the upper-right selection dock
+     a clear hit area even while the GM art tools are visible. */
+  .toolRail {
+    inset-block-start: 4.875rem;
+    inset-inline-end: calc(var(--tabletop-gutter) + 6.75rem);
+  }
 }

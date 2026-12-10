@@ -275,6 +275,31 @@ function openToolbarMenuItem(group: "Cena" | "Extras da mesa", item: string) {
 }
 
 describe("maps and session", () => {
+  it("keeps GM map tools separate from the play rail and restores keyboard focus", async () => {
+    const gm = consoleProps();
+    gm.encounter = { ...gm.encounter, tabletop: true };
+    const { container, rerender } = render(<EncounterLiveConsole {...gm} />);
+    const play = screen.getByRole("complementary", { name: "Jogo da mesa" });
+    const rail = screen.getByRole("group", { name: "Ferramentas do mapa" });
+    expect(play.contains(rail)).toBe(false);
+    const brush = within(rail).getByRole("button", { name: "Lápis" });
+    fireEvent.click(brush);
+    const overlay = await screen.findByRole("group", { name: /Lápis no mapa/ });
+    expect(document.activeElement).toBe(overlay);
+    fireEvent.keyDown(overlay, { key: "Escape" });
+    expect(document.activeElement).toBe(brush);
+    expect(container.querySelector("[data-map-art-hit-area]")).toBeNull();
+
+    fireEvent.click(brush);
+    fireEvent.click(within(play).getByRole("button", { name: /Atividade/ }));
+    const activity = await screen.findByRole("dialog", { name: "Atividade" });
+    expect(container.querySelector("[data-map-art-hit-area]")).toBeNull();
+    fireEvent.click(within(activity).getByRole("button", { name: "Fechar atividade" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(play).getByRole("button", { name: /Atividade/ })));
+    rerender(<EncounterLiveConsole {...gm} isAdministrator={false} currentUserId="guest" />);
+    expect(screen.queryByRole("group", { name: "Ferramentas do mapa" })).toBeNull();
+  });
+
   it("groups the controls over one persistent canvas and keeps dialog focus reversible", async () => {
     const { container } = render(<EncounterLiveConsole {...consoleProps()} />);
     const canvas = screen.getByRole("region", { name: "Mapa do encontro" });

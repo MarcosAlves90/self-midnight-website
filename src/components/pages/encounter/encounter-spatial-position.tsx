@@ -1,5 +1,7 @@
 "use client";
 
+import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
+import type { MapArtTool } from "./tabletop-map-art-controls";
 import { canOpenMapGrab } from "./encounter-grab-action";
 import { getSessionActionRestriction } from "@/modules/session-state";
 import { canOpenMapSceneObject } from "./encounter-scene-object-action";
@@ -131,6 +133,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 };
 
 export interface EncounterSpatialPositionProps {
+  mapArt?: { tool: MapArtTool; stopTool: () => void };
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
@@ -604,6 +607,7 @@ function EncounterMapSettings({ dock, children }: { dock?: EncounterDockPlacemen
 }
 
 export function EncounterSpatialPosition({
+  mapArt,
   underFloatingControls = false,
   settingsDock,
   mapSettingsControl,
@@ -1647,6 +1651,7 @@ export function EncounterSpatialPosition({
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
+        {mapArt && <MapArtBackdrop tableId={encounter.id} view={visibleMap} />}
         <div
           className="absolute inset-0"
           data-map-grid="true"
@@ -1659,6 +1664,7 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
+          {mapArt && <MapArtMarks tableId={encounter.id} view={visibleMap} tool={placingPiece ? null : mapArt.tool} stopTool={mapArt.stopTool} />}
           {placingPiece && placementCell && (
             <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : knownFootprint ? "border-primary bg-primary/20" : "border-dashed border-muted-foreground bg-muted/20")}
               style={{ left: visibleMap.originX + placementCell.column * visibleMap.cellSize,

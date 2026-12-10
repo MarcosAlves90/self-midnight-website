@@ -34,6 +34,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useEffect, useRef, useState, type Ref } from "react";
+import { TabletopMapArtControls, type MapArtTool } from "./tabletop-map-art-controls";
 import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -812,10 +813,17 @@ export function EncounterLiveConsole({
   const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
   const sessionOpen = dockPanel === "session";
   const activityTriggerRef = useRef<HTMLButtonElement>(null);
-  const openDockPanel = setDockPanel;
   const sceneMenuRef = useRef<HTMLButtonElement>(null);
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
+  const mapArtControlsRef = useRef<HTMLDivElement>(null);
+  const [mapArtMode, setMapArtMode] = useState<{ tableId: string; tool: MapArtTool }>();
+  const mapArtTool = mapArtMode?.tableId === encounter.id ? mapArtMode.tool : null;
+  const setMapArtTool = (tool: MapArtTool) => setMapArtMode({ tableId: encounter.id, tool });
+  const openDockPanel = (panel: typeof dockPanel) => {
+    if (panel && mapArtTool) setMapArtTool(null);
+    setDockPanel(panel);
+  };
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
@@ -2071,6 +2079,11 @@ export function EncounterLiveConsole({
           </div>
         </div>
         </aside>
+        {encounter.tabletop && isEncounterGm && (
+          <div ref={mapArtControlsRef} className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
+            <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool} />
+          </div>
+        )}
         <div ref={setPanelDock} className={styles.panelDock} data-position={dockPanel === "map" ? "camera" : "tools"} />
       </div>
         <section
@@ -2081,6 +2094,11 @@ export function EncounterLiveConsole({
         >
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
+            mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, stopTool: () => {
+              const label = mapArtTool === "draw" ? "Lápis" : "Ponteiro";
+              setMapArtTool(null);
+              mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
+            } } : undefined}
             onRemoveTabletopPiece={onRemoveTabletopPiece}
             underFloatingControls
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",

@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Added
 
+- Give GMs a right-side map toolbar for a shared transient pointer, persistent drawing, and an uploaded map background. Guests can view these layers without editing them.
+
 - Resolve verified Immortality returns in encounters using fictional time and round boundaries, with GM-controlled limitations and no duplicate revival after reload.
 - Start an independent adventure without a campaign; retain Luck and Hero Points when switching maps, and let a player roll and finalize the GM's prepared skill check.
 
