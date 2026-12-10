@@ -189,6 +189,8 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
+  tabletopSceneControls?: React.ReactNode;
+  onRemoveTabletopPiece?: (participantId: string, expectedVersion: number) => Promise<void>;
   tabletopPieces?: import("./table-piece-tray").TablePieceSource;
   tabletopInventory?: React.ReactNode;
   onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
@@ -753,6 +755,8 @@ export function EncounterLiveConsole({
   gmPrepPanel,
   sessionManagement,
   tabletopRoster,
+  tabletopSceneControls,
+  onRemoveTabletopPiece,
   tabletopPieces,
   tabletopInventory,
   onEndTabletopCombat,
@@ -1362,11 +1366,11 @@ export function EncounterLiveConsole({
 
 
         {tabletopRoster && <Sheet open={dockPanel === "roster"} onOpenChange={(open) => setDockPanel(open ? "roster" : null)}>
-          <SheetContent side="right" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg"
+          <SheetContent side="left" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg"
             onCloseAutoFocus={(event) => restoreToolbarFocus(event, rosterButtonRef.current)}>
             <SheetHeader>
-              <SheetTitle>Participantes e fichas</SheetTitle>
-              <SheetDescription>Gerencie quem participa da mesa e as fichas disponíveis para jogar.</SheetDescription>
+              <SheetTitle>Participantes</SheetTitle>
+              <SheetDescription>Veja quem tem acesso à mesa.</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">{tabletopRoster}</div>
           </SheetContent>
@@ -1400,6 +1404,7 @@ export function EncounterLiveConsole({
                   </div>
                 )}
                 <div className="space-y-4 px-4 pb-6">
+                  {tabletopSceneControls}
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos" restrictedTo="Admin">
                       {sessionManagement}
@@ -1715,7 +1720,7 @@ export function EncounterLiveConsole({
           <div className={styles.roomControls + " " + styles.controlGroup} role="group" aria-label="Pessoas e atividade" data-tabletop-zone="room">
             {tabletopRoster && (
                 <Button ref={rosterButtonRef} type="button" variant="ghost" className={styles.dockButton}
-                  aria-label="Participantes e fichas" title="Participantes e fichas" aria-haspopup="dialog"
+                  aria-label="Participantes" title="Participantes" aria-haspopup="dialog"
                   onClick={() => openDockPanel("roster")}>
                   <Users aria-hidden="true" /><span className={styles.controlLabel}>Participantes</span>
                   <span data-play-compact aria-hidden="true">Pessoas</span>
@@ -2076,6 +2081,7 @@ export function EncounterLiveConsole({
         >
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
+            onRemoveTabletopPiece={onRemoveTabletopPiece}
             underFloatingControls
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",
               toggle: () => openDockPanel(dockPanel === "map" ? null : "map") }}

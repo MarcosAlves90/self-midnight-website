@@ -10,69 +10,64 @@ vi.hoisted(() => {
   });
 });
 
-const calls = vi.hoisted(() => ({ directory: vi.fn(), list: vi.fn(), open: vi.fn(), add: vi.fn() }));
+
+const calls = vi.hoisted(() => ({ directory: vi.fn(), add: vi.fn() }));
 vi.mock("@/lib/tabletop-account-client", () => ({
   addTabletopAccount: calls.add, listTabletopAccounts: calls.directory,
-  listTabletopAccountSheets: calls.list, openTabletopAccountSheet: calls.open,
 }));
 
-const summary = { displayName: "Pessoa sintética", userId: "guest", identifier: "1199AACC4F", characterId: "hero", label: "Vega" };
+const guest = { displayName: "Pessoa sintética", userId: "guest", identifier: "1199AACC4F", member: false };
+const props = { encounterId: "table", creatorId: "gm", memberIds: [], onAdded: vi.fn() };
 beforeEach(() => {
   vi.resetAllMocks();
-  calls.directory.mockResolvedValue({ accounts: [{ ...summary, member: false }] });
-  calls.list.mockResolvedValue([summary]);
-  calls.open.mockResolvedValue({ ...summary, powerLevel: 10, attributes: [{ label: "Força", rank: 2 }], defenses: [], skills: [], powers: [], advantages: [] });
+  calls.directory.mockResolvedValue({ accounts: [guest, { ...guest, userId: "invited", member: true, displayName: "Já convidado" }] });
   calls.add.mockResolvedValue(true);
 });
 afterEach(cleanup);
 
-async function find() {
-  const entry = await screen.findByRole("button", { name: /1199AACC4F/ });
-  fireEvent.click(entry);
-  return screen.findByRole("button", { name: "Adicionar participante" });
+function open() {
+  const trigger = screen.getByRole("button", { name: "Adicionar participante" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  return trigger;
 }
 
-it("lets the GM choose a listed name without email and keeps sheet access separate", async () => {
-  render(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
-  await find();
-  expect(calls.directory).toHaveBeenCalledWith("table", "");
+it("keeps the directory behind the modal and adds a named account without exposing email or placing pieces", async () => {
+  render(<TabletopParticipantManager {...props} />);
+  expect(calls.directory).not.toHaveBeenCalled();
+  const trigger = open();
+  const dialog = await screen.findByRole("dialog", { name: "Adicionar participante" });
   expect(screen.queryByLabelText(/e-mail/i)).toBeNull();
-  expect(screen.getAllByText("Pessoa sintética").length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/1199AACC4F/)).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Consultar fichas" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir ficha de Vega" }));
-  const preview = await screen.findByRole("article", { name: "Vega (somente leitura)" });
-  expect(preview.textContent).toContain("Nível de poder 10");
-  expect(preview.querySelector("input, form, button")).toBeNull();
-  expect(calls.open).toHaveBeenCalledWith("table", "guest", "hero");
+  expect((screen.getByRole("button", { name: "Confirmar acesso" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(await screen.findByRole("button", { name: /Pessoa sintética/ }));
+  expect(screen.queryByText("Já convidado")).toBeNull();
   expect(calls.add).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Adicionar participante" }));
-  expect(await screen.findByText(/Nenhuma peça foi colocada no mapa/)).toBeTruthy();
-  expect((await screen.findByRole("button", { name: "Já tem acesso" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar acesso" }));
+  expect(await screen.findByText("Pessoa sintética agora tem acesso à mesa.")).toBeTruthy();
+  expect(dialog.isConnected).toBe(false);
   expect(calls.add).toHaveBeenCalledTimes(1);
+  expect(calls.add).toHaveBeenCalledWith("table", "guest");
+  expect(props.onAdded).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(trigger);
 });
 
-it("shows missing sheets, stale freeze, and revoke without silently placing anything", async () => {
-  const view = render(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
-  await find();
-  calls.list.mockResolvedValueOnce([]);
-  fireEvent.click(screen.getByRole("button", { name: "Consultar fichas" }));
-  expect(await screen.findByText("Esta conta não tem fichas disponíveis.")).toBeTruthy();
+it("shows a freeze detected between selection and confirmation without closing the modal", async () => {
+  render(<TabletopParticipantManager {...props} />);
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /Pessoa sintética/ }));
   calls.add.mockRejectedValueOnce(new Error("Esta conta está congelada."));
-  fireEvent.click(screen.getByRole("button", { name: "Adicionar participante" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar acesso" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Esta conta está congelada.");
-  view.rerender(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={["guest"]} />);
-  expect(screen.getByRole("button", { name: "Já tem acesso" })).toBeTruthy();
-  view.rerender(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
-  expect(screen.getByRole("button", { name: "Adicionar participante" })).toBeTruthy();
+  expect(props.onAdded).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
-
-it("submits a typed name and can continue a bounded directory search", async () => {
+it("finds a name beyond a filtered first page", async () => {
   calls.directory.mockResolvedValueOnce({ accounts: [] })
     .mockResolvedValueOnce({ accounts: [], nextCursor: "next" })
-    .mockResolvedValueOnce({ accounts: [{ ...summary, member: false }] });
-  render(<TabletopParticipantManager encounterId="table" creatorId="gm" memberIds={[]} />);
+    .mockResolvedValueOnce({ accounts: [guest] });
+  render(<TabletopParticipantManager {...props} />);
+  open();
   await screen.findByText("Nenhuma conta encontrada.");
   const input = screen.getByLabelText("Buscar pelo nome");
   fireEvent.change(input, { target: { value: "Pessoa" } });

@@ -1,6 +1,5 @@
 "use client";
 
-import { TabletopParticipantManager } from "./tabletop-participant-manager";
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EncounterGmBadge } from "./encounter-gm-badge";
+import { TabletopParticipantManager, TabletopSheetLookup } from "./tabletop-participant-manager";
 import { getEncounterParticipantRole } from "./encounter-ui";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import type {
@@ -40,24 +40,78 @@ export function CreateTabletopForm({
   );
 }
 
-export function TabletopRoster({
-  encounter, uid, host, canInvite, loadCharacters, loadGuests, loadOffers, update,
+
+export function TabletopRoster({ encounter, host, canInvite, loadGuests, update }: {
+  encounter: EncounterDocument;
+  host: boolean;
+  canInvite: boolean;
+  loadGuests: () => Promise<TabletopGuest[]>;
+  update: (command: TabletopCommand) => Promise<unknown>;
+}) {
+  const [guests, setGuests] = useState<TabletopGuest[] | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const [mutationError, setMutationError] = useState("");
+  const [busyId, setBusyId] = useState<string>();
+  const rosterKey = JSON.stringify(encounter.participantUserIds);
+  const reload = () => { setLoadError(false); setRefresh((value) => value + 1); };
+
+  useEffect(() => {
+    if (!canInvite) return;
+    let active = true;
+    void loadGuests().then(
+      (rows) => { if (active) { setGuests(rows); setLoadError(false); } },
+      () => { if (active) setLoadError(true); },
+    );
+    return () => { active = false; };
+  }, [canInvite, loadGuests, rosterKey, refresh]);
+
+  return (
+    <section aria-label="Contas da mesa" className="space-y-3">
+      {host && canInvite && (
+        <TabletopParticipantManager encounterId={encounter.id} creatorId={encounter.adminId}
+          memberIds={encounter.participantUserIds} onAdded={reload} />
+      )}
+      {!canInvite ? <p className="text-sm text-muted-foreground">Esta mesa está aberta apenas neste dispositivo.</p> :
+        loadError ? <Button type="button" variant="outline" onClick={reload}>Recarregar participantes</Button> :
+        guests === null ? <p role="status" className="text-sm text-muted-foreground">Carregando participantes.</p> :
+        <ul aria-label="Pessoas com acesso" className="divide-y text-sm">
+          {guests.map(({ userId, label }) => (
+            <li key={userId} className="flex items-center justify-between gap-2 py-1">
+              <span className="min-w-0 break-words">{label} {userId === encounter.adminId && <EncounterGmBadge />}</span>
+              {host && userId !== encounter.adminId && (
+                <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={busyId !== undefined}
+                  aria-label={"Remover acesso de " + label} onClick={async () => {
+                    if (busyId !== undefined) return;
+                    setBusyId(userId);
+                    setMutationError("");
+                    try { await update({ type: "revoke", userId }); reload(); }
+                    catch (cause) { setMutationError(cause instanceof Error ? cause.message : "Não foi possível remover o acesso."); }
+                    finally { setBusyId(undefined); }
+                  }}>Remover acesso</Button>
+              )}
+            </li>
+          ))}
+        </ul>}
+      {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
+    </section>
+  );
+}
+
+export function TabletopSceneControls({
+  encounter, uid, host, canInvite, loadCharacters, loadOffers, update,
 }: {
   encounter: EncounterDocument;
   uid: string;
   host: boolean;
   canInvite: boolean;
   loadCharacters: () => Promise<EncounterCharacterOption[]>;
-  loadGuests: () => Promise<TabletopGuest[]>;
   loadOffers: () => Promise<TabletopSheetOffer[]>;
   update: (command: TabletopCommand) => Promise<unknown>;
 }) {
   const [options, setOptions] = useState<EncounterCharacterOption[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [guests, setGuests] = useState<TabletopGuest[] | null>(null);
-  const [guestError, setGuestError] = useState(false);
-  const [guestRetry, setGuestRetry] = useState(0);
   const [offers, setOffers] = useState<TabletopSheetOffer[] | null>(null);
   const [offerError, setOfferError] = useState(false);
   const [offerRetry, setOfferRetry] = useState(0);
@@ -70,21 +124,7 @@ export function TabletopRoster({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const started = encounter.state.started;
-  const guestKey = JSON.stringify(encounter.participantUserIds);
-  useEffect(() => {
-    if (!host || !canInvite) return;
-    let active = true;
-    void loadGuests().then(
-      (result) => {
-        if (!active) return;
-        setGuests(result);
-        setGuestError(false);
-      },
-      () => { if (active) setGuestError(true); },
-    );
-    return () => { active = false; };
-  }, [host, canInvite, loadGuests, guestKey, guestRetry]);
-
+  const [inspectingSheets, setInspectingSheets] = useState(false);
   useEffect(() => {
     if (!canInvite || host) return;
     let active = true;
@@ -122,13 +162,19 @@ export function TabletopRoster({
   };
 
   return (
-    <section className="space-y-4 rounded-lg border bg-card p-3 sm:p-4" aria-label="Participantes e fichas">
+    <section className="space-y-4 rounded-lg border bg-card p-3 sm:p-4" aria-label="Fichas e objetos da cena">
       <div>
-        <h3 className="text-sm font-semibold">Participantes e fichas</h3>
+        <h3 className="text-sm font-semibold">Fichas e objetos da cena</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {host ? "Gerencie quem pode abrir a mesa e consulte as fichas de uma conta sem colocar peças no mapa." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
+          {host ? "Adicione objetos ou veículos à cena e coloque fichas no combate." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
         </p>
       </div>
+      {host && canInvite && (
+        <details className="rounded-md border p-3" onToggle={(event) => setInspectingSheets(event.currentTarget.open)}>
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Consultar fichas</summary>
+          {inspectingSheets && <TabletopSheetLookup encounterId={encounter.id} />}
+        </details>
+      )}
       {started && <p className="text-sm text-muted-foreground">Novas fichas entram na cena sem interromper o combate.</p>}
       {(!hostedMaster || ownPlacementOptions?.length) ? (loadError ? (
         <Button type="button" variant="outline" onClick={() => { setLoadError(false); setRetry((value) => value + 1); }}>
@@ -171,39 +217,6 @@ export function TabletopRoster({
           <Button type="submit" className="min-h-11" disabled={busy || !selected || (hostedMaster && !vehicleId)}>Adicionar ficha</Button>
         </form>
       )) : null}
-      {host && canInvite && <TabletopParticipantManager encounterId={encounter.id} creatorId={encounter.adminId} memberIds={encounter.participantUserIds} />}
-      {host && canInvite && (
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-medium">Pessoas com acesso</h4>
-            <EncounterGmBadge />
-          </div>
-          {guestError ? (
-            <Button type="button" variant="outline" className="min-h-11"
-              onClick={() => { setGuestError(false); setGuestRetry((value) => value + 1); }}>
-              Tentar carregar a lista novamente
-            </Button>
-          ) : guests === null ? (
-            <p className="text-sm text-muted-foreground" role="status">Carregando acessos…</p>
-          ) : (
-            <ul aria-label="Contas com acesso" className="divide-y text-sm">
-              {guests.filter(({ userId }) => encounter.participantUserIds.includes(userId)).map(({ userId, label }) => (
-                <li key={userId} className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 break-words">{label}</span>
-                  <Button type="button" variant="ghost" className="min-h-11" disabled={busy}
-                    aria-label={"Remover acesso de " + label}
-                    onClick={() => void submit({ type: "revoke", userId }, "Essa conta não tem mais acesso.")}>
-                    Remover acesso
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {guests && !guestError && encounter.participantUserIds.every((id) => id === uid) && (
-            <p className="text-sm text-muted-foreground">Só você tem acesso por enquanto.</p>
-          )}
-        </div>
-      )}
       {canInvite && !host && (
         <div className="space-y-2 rounded-md border p-3">
           <h4 className="text-sm font-medium">Fichas que você disponibilizou</h4>

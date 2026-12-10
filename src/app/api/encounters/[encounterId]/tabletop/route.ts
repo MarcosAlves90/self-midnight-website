@@ -11,7 +11,7 @@ import { createCharacterEncounterParticipantId } from "@/modules/encounter-state
 import { EncounterMutationBlockedError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, endTabletopCombat, joinTabletopCombat,
-  parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, revokeTabletopAccess, TabletopError,
+  parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
 import { verifyRequest } from "../encounter-route-support";
@@ -88,9 +88,9 @@ export async function GET(request: Request, { params }: Context) {
     const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
     if (!document.tabletop || document.status !== "active")
       throw new TabletopError(409, "A mesa não está disponível.");
-    if (!canManage)
-      throw new TabletopError(403, "Somente um mestre pode gerenciar o acesso à mesa.");
-    const guestIds = [...new Set(document.participantUserIds)].filter((uid) => uid !== document.adminId);
+    if (!canManage && !document.participantUserIds.includes(actor.uid))
+      throw new TabletopError(403, "Sem acesso aos participantes desta mesa.");
+    const guestIds = [...new Set([document.adminId, ...document.participantUserIds])];
     const profiles = guestIds.length ? await db.getAll(
       ...guestIds.map((uid) => db.collection("users").doc(uid)),
     ) : [];
@@ -180,6 +180,18 @@ export async function POST(request: Request, { params }: Context) {
       } else if (command.type === "remove-table") {
         updated = removeTabletop(current, command);
         transaction.update(ref, { status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
+      } else if (command.type === "remove-piece") {
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+        if (!manager.administrator) throw new TabletopError(403, "Somente o mestre pode remover peças.");
+        try { updated = removeTabletopPiece(current, command); }
+        catch (error) {
+          if (error instanceof TabletopError) throw error;
+          throw new TabletopError(409, error instanceof Error ? error.message : "Não foi possível remover a peça.");
+        }
+        transaction.update(ref, {
+          state: updated.state, ...(updated.session === undefined ? {} : { session: updated.session }),
+          version: updated.version, updatedAt: updated.updatedAt,
+        });
       } else if (command.type === "end-combat") {
         updated = endTabletopCombat(current, command);
         transaction.update(ref, {

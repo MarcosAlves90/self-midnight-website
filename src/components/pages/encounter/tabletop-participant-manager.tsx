@@ -2,82 +2,101 @@
 
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { addTabletopAccount, listTabletopAccounts, listTabletopAccountSheets, openTabletopAccountSheet } from "@/lib/tabletop-account-client";
 import type { TabletopAccount, TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
-import { EncounterGmBadge } from "./encounter-gm-badge";
 import { TabletopAccountPicker } from "./tabletop-account-picker";
 
-export function TabletopParticipantManager({ encounterId, creatorId, memberIds }: { encounterId: string; creatorId: string; memberIds: readonly string[] }) {
-  const loadAccounts = useCallback((name: string, cursor?: string) =>
-    cursor === undefined ? listTabletopAccounts(encounterId, name) : listTabletopAccounts(encounterId, name, cursor), [encounterId]);
+export function TabletopParticipantManager({ encounterId, creatorId, memberIds, onAdded }: {
+  encounterId: string; creatorId: string; memberIds: readonly string[]; onAdded: () => void;
+}) {
+  const loadAccounts = useCallback(async (name: string, cursor?: string) => {
+    const result = await listTabletopAccounts(encounterId, name, cursor);
+    return { ...result, accounts: result.accounts.filter((account) =>
+      !account.member && account.userId !== creatorId) };
+  }, [encounterId, creatorId]);
+  const [open, setOpen] = useState(false);
+  const [account, setAccount] = useState<TabletopAccount>();
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const member = account && memberIds.includes(account.userId);
+  return (
+    <>
+      <Dialog open={open} onOpenChange={(next) => {
+        if (pending) return;
+        setOpen(next);
+        setAccount(undefined);
+        setError("");
+        if (next) setNotice("");
+      }}>
+        <DialogTrigger asChild><Button type="button" className="min-h-11">Adicionar participante</Button></DialogTrigger>
+        <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+          <DialogTitle>Adicionar participante</DialogTitle>
+          <DialogDescription>Procure uma conta pelo nome para permitir que ela abra a mesa. Isso não coloca uma peça no mapa.</DialogDescription>
+          <TabletopAccountPicker load={loadAccounts} selectedId={account?.userId} disabled={pending}
+            onSelect={(found) => { setAccount(found); setError(""); }}
+            onSearch={() => { setAccount(undefined); setError(""); }} onEdit={() => { setAccount(undefined); setError(""); }} />
+          {account && <p className="break-words text-sm"><strong>{account.displayName}</strong>
+            <span className="text-muted-foreground"> · {account.identifier}</span></p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" className="min-h-11" disabled={pending} onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button type="button" className="min-h-11" disabled={!account || member || pending} onClick={async () => {
+              if (!account || member || pending) return;
+              setPending(true);
+              setError("");
+              try {
+                const added = await addTabletopAccount(encounterId, account.userId);
+                setNotice(added ? account.displayName + " agora tem acesso à mesa." : "Esta conta já tem acesso à mesa.");
+                setOpen(false);
+                onAdded();
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : "Não foi possível adicionar este participante.");
+              } finally {
+                setPending(false);
+              }
+            }}>{pending ? "Adicionando…" : "Confirmar acesso"}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+    </>
+  );
+}
+
+/** Sheet inspection is a GM scene tool, not account management. */
+export function TabletopSheetLookup({ encounterId }: { encounterId: string }) {
+  const load = useCallback((name: string, cursor?: string) => listTabletopAccounts(encounterId, name, cursor), [encounterId]);
   const [account, setAccount] = useState<TabletopAccount>();
   const [sheets, setSheets] = useState<TabletopAccountSheet[]>();
   const [sheet, setSheet] = useState<TabletopAccountSheetView>();
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [addedWith, setAddedWith] = useState<{ id: string; roster: string }>();
-  const roster = JSON.stringify(memberIds);
-  const member = !!account && (creatorId === account.userId || memberIds.includes(account.userId) ||
-    (addedWith?.id === account.userId && addedWith.roster === roster));
-
+  const reset = (next?: TabletopAccount) => {
+    setAccount(next);
+    setSheets(undefined);
+    setSheet(undefined);
+    setError("");
+  };
   async function run(work: () => Promise<void>) {
     if (pending) return;
     setPending(true);
     setError("");
-    setNotice("");
     try { await work(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível concluir esta ação."); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível consultar a ficha."); }
     finally { setPending(false); }
   }
-
-  function resetAccount() {
-    setAccount(undefined);
-    setSheets(undefined);
-    setSheet(undefined);
-    setNotice("");
-    setError("");
-  }
-
-  function select(found: TabletopAccount) {
-    setAccount(found);
-    setSheets(undefined);
-    setSheet(undefined);
-    setNotice("");
-    setError("");
-    setAddedWith(found.member ? { id: found.userId, roster } : undefined);
-  }
-
   return (
-    <section aria-label="Gerenciar participantes" className="space-y-3 rounded-md border p-3">
-      <header className="flex flex-wrap items-center gap-2">
-        <h4 className="text-sm font-medium">Gerenciar participantes</h4><EncounterGmBadge />
-      </header>
-      <TabletopAccountPicker load={loadAccounts} selectedId={account?.userId} disabled={pending}
-        onSelect={select} onSearch={resetAccount} />
-      {account && (
-        <div className="space-y-3">
-          <p className="break-words text-sm"><strong>{account.displayName}</strong>
-            <span className="text-muted-foreground"> · {account.identifier}</span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" disabled={pending || member} onClick={() => {
-              void run(async () => {
-                const added = await addTabletopAccount(encounterId, account.userId);
-                setAddedWith({ id: account.userId, roster });
-                setNotice(added ? "Participante adicionado. Nenhuma peça foi colocada no mapa." : "Esta conta já tem acesso à mesa.");
-              });
-            }}>{member ? "Já tem acesso" : "Adicionar participante"}</Button>
-            <Button type="button" variant="outline" className="min-h-11" disabled={pending} onClick={() => {
-              setSheet(undefined);
-              setSheets(undefined);
-              void run(async () => setSheets(await listTabletopAccountSheets(encounterId, account.userId)));
-            }}>Consultar fichas</Button>
-          </div>
-        </div>
-      )}
-      {pending && <p role="status" className="text-sm text-muted-foreground">Aguarde…</p>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
+    <section aria-label="Consultar fichas" className="space-y-2">
+      <TabletopAccountPicker load={load} selectedId={account?.userId} disabled={pending}
+        onSelect={reset} onSearch={() => reset()} onEdit={() => reset()} />
+      {account && <Button variant="outline" className="min-h-11" disabled={pending} onClick={() => {
+        setSheet(undefined);
+        setSheets(undefined);
+        void run(async () => setSheets(await listTabletopAccountSheets(encounterId, account.userId)));
+      }}>Ver fichas de {account.displayName}</Button>}
+      {pending && <p role="status" className="text-sm text-muted-foreground">Carregando fichas.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {sheets && (
         <section aria-label="Fichas da conta" className="space-y-2">
