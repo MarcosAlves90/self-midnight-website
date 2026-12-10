@@ -63,6 +63,7 @@ function DefenseCard({
   attributeColor,
   inputValue,
   total,
+  breakdown,
   isEditMode,
   adjustmentHelpId,
   onInputChange,
