@@ -45,7 +45,8 @@ it("keeps the directory behind the modal and adds a named account without exposi
   fireEvent.click(screen.getByRole("button", { name: "Confirmar acesso" }));
   expect(await screen.findByText("Pessoa sintética agora tem acesso à mesa.")).toBeTruthy();
   expect(dialog.isConnected).toBe(false);
-  expect(calls.add).toHaveBeenCalledExactlyOnceWith("table", "guest");
+  expect(calls.add).toHaveBeenCalledTimes(1);
+  expect(calls.add).toHaveBeenCalledWith("table", "guest");
   expect(props.onAdded).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(trigger);
 });

@@ -524,7 +524,8 @@ it("removes only the piece named in the GM menu and handles stale confirmations"
   fireEvent.click(within(original).getByRole("button", { name: "Cancelar" }));
   const confirmed = await openRemoval();
   fireEvent.click(within(confirmed).getByRole("button", { name: "Remover da mesa" }));
-  expect(remove).toHaveBeenCalledExactlyOnceWith("holder", 4);
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledWith("holder", 4);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(await screen.findByText("Holder foi removido do mapa.")).toBeTruthy();
 });

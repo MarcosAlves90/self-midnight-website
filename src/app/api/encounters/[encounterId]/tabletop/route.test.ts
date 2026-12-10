@@ -145,7 +145,8 @@ describe("tabletop membership", () => {
     expect(document.state.participants[participantId]).toBeUndefined();
     expect(document.session!.participants[participantId]).toBeUndefined();
     expect(document.participantUserIds).toEqual(["guest"]);
-    expect(state.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.not.objectContaining({ participantUserIds: expect.anything() }));
+    expect(state.update).toHaveBeenCalledTimes(1);
+  expect(state.update).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ participantUserIds: expect.anything() }));
   });
 
   it("allows a second admin to remove the table but denies its former creator without the claim", async () => {
