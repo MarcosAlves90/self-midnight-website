@@ -25,6 +25,22 @@ service cloud.firestore {
         ]);
     }
 
+    function isSignedDefenseBonus(value) {
+      return value is int && value >= -9999 && value <= 9999;
+    }
+
+    function hasValidDefenseManualBonuses(data) {
+      let defenses = data.get("defenses", {});
+      return !(defenses is map) || !("manualBonuses" in defenses) ||
+        (defenses.manualBonuses is map
+          && defenses.manualBonuses.keys().hasOnly(["aparar", "esquiva", "fortitude", "resistencia", "vontade"])
+          && isSignedDefenseBonus(defenses.manualBonuses.get("aparar", 0))
+          && isSignedDefenseBonus(defenses.manualBonuses.get("esquiva", 0))
+          && isSignedDefenseBonus(defenses.manualBonuses.get("fortitude", 0))
+          && isSignedDefenseBonus(defenses.manualBonuses.get("resistencia", 0))
+          && isSignedDefenseBonus(defenses.manualBonuses.get("vontade", 0)));
+    }
+
     function isCampaignMember(campaignId) {
       let campaignPath = /databases/$(database)/documents/campaigns/$(campaignId);
       return request.auth != null
@@ -44,7 +60,7 @@ service cloud.firestore {
       // Subcoleção de personagens do usuário
       match /characters/{characterId} {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-        allow create: if accountAllowsWrites(userId) && ((
+        allow create: if accountAllowsWrites(userId) && hasValidDefenseManualBonuses(request.resource.data) && ((
           request.auth != null
           && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid
@@ -56,6 +72,7 @@ service cloud.firestore {
           && !("awardedPowerPoints" in request.resource.data)
         ));
         allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["defenses"]) || hasValidDefenseManualBonuses(request.resource.data))
           && (
             (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid)
             || isAdmin()

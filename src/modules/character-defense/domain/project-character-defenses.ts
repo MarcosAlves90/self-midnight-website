@@ -1,3 +1,5 @@
+import { checkedAdd } from "@/lib/checked-arithmetic";
+import { isDefenseManualBonuses } from "./manual-bonuses";
 import { getEnhancedTraitRank } from "../../power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
 import { getAttackTradeoffDefenseAdjustment } from "../../session-state/domain/attack-tradeoff-stance";
@@ -227,6 +229,10 @@ export function projectCharacterDefenses(
       throw new Error("defense projection investment must be finite");
     }
   }
+  const manualBonuses = input.defenses?.manualBonuses;
+  if (manualBonuses !== undefined && !isDefenseManualBonuses(manualBonuses)) {
+    throw new Error("Invalid manual defense bonuses");
+  }
   assertSessionPair(input.session, input.participantId);
   const sessionDefenseCondition = getActiveDefenseCondition(
     input.session,
@@ -273,7 +279,9 @@ export function projectCharacterDefenses(
         id,
       );
       const enhancedDefense = getEnhancedTraitRank(input.session, input.participantId, "defense", id.toUpperCase());
-      const normalTotal = base - weakened + invested - appliedDefenseLoss + sizeDefense + enhancedDefense;
+      const manualBonus = manualBonuses?.[id] ?? 0;
+      const existingTotal = base - weakened + invested - appliedDefenseLoss + sizeDefense + enhancedDefense;
+      const normalTotal = manualBonus === 0 ? existingTotal : checkedAdd(existingTotal, manualBonus);
       const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff + circumstance : normalTotal;
       return [
         id,
@@ -282,6 +290,7 @@ export function projectCharacterDefenses(
           attributeId,
           base,
           invested,
+          manualBonus,
           weakened,
           ...(absentAbilities.length === 0 ? {} : { absentAbilities }),
           total:

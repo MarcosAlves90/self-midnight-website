@@ -5,6 +5,9 @@ import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback, useMemo, useId } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { FormInput } from "@/components/ui/form-input";
+import { ManualDefenseBonus } from "./manual-defense-bonus";
+import { useCharacter } from "@/contexts/CharacterContext";
+import type { CharacterDefenseId } from "@/modules/character-defense/domain/types";
 import { Tip } from "@/components/ui/tip";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
@@ -31,6 +34,7 @@ interface SingleDisparityWarning {
 
 interface DefenseCardProps {
   title: string;
+  manualBonus?: React.ComponentProps<typeof ManualDefenseBonus>;
   description?: string;
   attributeValue: number;
   attributeAbbrev: string;
@@ -55,6 +59,7 @@ interface DefenseCardProps {
 
 function DefenseCard({
   title,
+  manualBonus,
   description,
   attributeValue,
   attributeAbbrev,
@@ -77,8 +82,9 @@ function DefenseCard({
   const pointsId = useId();
   const handleRollDefense = () => {
     const points = Number(inputValue) || 0;
-    const projectedBonus = total - attributeValue - points;
-    const modifiers = [attributeValue, points, projectedBonus].filter(
+    const manual = manualBonus?.value ?? 0;
+    const projectedBonus = total - attributeValue - points - manual;
+    const modifiers = [attributeValue, points, manual, projectedBonus].filter(
       (val) => val !== 0,
     );
     rollDice({
@@ -172,6 +178,7 @@ function DefenseCard({
           placeholder="0"
         />
         <div className="h-3 w-px bg-border/50" />
+        {manualBonus && <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus} />}
         <span className="min-w-6 break-all text-right text-sm font-semibold text-foreground">
           {total}
         </span>
@@ -190,7 +197,8 @@ export default function AdvancedStatus() {
     buildReport,
     state: characterState,
   } = useCharacterSheet();
-  const { defenses, updateDefense } = useDefenses();
+  const { defenses, updateDefense, updateManualDefenseBonus } = useDefenses();
+  const { selectedCharacter } = useCharacter();
 
   const [isEditMode, setIsEditMode] = useState(false);
 
@@ -255,6 +263,29 @@ export default function AdvancedStatus() {
     () => markFieldDirty("defenses"),
   );
   const resistanceHelpId = useId();
+  const manualBonusHelpId = useId();
+  const manualBonus = (id: CharacterDefenseId, title: string) => ({
+    targetKey: selectedCharacter?.id ?? "",
+    title,
+    value: defenses.manualBonuses?.[id] ?? 0,
+    isEditMode,
+    describedBy: manualBonusHelpId,
+    exceptional: id === "resistencia",
+    onCommit: (value: number) => {
+      try {
+        projectCharacterToughness({
+          attributes,
+          defenses: { ...defenses, manualBonuses: { ...defenses.manualBonuses, [id]: value } },
+          powers: characterState?.powers,
+          advantages: characterState?.advantages,
+        });
+      } catch {
+        return false;
+      }
+      updateManualDefenseBonus(id, value);
+      return true;
+    },
+  });
   const resistenciaState = useEditableValue(
     defenses.resistencia,
     (v) => updateDefense("resistencia", v),
@@ -621,9 +652,13 @@ export default function AdvancedStatus() {
           <Shield className="h-4 w-4 text-blue-400" />
           Defesas
         </h3>
+        <p id={manualBonusHelpId} className={cn("text-xs text-muted-foreground", !isEditMode && "sr-only")}>
+          Bônus manuais ficam na ficha até serem removidos. Não são pontos investidos nem substituem a progressão normal.
+        </p>
         <div className="divide-y rounded-md border bg-background/35 px-1.5">
           <DefenseCard
             title="Aparar"
+            manualBonus={manualBonus("aparar", "Aparar")}
             description="Baseada em Luta. Mede a habilidade de bloquear ou evadir golpes em combate corpo-a-corpo. É a defesa visada por ataques corpo-a-corpo."
             attributeValue={luta}
             attributeAbbrev="LUT"
@@ -641,6 +676,7 @@ export default function AdvancedStatus() {
           />
           <DefenseCard
             title="Esquiva"
+            manualBonus={manualBonus("esquiva", "Esquiva")}
             description="Baseada na Agilidade. Mede o tempo de reação, rapidez e coordenação geral. É a defesa visada por ataques à distância e outras ameaças que exigem reflexos e velocidade."
             attributeValue={agilidade}
             attributeAbbrev="AGI"
@@ -658,6 +694,7 @@ export default function AdvancedStatus() {
           />
           <DefenseCard
             title="Fortitude"
+            manualBonus={manualBonus("fortitude", "Fortitude")}
             description="Baseada no Vigor. Mede a saúde e a resiliência física geral. Usada para resistir a efeitos que visam a saúde do personagem, como venenos ou doenças."
             attributeValue={vigor}
             attributeAbbrev="VIG"
@@ -676,6 +713,7 @@ export default function AdvancedStatus() {
           <div>
             <DefenseCard
               title="Resistência"
+              manualBonus={manualBonus("resistencia", "Resistência")}
               description="Usada para resistir a dano. Pela regra padrão, vem de Vigor, Proteção e Rolamento Defensivo."
               attributeValue={vigor}
               attributeAbbrev="VIG"
@@ -728,6 +766,7 @@ export default function AdvancedStatus() {
           </div>
           <DefenseCard
             title="Vontade"
+            manualBonus={manualBonus("vontade", "Vontade")}
             description="Baseada na Prontidão. Mede a estabilidade mental, lucidez, determinação e força de vontade. Usada para resistir a ataques mentais ou espirituais."
             attributeValue={prontidao}
             attributeAbbrev="PRO"

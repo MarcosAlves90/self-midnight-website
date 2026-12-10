@@ -70,6 +70,21 @@ firestoreRulesDescribe("Firestore security rules", () => {
     });
   });
 
+  it("keeps manual defense bonuses owner-editable and validates the signed fields", async () => {
+    if (!testEnvironment) throw new Error("Firestore fixture unavailable");
+    const own = doc(testEnvironment.authenticatedContext("player").firestore(), "users/player/characters/hero");
+    const other = doc(testEnvironment.authenticatedContext("other").firestore(), "users/player/characters/hero");
+    await assertSucceeds(updateDoc(own, { defenses: { aparar: 2, manualBonuses: { aparar: -2, resistencia: 3 } } }));
+    expect((await getDoc(own)).data()?.defenses).toEqual({ aparar: 2, manualBonuses: { aparar: -2, resistencia: 3 } });
+    for (const manualBonuses of [null, [2], { aparar: 2.5 }, { aparar: "2" }, { resistencia: 10000 }, { vigor: 2 }]) {
+      await assertFails(updateDoc(own, { "defenses.manualBonuses": manualBonuses }));
+    }
+    await assertFails(updateDoc(other, { "defenses.manualBonuses.vontade": 2 }));
+    await assertSucceeds(updateDoc(own, { "defenses.manualBonuses": {} }));
+    const clone = doc(testEnvironment.authenticatedContext("player").firestore(), "users/player/characters/invalid");
+    await assertFails(setDoc(clone, { userId: "player", defenses: { manualBonuses: { esquiva: -10000 } } }));
+  });
+
   it("keeps inventory image bindings server-written and prevents a concurrent bind/delete pair", async () => {
     if (!testEnvironment || !serverDb) throw new Error("Firestore fixture unavailable");
     const player = testEnvironment.authenticatedContext("player").firestore();

@@ -41,7 +41,7 @@ export interface PortableCharacter {
   assets?: CharacterAsset[];
   constructProfile?: CharacterConstructProfile;
   status: Record<string, unknown>;
-  defenses?: Record<string, number>;
+  defenses?: Partial<import("@/modules/character-defense/domain/types").CharacterDefenseValues>;
   customDescriptors: string[];
 }
 

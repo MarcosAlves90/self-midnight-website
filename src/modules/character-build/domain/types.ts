@@ -9,13 +9,7 @@ export interface CharacterBudgetInput {
   awardedPowerPoints?: number;
   constructProfile?: CharacterConstructProfile;
   attributes: Array<{ id: string; value: number }>;
-  defenses: {
-    aparar: number;
-    esquiva: number;
-    fortitude: number;
-    resistencia: number;
-    vontade: number;
-  };
+  defenses: import("@/modules/character-defense/domain/types").CharacterDefenseValues;
   skills: Array<{
     id?: string;
     attribute?: string;

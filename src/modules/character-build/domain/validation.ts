@@ -67,6 +67,7 @@ const normalizeInput = (input: CharacterBudgetInput): CharacterBudgetInput => {
       fortitude: toNumber(partial.defenses?.fortitude),
       resistencia: toNumber(partial.defenses?.resistencia),
       vontade: toNumber(partial.defenses?.vontade),
+      ...("manualBonuses" in (partial.defenses ?? {}) ? { manualBonuses: partial.defenses?.manualBonuses } : {}),
     },
     skills: Array.isArray(partial.skills) ? partial.skills : [],
     advantages: Array.isArray(partial.advantages) ? partial.advantages : [],

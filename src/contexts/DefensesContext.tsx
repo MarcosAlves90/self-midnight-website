@@ -2,13 +2,16 @@
 import React, { createContext, useContext, useCallback, useMemo } from "react";
 import { useCharacterSheet } from "./CharacterSheetContext";
 import type { CharacterDocument } from "@/lib/types/character";
+import type { CharacterDefenseId } from "@/modules/character-defense/domain/types";
+import { isManualDefenseBonus } from "@/modules/character-defense/domain/manual-bonuses";
 
 interface DefensesContextType {
   defenses: NonNullable<CharacterDocument["defenses"]>;
   updateDefense: (
-    key: keyof NonNullable<CharacterDocument["defenses"]>,
+    key: CharacterDefenseId,
     value: number,
   ) => void;
+  updateManualDefenseBonus: (id: CharacterDefenseId, value: number) => void;
   markFieldDirty: (field?: string) => void;
 }
 
@@ -32,12 +35,13 @@ export const DefensesProvider: React.FC<{ children: React.ReactNode }> = ({
       fortitude: state?.defenses?.fortitude ?? 0,
       resistencia: state?.defenses?.resistencia ?? 0,
       vontade: state?.defenses?.vontade ?? 0,
+      ...(state?.defenses?.manualBonuses ? { manualBonuses: state.defenses.manualBonuses } : {}),
     }),
     [state?.defenses],
   );
 
   const updateDefense = useCallback(
-    (key: keyof NonNullable<CharacterDocument["defenses"]>, value: number) => {
+    (key: CharacterDefenseId, value: number) => {
       if (!updateDefenses) return;
       const baseDefenses = {
         aparar: 0,
@@ -55,6 +59,20 @@ export const DefensesProvider: React.FC<{ children: React.ReactNode }> = ({
     [updateDefenses],
   );
 
+  const updateManualDefenseBonus = useCallback(
+    (id: CharacterDefenseId, value: number) => {
+      if (!isManualDefenseBonus(value)) return;
+      updateDefenses((prev) => {
+        if ((prev?.manualBonuses?.[id] ?? 0) === value) return prev;
+        const manualBonuses = { ...prev?.manualBonuses };
+        if (value === 0) delete manualBonuses[id];
+        else manualBonuses[id] = value;
+        return { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0, ...prev, manualBonuses };
+      });
+    },
+    [updateDefenses],
+  );
+
   const markFieldDirty = useCallback(
     (field: string = "defenses") => {
       markSheetDirty(field);
@@ -64,7 +82,7 @@ export const DefensesProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <DefensesContext.Provider
-      value={{ defenses, updateDefense, markFieldDirty }}
+      value={{ defenses, updateDefense, updateManualDefenseBonus, markFieldDirty }}
     >
       {children}
     </DefensesContext.Provider>
