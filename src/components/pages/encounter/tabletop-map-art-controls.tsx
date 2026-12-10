@@ -76,19 +76,22 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
   }
 
   return (
-    <div className={styles.controlGroup + " relative flex-col"} role="group" aria-label="Desenho e imagem do mapa">
-      <Button type="button" variant={tool === "pointer" ? "secondary" : "ghost"} className={styles.dockButton}
+    <div className={styles.toolSurface} role="group" aria-label="Desenho e imagem do mapa">
+      <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 78 320" preserveAspectRatio="none">
+        <path fill="currentColor" d="M78 0C78 18 65 32 47 32H29C13 32 0 45 0 63V257C0 275 13 288 29 288H47C65 288 78 302 78 320Z" />
+      </svg>
+      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="pointer"
         aria-label="Ponteiro" title="Ponteiro" aria-pressed={tool === "pointer"} disabled={disabled || !!busy} onClick={() => toggle("pointer")}>
-        <Crosshair aria-hidden="true" />
+        <span className={styles.toolIcon} aria-hidden="true"><Crosshair /></span><span aria-hidden="true">Ponteiro</span>
       </Button>
-      <Button type="button" variant={tool === "draw" ? "secondary" : "ghost"} className={styles.dockButton}
+      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="draw"
         aria-label="Lápis" title="Lápis" aria-pressed={tool === "draw"} disabled={disabled || !!busy} onClick={() => toggle("draw")}>
-        <Pencil aria-hidden="true" />
+        <span className={styles.toolIcon} aria-hidden="true"><Pencil /></span><span aria-hidden="true">Lápis</span>
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" className={styles.dockButton} disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
-            <ImagePlus aria-hidden="true" />
+          <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="image" disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
+            <span className={styles.toolIcon} aria-hidden="true"><ImagePlus /></span><span aria-hidden="true">Imagem</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="left" collisionPadding={8}>
@@ -104,7 +107,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
       }} />
       {busy && <div className="absolute right-full top-0 mr-2 flex w-40 flex-wrap items-center gap-1 rounded-md border bg-background p-2 text-xs shadow-md">
         <span role="status">{busy === "preparing" ? "Preparando imagem…" : busy === "sending" ? "Enviando imagem…" : "Atualizando mapa…"}</span>
-        {busy === "preparing" && <Button type="button" size="icon" variant="ghost" aria-label="Cancelar preparação" onClick={() => current.current?.abort()}><X aria-hidden="true" /></Button>}
+        {busy === "preparing" && <Button type="button" size="icon" variant="ghost" className="pointer-events-auto" aria-label="Cancelar preparação" onClick={() => current.current?.abort()}><X aria-hidden="true" /></Button>}
       </div>}
       {!busy && notice && <p role={notice.error ? "alert" : "status"} className="absolute right-full top-0 mr-2 w-40 rounded-md border bg-background p-2 text-xs shadow-md">{notice.label}</p>}
     </div>
