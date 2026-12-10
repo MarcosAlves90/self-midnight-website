@@ -44,7 +44,7 @@ it("sends only a selected map destination for a maintained hold and invalidates 
   };
   const onApply = vi.fn(async () => {});
   const view = render(<EncounterGrabAction encounter={encounter} currentUserId="actor" isAdministrator={false} onApply={onApply} />);
-  fireEvent.click(screen.getByRole("button", { name: "Arrastar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Arrastar" }));
   const confirm = screen.getByRole("button", { name: "Confirmar arrasto" });
   expect(confirm).toHaveProperty("disabled", true);
   expect(screen.queryByRole("spinbutton")).toBeNull();
