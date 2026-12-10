@@ -25,7 +25,7 @@ describe("tabletop authoritative updates and live snapshots", () => {
   it("treats snapshot membership as authoritative, never resurrecting absent or legacy rooms", () => {
     const current = [table("mesa", 3), table("other", 4)];
     const next = reconcileTabletopSnapshot(current, [table("other", 4), {
-      ...table("legacy", 6), tabletop: false,
+      ...table("legacy", 6), tabletop: undefined,
     }]);
     expect(next.map(({ id }) => id)).toEqual(["other"]);
     expect(acceptTabletopCommit(next, table("mesa", 999))).toBe(next);

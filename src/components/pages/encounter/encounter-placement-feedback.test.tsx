@@ -29,7 +29,6 @@ it("preserves the pending destination, retries a rejected placement and displays
   slow
     .mockImplementationOnce(() => new Promise((_resolve, rejectRequest) => { reject = rejectRequest; }))
     .mockImplementationOnce(() => new Promise((resolveRequest) => { resolve = resolveRequest; }));
-  const handle = { snapshot: () => {} };
   function Table() {
     const [loaded, setLoaded] = useState([encounter]);
     const [source] = useState(() => ({
@@ -40,9 +39,13 @@ it("preserves the pending destination, retries a rejected placement and displays
         setLoaded((current) => acceptTabletopCommit(current, committed));
       },
     }));
-    handle.snapshot = () => setLoaded((current) => reconcileTabletopSnapshot(current, [encounter]));
-    return <EncounterSpatialPosition encounter={loaded[0]} tabletopPieces={source}
-      currentUserId="gm" isAdministrator onApplyEvent={async () => {}} />;
+    return <>
+      <button type="button" onClick={() => setLoaded((current) => reconcileTabletopSnapshot(current, [encounter]))}>
+        Receber snapshot anterior
+      </button>
+      <EncounterSpatialPosition encounter={loaded[0]} tabletopPieces={source}
+        currentUserId="gm" isAdministrator onApplyEvent={async () => {}} />
+    </>;
   }
   render(<Table />);
   const board = screen.getByRole("group", { name: /interativa do mapa/ });
@@ -71,7 +74,7 @@ it("preserves the pending destination, retries a rejected placement and displays
   await act(async () => resolve({ ...encounter, state: next, version: 2 }));
   expect(screen.getByText("Peça posicionada.")).toBeTruthy();
   expect(within(board).getByRole("button", { name: /Batedor/ })).toBeTruthy();
-  act(() => handle.snapshot());
+  fireEvent.click(screen.getByRole("button", { name: "Receber snapshot anterior" }));
   expect(within(board).getByRole("button", { name: /Batedor/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
 });
