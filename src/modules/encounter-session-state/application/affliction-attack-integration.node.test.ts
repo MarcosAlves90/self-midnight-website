@@ -54,10 +54,9 @@ test("repository and UI expose stable-id Affliction execution without numeric co
   assert.doesNotMatch(route, /resistanceBonus\s*:/);
   assert.match(eventsRoute, /createEncounterRecoveryRoller/);
   assert.match(eventsRoute, /rollAfflictionRecovery/);
-  assert.ok(
-    eventsRoute.indexOf("const recoveryRollSeed") <
-      eventsRoute.indexOf("runTransaction"),
-  );
+  const eventsPost = eventsRoute.slice(eventsRoute.indexOf("export async function POST"));
+  const recoverySeed = eventsPost.indexOf("const recoveryRollSeed");
+  assert.ok(recoverySeed >= 0 && recoverySeed < eventsPost.indexOf("runTransaction"));
   assert.match(live, /EncounterAfflictionAction/);
   assert.match(action, /Carregando Aflições/);
   assert.match(action, /Nenhuma Aflição compatível/);
