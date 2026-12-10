@@ -1288,6 +1288,7 @@ describe("local encounter Cloud persistence", () => {
       const repository = new LazyEncounterRepository("admin-1", true);
       const created = await repository.createEncounter({
         title: "Concessão pelo repositório lazy",
+        tabletop: true,
         participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
       });
       const participantId = created.state.initiativeOrder[0]!;

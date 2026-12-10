@@ -1822,12 +1822,13 @@ describe("LocalEncounterRepository", () => {
     expect(created.participantUserIds).toEqual(["user-1", "user-2"]);
   });
 
-  it("duplica mapas somente para o administrador dono e publica o snapshot", async () => {
+  it("clona mesas canônicas para administradores e mantém o snapshot", async () => {
     const admin = new LocalEncounterRepository("admin-1", true);
     const participant = new LocalEncounterRepository("user-1", false);
     const otherAdmin = new LocalEncounterRepository("admin-2", true);
     const created = await admin.createEncounter({
       title: "Cena 1",
+      tabletop: true,
       participants,
     });
     const positioned = await admin.applyEvent(created.id, {
@@ -1841,6 +1842,7 @@ describe("LocalEncounterRepository", () => {
     });
 
     expect(duplicate.id).not.toBe(created.id);
+    expect(duplicate.tabletop).toBe(true);
     expect(duplicate.title).toBe("Cena 1 — cópia");
     expect(duplicate.state.id).toBe(duplicate.id);
     expect(duplicate.state).toEqual({
@@ -1851,9 +1853,9 @@ describe("LocalEncounterRepository", () => {
     await expect(
       participant.duplicateEncounter(created.id, { title: "Não permitido" }),
     ).rejects.toThrow("administrador");
-    await expect(
-      otherAdmin.duplicateEncounter(created.id, { title: "Não permitido" }),
-    ).rejects.toThrow("administrador do mapa");
+    const sharedGmCopy = await otherAdmin.duplicateEncounter(created.id, { title: "Cópia pelo mestre" });
+    expect(sharedGmCopy.tabletop).toBe(true);
+    expect(sharedGmCopy.state.positions).toEqual(positioned.state.positions);
   });
 
   it("entrega somente encontros do administrador ou dos usuários convidados", async () => {
