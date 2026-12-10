@@ -1,5 +1,6 @@
 import type { Firestore } from "firebase-admin/firestore";
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { CampaignVehicleFundingRecord } from "@/modules/campaigns";
 import { getCharacterAssetValidationViolations } from "@/modules/character-assets/domain/asset-budget";
 import {
   ACCOUNT_ERASURE_LOCKS_COLLECTION,
@@ -101,7 +102,24 @@ export function parseInventoryMutation(value: unknown): InventoryItemMutation {
   };
 }
 
-function protectedItem(assets: readonly CharacterAsset[], itemId: string) {
+function protectedItem(
+  assets: readonly CharacterAsset[],
+  funding: unknown,
+  itemId: string,
+) {
+  // These rows are synthesized when reading a contributor sheet; never let
+  // a regular inventory write create an item in that reserved namespace.
+  if (itemId.startsWith("campaign-contribution:")) return true;
+  if (
+    Array.isArray(funding) &&
+    (funding as CampaignVehicleFundingRecord[]).some(
+      (entry) =>
+        entry?.role === "owner" &&
+        (entry.vehicleAssetId === itemId ||
+          (Array.isArray(entry.groupAssetIds) && entry.groupAssetIds.includes(itemId))),
+    )
+  ) return true;
+  // Keep protecting legacy rows that persisted their projection.
   return assets.some(
     (row) =>
       (row.id === itemId && row.campaignVehicleContribution) ||
@@ -159,7 +177,7 @@ export async function writeInventoryItem(
     const assets: CharacterAsset[] = Array.isArray(sheet.assets)
       ? sheet.assets
       : [];
-    if (protectedItem(assets, mutation.itemId))
+    if (protectedItem(assets, sheet.campaignVehicleFunding, mutation.itemId))
       throw new InventoryWriteError(
         403,
         "Este item é gerenciado pelo rateio de uma campanha.",

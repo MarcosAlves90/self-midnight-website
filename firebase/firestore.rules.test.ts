@@ -78,6 +78,40 @@ firestoreRulesDescribe("Firestore security rules", () => {
     const clone = doc(player, "users/player/characters/clone");
     const actor = { uid: "player", admin: false };
     const item = { id: "kit", kind: "equipment" as const, name: "Kit", pointCost: 1 };
+
+    // Firestore stores funding separately, without any projected ownership
+    // flags or synthetic contribution row in the character's assets array.
+    const funded = { ...item, id: "funded-child" };
+    const funding = {
+      campaignId: "campaign",
+      vehicleAssetId: "vehicle",
+      groupAssetIds: [funded.id],
+      vehicleName: "Campaign vehicle",
+      canonicalEquipmentCost: 5,
+      contributionPoints: 2,
+      ownerUserId: "player",
+      ownerCharacterId: "funded",
+      role: "owner",
+    };
+    const fundedRef = serverDb.doc("users/player/characters/funded");
+    await fundedRef.set({
+      userId: "player", version: 2, assets: [funded], campaignVehicleFunding: [funding],
+    });
+    for (const newItem of [{ ...funded, name: "Modified" }, null]) {
+      await expect(writeInventoryItem(serverDb, actor, "player", "funded", 2, {
+        itemId: funded.id, item: newItem,
+      })).rejects.toMatchObject({ status: 403 });
+    }
+    await serverDb.doc("users/player/characters/contributor").set({
+      userId: "player", version: 0, assets: [],
+      campaignVehicleFunding: [{ ...funding, role: "contributor" }],
+    });
+    const contribution = { ...item, id: "campaign-contribution:campaign:vehicle" };
+    await expect(writeInventoryItem(serverDb, actor, "player", "contributor", 0, {
+      itemId: contribution.id, item: contribution,
+    })).rejects.toMatchObject({ status: 403 });
+    expect((await fundedRef.get()).data()).toMatchObject({ version: 2, assets: [funded] });
+
     const reservation = await reserveMediaUpload(serverDb, "player", "inventory-item");
     await finalizeMediaUpload(serverDb, "player", reservation,
       "https://res.cloudinary.com/fixture/image/upload/" + reservation.publicId + ".png");
@@ -113,7 +147,7 @@ firestoreRulesDescribe("Firestore security rules", () => {
       expect((await readInventoryMedia(serverDb, actor, "player", "clone")).inventoryItemMedia).toEqual({});
     }
 
-  });
+  }, 60_000);
 
   function adminClient() {
     if (!testEnvironment)
