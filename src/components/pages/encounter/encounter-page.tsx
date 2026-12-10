@@ -932,10 +932,10 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
                 <ul className="grid gap-2" aria-label="Mesas disponíveis">
                   {encounters.map((table) => (
                     <li className="flex items-center gap-2" key={table.id}>
-                      <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-between whitespace-normal text-left"
+                      <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 flex-1 justify-between whitespace-normal text-left"
                         onClick={() => selectMap(table.id)}>
-                        <span>{table.title}</span>
-                        <span className="text-xs text-muted-foreground">{table.adminId === user.uid ? "Sua mesa" : "Compartilhada"}</span>
+                        <span className="min-w-0 break-words">{table.title}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{table.adminId === user.uid ? "Sua mesa" : "Compartilhada"}</span>
                       </Button>
                       {isAdmin && <TableListActions table={table} onClone={duplicateEncounter} onRemove={removeTable} />}
                     </li>
