@@ -11,7 +11,7 @@ vi.hoisted(() => {
 });
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tabletop-map-art-client", () => ({ requestMapArt: request }));
-beforeEach(() => request.mockReset());
+beforeEach(() => { request.mockReset(); });
 afterEach(cleanup);
 
 const view = { originX: 50, originY: 20, cellSize: 30 };
