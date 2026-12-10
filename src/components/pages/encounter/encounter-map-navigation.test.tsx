@@ -709,6 +709,9 @@ it("routes a defended-weapon reaction to the defending sheet owner, not the atta
   };
   const props = consoleProps();
   const view = render(<EncounterLiveConsole {...props} encounter={tabletop} onApplyEvent={apply} />);
+  const activity = within(screen.getByRole("group", { name: "Pessoas e atividade" })).getByText("Atividade");
+  fireEvent.click(activity);
+  expect(screen.getByRole("region", { name: "Atualizações da mesa" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
   view.rerender(<EncounterLiveConsole {...props} currentUserId="actor" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
   expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
