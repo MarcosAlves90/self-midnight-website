@@ -1,0 +1,103 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { GET, POST } from "./route";
+
+const state = vi.hoisted(() => ({
+  docs: new Map<string, Record<string, unknown>>(),
+  role: "gm",
+  writes: 0,
+}));
+vi.mock("../encounter-route-support", () => ({
+  verifyRequest: async () => ({ uid: state.role, isAdministrator: state.role === "gm" }),
+  EncounterRouteHttpError: class extends Error {
+    constructor(public readonly status: number, message: string) { super(message); }
+  },
+}));
+vi.mock("@/lib/account-erasure-write-guard", () => ({
+  assertAccountNotUnderErasure: async () => undefined,
+  AccountErasureWriteLocked: class extends Error {},
+}));
+vi.mock("@/lib/firebaseAdmin", () => {
+  function doc(path: string) {
+    return {
+      path,
+      get: async () => ({ data: () => state.docs.get(path) }),
+      collection: (name: string) => ({ doc: (id: string) => doc(path + "/" + name + "/" + id) }),
+    };
+  }
+  return { getAdminDb: () => ({
+    collection: (name: string) => ({ doc: (id: string) => doc(name + "/" + id) }),
+    runTransaction: async (callback: (transaction: unknown) => Promise<unknown>) => {
+      const pending: (() => void)[] = [];
+      const result = await callback({
+        get: (ref: ReturnType<typeof doc>) => {
+          if (pending.length) throw new Error("Reads must precede writes");
+          return ref.get();
+        },
+        set: (ref: ReturnType<typeof doc>, value: Record<string, unknown>) => pending.push(() => state.docs.set(ref.path, value)),
+        delete: (ref: ReturnType<typeof doc>) => pending.push(() => state.docs.delete(ref.path)),
+      });
+      pending.forEach((apply) => apply());
+      state.writes += pending.length;
+      return result;
+    },
+  }) };
+});
+
+const table = "encounters/qa";
+const art = table + "/mapArt/";
+const context = { params: Promise.resolve({ encounterId: "qa" }) };
+const base = "http://localhost/api/encounters/qa/map-art";
+function json(body: unknown) {
+  return POST(new Request(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), context);
+}
+
+beforeEach(() => {
+  state.docs.clear();
+  state.role = "gm";
+  state.writes = 0;
+  state.docs.set(table, { tabletop: true, status: "active", participantUserIds: ["guest"] });
+  state.docs.set(art + "drawing", { strokes: [
+    { id: "legacy-line", points: [{ x: 1, y: 2 }, { x: 1, y: 3 }] },
+    { id: "untouched-line", points: [{ x: -2, y: -3 }, { x: -2, y: -2 }] },
+  ] });
+  state.docs.set(art + "image", { id: "legacy-image", width: 20, height: 10 });
+  state.docs.set(art + "imageFile", { id: "legacy-image", bytes: Buffer.from("legacy") });
+});
+
+it("moves an individual legacy stroke and rejects stale moves/deletes without touching neighbors", async () => {
+  const target = { kind: "stroke", id: "legacy-line", revision: 0 };
+  const placement = { x: -10, y: 2, width: 0.5 };
+  expect((await json({ type: "place-object", target, placement })).status).toBe(200);
+  expect((await json({ type: "place-object", target, placement })).status).toBe(409);
+  expect((await json({ type: "delete-object", target })).status).toBe(409);
+  expect(state.writes).toBe(1);
+  expect(state.docs.get(art + "drawing")?.strokes).toMatchObject([
+    { id: "legacy-line", revision: 1, placement },
+    { id: "untouched-line", points: [{ x: -2, y: -3 }, { x: -2, y: -2 }] },
+  ]);
+  expect((await json({ type: "delete-object", target: { ...target, revision: 1 } })).status).toBe(200);
+  expect(state.docs.get(art + "drawing")?.strokes).toMatchObject([{ id: "untouched-line" }]);
+});
+
+it("keeps old private bytes accessible during migration and deletes only the selected image", async () => {
+  const target = { kind: "image", id: "legacy-image", revision: 0 };
+  expect((await json({ type: "place-object", target, placement: { x: 6, y: 2, width: 10 } })).status).toBe(200);
+  const metadata = state.docs.get(art + "image")!;
+  (metadata.images as unknown[]).push({ id: "new-image", width: 30, height: 20 });
+  state.docs.set(art + "imageFile-new-image", { id: "new-image", bytes: Buffer.from("new") });
+  expect(await (await GET(new Request(base + "?id=legacy-image"), context)).text()).toBe("legacy");
+  expect((await json({ type: "delete-object", target: { ...target, revision: 1 } })).status).toBe(200);
+  expect(await (await GET(new Request(base + "?id=new-image"), context)).text()).toBe("new");
+  expect((await GET(new Request(base + "?id=legacy-image"), context)).status).toBe(404);
+});
+
+it("rejects edits by members or unrelated users and serves bytes to members only", async () => {
+  state.role = "guest";
+  const command = { type: "delete-object", target: { kind: "image", id: "legacy-image", revision: 0 } };
+  expect((await json(command)).status).toBe(403);
+  expect((await GET(new Request(base + "?id=legacy-image"), context)).status).toBe(200);
+  state.role = "outsider";
+  expect((await json(command)).status).toBe(403);
+  expect((await GET(new Request(base + "?id=legacy-image"), context)).status).toBe(403);
+  expect(state.writes).toBe(0);
+});

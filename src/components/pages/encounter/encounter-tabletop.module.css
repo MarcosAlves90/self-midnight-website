@@ -288,13 +288,13 @@
   background: color-mix(in srgb, var(--card-foreground) 9%, var(--card));
 }
 
-.toolSurface:not(:has(.toolButton[aria-expanded="true"])) .toolButton[aria-pressed="true"],
+.toolSurface:not(:has(.toolButton[aria-expanded="true"])) .toolButton:is([aria-pressed="true"], [data-art-editing="true"]),
 .toolSurface .toolButton[aria-expanded="true"] {
   --tool-ring-opacity: 1;
   font-weight: 700;
 }
 
-.toolSurface:not(:has(.toolButton[aria-expanded="true"])) .toolButton[aria-pressed="true"] .toolIcon,
+.toolSurface:not(:has(.toolButton[aria-expanded="true"])) .toolButton:is([aria-pressed="true"], [data-art-editing="true"]) .toolIcon,
 .toolSurface .toolButton[aria-expanded="true"] .toolIcon {
   background: color-mix(in srgb, var(--card-foreground) 14%, var(--card));
 }
