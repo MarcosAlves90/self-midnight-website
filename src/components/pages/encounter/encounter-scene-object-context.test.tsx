@@ -9,6 +9,10 @@ vi.hoisted(() => {
     configurable: true,
   });
 });
+import { EFFECTS } from "@/lib/powers/effects";
+import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
+import { getActiveElongation } from "@/modules/encounter-session-state/application/active-elongation";
+import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
@@ -63,4 +67,22 @@ it("fixes the opponent while leaving the held object explicit without repeated s
   view.rerender(<EncounterSceneObjectAction encounter={{...encounter,version:4,state:{...encounter.state,participants}}}
     locked={locked} isApplying={false} refereeOptions={false} onApply={apply}/>);
   expect(screen.queryByRole("button",{name:"Resolver ataque"})).toBeNull();
+});
+
+
+it("does not expose the improvised option beyond ordinary reach even with active Elongation", () => {
+  const encounter=fixture();
+  const sources=createMaintainedMovementOptions([{
+    id:"stretch", name:"Alongamento", rank:2,
+    effects:EFFECTS.filter(({id})=>id==="alongamento"), modifiers:[], descriptors:[],
+  }]);
+  const prepared=applySessionEvent(encounter.session!,{type:"register-participant",participantId:"actor",
+    kind:"character",movementEffects:sources}).state;
+  const state=applyEncounterEvent(encounter.state,{type:"set-position",participantId:"holder",
+    position:{x:20,y:0}}).state;
+  const session=manageMovementEffect(state,prepared,encounter.version,{
+    type:"manage-movement-effect",participantId:"actor",powerId:"stretch",operation:"activate",expectedVersion:encounter.version,
+  }).session;
+  expect(getActiveElongation(state,session,"actor")?.reachFeet).toBe(30);
+  expect(canOpenMapSceneObject({...encounter,state,session},"actor","holder")).toBe(false);
 });

@@ -39,7 +39,8 @@ export function canOpenMapSceneObject(encounter: EncounterDocument, actorId: str
   if (!heldSceneObjects(encounter, actorId).length) return false;
   try {
     assertSessionAttackAllowed(session, actorId, "close", "physical");
-    return assessDirectSpatialTarget(state, actorId, targetId, {range:"close",rank:1}, undefined, session).status === "verified";
+    // A held scene object uses the engine’s ordinary close reach, not Elongation.
+    return assessDirectSpatialTarget(state, actorId, targetId, {range:"close",rank:1}, undefined).status === "verified";
   } catch { return false; }
 }
 
