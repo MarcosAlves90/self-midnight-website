@@ -23,7 +23,9 @@ describe("table-local assets", () => {
     expect(placed.state.participants[sceneObjectParticipantId("chest")]).toMatchObject({ kind: "object", label: "Baú", position });
     expect(canTakeInitiativeTurn(placed.state, sceneObjectParticipantId("chest"))).toBe(false);
     expect(placed.state.tabletopAssets?.library).toEqual(stored.state.tabletopAssets?.library);
-    expect(placed.session?.participants[sceneObjectParticipantId("chest")]).toBeDefined();
+    expect(placed.session?.participants[sceneObjectParticipantId("chest")]).toMatchObject({
+      kind: "object", objectProfile: { material: "wood", baseToughness: 3 },
+    });
     expect(() => applyTabletopSceneAssetCommand(placed, {
       type: "place-scene-asset", assetId: "chest", expectedVersion: 3, position: { x: 10, y: 10 },
     }, "another")).toThrow("não está mais disponível");

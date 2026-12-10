@@ -45,6 +45,22 @@ describe("scene assets UI", () => {
     expect(save).toHaveBeenLastCalledWith("Entrada", 8);
   });
 
+  it("requires the GM to review a newer note rather than overwriting it", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const marker = { id: "note", kind: "note", color: "green", position: { x: 10, y: 5 }, text: "Original" } as const;
+    const { rerender } = render(<SceneMarkerControl marker={marker} version={8} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Anotação: Original" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Texto" }), { target: { value: "Meu rascunho" } });
+    rerender(<SceneMarkerControl marker={{ ...marker, text: "Outra versão" }} version={9} save={save} />);
+    expect((screen.getByRole("button", { name: "Salvar anotação" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toBe("Meu rascunho");
+    fireEvent.click(screen.getByRole("button", { name: "Carregar versão atual" }));
+    expect((screen.getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toBe("Outra versão");
+    fireEvent.change(screen.getByRole("textbox", { name: "Texto" }), { target: { value: "Revisada" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar anotação" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("Revisada", 9));
+  });
+
   it("shows the full note to a player but allows neither saving nor removing it", async () => {
     render(<SceneMarkerControl version={3} marker={{ id: "note", kind: "note", color: "yellow",
       position: { x: 0, y: 0 }, text: "O grupo pode entrar por aqui." }} />);

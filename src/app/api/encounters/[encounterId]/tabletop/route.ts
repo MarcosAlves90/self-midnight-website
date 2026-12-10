@@ -168,7 +168,8 @@ export async function POST(request: Request, { params }: Context) {
           throw error;
         }
         transaction.update(ref, {
-          state: updated.state, ...(updated.session ? { session: updated.session } : {}),
+          state: updated.state,
+          ...(updated.session !== current.session && updated.session ? { session: updated.session } : {}),
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "invite" && guestId !== undefined) {
