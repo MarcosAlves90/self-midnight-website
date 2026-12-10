@@ -13,6 +13,7 @@ import { disarmFixture } from "@/modules/encounter-session-state/application/una
 import type { EncounterDamageAttackOptions, EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterSpatialPosition } from "./encounter-spatial-position";
+import { EncounterMapFinishing } from "./encounter-map-finishing";
 import { EncounterMapConditionAttack } from "./encounter-map-condition-attack";
 import { EncounterMapCureAction } from "./encounter-map-cure-action";
 import { listCharacterCureOptions } from "@/modules/encounter-session-state/application/execute-character-cure";
@@ -271,4 +272,78 @@ it("uses the authoritative actor, target and rank, rejects a removed target and 
     powerId: "p1", effectId: "af1", targetId: "holder", expectedVersion: 6,
   });
   await screen.findByText("O ataque errou o alvo.");
+});
+
+
+function finishingFixture(): EncounterDocument {
+  const encounter = fixture();
+  encounter.tabletop = true;
+  encounter.state.participants.actor.position = { x: 0, y: 0 };
+  encounter.state.participants.holder.position = { x: 5, y: 0 };
+  encounter.session = applySessionEvent(encounter.session!, {
+    type: "apply-condition", condition: {
+      id: "down", conditionId: "indefeso", participantId: "holder", label: "Indefeso", components: ["condition"],
+    },
+  }).state;
+  return encounter;
+}
+
+it.each(["owner", "other-gm", "npc-gm", "distant"] as const)("scopes map finalization for %s", async (scenario) => {
+  const encounter = finishingFixture();
+  const gm = scenario === "other-gm" || scenario === "npc-gm";
+  if (scenario === "npc-gm") encounter.state.participants.actor.npcCampaignId = "npc-demo";
+  if (scenario === "distant") encounter.state.participants.holder.position = { x: 10, y: 0 };
+  const open = vi.fn();
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId={gm ? "gm" : "actor"} isAdministrator={gm}
+    onApplyEvent={vi.fn()} onOpenAction={open} />);
+  const target = screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ });
+  fireEvent.click(target);
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.contextMenu(target);
+  if (scenario === "other-gm" || scenario === "distant") {
+    expect(screen.queryByRole("menuitem", { name: "Finalização desarmada" })).toBeNull();
+    return;
+  }
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Finalização desarmada" }));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledWith("finishing", "holder", undefined, "actor");
+});
+
+it("never substitutes another target and never sends an outdated or repeated finalization", async () => {
+  const encounter = finishingFixture();
+  const apply = vi.fn().mockResolvedValue({ ...encounter, version: 6, state: { ...encounter.state,
+    lastFinishingAttack: { attackerId: "actor", targetId: "holder", round: encounter.state.round,
+      outcome: "hit", resolution: "routine", critical: false, defeated: false },
+  } });
+  const props = { encounter, actorId: "actor", targetId: "holder", isReferee: true, disabled: false, apply };
+  const view = render(<EncounterMapFinishing {...props} />);
+  const go = screen.getByRole<HTMLButtonElement>("button", { name: "Executar finalização" });
+  fireEvent.change(screen.getByLabelText("Modo da finalização"), { target: { value: "lethal" } });
+  expect(go.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(go.disabled).toBe(false);
+  view.rerender(<EncounterMapFinishing {...props}
+    encounter={{ ...encounter, version: 4, state: { ...encounter.state, activeParticipantId: "holder" } }} />);
+  expect(go.disabled).toBe(true);
+  fireEvent.click(go);
+  expect(apply).not.toHaveBeenCalled();
+  view.rerender(<EncounterMapFinishing {...props} key="another-open" encounter={{ ...encounter, version: 5 }} isReferee={false} />);
+  const fresh = screen.getByRole<HTMLButtonElement>("button", { name: "Executar finalização" });
+  expect(screen.queryByText("Ataque rolado com intenção letal")).toBeNull();
+  fireEvent.click(fresh);
+  fireEvent.click(fresh);
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(apply).toHaveBeenCalledWith({type: "finishing-attack", participantId: "actor", targetId: "holder", expectedVersion: 5, resolution: "routine"});
+  expect(await screen.findByRole("status")).toBeDefined();
+});
+
+
+it("does not report success when the mutation returned no confirmation", async () => {
+  const encounter = finishingFixture();
+  const apply = vi.fn().mockResolvedValue(undefined);
+  render(<EncounterMapFinishing encounter={encounter} actorId="actor" targetId="holder"
+    isReferee={false} disabled={false} apply={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Executar finalização" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("não confirmou a manobra");
+  expect(screen.queryByText("Acertou.")).toBeNull();
 });

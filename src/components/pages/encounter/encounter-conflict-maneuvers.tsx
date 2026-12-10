@@ -1,12 +1,8 @@
 "use client";
 
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
-import { getActiveDefenseCondition } from "@/modules/character-defense/domain/project-character-defenses";
-import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
-import type { FinishingAttackMode } from "@/modules/encounter-session-state/application/execute-finishing-attack";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
 import { listEncounterRecoverChoices, listRecoverAfflictions } from "@/modules/encounter-session-state/application/execute-encounter-recover";
@@ -28,9 +24,6 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
   const [mode, setMode] = useState<"ground" | "flight">("ground");
   const [seriesCap, setSeriesCap] = useState("");
   const [affliction, setAffliction] = useState("");
-  const [finishTarget, setFinishTarget] = useState("");
-  const [finishMode, setFinishMode] = useState<FinishingAttackMode>("routine");
-  const [confirmLethal, setConfirmLethal] = useState(false);
   const { state, session } = encounter;
   const participantId = state.activeParticipantId;
   const actor = participantId ? state.participants[participantId] : undefined;
@@ -50,11 +43,6 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
   const boundedPosition = x !== "" && y !== "" && Number.isSafeInteger(pos.x) && Number.isSafeInteger(pos.y);
   const cap = seriesCap === "" ? undefined : Number(seriesCap);
   const validCap = cap === undefined || (Number.isSafeInteger(cap) && cap >= 0 && cap <= 100);
-  const finishOptions = targets.filter(({ id }) => getActiveDefenseCondition(session, id) === "indefeso" ||
-    getEncounterGrabDefense(state, id) === "defenseless");
-  const finishing = state.lastFinishingAttack?.attackerId === participantId ? state.lastFinishingAttack : undefined;
-  const canFinish = finishOptions.some(({ id }) => id === finishTarget) && !!state.actionsByParticipant[participantId]?.standard &&
-    (finishMode !== "lethal" || (isGM && confirmLethal));
   const ready = !!actor.position && targets.some(({ id }) => id === target) && boundedPosition &&
     validCap && !!state.actionsByParticipant[participantId]?.standard;
 
@@ -85,36 +73,6 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
             </Button>
           </>}
         </>}
-      </div>
-    </details>}
-    {(!!finishing || (!!actor.position && finishOptions.length > 0)) && <details className="min-w-0 rounded-md border px-3 py-2">
-      <summary className="cursor-pointer text-sm font-medium">Finalização desarmada</summary>
-      <div className="mt-2 grid min-w-0 gap-2 text-sm">
-        <p className="text-muted-foreground">Escolha um alvo indefeso ao alcance. A rotina evita a rolagem; um acerto rolado é crítico quando a regra permite.</p>
-        {finishing && <p role="status">{finishing.outcome === "miss" ? "Errou." : finishing.defeated
-          ? "Desfecho letal confirmado." : finishing.critical ? "Acerto crítico." : "Acertou."}</p>}
-        <label className="grid gap-1">Alvo indefeso
-          <NativeSelect className={field} value={finishTarget} onChange={({ target }) => { setFinishTarget(target.value); setConfirmLethal(false); }}>
-            <option value="">Selecione um alvo</option>
-            {finishOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </NativeSelect>
-        </label>
-        <label className="grid gap-1">Modo da finalização
-          <NativeSelect className={field} value={finishMode} onChange={({ target }) => {
-            const choice = target.value;
-            if (choice === "routine" || choice === "rolled" || (isGM && choice === "lethal")) setFinishMode(choice);
-            setConfirmLethal(false);
-          }}>
-            <option value="routine">Ataque de rotina</option><option value="rolled">Ataque rolado</option>
-            {isGM && <option value="lethal">Ataque rolado com intenção letal</option>}
-          </NativeSelect>
-        </label>
-        {isGM && finishMode === "lethal" && <label className="flex items-start gap-2">
-          <Checkbox checked={confirmLethal} onCheckedChange={(state) => setConfirmLethal((state === true))} />
-          Confirmo o desfecho letal se a resistência falhar por três graus.
-        </label>}
-        <Button type="button" size="sm" className="justify-self-start" disabled={!canFinish || disabled}
-          onClick={() => void apply({ ...base, type: "finishing-attack", targetId: finishTarget, resolution: finishMode })}>Executar finalização</Button>
       </div>
     </details>}
     {(!!last || (!!actor.position && targets.length > 0)) && <details className="min-w-0 rounded-md border px-3 py-2">
