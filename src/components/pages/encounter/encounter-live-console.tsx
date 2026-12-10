@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { EncounterImmortalityPanel } from "./encounter-immortality-panel";
 import { EncounterAgencyPanel } from "./encounter-agency-panel";
+import { EncounterMapFinishing } from "./encounter-map-finishing";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -925,6 +926,13 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "finishing":
+        return actionTargetId && actionTurn ? <EncounterMapFinishing
+          key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+          encounter={encounter} actorId={actionTurn.actorId} targetId={actionTargetId}
+          isReferee={isAdministrator && (encounter.tabletop || encounter.adminId === currentUserId)}
+          disabled={isApplying} apply={onApplyEventWithResult}
+        /> : null;
       case "wake-hearing":
         return actionTargetId && isAdministrator && (encounter.tabletop || currentUserId === encounter.adminId) ? (
           <EncounterWakeSleeper key={actionTargetId} encounter={encounter}

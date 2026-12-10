@@ -1,5 +1,7 @@
 "use client";
 
+import { canOpenMapFinishing } from "./encounter-map-finishing";
+
 import { NativeSelect } from "@/components/ui/native-select";
 import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
@@ -77,6 +79,7 @@ export type EncounterActionPanel =
   | "team-weaken"
   | "affliction"
   | "weaken"
+  | "finishing"
   | "vehicle-move";
 
 export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
@@ -98,6 +101,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "team-weaken": "Team Attack · Enfraquecer",
   affliction: "Aflição",
   weaken: "Enfraquecer",
+  finishing: "Finalização desarmada",
   "vehicle-move": "Mover veículo",
 };
 
@@ -511,6 +515,7 @@ function EncounterToken({
   passengerCarrierLabel,
   onAttackTarget,
   onConditionAttack,
+  onFinishTarget,
   onCureTarget,
   onWakeHearing,
   onChoosePerspective,
@@ -537,6 +542,7 @@ function EncounterToken({
   passengerCarrierLabel?: string;
   onAttackTarget?: () => void;
   onConditionAttack?: (action: "affliction" | "weaken") => void;
+  onFinishTarget?: () => void;
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
@@ -564,6 +570,10 @@ function EncounterToken({
       id: action + "-target", label: ENCOUNTER_ACTION_PANEL_LABELS[action], icon: Swords,
       onSelect: () => onConditionAttack(action),
     })) : []),
+    ...(onFinishTarget && !tray ? [{
+      id: "finish-target", label: ENCOUNTER_ACTION_PANEL_LABELS.finishing, icon: Swords,
+      onSelect: onFinishTarget,
+    }] : []),
     ...(onCureTarget && !tray ? [{
       id: "cure-target", label: isPerspective ? "Curar a si mesmo" : "Curar", icon: HeartPulse,
       onSelect: onCureTarget,
@@ -700,14 +710,16 @@ export function EncounterSpatialPosition({
     ?? participantIds[0]
     ?? null;
   const [perspectiveChoice, setPerspectiveChoice] = useState<{ userId: string; participantId: string }>();
-  const ownedSheets = participantIds.filter((id) => {
+  const controlledSheets = participantIds.filter((id) => {
     const participant = encounter.state.participants[id];
-    return isOwn(participant) && !!participant?.characterId;
+    return canPlay(participant) && !!participant?.characterId;
   });
   const eligibleTurnActor = getEncounterActorParticipantId(encounter.state, currentUserId);
   const chosenId = perspectiveChoice?.userId === currentUserId ? perspectiveChoice.participantId : undefined;
-  const perspectiveId = chosenId && ownedSheets.includes(chosenId)
-    ? chosenId : eligibleTurnActor ?? ownedSheets[0];
+  const actingId = encounter.state.activeParticipantId;
+  const maneuverTurnActor = actingId && controlledSheets.includes(actingId) ? actingId : undefined;
+  const perspectiveId = chosenId && controlledSheets.includes(chosenId)
+    ? chosenId : maneuverTurnActor ?? eligibleTurnActor ?? controlledSheets[0];
   const perspective = perspectiveId ? encounter.state.participants[perspectiveId] : undefined;
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -1422,7 +1434,7 @@ export function EncounterSpatialPosition({
       isOwn: isOwn(participant),
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
-      ...(ownedSheets.length > 1 && ownedSheets.includes(participant.id) && perspectiveId !== participant.id ? {
+      ...(controlledSheets.length > 1 && controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => setPerspectiveChoice({ userId: currentUserId, participantId: participant.id }),
       } : {}),
       allowPlayerActions: encounter.state.started &&
@@ -1444,6 +1456,11 @@ export function EncounterSpatialPosition({
       }, onConditionAttack: (action: "affliction" | "weaken") => {
         selectParticipant(participant.id);
         onOpenAction?.(action, participant.id, undefined, activeId);
+      } } : {}),
+      ...(onOpenAction && !isApplying && activeId && maneuverTurnActor === activeId && perspectiveId === activeId &&
+          canOpenMapFinishing(encounter, activeId, participant.id) ? { onFinishTarget: () => {
+        selectParticipant(participant.id);
+        onOpenAction?.("finishing", participant.id, undefined, activeId);
       } } : {}),
       ...(canTarget && ordinaryCureTargetIds?.has(participant.id) ? { onCureTarget: () => {
         selectParticipant(participant.id);
