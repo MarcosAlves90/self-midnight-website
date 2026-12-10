@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { createCureTransactionRolls } from "./cure-transaction-rolls";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -510,7 +510,7 @@ export async function GET(
       throw new EncounterCureHttpError(404, "Encontro não encontrado");
     }
 
-    await assertPrivateTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterCureHttpError(404, "Encontro não encontrado"));
+    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterCureHttpError(404, "Encontro não encontrado"));
     const current = mapStoredEncounter(
       encounterSnapshot.id,
       encounterSnapshot.data() ?? {},
@@ -693,7 +693,7 @@ export async function POST(
       if (!encounterSnapshot.exists) {
         throw new EncounterCureHttpError(404, "Encontro não encontrado");
       }
-      await assertPrivateTableAccess(db, transaction, encounterSnapshot.data(), user, () => new EncounterCureHttpError(404, "Encontro não encontrado"));
+      await assertTableAccess(db, transaction, encounterSnapshot.data(), user, () => new EncounterCureHttpError(404, "Encontro não encontrado"));
       const current = mapStoredEncounter(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},

@@ -1,4 +1,4 @@
-import { allowsPrivateTableAccess } from "../../private-table-access";
+import { allowsTableAccess } from "../../private-table-access";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { openEncounterArchive } from "@/lib/encounter-archive/archive";
 import { exportCurrentEncounterArchive } from "@/lib/encounter-archive/storage";
@@ -29,7 +29,7 @@ export async function GET(
     const raw = snapshot.data();
     if (!snapshot.exists || !raw || raw.adminId !== owner)
       return archiveError("Encontro não encontrado", 404);
-    if (!await allowsPrivateTableAccess(db, undefined, raw, { uid: owner }, true)) return archiveError("Encontro não encontrado", 404);
+    if (!await allowsTableAccess(db, undefined, raw, { uid: owner }, true)) return archiveError("Encontro não encontrado", 404);
     const document = mapStoredEncounter(snapshot.id, raw);
     let content: string;
     let characterIds: Set<string>;

@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -64,7 +64,7 @@ function from<T>(snapshot: FirebaseFirestore.DocumentSnapshot) {
 async function requireGmEncounter(db: Db, read: Read, id: string, uid: string, tx?: FirebaseFirestore.Transaction) {
   const snapshot = await read(db.collection("encounters").doc(id));
   if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
-  await assertPrivateTableAccess(db, tx, snapshot.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), true);
+  await assertTableAccess(db, tx, snapshot.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), true);
   const encounter = mapStoredEncounter(id, snapshot.data()!);
   if (encounter.adminId !== uid)
     throw new HttpError(403, "A preparação é restrita ao GM deste encontro.");

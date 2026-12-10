@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -151,7 +151,7 @@ export async function GET(request: Request, { params }: Context) {
     const db = getAdminDb();
     const assessment = await db.runTransaction(async (tx) => {
       const snapshot = await tx.get(db.collection("encounters").doc(encounterId));
-      await assertPrivateTableAccess(db, tx, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, tx, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = readEncounter(snapshot);
       const actor = liveParticipant(current, actorId);
       const isGm = isEncounterReferee(current, user.uid, user.isAdministrator);
@@ -193,7 +193,7 @@ export async function POST(request: Request, { params }: Context) {
     const dice: number[] = [];
     const assessment = await db.runTransaction(async (tx) => {
       const snapshot = await tx.get(encounterRef);
-      await assertPrivateTableAccess(db, tx, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, tx, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = readEncounter(snapshot);
       if (!isEncounterReferee(current, user.uid, user.isAdministrator)) {
         throw new EncounterRouteHttpError(

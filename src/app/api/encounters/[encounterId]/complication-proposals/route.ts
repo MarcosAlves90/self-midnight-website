@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
@@ -91,7 +91,7 @@ export async function GET(request: Request, { params }: Params) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const table = await db.collection("encounters").doc(encounterId).get();
-    await assertPrivateTableAccess(db, undefined, table.data(), user, () => new ComplicationProposalError(404, "Encontro não encontrado."));
+    await assertTableAccess(db, undefined, table.data(), user, () => new ComplicationProposalError(404, "Encontro não encontrado."));
     const encounter = readEncounter(table);
     assertProposalAccess(encounter, user.uid, false, user.isAdministrator);
     const canReview = isEncounterReferee(encounter, user.uid, user.isAdministrator);
@@ -150,7 +150,7 @@ export async function POST(request: Request, { params }: Params) {
     const proposal = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       const table = await transaction.get(encounterRef);
-      await assertPrivateTableAccess(db, transaction, table.data(), user, () => new ComplicationProposalError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, transaction, table.data(), user, () => new ComplicationProposalError(404, "Encontro não encontrado."));
       const encounter = readEncounter(table);
       assertProposalAccess(encounter, user.uid, input.action === "review", user.isAdministrator);
       assertEncounterMutationAllowed(encounter.state);

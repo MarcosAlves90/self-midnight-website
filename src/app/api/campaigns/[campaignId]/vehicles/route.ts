@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "@/app/api/encounters/private-table-access";
+import { assertTableAccess } from "@/app/api/encounters/private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -499,7 +499,7 @@ export async function POST(request: Request, context: RouteContext) {
               const encounterSnapshot = await transaction.get(encounterRef);
               if (!encounterSnapshot.exists)
                 throw new Error("Encontro não encontrado.");
-              await assertPrivateTableAccess(db, transaction, encounterSnapshot.data(), actor, () => new Error("Encontro não encontrado."), true);
+              await assertTableAccess(db, transaction, encounterSnapshot.data(), actor, () => new Error("Encontro não encontrado."), true);
               const encounter = mapStoredEncounter(
                 encounterSnapshot.id,
                 encounterSnapshot.data()!,

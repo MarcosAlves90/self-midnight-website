@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { hasLinkedOffensiveModifier } from "@/modules/powers/domain/linked-offensive-profile";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -364,7 +364,7 @@ export async function GET(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const table = await db.collection("encounters").doc(encounterId).get();
-    await assertPrivateTableAccess(db, undefined, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
+    await assertTableAccess(db, undefined, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
     const encounter = requireEncounter(encounterId, table, uid);
     const reactingParticipantId = new URL(request.url).searchParams.get(
       "reactingParticipantId",
@@ -532,7 +532,7 @@ export async function POST(request: Request, { params }: Context) {
     const result = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, uid, transaction);
       const table = await transaction.get(ref);
-      await assertPrivateTableAccess(db, transaction, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
+      await assertTableAccess(db, transaction, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
       const encounter = requireEncounter(encounterId, table, uid);
       assertEncounterMutationAllowed(encounter.state);
       let state = encounter.state;

@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -61,7 +61,7 @@ export async function POST(
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
         throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
-      await assertPrivateTableAccess(db, transaction, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const isReferee = isEncounterReferee(current, user.uid, user.isAdministrator);

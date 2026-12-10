@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
 import { settleHostedImmortality } from "../../hosted-immortality";
@@ -77,7 +77,7 @@ export async function GET(request: Request, { params }: Context) {
     const reference = refs(db, encounterId);
     const snapshot = await reference.encounter.get();
     if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
-    await assertPrivateTableAccess(db, undefined, snapshot.data(), actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+    await assertTableAccess(db, undefined, snapshot.data(), actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
     const encounter = mapStoredEncounter(encounterId, snapshot.data()!);
     if (!isEncounterReferee(encounter, actor.uid, actor.isAdministrator)) throw new EncounterRouteHttpError(403, "Somente o mestre pode consultar os perigos.");
     const [prep, ledger] = await Promise.all([reference.prep.get(), reference.ledger.get()]);
@@ -130,7 +130,7 @@ export async function POST(request: Request, { params }: Context) {
     const response = await db.runTransaction(async (tx) => {
       const encounterSnapshot = await tx.get(reference.encounter);
       if (!encounterSnapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
-      await assertPrivateTableAccess(db, tx, encounterSnapshot.data(), actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, tx, encounterSnapshot.data(), actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(encounterId, encounterSnapshot.data()!);
       assertAdministrator(current, actor.uid, "executar um perigo ambiental", actor.isAdministrator);
       if (current.state.standaloneAdventure?.paused)

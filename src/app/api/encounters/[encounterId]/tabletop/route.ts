@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
 import { isTabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { NextResponse } from "next/server";
@@ -42,7 +42,7 @@ export async function GET(request: Request, { params }: Context) {
       const offers = await db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(ref);
         if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
-        await assertPrivateTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
+        await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
         const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
         if (!document.tabletop || document.status !== "active")
           throw new TabletopError(409, "A mesa não está disponível.");
@@ -88,7 +88,7 @@ export async function GET(request: Request, { params }: Context) {
     }
     const snapshot = await ref.get();
     if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
-    await assertPrivateTableAccess(db, undefined, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
+    await assertTableAccess(db, undefined, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
     const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
     const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
     if (!document.tabletop || document.status !== "active")
@@ -142,7 +142,7 @@ export async function POST(request: Request, { params }: Context) {
     if (command.type === "invite") {
       const initial = await ref.get();
       if (!initial.exists) throw new TabletopError(404, "Mesa não encontrada.");
-      await assertPrivateTableAccess(db, undefined, initial.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
+      await assertTableAccess(db, undefined, initial.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       assertTabletopCommand(mapStoredEncounter(initial.id, initial.data()!), actor.uid, command, actor.isAdministrator);
       try {
         const guest = await getAdminAuth().getUserByEmail(command.email);
@@ -157,7 +157,7 @@ export async function POST(request: Request, { params }: Context) {
       await assertAccountNotUnderErasure(db, actor.uid, transaction);
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
-      await assertPrivateTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
+      await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
       assertTabletopCommand(current, actor.uid, command, actor.isAdministrator);
       const adventure = current.state.standaloneAdventure;

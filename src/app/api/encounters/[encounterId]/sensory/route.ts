@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt } from "node:crypto";
@@ -63,7 +63,7 @@ export async function GET(request: Request, { params }: Route) {
       const options = await db.runTransaction(async (tx) => {
         const encounter = await tx.get(db.collection("encounters").doc(encounterId));
         if (!encounter.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
-        await assertPrivateTableAccess(db, tx, encounter.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+        await assertTableAccess(db, tx, encounter.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
         const current = mapStoredEncounter(encounter.id, encounter.data() ?? {});
         assertAdministrator(current, user.uid, "consultar as opções sensoriais", user.isAdministrator);
         const link = sheetLink(current, actorId);
@@ -84,7 +84,7 @@ export async function GET(request: Request, { params }: Route) {
     const views = await db.runTransaction(async (tx) => {
       const snap = await tx.get(db.collection("encounters").doc(encounterId));
       if (!snap.exists) return [];
-      await assertPrivateTableAccess(db, tx, snap.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, tx, snap.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       if (!isEncounterReferee(current, user.uid, user.isAdministrator) && !current.participantUserIds.includes(user.uid)) return [];
       const selected = [...new Set(versions)].filter((version) => version <= current.version);
@@ -117,7 +117,7 @@ export async function POST(request: Request, { params }: Route) {
     const action = await db.runTransaction(async (tx) => {
       const snap = await tx.get(encounter);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
-      await assertPrivateTableAccess(db, tx, snap.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, tx, snap.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       assertAdministrator(current, user.uid, "registrar ações sensoriais", user.isAdministrator);
       if (current.state.standaloneAdventure?.paused)

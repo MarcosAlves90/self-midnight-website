@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -145,7 +145,7 @@ async function readEncounter(
 ) {
   const doc = await tx.get(ref);
   if (!doc.exists) return notFound();
-  await assertPrivateTableAccess(db, tx, doc.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
+  await assertTableAccess(db, tx, doc.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
   return mapStoredEncounter(doc.id, doc.data() ?? {});
 }
 

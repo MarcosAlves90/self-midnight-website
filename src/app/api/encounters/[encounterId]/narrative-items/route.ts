@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { Transaction, DocumentSnapshot } from "firebase-admin/firestore";
@@ -43,7 +43,7 @@ async function tableContext(transaction: Transaction, encounterId: string, actor
   const reference = db.collection("encounters").doc(encounterId);
   const snapshot = await transaction.get(reference);
   if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Mesa não encontrada.");
-  await assertPrivateTableAccess(db, transaction, snapshot.data(), actor, () => new EncounterRouteHttpError(404, "Mesa não encontrada."));
+  await assertTableAccess(db, transaction, snapshot.data(), actor, () => new EncounterRouteHttpError(404, "Mesa não encontrada."));
   const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
   if (!document.tabletop || document.status !== "active")
     throw new EncounterRouteHttpError(409, "A mesa não está disponível.");

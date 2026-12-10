@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
@@ -62,7 +62,7 @@ export async function POST(
     const duplicate = await db.runTransaction(async (transaction): Promise<EncounterDocument> => {
       const sourceSnapshot = await transaction.get(sourceReference);
       if (!sourceSnapshot.exists) throw new CloneTableError(404, "Mesa não encontrada.");
-      await assertPrivateTableAccess(db, transaction, sourceSnapshot.data(), user, () => new CloneTableError(404, "Mesa não encontrada."));
+      await assertTableAccess(db, transaction, sourceSnapshot.data(), user, () => new CloneTableError(404, "Mesa não encontrada."));
       const source = mapStoredEncounter(sourceSnapshot.id, sourceSnapshot.data() as Record<string, unknown>);
       if (source.tabletop !== true) throw new CloneTableError(404, "Mesa não encontrada.");
       if (!canManageEncounter(source, user.uid, user.isAdministrator))

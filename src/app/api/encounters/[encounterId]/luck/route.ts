@@ -1,4 +1,4 @@
-import { assertPrivateTableAccess } from "../../private-table-access";
+import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -99,7 +99,7 @@ async function readEncounter(
 ) {
   const snapshot = await read(db.collection("encounters").doc(id));
   if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
-  await assertPrivateTableAccess(db, tx, snapshot.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), snapshot.data()?.adminId === uid);
+  await assertTableAccess(db, tx, snapshot.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), snapshot.data()?.adminId === uid);
   const encounter = mapStoredEncounter(id, snapshot.data()!);
   if (encounter.adminId !== uid && !encounter.participantUserIds.includes(uid))
     throw new HttpError(403, "Sem acesso ao encontro.");

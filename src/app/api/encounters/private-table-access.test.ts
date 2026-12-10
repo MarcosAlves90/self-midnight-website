@@ -8,7 +8,7 @@ vi.mock("@/services/repository/tabletop-roster", () => ({
   TabletopError: class TabletopError extends Error {},
 }));
 
-import { assertPrivateTableAccess, readPrivateTableAccess } from "./private-table-access";
+import { assertTableAccess, readPrivateTableAccess } from "./private-table-access";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 
 const db = {} as FirebaseFirestore.Firestore;
@@ -31,6 +31,14 @@ describe("private tabletop operation guard", () => {
     expect(eligibility).not.toHaveBeenCalled();
   });
 
+  it("requires a membership row on a shared table unless the requester is an admin", async () => {
+    const table = { tabletop: true, participantUserIds: ["player"] };
+    const denied = () => new Error("unavailable");
+    await expect(assertTableAccess(db, transaction, table, { uid: "outsider", isAdministrator: false }, denied)).rejects.toThrow("unavailable");
+    await expect(assertTableAccess(db, transaction, table, { uid: "player", isAdministrator: false }, denied)).resolves.toBeUndefined();
+    await expect(assertTableAccess(db, transaction, table, { uid: "other-admin", isAdministrator: true }, denied)).resolves.toBeUndefined();
+    expect(eligibility).not.toHaveBeenCalled();
+  });
   it("uses the current account role, ignoring a stale administrator membership", async () => {
     eligibility.mockResolvedValueOnce({ administrator: true });
     expect(await readPrivateTableAccess(db, transaction, hidden, "visitor")).toBe("unavailable");
@@ -44,9 +52,9 @@ describe("private tabletop operation guard", () => {
   it("rejects stale elevated request roles even when current membership still allows player access", async () => {
     const denied = () => new Error("unavailable");
     eligibility.mockResolvedValueOnce({ administrator: false });
-    await expect(assertPrivateTableAccess(db, transaction, hidden, { uid: "player", isAdministrator: true }, denied)).rejects.toThrow("unavailable");
+    await expect(assertTableAccess(db, transaction, hidden, { uid: "player", isAdministrator: true }, denied)).rejects.toThrow("unavailable");
     eligibility.mockResolvedValueOnce({ administrator: false });
-    await expect(assertPrivateTableAccess(db, transaction, hidden, { uid: "player", isAdministrator: false }, denied)).resolves.toBeUndefined();
+    await expect(assertTableAccess(db, transaction, hidden, { uid: "player", isAdministrator: false }, denied)).resolves.toBeUndefined();
   });
 
   it("does not admit an ineligible account or turn infrastructure failure into an allow", async () => {
