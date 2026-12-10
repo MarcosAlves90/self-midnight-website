@@ -118,8 +118,6 @@ export function TabletopSceneControls({
   const [offerChoice, setOfferChoice] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
-  const [objectName, setObjectName] = useState("");
-  const [objectMaterial, setObjectMaterial] = useState<Extract<TabletopCommand, { type: "add-object" }>["material"]>("wood");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -162,11 +160,11 @@ export function TabletopSceneControls({
   };
 
   return (
-    <section className="space-y-4 rounded-lg border bg-card p-3 sm:p-4" aria-label="Fichas e objetos da cena">
+    <section className="space-y-4 rounded-lg border bg-card p-3 sm:p-4" aria-label="Fichas e veículos da cena">
       <div>
-        <h3 className="text-sm font-semibold">Fichas e objetos da cena</h3>
+        <h3 className="text-sm font-semibold">Fichas e veículos da cena</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {host ? "Adicione objetos ou veículos à cena e coloque fichas no combate." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
+          {host ? "Consulte fichas e prepare veículos vinculados a elas. Crie objetos em Peças da mesa." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
         </p>
       </div>
       {host && canInvite && (
@@ -254,32 +252,6 @@ export function TabletopSceneControls({
             </>
           )}
         </div>
-      )}
-      {host && (
-        <details className="rounded-md border p-3">
-          <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Adicionar objeto à cena</summary>
-          <form className="space-y-2" onSubmit={async (event) => {
-            event.preventDefault();
-            if (busy || !objectName.trim()) return;
-            if (await submit({ type: "add-object", label: objectName, material: objectMaterial },
-              "Objeto adicionado em Peças fora do mapa.")) setObjectName("");
-          }}>
-            <Label htmlFor="tabletop-object-name">Nome do objeto</Label>
-            <Input id="tabletop-object-name" maxLength={80} required placeholder="Ex.: Caixote" value={objectName}
-              onChange={(event) => setObjectName(event.target.value)} />
-            <Label htmlFor="tabletop-object-material">Material</Label>
-            <NativeSelect id="tabletop-object-material" className="min-h-11" value={objectMaterial}
-              onChange={(event) => setObjectMaterial(event.target.value as typeof objectMaterial)}>
-              <option value="wood">Madeira</option>
-              <option value="stone">Pedra</option>
-              <option value="glass">Vidro</option>
-              <option value="steel">Aço</option>
-              <option value="rope">Corda</option>
-              <option value="reinforced-concrete">Concreto armado</option>
-            </NativeSelect>
-            <Button type="submit" variant="outline" className="min-h-11" disabled={busy || !objectName.trim()}>Adicionar objeto</Button>
-          </form>
-        </details>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}

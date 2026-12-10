@@ -3,7 +3,7 @@ import { applyEncounterEvent } from "@/modules/encounter-state";
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 import { sceneObjectParticipantId } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { createEncounterDocument, duplicateEncounterDocument } from "./encounter-repo";
-import { assertTabletopCommand, parseTabletopCommand } from "./tabletop-roster";
+import { assertTabletopCommand, parseTabletopCommand, removeTabletopPiece } from "./tabletop-roster";
 import { applyTabletopSceneAssetCommand } from "./tabletop-scene-assets";
 
 const table = () => createEncounterDocument({ title: "Mesa", tabletop: true, participants: [] }, "table-a", "gm");
@@ -29,6 +29,25 @@ describe("table-local assets", () => {
     expect(() => applyTabletopSceneAssetCommand(placed, {
       type: "place-scene-asset", assetId: "chest", expectedVersion: 3, position: { x: 10, y: 10 },
     }, "another")).toThrow("não está mais disponível");
+  });
+  it("returns a parked object to its reusable library without replacing its session record", () => {
+    const stored = applyTabletopSceneAssetCommand(table(), {
+      type: "create-scene-asset", draft: { kind: "object", label: "Coluna", material: "stone" }, expectedVersion: 1,
+    }, "column");
+    const placed = applyTabletopSceneAssetCommand(stored, {
+      type: "place-scene-asset", assetId: "column", expectedVersion: 2, position,
+    }, "ignore");
+    const participantId = sceneObjectParticipantId("column");
+    const parked = removeTabletopPiece(placed, { type: "remove-piece", participantId, expectedVersion: 3 });
+    expect(parked.state.participants[participantId]?.position).toBeUndefined();
+    expect(parked.state.tabletopAssets?.library).toEqual(stored.state.tabletopAssets?.library);
+    const nextPosition = { x: 10, y: 5 };
+    const restored = applyTabletopSceneAssetCommand(parked, {
+      type: "place-scene-asset", assetId: "column", expectedVersion: 4, position: nextPosition,
+    }, "unused");
+    expect(Object.keys(restored.state.participants)).toEqual([participantId]);
+    expect(restored.state.participants[participantId]?.position).toEqual(nextPosition);
+    expect(restored.session).toBe(placed.session);
   });
   it("does not register a mount or annotation for combat or stack markers in the same cell", () => {
     const stored = applyTabletopSceneAssetCommand(table(), {
