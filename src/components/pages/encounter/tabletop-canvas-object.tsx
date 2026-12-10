@@ -11,6 +11,7 @@ export type CanvasMoveAdapter = {
   position: CanvasObjectPosition;
   step: number;
   version: number;
+  restoreFocus?: () => void;
   commit: (position: CanvasObjectPosition, version: number) => Promise<void>;
 };
 export type CanvasObjectActions = {
@@ -139,6 +140,9 @@ export function CanvasObjectMoveDialog({ name, move, currentVersion, close }: {
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto" showCloseButton={!busy}
+      onCloseAutoFocus={(event) => {
+        if (move.restoreFocus) { event.preventDefault(); move.restoreFocus(); }
+      }}
       onKeyDown={(event) => event.stopPropagation()}>
       <DialogTitle>Mover {name}</DialogTitle>
       <DialogDescription>Escolha a direção. A posição só muda ao confirmar.</DialogDescription>
@@ -159,6 +163,17 @@ export function CanvasObjectMoveDialog({ name, move, currentVersion, close }: {
       </DialogFooter>
     </DialogContent>
   </Dialog>;
+}
+
+/** A captured pointer still reports its original button; use the actual release hit. */
+export function isCanvasObjectDropSurface(viewport: HTMLElement, hit: Element | null | undefined): boolean {
+  if (!hit || !viewport.contains(hit)) return false;
+  if (hit === viewport) return true;
+  // These are deliberate board surfaces, unlike their accompanying menu and resize buttons.
+  if (hit.closest('[data-encounter-token="true"], [data-scene-marker-surface], [data-map-art-image-surface]')) return true;
+  if (hit.closest('[data-map-control="true"], button, input, select, textarea, a, summary, [role="menu"], [role="dialog"]'))
+    return false;
+  return !!hit.closest('[data-map-grid="true"]');
 }
 
 export type CanvasMountedEntry = {

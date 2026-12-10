@@ -155,6 +155,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   const [loadedText, setLoadedText] = useState("");
   const [removalVersion, setRemovalVersion] = useState<number>();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
+  const markerSurface = useRef<HTMLButtonElement>(null);
   const confirmRemove = removalVersion !== undefined;
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
@@ -174,7 +175,11 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     icon: Icon, onSelect: openDetails,
   }], {
     busy,
-    move: move ? () => setMoveRequest({ position: marker.position, step: 5, version, commit: move }) : undefined,
+    move: move ? () => {
+      const viewport = markerSurface.current?.closest<HTMLElement>("[data-map-viewport]");
+      setMoveRequest({ position: marker.position, step: 5, version, commit: move,
+        restoreFocus: () => (markerSurface.current?.isConnected ? markerSurface.current : viewport)?.focus({ preventScroll: true }) });
+    } : undefined,
     remove: remove ? () => {
       setValue(note?.text ?? "");
       setLoadedText(note?.text ?? "");
@@ -193,7 +198,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     <CanvasObjectMenu title={label} actions={actions}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
     <DialogTrigger asChild>
-      <Button type="button" data-map-control="true" variant="outline" aria-label={label}
+      <Button ref={markerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label}
         aria-pressed={select ? Boolean(selected) : undefined}
         onPointerDown={onPointerDown}
         onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}

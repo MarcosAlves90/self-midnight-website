@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -106,4 +106,27 @@ it("switches from a native token context to art and back without leaving a secon
   fireEvent.contextMenu(image);
   expect(screen.getByRole("button", { name: "Opções da imagem" })).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+});
+
+
+it("accepts actual grid and piece surfaces but rejects in-viewport controls and nested piece menu triggers", () => {
+  const viewport = document.createElement("div");
+  viewport.innerHTML = `
+    <button data-map-control="true"><span id="camera-icon"></span></button>
+    <div data-map-art-image-surface><span id="art-body"></span></div>
+    <div data-map-grid="true">
+      <div id="ground"></div>
+      <button data-encounter-token="true"><span id="token-body"></span></button>
+      <div data-map-control="true" data-scene-marker-id="note">
+        <button data-scene-marker-surface><span id="marker-body"></span></button>
+        <button id="marker-menu"></button>
+      </div>
+      <div data-map-control="true"><button id="resize"></button></div>
+    </div>
+  `;
+  for (const name of ["ground", "token-body", "marker-body", "art-body"])
+    expect(isCanvasObjectDropSurface(viewport, viewport.querySelector("#" + name))).toBe(true);
+  for (const name of ["camera-icon", "marker-menu", "resize", "missing"])
+    expect(isCanvasObjectDropSurface(viewport, viewport.querySelector("#" + name))).toBe(false);
+  expect(isCanvasObjectDropSurface(viewport, document.createElement("div"))).toBe(false);
 });

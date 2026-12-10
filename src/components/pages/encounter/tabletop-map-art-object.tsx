@@ -210,7 +210,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     busy,
     move: () => {
       const anchor = target;
+      const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
       setMoveRequest({ position: frame, step: 1, version: anchor.revision,
+        restoreFocus: () => (trigger.current?.isConnected ? trigger.current : viewport)?.focus({ preventScroll: true }),
         commit: async (position) => {
           await requestMapArt(tableId, { type: "place-object", target: anchor, placement: { ...position, width: frame.width } });
         },
@@ -259,7 +261,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         menu.onOpenChange(open);
       }}>
         <DropdownMenuTrigger asChild>
-          <Button ref={trigger} size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
+          <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
             className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}
             aria-label={"Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
             onPointerDown={(event) => event.stopPropagation()}>

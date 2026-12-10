@@ -1,6 +1,6 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
@@ -667,6 +667,7 @@ export function EncounterSpatialPosition({
   useEffect(() => setMoveCanvasPiece(undefined), [encounter.id]);
   const [canvasPicker, setCanvasPicker] = useState<{ tableId: string; entries: CanvasListedEntry[] }>();
   const pickerFocus = useRef<HTMLElement | null>(null);
+  const pickerTarget = useRef<Pick<CanvasListedEntry, "kind" | "id"> | null>(null);
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
   const trayReturnRef = useRef<HTMLButtonElement>(null);
@@ -918,6 +919,7 @@ export function EncounterSpatialPosition({
   function openCanvasPicker(trigger: HTMLElement) {
     if (!canSelectMapArt || artPointerOwnership.hasOwner() || tokenDragRef.current || !viewportRef.current) return;
     pickerFocus.current = trigger;
+    pickerTarget.current = null;
     setCanvasPicker({ tableId: encounter.id, entries: canvasInventory(canvasMountedEntries(viewportRef.current)) });
   }
 
@@ -928,7 +930,6 @@ export function EncounterSpatialPosition({
     const mountedEntries = canvasMountedEntries(viewport);
     const current = canvasInventory(mountedEntries).find(matches);
     if (!current) return false;
-    const mounted = mountedEntries.find(matches);
     if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
     else setSelectedArt({ table: encounter.id, key: current.kind + ":" + current.id });
     if (current.location) {
@@ -944,11 +945,19 @@ export function EncounterSpatialPosition({
         }));
       }
     }
-    pickerFocus.current = current.kind === "participant" || current.kind === "remote-vehicle" ? mounted?.element ?? null :
-      mounted?.element.querySelector<HTMLElement>('button[aria-label^="Opções da"], button[aria-label^="Ações de"]') ?? null;
+    pickerTarget.current = { kind: current.kind, id: current.id };
     setCanvasPicker(undefined);
     if (settingsDock?.open) settingsDock.close();
     return true;
+  }
+
+  function focusCanvasEntry(entry: Pick<CanvasListedEntry, "kind" | "id">, fallback?: HTMLElement | null) {
+    const viewport = viewportRef.current;
+    if (viewport?.dataset.mapTable !== encounter.id) return;
+    const mounted = viewport && canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
+    const target = mounted && (entry.kind === "participant" || entry.kind === "remote-vehicle" ? mounted.element :
+      mounted.element.querySelector<HTMLElement>("[data-card-actions-trigger], [data-map-art-options], [data-scene-marker-surface]"));
+    (target ?? (fallback?.isConnected ? fallback : viewport))?.focus({ preventScroll: true });
   }
 
   const isMapInteractionTarget = (target: EventTarget | null): boolean => {
@@ -1206,7 +1215,7 @@ export function EncounterSpatialPosition({
       const cell = getPointerCell(event.clientX, event.clientY);
       // Clicking a piece selects it. Only commit an actual drop on the map,
       // not a release over the piece tray, another control, or outside the board.
-      if (!viewport?.contains(hit ?? null) || !cell ||
+      if (!viewport || !isCanvasObjectDropSurface(viewport, hit) || !cell ||
           Math.hypot(event.clientX - tokenDrag.startX, event.clientY - tokenDrag.startY) < 4) return;
       const nextX = cell.column * MAP_CELL_FEET;
       const nextY = cell.row * MAP_CELL_FEET;
@@ -1739,6 +1748,7 @@ export function EncounterSpatialPosition({
           if (!participant.position) return;
           setMoveCanvasPiece({ table: encounter.id, name: participant.label, adapter: {
             position: participant.position, step: MAP_CELL_FEET, version: encounter.version,
+            restoreFocus: () => focusCanvasEntry({ kind: "participant", id: participant.id }),
             commit: async (position, expectedVersion) => {
               if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
               const updated = await onConfirmCanvasPosition({ type: "set-position", participantId: participant.id, position, expectedVersion });
@@ -1808,8 +1818,11 @@ export function EncounterSpatialPosition({
     >
       {canSelectMapArt && canvasPicker?.tableId === encounter.id && <CanvasObjectPicker entries={canvasPicker.entries}
         close={() => setCanvasPicker(undefined)} choose={chooseCanvasObject} restoreFocus={() => {
+          const target = pickerTarget.current;
           const anchor = pickerFocus.current;
-          (anchor?.isConnected ? anchor : viewportRef.current)?.focus({ preventScroll: true });
+          pickerTarget.current = null;
+          if (target) focusCanvasEntry(target);
+          else (anchor?.isConnected ? anchor : viewportRef.current)?.focus({ preventScroll: true });
         }} />}
       {isAdministrator && moveCanvasPiece?.table === encounter.id && <CanvasObjectMoveDialog name={moveCanvasPiece.name}
         move={moveCanvasPiece.adapter} currentVersion={encounter.version} close={() => setMoveCanvasPiece(undefined)} />}
@@ -1852,6 +1865,7 @@ export function EncounterSpatialPosition({
         aria-label="Área interativa do mapa"
         aria-describedby="encounter-map-keyboard"
         data-map-viewport="true"
+        data-map-table={encounter.id}
         tabIndex={0}
         onKeyDown={handleMapKeyDown}
         onPointerDown={handlePointerDown}
@@ -2013,6 +2027,7 @@ export function EncounterSpatialPosition({
             const moveRemote = isAdministrator && !isApplying && onConfirmCanvasPosition ? () => {
               setMoveCanvasPiece({ table: encounter.id, name: participant.vehicleLabel ?? participant.label, adapter: {
                 position: vehiclePosition, step: MAP_CELL_FEET, version: encounter.version,
+                restoreFocus: () => focusCanvasEntry({ kind: "remote-vehicle", id: participant.id }),
                 commit: async (position, expectedVersion) => {
                   if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
                   const updated = await onConfirmCanvasPosition({ type: "set-vehicle-position",
