@@ -1309,7 +1309,7 @@ export function EncounterTurnSidebar({
         </span>
         <Button
           type="button"
-          variant="outline"
+          variant={rail ? "ghost" : "outline"}
           className={control}
           data-turn-control="true"
           title="Ordem de iniciativa"
@@ -1324,7 +1324,7 @@ export function EncounterTurnSidebar({
         </Button>
         <Button
           type="button"
-          variant="outline"
+          variant={rail ? "ghost" : "outline"}
           className={control}
           data-turn-control="true"
           title="Ações do turno"

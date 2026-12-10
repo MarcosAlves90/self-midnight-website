@@ -1,7 +1,7 @@
 .workspace {
   container-type: inline-size;
   --tabletop-gutter: 0.75rem;
-  --play-width: 3rem;
+  --play-width: 7.25rem;
   --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
@@ -30,10 +30,8 @@
   min-width: 0;
 }
 
-.playStatus,
-.controlGroup,
-.turnControls > aside,
-.turnControls > button:not([data-primary-turn-control]),
+.playRail,
+.topbar .controlGroup,
 .dockError {
   pointer-events: auto;
   border: 1px solid var(--border);
@@ -50,6 +48,11 @@
   gap: 0.25rem;
   inline-size: 100%;
   padding: 0.375rem;
+}
+
+.playStatus [data-play-active-turn] {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .playTitle {
@@ -112,26 +115,25 @@
   position: absolute;
   z-index: 1;
   inset: var(--tabletop-gutter) auto auto var(--tabletop-gutter);
-  inline-size: min(15rem, calc(100cqi - 8.5rem));
+  inline-size: min(var(--play-width), calc(100cqi - 8.5rem));
   max-block-size: calc(100% - var(--tabletop-gutter) - var(--tabletop-bottom));
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
 }
 
 .playRail[data-collapsed="true"] {
-  inline-size: min(11rem, calc(100cqi - 8.5rem));
+  inline-size: min(var(--play-width), 10rem, calc(100cqi - 8.5rem));
 }
 
 .playRailControls {
   display: grid;
   align-content: start;
   min-block-size: 0;
-  inline-size: var(--play-width);
+  inline-size: 100%;
   overflow: auto;
   scrollbar-width: none;
   pointer-events: auto;
-  gap: 0.25rem;
+  padding-block-end: 0.25rem;
 }
 
 .playRailControls[hidden] {
@@ -150,8 +152,20 @@
   text-overflow: ellipsis;
 }
 
-.playRail .controlGroup {
-  width: 100%;
+.playRailControls > :is(.roomControls, .turnControls, .extras) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0.25rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.playRail .dockError {
+  margin-inline: 0.375rem;
+  box-shadow: none;
+}
+
+.playRail :focus-visible {
+  outline-offset: -2px;
 }
 
 .playRail [data-play-compact] {
@@ -190,17 +204,104 @@
 .playPanelDock {
   position: absolute;
   z-index: 2;
-  inset: calc(100% + 0.5rem) auto auto calc(var(--play-width) + 0.5rem);
+  inset: 0 auto auto calc(100% + 0.5rem);
   inline-size: min(25rem, calc(100cqi - var(--play-width) - 2rem));
   pointer-events: none;
 }
 
 .toolRail {
   position: absolute;
-  inset: 7.875rem var(--tabletop-gutter) auto auto;
+  inset: 6.75rem 0 auto auto;
+  pointer-events: none;
+}
+
+.toolSurface {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  inline-size: 4.875rem;
+  gap: 0.875rem;
+  padding: 2.5rem 0.5rem;
+}
+
+.toolProfile {
+  position: absolute;
+  z-index: -1;
+  inset: -0.875rem 0;
+  inline-size: 100%;
+  block-size: calc(100% + 1.75rem);
+  color: var(--card);
+  pointer-events: none;
+}
+
+.toolSurface .toolButton {
+  --tool-accent: #e8f42b;
+  pointer-events: auto;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  block-size: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.125rem;
+  color: var(--card-foreground);
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+.toolSurface .toolButton[data-art-tool="pointer"] {
+  --tool-accent: #ff671f;
+}
+
+.toolSurface .toolButton[data-art-tool="draw"] {
+  --tool-accent: #23dfa0;
+}
+
+.toolIcon {
+  position: relative;
   display: grid;
-  justify-items: end;
-  gap: 0.25rem;
+  place-items: center;
+  inline-size: 2.625rem;
+  block-size: 2.625rem;
+  border-radius: 50%;
+  border: 4px solid color-mix(in srgb, var(--card-foreground) 28%, var(--card));
+}
+
+.toolIcon::before {
+  position: absolute;
+  content: "";
+  inset: -4px;
+  border-radius: inherit;
+  background: conic-gradient(from 0deg, var(--tool-accent) 0deg 180deg, transparent 180deg 360deg);
+  opacity: var(--tool-ring-opacity, 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  pointer-events: none;
+}
+
+.toolSurface .toolButton:hover {
+  background: transparent;
+}
+
+.toolSurface .toolButton:hover .toolIcon {
+  background: color-mix(in srgb, var(--card-foreground) 9%, var(--card));
+}
+
+.toolSurface:not(:has(.toolButton[aria-expanded="true"])) .toolButton:is([aria-pressed="true"], [data-art-editing="true"]),
+.toolSurface .toolButton[aria-expanded="true"] {
+  --tool-ring-opacity: 1;
+  font-weight: 700;
+}
+
+.toolSurface:not(:has(.toolButton[aria-expanded="true"])) .toolButton:is([aria-pressed="true"], [data-art-editing="true"]) .toolIcon,
+.toolSurface .toolButton[aria-expanded="true"] .toolIcon {
+  background: color-mix(in srgb, var(--card-foreground) 14%, var(--card));
+}
+
+.toolSurface .toolButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .panelDock[data-position="camera"] {
@@ -231,6 +332,7 @@
 }
 
 .piecesDock {
+  container: tabletop-pieces / inline-size;
   inset: auto 14rem var(--tabletop-bottom) 4.625rem;
   max-width: 36rem;
   margin-inline: auto;
@@ -249,9 +351,6 @@
   min-width: 0;
 }
 
-.turnControls > aside {
-  padding: 0.125rem;
-}
 
 .dockError {
   min-width: 0;
@@ -267,17 +366,41 @@
   }
 
   .piecesDock {
-    inset-inline-start: 14rem;
+    inset-inline-start: 15rem;
   }
 }
 
 @media (min-width: 1024px) and (min-height: 545px) {
   .workspace {
-    --play-width: 10rem;
+    --play-width: 13.5rem;
   }
 }
 
 @media (max-width: 1023px), (max-height: 544px) {
+  /* Reserve only the phase row for the toggle. The active actor and response
+     cue get the whole sidebar width, including on a collapsed touch layout. */
+  .playStatus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .playStatus [data-play-phase] {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding-inline-end: 2.75rem;
+  }
+
+
+  .playToggle {
+    position: absolute;
+    inset-block-start: 0.375rem;
+    inset-inline-end: 0.375rem;
+    inline-size: 2.75rem;
+  }
+
+  .playToggle span {
+    display: none;
+  }
   .activityCount {
     position: absolute;
     inset-block-start: 0.1rem;
@@ -307,19 +430,35 @@
   }
 }
 
+@container (width < 62rem) {
+  /* Reserve the sidebar column in compact mode at tablet/landscape widths too.
+     The expanded tray temporarily takes priority over the rails. */
+  .workspace:has(.playRail) .piecesDock:not([data-tray-mode="expanded"]) {
+    inset-inline-start: calc(var(--play-width) + 1.25rem);
+  }
+
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.playRail, .toolRail) {
+    visibility: hidden;
+  }
+}
+
 @container (max-width: 41rem) {
   .piecesDock {
     inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem);
-  }
-
-  .workspace:has(.playRail:not([data-collapsed])) .piecesDock:not([data-tray-mode="expanded"]) {
-    inset-inline-start: calc(var(--play-width) + 1.25rem);
   }
 
   .sceneNotice {
     inset-block-end: calc(var(--tabletop-bottom) + 7.5rem);
   }
 
+}
+
+@container tabletop-pieces (max-width: 19rem) {
+  /* The compact tray shares the width with the play sidebar; keep labels from
+     spilling into adjacent buttons on the narrowest phones. */
+  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Preserve a scroll route and a usable map on landscape phones and zoomed windows. */
@@ -331,24 +470,6 @@
   .workspace .canvas {
     flex: 1 0 16rem;
     min-height: 16rem;
-  }
-
-  /* Retain the status and toggle while the controls below them can scroll. */
-  .playRailControls {
-    gap: 0.125rem;
-  }
-
-  .playRail .controlGroup,
-  .turnControls > aside {
-    padding: 0;
-  }
-
-  .playRail .roomControls {
-    gap: 0;
-  }
-
-  .turnControls > aside > div {
-    gap: 0.125rem;
   }
 
   .sceneNotice {
@@ -365,16 +486,29 @@
   .piecesDock[data-tray-mode="expanded"] > [id="table-pieces-body"] {
     max-height: clamp(2.75rem, calc(100svh - 14.5rem), 35svh);
   }
-
-
 }
 
-
 @media (orientation: landscape) and (max-height: 544px) {
-  /* Leave the lower-right camera controls and the upper-right selection dock
-     a clear hit area even while the GM art tools are visible. */
+  /* The right edge still anchors the profile; a short room uses a single row
+     so both selection and camera controls stay clear of the tool targets. */
   .toolRail {
-    inset-block-start: 4.875rem;
-    inset-inline-end: calc(var(--tabletop-gutter) + 6.75rem);
+    inset-block-start: 7.75rem;
+  }
+
+  .toolSurface {
+    flex-direction: row;
+    inline-size: auto;
+    padding: 0.875rem 0.5rem 0.875rem 1.25rem;
+    gap: 0.375rem;
+  }
+
+  .toolProfile {
+    inset-block: 0;
+    block-size: 100%;
+  }
+
+  .toolIcon {
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
   }
 }
