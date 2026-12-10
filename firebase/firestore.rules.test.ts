@@ -485,4 +485,23 @@ firestoreRulesDescribe("Firestore security rules", () => {
     expect(grant.exists).toBe(true);
     expect(character.get("awardedPowerPoints")).toBe(5);
   });
+
+  it("keeps item offers, inventory and offer pointers behind the authorized table API", async () => {
+    const owner = testEnvironment!.authenticatedContext("player").firestore();
+    const other = testEnvironment!.authenticatedContext("other").firestore();
+    const admin = adminClient();
+    const paths = [
+      "encounters/table/narrativeOffers/offer",
+      "encounters/table/narrativeSceneItems/stock",
+      "encounterArchives/narrative-inventory/owners/player/sheets/hero/stacks/stack",
+      "encounterArchives/narrative-inventory/owners/player/offers/offer",
+    ];
+    for (const path of paths) await adminServer().doc(path).set({ quantity: 1 });
+    for (const client of [owner, other, admin]) {
+      for (const path of paths) {
+        await assertFails(getDoc(doc(client, path)));
+        await assertFails(setDoc(doc(client, path), { quantity: 2 }));
+      }
+    }
+  });
 });

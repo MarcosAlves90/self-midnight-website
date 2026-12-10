@@ -1,5 +1,6 @@
 "use client";
 
+import { TabletopNarrativeItems } from "./tabletop-narrative-items";
 import { EncounterLinkedOffense } from "./encounter-linked-offense";
 import { getActiveEncounterParticipantIdForUser } from "@/modules/encounter-state";
 import { EncounterFortuneActions } from "./encounter-fortune-actions";
@@ -999,6 +1000,9 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         onEndTabletopCombat={activeEncounter.tabletop && canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
         } : undefined}
+        tabletopInventory={activeEncounter.tabletop && !isLocalMode ? (
+          <TabletopNarrativeItems encounterId={activeEncounter.id} user={user} />
+        ) : undefined}
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
