@@ -31,6 +31,27 @@ describe("scene assets UI", () => {
     expect(pick).toHaveBeenCalledWith({ id: "asset:object:column", label: "Coluna" });
   });
 
+  it("only offers the saved object for placement again after it leaves the map", () => {
+    const pick = vi.fn();
+    const props = {
+      category: "objects" as const,
+      assets: { library: [{ id: "column", kind: "object", label: "Coluna", material: "stone" } as const], markers: [] },
+      actions: { pick, drag: vi.fn() },
+      create: vi.fn(),
+    };
+    const { rerender } = render(<SceneAssetTray {...props} piecePositioned={() => true} />);
+    const placed = screen.getByRole("button", { name: /Coluna/ }) as HTMLButtonElement;
+    expect(placed.disabled).toBe(true);
+    expect(placed.draggable).toBe(false);
+    rerender(<SceneAssetTray {...props} piecePositioned={() => false} />);
+    const parked = screen.getByRole("button", { name: "Coluna" }) as HTMLButtonElement;
+    expect(parked.disabled).toBe(false);
+    expect(parked.draggable).toBe(true);
+    fireEvent.click(parked);
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(pick).toHaveBeenCalledWith({ id: "asset:object:column", label: "Coluna" });
+  });
+
   it("keeps the note text in the dialog when a save fails, then lets the GM retry", async () => {
     const save = vi.fn().mockRejectedValueOnce(new Error("Sem conexão.")).mockResolvedValueOnce(undefined);
     const marker = { id: "note", kind: "note", color: "green", position: { x: 10, y: 5 }, text: "" } as const;
