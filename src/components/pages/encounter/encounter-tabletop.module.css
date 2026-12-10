@@ -35,7 +35,7 @@
   display: grid;
   justify-items: start;
   gap: 0.5rem;
-  width: min(32rem, calc(100% - 2 * var(--tabletop-gutter)));
+  width: min(32rem, calc(100% - var(--tabletop-gutter) - 4.25rem));
   pointer-events: none;
 }
 
