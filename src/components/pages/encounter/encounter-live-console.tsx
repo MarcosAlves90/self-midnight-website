@@ -1803,7 +1803,7 @@ export function EncounterLiveConsole({
               {!combatStarted && canPrepareCombat && (
                 <SheetTrigger asChild>
                   <Button type="button" data-primary-turn-control={isAdministrator || undefined}
-                    className={styles.dockButton} variant={isAdministrator ? "default" : "ghost"}
+                    className={styles.dockButton + " pointer-events-auto"} variant={isAdministrator ? "default" : "ghost"}
                     aria-label={isAdministrator ? "Preparar combate" : "Ver iniciativa"}
                     title={isAdministrator ? "Preparar combate · Mestre" : "Ver iniciativa"}>
                     <Flag aria-hidden="true" />
