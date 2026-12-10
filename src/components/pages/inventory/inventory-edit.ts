@@ -1,12 +1,12 @@
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { InventoryItemMutation } from "@/lib/inventory-item-write";
 
 export type InventorySheetSnapshot = {
   userId: string;
   id: string;
   version: number;
 };
-
-export type InventoryImage = Pick<CharacterAsset, "imageUrl" | "imageMediaId">;
+export type InventoryImage = { imageUrl?: string; managedUploadId?: string };
 
 export async function commitInventoryEdit<Receipt>({
   sheet,
@@ -19,40 +19,30 @@ export async function commitInventoryEdit<Receipt>({
   currentSheet: () => InventorySheetSnapshot | null;
   prepare: () => Promise<{
     assets: CharacterAsset[];
+    mutation?: InventoryItemMutation;
     uploadedMediaId?: string;
-    displacedMediaId?: string;
   }>;
   persist: (
     sheet: InventorySheetSnapshot,
     assets: CharacterAsset[],
+    mutation?: InventoryItemMutation,
   ) => Promise<Receipt>;
   cleanup: (id: string, commitMayStillBePending?: boolean) => void;
 }): Promise<Receipt> {
   const assertCurrent = () => {
-    if (currentSheet() !== sheet) {
+    if (currentSheet() !== sheet)
       throw new Error("A ficha mudou. Revise o item e tente novamente.");
-    }
   };
-
   assertCurrent();
-  const { assets, uploadedMediaId, displacedMediaId } = await prepare();
+  const { assets, mutation, uploadedMediaId } = await prepare();
   let commitAttempted = false;
   try {
-    // Snapshot identity changes even on A → B → A, and the repository checks
-    // this snapshot's stored version if another client writes after this check.
     assertCurrent();
     commitAttempted = true;
-    const result = await persist(sheet, assets);
-    if (
-      displacedMediaId &&
-      !assets.some((item) => item.imageMediaId === displacedMediaId)
-    ) {
-      cleanup(displacedMediaId);
-    }
-    return result;
+    return await persist(sheet, assets, mutation);
   } catch (error) {
-    // An ambiguous save failure can still commit after the response is lost.
-    // Leave that upload for the ownership ledger’s quarantined reference check.
+    // Pending writes may still commit. A trusted, delayed ledger recheck
+    // handles those; the browser only performs immediate pre-write cleanup.
     if (uploadedMediaId) cleanup(uploadedMediaId, commitAttempted);
     throw error;
   }

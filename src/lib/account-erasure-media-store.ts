@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ownedInventoryImageUrl, readInventoryItemMedia, readInventoryMediaBinding } from "./inventory-media-reference";
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
 import {
   ACCOUNT_ERASURE_LOCKS_COLLECTION,
@@ -12,7 +13,7 @@ import {
 } from "./account-erasure-media";
 
 export class AccountMediaLockedError extends Error {}
-type Database = Pick<Firestore, "collection" | "collectionGroup" | "runTransaction">;
+type Database = Pick<Firestore, "collection" | "runTransaction">;
 
 function lockRef(db: Database, uid: string) {
   return db.collection(ACCOUNT_ERASURE_LOCKS_COLLECTION).doc(uid);
@@ -40,7 +41,9 @@ export async function reserveMediaUpload(
   return reservation;
 }
 
-export async function finalizeMediaUpload(db: Database, uid: string, reservation: AccountMediaReservation) {
+export async function finalizeMediaUpload(db: Database, uid: string, reservation: AccountMediaReservation, providerUrl?: string) {
+  const inventoryUrl = reservation.scope === "inventory-item" ? ownedInventoryImageUrl(providerUrl, reservation.publicId) : undefined;
+  if (reservation.scope === "inventory-item" && !inventoryUrl) throw new Error("Unusable inventory provider URL");
   const assetKey = getAccountMediaKey(reservation.publicId);
   if (!assetKey || assetKey !== reservation.assetKey) throw new Error("Invalid media reservation");
   const ref = db.collection(OWNED_MEDIA_COLLECTION).doc(assetKey);
@@ -53,33 +56,14 @@ export async function finalizeMediaUpload(db: Database, uid: string, reservation
     const now = Date.now();
     tx.update(ref, {
       state: "ready", updatedAt: new Date(now),
-      ...(reservation.scope === "inventory-item"
-        ? { inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) }
+      ...(inventoryUrl
+        ? { inventoryProtocol: 1, inventoryUrl, inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) }
         : {}),
     });
   });
 }
 
-const inventoryReferenceScanLimit = 500;
-
-export function inventoryMediaIsReferenced(data: Record<string, unknown>, publicId: string) {
-  const assets = Array.isArray(data.assets) ? data.assets : [];
-  return assets.some((asset: unknown) => {
-    if (!asset || typeof asset !== "object") return false;
-    const item = asset as Record<string, unknown>;
-    if (item.imageMediaId === publicId) return true;
-    if (typeof item.imageUrl !== "string") return false;
-    try {
-      const path = decodeURIComponent(new URL(item.imageUrl).pathname);
-      const occurrence = path.indexOf("/" + publicId);
-      if (occurrence < 0) return false;
-      const suffix = path.slice(occurrence + publicId.length + 1);
-      return suffix === "" || suffix.startsWith(".");
-    } catch {
-      return false;
-    }
-  });
-}
+export const ATTACHED_INVENTORY_RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** A URL or public ID by itself never authorizes an image deletion. */
 export async function claimMediaDeletion(
@@ -99,20 +83,35 @@ export async function claimMediaDeletion(
     ) return undefined;
     if (dueAt !== undefined && (scope !== "inventory-item" || !(timestampMillis(record.inventoryCleanupAfter) <= dueAt))) return;
     if (scope === "inventory-item") {
-      // Imported packs or copied sheets can still point at this image. Only
-      // read inventory fields, and fail closed if the bounded scan cannot
-      // establish absence. Read and claim occur in the same transaction.
-      const characters = await tx.get(db.collectionGroup("characters").select("assets").limit(inventoryReferenceScanLimit + 1));
-      if (characters.size > inventoryReferenceScanLimit) {
-        if (dueAt !== undefined) tx.update(ref, { inventoryCleanupAfter: new Date(dueAt + ABANDONED_UPLOAD_QUARANTINE_MS) });
-        return;
+      // Pre-protocol rows could have URL references outside the server-
+      // controlled binding and must never be interpreted as collectable.
+      if (record.inventoryProtocol !== 1) return;
+      const binding = readInventoryMediaBinding(record.inventoryBinding);
+      if (record.inventoryBinding !== undefined && (!binding || binding.userId !== uid)) return;
+      if (binding) {
+        const owner = db.collection("users").doc(binding.userId);
+        const inventoryRef = owner.collection("inventoryItemMedia").doc(binding.characterId);
+        const [sheet, inventory] = await Promise.all([
+          tx.get(owner.collection("characters").doc(binding.characterId)), tx.get(inventoryRef),
+        ]);
+        const photos = readInventoryItemMedia(inventory.data()?.photos);
+        if (photos[binding.itemId]?.publicId === publicId) {
+          const assets = sheet.data()?.assets;
+          const stillAttached = Array.isArray(assets) && assets.some((item) => item?.id === binding.itemId);
+          if (stillAttached) {
+            // Keep exact periodic checks for out-of-band whole-sheet deletions.
+            if (dueAt !== undefined) tx.update(ref, { inventoryCleanupAfter: new Date(dueAt + ATTACHED_INVENTORY_RECHECK_MS) });
+            return;
+          }
+          // A direct client cannot recreate this server-only row. Remove a
+          // dangling binding atomically with claiming the provider deletion.
+          delete photos[binding.itemId];
+          if (Object.keys(photos).length > 0) tx.set(inventoryRef, { photos });
+          else tx.delete(inventoryRef);
+        }
       }
-      if (characters.docs.some((character) => inventoryMediaIsReferenced(character.data(), publicId))) {
-        // A successfully attached image no longer needs the upload-abandonment
-        // sweep. A subsequent edit/removal requests a fresh reference check.
-        if (dueAt !== undefined) tx.update(ref, { inventoryCleanupAfter: null });
-        return;
-      }
+      // The attachment transaction reads and updates this same record,
+      // requiring "ready". This claim and a new bind cannot both win.
       const now = dueAt ?? Date.now();
       tx.update(ref, { state: "deleting", updatedAt: new Date(now),
         inventoryCleanupAfter: new Date(now + ABANDONED_UPLOAD_QUARANTINE_MS) });

@@ -1,5 +1,6 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { describe, expect, it, vi } from "vitest";
+import { parseInventoryMutation, readInventoryMedia, writeInventoryItem } from "./inventory-item-write";
 import {
   ACCOUNT_ERASURE_LOCKS_COLLECTION,
   OWNED_MEDIA_COLLECTION,
@@ -16,44 +17,58 @@ import {
 } from "./account-erasure-media-store";
 
 function fixture() {
-  const records = new Map<string, Record<string, unknown>>();
-  const references: Record<string, unknown>[] = [];
-  const refs = new Map<string, { toString: () => string; get: () => Promise<{ data: () => unknown }>; delete: () => Promise<void> }>();
+  type Row = Record<string, unknown>;
+  type Ref = { toString: () => string; get: () => Promise<unknown>; delete: () => Promise<void>; collection: (name: string) => { doc: (id: string) => Ref } };
+  const records = new Map<string, Row>();
+  const lookups: string[] = [];
+  const refs = new Map<string, Ref>();
+  let tail: Promise<unknown> = Promise.resolve();
+  const collection = (name: string) => ({
+    doc: (id: string): Ref => {
+      const key = name + "/" + id;
+      let ref = refs.get(key);
+      if (!ref) {
+        ref = {
+          toString: () => key,
+          get: async () => ({ data: () => records.get(key) }),
+          delete: async () => { records.delete(key); },
+          collection: (child: string) => collection(key + "/" + child),
+        };
+        refs.set(key, ref);
+      }
+      return ref;
+    },
+  });
   const firestore = {
-    collection: (name: string) => ({
-      doc: (id: string) => {
-        const key = name + "/" + id;
-        if (!refs.has(key)) {
-          refs.set(key, {
-            toString: () => key,
-            get: async () => ({ data: () => records.get(key) }),
-            delete: async () => { records.delete(key); },
-          });
+    collection,
+    runTransaction: <T>(run: (tx: unknown) => Promise<T>) => {
+      const result = tail.then(async () => {
+        const pending = new Map<string, Row | null>();
+        const read = (path: string) => pending.has(path) ? pending.get(path) : records.get(path);
+        const result = await run({
+          get(ref: Ref) {
+            const path = String(ref); lookups.push(path);
+            return { exists: !!read(path), data: () => structuredClone(read(path)) };
+          },
+          create(ref: Ref, row: Row) {
+            if (read(String(ref))) throw new Error("Document exists");
+            pending.set(String(ref), row);
+          },
+          update(ref: Ref, row: Row) { pending.set(String(ref), { ...read(String(ref)), ...row }); },
+          set(ref: Ref, row: Row) { pending.set(String(ref), row); },
+          delete(ref: Ref) { pending.set(String(ref), null); },
+        });
+        for (const [path, row] of pending) {
+          if (row) records.set(path, structuredClone(row));
+          else records.delete(path);
         }
-        return refs.get(key);
-      },
-    }),
-    collectionGroup: () => ({
-      select: () => ({ limit: () => "#inventory-references" }),
-    }),
-    runTransaction: async (react: (tx: {
-      get: (path: string) => unknown;
-      create: (path: string, data: Record<string, unknown>) => void;
-      update: (path: string, data: Record<string, unknown>) => void;
-      delete: (path: string) => void;
-    }) => Promise<unknown>) => react({
-      get: (path) => String(path) === "#inventory-references"
-        ? { size: references.length, docs: references.map((row) => ({ data: () => row })) }
-        : { exists: records.has(String(path)), data: () => records.get(String(path)) },
-      create: (path, data) => {
-        if (records.has(String(path))) throw new Error("Document exists");
-        records.set(String(path), data);
-      },
-      update: (path, data) => records.set(String(path), { ...records.get(String(path)), ...data }),
-      delete: (path) => { records.delete(String(path)); },
-    }),
+        return result;
+      });
+      tail = result.catch(() => undefined);
+      return result;
+    },
   } as unknown as Firestore;
-  return { firestore, records, references };
+  return { firestore, records, lookups };
 }
 
 describe("account media ownership transactions", () => {
@@ -150,47 +165,109 @@ describe("trusted abandoned-upload reconciliation", () => {
   });
 });
 
-describe("inventory media cleanup", () => {
-  it("uses the real owner and scope, and preserves references even from another sheet or copied URL", async () => {
-    const { firestore, references, records } = fixture();
-    const upload = await reserveMediaUpload(firestore, "owner", "inventory-item");
-    const avatar = await reserveMediaUpload(firestore, "owner", "avatar");
-    for (const reservation of [upload, avatar]) await finalizeMediaUpload(firestore, "owner", reservation);
-    expect(await claimMediaDeletion(firestore, "other", upload.publicId, "inventory-item")).toBeUndefined();
-    expect(await claimMediaDeletion(firestore, "owner", avatar.publicId, "inventory-item")).toBeUndefined();
-    expect(await claimMediaDeletion(firestore, "owner", "https://example.com/image.png", "inventory-item")).toBeUndefined();
-    references.push({ assets: [{ imageMediaId: upload.publicId }] });
-    expect(await claimMediaDeletion(firestore, "owner", upload.publicId)).toBeUndefined();
-    references[0] = { assets: [{ imageUrl: "https://res.cloudinary.com/demo/image/upload/c_fill,w_80/v1/" + upload.publicId + ".png" }] };
-    expect(await claimMediaDeletion(firestore, "owner", upload.publicId, "inventory-item")).toBeUndefined();
-    expect(records.get(OWNED_MEDIA_COLLECTION + "/" + upload.assetKey)?.state).toBe("ready");
-    references.length = 0;
-    references.push(...Array.from({ length: 501 }, () => ({ assets: [] })));
-    expect(await claimMediaDeletion(firestore, "owner", upload.publicId)).toBeUndefined();
-    references.length = 0;
-    expect((await claimMediaDeletion(firestore, "owner", upload.publicId, "inventory-item"))?.scope).toBe("inventory-item");
+const actor = { uid: "owner", admin: false };
+const redBag = { id: "item", name: "First aid kit", kind: "equipment" as const, pointCost: 1 };
+const sheetPath = "users/owner/characters/sheet";
+const bindingPath = "users/owner/inventoryItemMedia/sheet";
+const imageLink = (id: string) => "https://res.cloudinary.com/fixture/image/upload/c_fill,w_64/v2/" + id + ".png";
+async function upload(db: Firestore, uid = "owner") {
+  const reservation = await reserveMediaUpload(db, uid, "inventory-item");
+  await finalizeMediaUpload(db, uid, reservation, imageLink(reservation.publicId));
+  return reservation;
+}
+const pathFor = (key: string) => OWNED_MEDIA_COLLECTION + "/" + key;
+
+describe("exact inventory ownership and cleanup", () => {
+  it("uses the exact attachment even with more than 500 unrelated sheets; rejects copying or passing its URL as external", async () => {
+    const { firestore, records, lookups } = fixture();
+    const image = await upload(firestore);
+    const linked = { itemId: "item", item: redBag, managedUploadId: image.publicId };
+    records.set(sheetPath, { userId: "owner", version: 1 });
+    records.set("users/owner/characters/clone", { userId: "owner", version: 1, assets: [redBag] });
+    for (let i = 0; i < 520; i++) records.set("users/copy-" + i + "/characters/elsewhere", {
+      userId: "copy-" + i, version: 1, assets: [{ ...redBag, imageUrl: imageLink(image.publicId) }],
+    });
+    const saved = await writeInventoryItem(firestore, actor, "owner", "sheet", 1, linked);
+    expect(saved.inventoryItemMedia.item.publicId).toBe(image.publicId);
+    expect((await readInventoryMedia(firestore, actor, "owner", "clone")).inventoryItemMedia).toEqual({});
+    await expect(writeInventoryItem(firestore, actor, "owner", "clone", 1, linked)).rejects.toThrow("imagem");
+    expect(() => parseInventoryMutation({ itemId: "item", item: { ...redBag, imageUrl: imageLink(image.publicId).replaceAll("/", "%2F").replace("https:%2F%2F", "https://") } })).toThrow();
+    expect(() => parseInventoryMutation({ itemId: "item", item: { ...redBag, imageUrl: imageLink(image.publicId) } })).toThrow("externo");
+    expect(await claimMediaDeletion(firestore, "owner", image.publicId)).toBeUndefined();
+    expect(await claimMediaDeletion(firestore, "not-owner", image.publicId)).toBeUndefined();
+    const foreign = await upload(firestore, "not-owner");
+    await expect(writeInventoryItem(firestore, actor, "owner", "clone", 1,
+      { ...linked, managedUploadId: foreign.publicId })).rejects.toThrow("imagem");
+    expect(lookups.some((path) => path.includes("copy-"))).toBe(false);
   });
 
-  it("defers ready media until quarantine expires, retries provider failure, and never destroys attached media", async () => {
-    const { firestore, references, records } = fixture();
-    const orphan = await reserveMediaUpload(firestore, "owner", "inventory-item");
-    const attached = await reserveMediaUpload(firestore, "owner", "inventory-item");
-    for (const reservation of [orphan, attached]) await finalizeMediaUpload(firestore, "owner", reservation);
-    references.push({ assets: [{ imageMediaId: attached.publicId }] });
-    const orphanPath = OWNED_MEDIA_COLLECTION + "/" + orphan.assetKey;
-    const attachedPath = OWNED_MEDIA_COLLECTION + "/" + attached.assetKey;
-    const due = Math.max(Number(records.get(orphanPath)?.inventoryCleanupAfter),
-      Number(records.get(attachedPath)?.inventoryCleanupAfter)) + 1;
-    const destroy = vi.fn().mockRejectedValueOnce(new Error("temporary Cloudinary outage")).mockResolvedValue(undefined);
-    expect(await reconcileInventoryMedia(firestore, orphan.assetKey, destroy, due - 1000)).toBe(false);
-    expect(await reconcileInventoryMedia(firestore, attached.assetKey, destroy, due)).toBe(false);
-    expect(records.get(attachedPath)?.inventoryCleanupAfter).toBeNull();
-    expect(destroy).not.toHaveBeenCalled();
-    await expect(reconcileInventoryMedia(firestore, orphan.assetKey, destroy, due)).rejects.toThrow("temporary");
-    expect(records.get(orphanPath)?.state).toBe("deleting");
-    expect(await reconcileInventoryMedia(firestore, orphan.assetKey, destroy, due + 1)).toBe(false);
-    expect(await reconcileInventoryMedia(firestore, orphan.assetKey, destroy, due + ABANDONED_UPLOAD_QUARANTINE_MS)).toBe(true);
-    expect(destroy.mock.calls).toEqual([[orphan.publicId], [orphan.publicId]]);
-    expect(records.has(orphanPath)).toBe(false);
+  it("records displacement with the item change and reconciles after a lost browser response and provider failure", async () => {
+    const { firestore, records } = fixture();
+    const old = await upload(firestore);
+    const next = await upload(firestore);
+    records.set(sheetPath, { userId: "owner", version: 1 });
+    const now = Date.now();
+    await writeInventoryItem(firestore, actor, "owner", "sheet", 1,
+      { itemId: "item", item: redBag, managedUploadId: old.publicId }, now);
+    await expect(writeInventoryItem(firestore, actor, "owner", "sheet", 1,
+      { itemId: "item", item: null }, now + 1)).rejects.toMatchObject({ status: 409 });
+    expect(records.get(pathFor(old.assetKey))?.inventoryDetached).toBeUndefined();
+    const persisted = await writeInventoryItem(firestore, actor, "owner", "sheet", 2,
+      { itemId: "item", item: redBag, managedUploadId: next.publicId }, now + 2);
+    expect(persisted.newVersion).toBe(3);
+    expect(records.get(pathFor(old.assetKey))).toMatchObject({ inventoryDetached: true, inventoryCleanupAfter: new Date(now + 2) });
+    // No DELETE from the browser was sent.
+    const destroy = vi.fn().mockRejectedValueOnce(new Error("fixture Cloudinary outage")).mockResolvedValue(undefined);
+    await expect(reconcileInventoryMedia(firestore, old.assetKey, destroy, now + 2)).rejects.toThrow("outage");
+    expect(await reconcileInventoryMedia(firestore, old.assetKey, destroy, now + 3)).toBe(false);
+    expect(await reconcileInventoryMedia(firestore, old.assetKey, destroy, now + 2 + ABANDONED_UPLOAD_QUARANTINE_MS)).toBe(true);
+    expect(destroy.mock.calls).toEqual([[old.publicId], [old.publicId]]);
+    expect(await claimMediaDeletion(firestore, "owner", next.publicId, "inventory-item")).toBeUndefined();
+    const kept = await writeInventoryItem(firestore, actor, "owner", "sheet", 3,
+      { itemId: "item", item: { ...redBag, notes: "unrelated edit" }, keepManaged: true }, now + 9);
+    expect(kept.inventoryItemMedia.item.publicId).toBe(next.publicId);
+    await writeInventoryItem(firestore, actor, "owner", "sheet", 4,
+      parseInventoryMutation({ itemId: "item", item: { ...redBag, imageUrl: "https://example.com/item.svg" } }), now + 10);
+    expect(records.get(pathFor(next.assetKey))).toMatchObject({ inventoryDetached: true, inventoryCleanupAfter: new Date(now + 10) });
+    expect(records.has(bindingPath)).toBe(false);
+  });
+
+  it.each([true, false])("serializes a bind versus a deletion claim (bind started first: %s)", async (bindFirst) => {
+    const { firestore, records } = fixture();
+    const media = await upload(firestore);
+    records.set(sheetPath, { userId: "owner", version: 1 });
+    const save = () => writeInventoryItem(firestore, actor, "owner", "sheet", 1,
+      { itemId: "item", item: redBag, managedUploadId: media.publicId });
+    const remove = () => claimMediaDeletion(firestore, "owner", media.publicId, "inventory-item");
+    const write = bindFirst ? save() : undefined;
+    const deletion = remove();
+    const [saved, claimed] = await Promise.allSettled([write ?? save(), deletion]);
+    if (bindFirst) {
+      expect(saved.status).toBe("fulfilled");
+      expect(claimed).toEqual({ status: "fulfilled", value: undefined });
+    } else {
+      expect(saved).toMatchObject({ status: "rejected", reason: { status: 409 } });
+      expect(claimed).toMatchObject({ status: "fulfilled", value: { scope: "inventory-item" } });
+      expect(records.has(bindingPath)).toBe(false);
+    }
+  });
+
+  it("handles abandoned uploads and clears a dangling protected binding after out-of-band character deletion", async () => {
+    const { firestore, records } = fixture();
+    const abandoned = await upload(firestore);
+    const pending = await upload(firestore);
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    const due = Number(records.get(pathFor(abandoned.assetKey))?.inventoryCleanupAfter);
+    expect(await reconcileInventoryMedia(firestore, abandoned.assetKey, destroy, due - 1)).toBe(false);
+    expect(await reconcileInventoryMedia(firestore, abandoned.assetKey, destroy, due)).toBe(true);
+    records.set(sheetPath, { userId: "owner", version: 1 });
+    await writeInventoryItem(firestore, actor, "owner", "sheet", 1,
+      { itemId: "item", item: redBag, managedUploadId: pending.publicId }, due);
+    const nextDue = Number(records.get(pathFor(pending.assetKey))?.inventoryCleanupAfter);
+    expect(await reconcileInventoryMedia(firestore, pending.assetKey, destroy, nextDue)).toBe(false);
+    records.delete(sheetPath);
+    expect(await reconcileInventoryMedia(firestore, pending.assetKey, destroy,
+      Number(records.get(pathFor(pending.assetKey))?.inventoryCleanupAfter))).toBe(true);
+    expect(records.has(bindingPath)).toBe(false);
   });
 });

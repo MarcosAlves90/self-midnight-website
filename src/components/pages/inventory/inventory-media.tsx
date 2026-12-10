@@ -9,6 +9,12 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { requestAccountMedia } from "@/lib/account-media-client";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { cn } from "@/lib/utils";
+import {
+  externalInventoryImageUrl,
+  isInventoryOwnedMediaId,
+  normalizeInventoryHttpsUrl,
+  ownedInventoryImageUrl,
+} from "@/lib/inventory-media-reference";
 import type { InventoryImage as InventoryImageData } from "./inventory-edit";
 
 export type InventoryView = "table" | "cards";
@@ -58,18 +64,7 @@ const mimeTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const imageSizeLimit = 5 * 1024 * 1024;
 const localSizeLimit = 512 * 1024;
 
-export function inventoryImageLink(input: unknown): string | undefined {
-  if (typeof input !== "string") return;
-  const value = input.trim();
-  if (value.length > 2048 || !/^https:\/\//i.test(value)) return;
-  try {
-    const url = new URL(value);
-    if (!url.hostname || url.username || url.password) return;
-    return url.href.length <= 2048 ? url.href : undefined;
-  } catch {
-    return;
-  }
-}
+export const inventoryImageLink = externalInventoryImageUrl;
 
 function fileValidation(file?: File): string | undefined {
   if (!file) return "Selecione uma imagem.";
@@ -95,14 +90,15 @@ function readImageFile(file: File): Promise<string> {
   });
 }
 
-const ownedMediaId =
-  /^midnight-blue\/account-media\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
 export function cleanupInventoryMedia(
   publicId: string,
   commitMayStillBePending = false,
 ): void {
-  if (!isLocalMode && !commitMayStillBePending && ownedMediaId.test(publicId)) {
+  if (
+    !isLocalMode &&
+    !commitMayStillBePending &&
+    isInventoryOwnedMediaId(publicId)
+  ) {
     void requestAccountMedia("DELETE", {
       public_id: publicId,
       inventoryOnly: true,
@@ -145,8 +141,11 @@ export async function resolveInventoryImage(
         ok?: boolean;
         result?: { secure_url?: string; public_id?: string };
       } | null = (await response?.json().catch(() => null)) ?? null;
-      const url = inventoryImageLink(result?.result?.secure_url ?? "");
       const publicId = result?.result?.public_id;
+      const url =
+        typeof publicId === "string"
+          ? ownedInventoryImageUrl(result?.result?.secure_url, publicId)
+          : undefined;
       if (
         !response?.ok ||
         !result?.ok ||
@@ -160,7 +159,7 @@ export async function resolveInventoryImage(
         );
       }
       return {
-        image: { imageUrl: url, imageMediaId: publicId },
+        image: { managedUploadId: publicId },
         uploadedMediaId: publicId,
       };
     }
@@ -194,16 +193,18 @@ export function InventoryImage({
   url,
   className,
   preview = false,
+  managed = false,
   children,
 }: {
   url?: string;
   className?: string;
   preview?: boolean;
+  managed?: boolean;
   children?: ReactNode;
 }) {
   const source =
     typeof url === "string" &&
-    (inventoryImageLink(url) ??
+    ((managed ? normalizeInventoryHttpsUrl(url) : inventoryImageLink(url)) ??
       ((isLocalMode &&
         /^data:image\/(?:jpeg|png|gif|webp);base64,/.test(url)) ||
       (preview && url.startsWith("blob:"))
@@ -232,11 +233,13 @@ export function InventoryImage({
 export function InventoryImageFields({
   draft,
   currentUrl,
+  currentManaged,
   error,
   onChange,
 }: {
   draft: ImageDraft;
   currentUrl?: string;
+  currentManaged?: boolean;
   error?: string;
   onChange: (next: ImageDraft) => void;
 }) {
@@ -269,7 +272,12 @@ export function InventoryImageFields({
       </Label>
       <div className="flex items-start gap-3">
         {preview && (
-          <InventoryImage url={preview} preview className="size-16" />
+          <InventoryImage
+            url={preview}
+            managed={draft.mode === "keep" && currentManaged}
+            preview
+            className="size-16"
+          />
         )}
         <div className="min-w-0 flex-1 space-y-2">
           <NativeSelect

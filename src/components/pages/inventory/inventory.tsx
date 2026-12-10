@@ -3,6 +3,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -46,6 +47,16 @@ import { PageHeading } from "@/components/ui/page-heading";
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacter } from "@/contexts/CharacterContext";
+import { isLocalMode } from "@/lib/runtime-mode";
+import {
+  readInventoryItemImages,
+  requestInventoryItemWrite,
+} from "@/lib/inventory-item-client";
+import {
+  externalInventoryImageUrl,
+  type InventoryItemMediaMap,
+} from "@/lib/inventory-media-reference";
+import type { InventoryItemMutation } from "@/lib/inventory-item-write";
 import { useAuth } from "@/contexts/AuthContext";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
@@ -165,28 +176,72 @@ function InventoryEditor({
     () => new LazyCharacterRepository(userId),
     [userId],
   );
+  const [media, setMedia] = useState<{
+    version: number;
+    photos: InventoryItemMediaMap;
+  }>();
+  const photos: InventoryItemMediaMap =
+    media?.version === version ? media.photos : {};
+  useEffect(() => {
+    if (isLocalMode) return;
+    let active = true;
+    void readInventoryItemImages(userId, id)
+      .then((data) => {
+        if (
+          active &&
+          liveSheet.current === sheet &&
+          data.newVersion === version
+        ) {
+          setMedia((previous) =>
+            previous && previous.version > version
+              ? previous
+              : { version, photos: data.inventoryItemMedia },
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [id, userId, version, sheet]);
   const persist = async (
     submitted: InventorySheetSnapshot,
     nextAssets: CharacterAsset[],
+    mutation?: InventoryItemMutation,
   ) => {
-    const result = await repository.updateCharacter(
-      submitted.id,
-      { assets: nextAssets },
-      { baseVersion: submitted.version },
-    );
-    if (!result.success)
-      throw new Error(
-        "A ficha foi atualizada em outro lugar. Revise o item e tente novamente.",
+    let newVersion: number;
+    if (isLocalMode) {
+      const result = await repository.updateCharacter(
+        submitted.id,
+        { assets: nextAssets },
+        { baseVersion: submitted.version },
       );
+      if (!result.success)
+        throw new Error(
+          "A ficha foi atualizada em outro lugar. Revise o item e tente novamente.",
+        );
+      newVersion = result.newVersion;
+    } else {
+      if (!mutation) throw new Error("Dados do item inválidos.");
+      const result = await requestInventoryItemWrite(
+        submitted.userId,
+        submitted.id,
+        submitted.version,
+        mutation,
+      );
+      newVersion = result.newVersion;
+      if (liveSheet.current === submitted)
+        setMedia({ version: newVersion, photos: result.inventoryItemMedia });
+    }
     if (liveSheet.current === submitted) {
       onPersisted({
         ...character,
         assets: nextAssets,
-        version: result.newVersion,
+        version: newVersion,
         updatedAt: new Date(),
       });
     }
-    return result;
+    return newVersion;
   };
   const view = useSyncExternalStore(
     subscribeInventoryView,
@@ -312,14 +367,10 @@ function InventoryEditor({
         sheet,
         currentSheet: () => liveSheet.current,
         prepare: async () => {
-          const currentImage = previousAsset?.imageUrl
-            ? {
-                imageUrl: previousAsset.imageUrl,
-                ...(previousAsset.imageMediaId
-                  ? { imageMediaId: previousAsset.imageMediaId }
-                  : {}),
-              }
-            : {};
+          const previousUrl = isLocalMode
+            ? previousAsset?.imageUrl
+            : externalInventoryImageUrl(previousAsset?.imageUrl);
+          const currentImage = previousUrl ? { imageUrl: previousUrl } : {};
           const result = await resolveInventoryImage(image, currentImage).catch(
             (error: unknown) => {
               if (liveSheet.current)
@@ -332,7 +383,12 @@ function InventoryEditor({
             },
           );
           if (!result) throw new Error();
-          const finalAsset = { ...asset, ...result.image };
+          const finalAsset = {
+            ...asset,
+            ...(result.image.imageUrl
+              ? { imageUrl: result.image.imageUrl }
+              : {}),
+          };
           return {
             assets: editingId
               ? assets.map((item) =>
@@ -340,7 +396,14 @@ function InventoryEditor({
                 )
               : [...assets, finalAsset],
             uploadedMediaId: result.uploadedMediaId,
-            displacedMediaId: previousAsset?.imageMediaId,
+            mutation: {
+              itemId: asset.id,
+              item: finalAsset,
+              ...(image.mode === "keep" ? { keepManaged: true } : {}),
+              ...(result.image.managedUploadId
+                ? { managedUploadId: result.image.managedUploadId }
+                : {}),
+            },
           };
         },
         persist,
@@ -393,7 +456,7 @@ function InventoryEditor({
         currentSheet: () => liveSheet.current,
         prepare: async () => ({
           assets: assets.filter((asset) => asset.id !== assetId),
-          displacedMediaId: removed.imageMediaId,
+          mutation: { itemId: assetId, item: null },
         }),
         persist,
         cleanup: cleanupInventoryMedia,
@@ -657,6 +720,7 @@ function InventoryEditor({
                 <li key={asset.id} className="min-w-0">
                   <AssetRow
                     asset={asset}
+                    managedPhoto={photos[asset.id]?.imageUrl}
                     view={view}
                     powerNames={powerNames}
                     alternateBaseName={
@@ -845,8 +909,12 @@ function InventoryEditor({
                   setImageError("");
                 }}
                 currentUrl={
+                  (editingId && photos[editingId]?.imageUrl) ||
                   assets.find((asset) => asset.id === editingId)?.imageUrl
                 }
+                currentManaged={Boolean(
+                  editingId && photos[editingId]?.imageUrl,
+                )}
                 error={imageError}
               />
 
@@ -1109,6 +1177,7 @@ const searchable = (value: string) =>
 
 function AssetRow({
   asset,
+  managedPhoto,
   view,
   powerNames,
   alternateBaseName,
@@ -1118,6 +1187,7 @@ function AssetRow({
   removeDisabled = false,
 }: {
   asset: CharacterAsset;
+  managedPhoto?: string;
   view: InventoryView;
   powerNames: ReadonlyMap<string, string>;
   alternateBaseName?: string;
@@ -1141,7 +1211,8 @@ function AssetRow({
       >
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <InventoryImage
-            url={asset.imageUrl}
+            url={managedPhoto ?? asset.imageUrl}
+            managed={Boolean(managedPhoto)}
             className={view === "cards" ? "size-14" : "size-9"}
           >
             {asset.kind === "device" ? (

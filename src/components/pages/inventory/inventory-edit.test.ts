@@ -7,14 +7,11 @@ import {
 
 const imageId =
   "midnight-blue/account-media/1d04fed0-45a6-46b3-abd7-b8ddafcb4c18";
-const originalId =
-  "midnight-blue/account-media/1d04fed0-45a6-46b3-abd7-b8ddafcb4c19";
 const asset: CharacterAsset = {
   id: "item",
   kind: "equipment",
   name: "Example",
   pointCost: 1,
-  imageMediaId: imageId,
 };
 const a = { userId: "owner", id: "sheet-a", version: 4 };
 
@@ -42,7 +39,6 @@ describe("version-pinned inventory save", () => {
           return {
             assets: [asset],
             uploadedMediaId: imageId,
-            displacedMediaId: originalId,
           };
         },
         persist,
@@ -65,22 +61,27 @@ describe("version-pinned inventory save", () => {
         currentSheet: () => a,
         prepare: async () => ({
           assets: [asset],
-          displacedMediaId: originalId,
           uploadedMediaId: imageId,
         }),
         persist,
         cleanup,
       }),
     ).rejects.toThrow("version error");
-    expect(persist).toHaveBeenCalledWith(a, [asset]);
+    expect(persist).toHaveBeenCalledWith(a, [asset], undefined);
     expect(cleanup.mock.calls).toEqual([[imageId, true]]);
   });
 
-  it("requests displaced-image cleanup after (not before) the exact sheet saves", async () => {
+  it("leaves durable disposition to the same server write rather than the browser", async () => {
     const cleanup = vi.fn();
-    const persist = vi.fn(async (sheet, assets) => {
+    const mutation = {
+      itemId: asset.id,
+      item: asset,
+      managedUploadId: imageId,
+    };
+    const persist = vi.fn(async (sheet, assets, sentMutation) => {
       expect(sheet).toEqual(a);
       expect(assets).toEqual([asset]);
+      expect(sentMutation).toEqual(mutation);
       expect(cleanup).not.toHaveBeenCalled();
       return { version: 5 };
     });
@@ -90,25 +91,13 @@ describe("version-pinned inventory save", () => {
         currentSheet: () => a,
         prepare: async () => ({
           assets: [asset],
-          displacedMediaId: originalId,
+          mutation,
           uploadedMediaId: imageId,
         }),
         persist,
         cleanup,
       }),
     ).resolves.toEqual({ version: 5 });
-    expect(cleanup.mock.calls).toEqual([[originalId]]);
-  });
-
-  it("does not request disposal of an image still present in the edited sheet", async () => {
-    const cleanup = vi.fn();
-    await commitInventoryEdit({
-      sheet: a,
-      currentSheet: () => a,
-      prepare: async () => ({ assets: [asset], displacedMediaId: imageId }),
-      persist: vi.fn().mockResolvedValue(true),
-      cleanup,
-    });
     expect(cleanup).not.toHaveBeenCalled();
   });
 });

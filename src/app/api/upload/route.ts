@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       await quarantineMediaUploadIdentity(db, uid, reservation);
       return fail("Não foi possível registrar o arquivo com segurança.", 503);
     }
-    await finalizeMediaUpload(db, uid, reservation);
+    await finalizeMediaUpload(db, uid, reservation, result.secure_url || result.url);
     return NextResponse.json({
       ok: true,
       result: {

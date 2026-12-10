@@ -38,7 +38,7 @@ export function isNarrativeOfferPath(value: unknown): value is string {
   return typeof value === "string" && /^encounters\/(?!\.{1,2}\/)[^/]+\/narrativeOffers\/[a-f0-9]{64}$/.test(value);
 }
 
-const privateCollectionsWithMedia = ["characters", "powers", "notes", "folders", "note_folders"];
+const privateCollectionsWithMedia = ["characters", "powers", "notes", "folders", "note_folders", "inventoryItemMedia"];
 
 type Subject = { uid: string; characterIds: ReadonlySet<string>; email?: string };
 

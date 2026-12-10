@@ -100,7 +100,7 @@ describe("inventory editor save lifecycle", () => {
       complete({
         image: {
           imageUrl: "https://example.com/item.png",
-          imageMediaId: "trusted-id",
+          managedUploadId: "trusted-id",
         },
         uploadedMediaId: "trusted-id",
       });
