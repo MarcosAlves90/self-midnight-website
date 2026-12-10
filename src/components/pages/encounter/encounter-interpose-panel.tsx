@@ -8,6 +8,19 @@ import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
+export function getInterposePanelAccess(encounter: EncounterDocument, uid: string, isAdministrator: boolean) {
+  const { state } = encounter;
+  const gm = uid !== "" && isAdministrator && (encounter.tabletop === true || encounter.adminId === uid);
+  const current = state.interposeWindow;
+  const pending = encounter.status === "active" && current && current.round === state.round &&
+    state.activeParticipantId === current.hit.actorId ? current : undefined;
+  const eligible = uid && pending ? pending.eligibleIds.filter((id) => {
+    const participant = Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
+    return participant?.characterId && participant.kind !== "object" && getEncounterParticipantUserId(participant) === uid;
+  }) : [];
+  return { gm, pending, eligible };
+}
+
 export function EncounterInterposePanel({
   encounter,
   uid,
@@ -26,17 +39,11 @@ export function EncounterInterposePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const state = encounter.state;
-  const gm = isAdministrator && (encounter.tabletop === true || encounter.adminId === uid);
-  const pending = state.interposeWindow;
-  const eligible =
-    pending?.eligibleIds.filter((id) => {
-      const participant = state.participants[id];
-      return participant && getEncounterParticipantUserId(participant) === uid;
-    }) ?? [];
+  const { gm, pending, eligible } = getInterposePanelAccess(encounter, uid, isAdministrator);
   const roster = Object.values(state.participants).filter((participant) =>
     Boolean(participant.characterId),
   );
-  if (!gm && !pending) return null;
+  if (encounter.status !== "active" || (state.interposeWindow && !pending) || (!gm && !eligible.length)) return null;
   async function send(command: InterposeCommand) {
     if (busy) return;
     setBusy(true);
