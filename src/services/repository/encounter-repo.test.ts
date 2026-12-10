@@ -1855,7 +1855,7 @@ describe("LocalEncounterRepository", () => {
     ).rejects.toThrow("administrador");
     const sharedGmCopy = await otherAdmin.duplicateEncounter(created.id, { title: "Cópia pelo mestre" });
     expect(sharedGmCopy.tabletop).toBe(true);
-    expect(sharedGmCopy.state.positions).toEqual(positioned.state.positions);
+    expect(sharedGmCopy.state).toEqual({ ...positioned.state, id: sharedGmCopy.id });
   });
 
   it("entrega somente encontros do administrador ou dos usuários convidados", async () => {
