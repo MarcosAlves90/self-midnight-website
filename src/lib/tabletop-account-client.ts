@@ -1,14 +1,15 @@
 "use client";
 import { getAuth } from "firebase/auth";
-import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "./tabletop-account-contract";
+import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView, TabletopSheetCatalog } from "./tabletop-account-contract";
 
-async function request<T>(encounterId: string, payload: Record<string, string>): Promise<T> {
+async function request<T>(encounterId: string, payload: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const token = await getAuth().currentUser?.getIdToken();
+  signal?.throwIfAborted();
   if (!token) throw new Error("Usuário não autenticado.");
   const response = await fetch("/api/encounters/" + encodeURIComponent(encounterId) + "/tabletop/accounts", {
     method: "POST", cache: "no-store",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(payload), signal,
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message ?? "Não foi possível consultar a conta.");
@@ -17,6 +18,10 @@ async function request<T>(encounterId: string, payload: Record<string, string>):
 
 export function listTabletopAccounts(encounterId: string, query: string, cursor?: string) {
   return request<TabletopAccountDirectory>(encounterId, { action: "directory", query, ...(cursor ? { cursor } : {}) });
+}
+
+export function listTabletopSheetCatalog(encounterId: string, query: string, cursor?: string, signal?: AbortSignal) {
+  return request<TabletopSheetCatalog>(encounterId, { action: "piece-catalog", query, ...(cursor ? { cursor } : {}) }, signal);
 }
 
 export async function listTabletopAccountSheets(encounterId: string, userId: string) {
