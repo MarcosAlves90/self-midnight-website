@@ -1165,6 +1165,15 @@ export function EncounterSpatialPosition({
   };
 
   const handleMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (mapArt?.tool === "edit" && event.key === "Escape" && !event.defaultPrevented) {
+      const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
+      if (!insidePopup) {
+        event.preventDefault();
+        setSelectedArt(undefined);
+        mapArt.stopTool();
+        return;
+      }
+    }
     if (
       activeMapTool ||
       event.target !== event.currentTarget ||
@@ -1660,16 +1669,7 @@ export function EncounterSpatialPosition({
         aria-describedby="encounter-map-keyboard"
         data-map-viewport="true"
         tabIndex={0}
-        onKeyDown={(event) => {
-          const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
-          if (mapArt?.tool === "edit" && event.key === "Escape" && !event.defaultPrevented && !insidePopup) {
-            event.preventDefault();
-            setSelectedArt(undefined);
-            mapArt.stopTool();
-            return;
-          }
-          handleMapKeyDown(event);
-        }}
+        onKeyDown={handleMapKeyDown}
         onPointerDown={handlePointerDown}
         onClick={(event) => {
           if (!placingPiece || isMapInteractionTarget(event.target)) return;
