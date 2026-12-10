@@ -51,6 +51,7 @@ it("indexes overlapping canvas entries by kind and ID without exposing hidden to
     <div data-scene-marker-id="note"><button aria-label="Bilhete no mapa"></button></div>
     <div data-map-art-hit-area aria-label="Ponteiro temporário"></div>
   `;
+  board.setAttribute("aria-hidden", "true"); // Radix hides the board while the picker modal is open.
   document.body.append(board);
   expect(canvasMountedEntries(board).map(({ kind, id }) => ({ kind, id }))).toEqual([
     { kind: "participant", id: "same" }, { kind: "image", id: "same" },
