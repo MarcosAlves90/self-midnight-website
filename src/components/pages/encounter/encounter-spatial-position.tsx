@@ -819,14 +819,12 @@ export function EncounterSpatialPosition({
     [camera, viewportSize],
   );
   const artView = useMemo(() => ({ ...visibleMap, viewport: viewportSize }), [visibleMap, viewportSize]);
-  const draggedParticipant = tokenDragPreview?.participantId
-    ? encounter.state.participants[tokenDragPreview.participantId]
-    : undefined;
+  const dragId = tokenDragPreview && !tokenDragPreview.marker && !tokenDragPreview.remote ? tokenDragPreview.participantId : undefined;
+  const draggedParticipant = dragId ? encounter.state.participants[dragId] : undefined;
   const draggedFootprint = draggedParticipant
     ? getTokenFootprint(projectedSize(draggedParticipant))
     : undefined;
   const { firstColumn, lastColumn, firstRow, lastRow } = visibleMap;
-  const dragId = tokenDragPreview?.participantId;
   const visibleParticipants = useMemo(() => {
     const visible = new Set<string>();
     for (const [id, { column, row, occupiedCells }] of positioned) {
@@ -1860,7 +1858,8 @@ export function EncounterSpatialPosition({
             const left = visibleMap.originX + (column + 0.5) * visibleMap.cellSize;
             const top = visibleMap.originY + row * visibleMap.cellSize;
             const padding = 4;
-            return <div key={encounter.id + ":" + marker.id} className="absolute z-[12]" style={{
+            return <div key={encounter.id + ":" + marker.id} data-map-drag-preview={preview ? "true" : undefined}
+                className="absolute z-[12]" style={{
               left: Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding)),
               top: Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
             }}>
@@ -1891,7 +1890,7 @@ export function EncounterSpatialPosition({
             const participant = encounter.state.participants[participantId];
             const placed = positioned.get(participantId);
             const dragPreview =
-              tokenDragPreview?.participantId === participantId ? tokenDragPreview : null;
+              dragId === participantId ? tokenDragPreview : null;
             const cell = dragPreview ?? placed;
             if (!participant || !cell) return null;
             const occupiedCells = placed?.occupiedCells ??
