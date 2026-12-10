@@ -147,8 +147,8 @@ function ImageOrIcon({
   const [failed, setFailed] = useState(false);
   if (failed) return children;
   // External thumbnails are browser-fetched (no Next server image proxy).
-  // eslint-disable-next-line @next/next/no-img-element
   return (
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={source}
       alt=""
