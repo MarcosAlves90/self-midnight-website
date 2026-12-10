@@ -374,7 +374,7 @@ describe("Versioned maneuver events", () => {
     }
   });
 
-  it("commits only one versioned Weapon Bind after a real Defend against an exact held close weapon", async () => {
+  it.each([false, true])("commits one versioned Weapon Bind from the correct responder (tabletop: %s)", async (tabletop) => {
     const { actor, holder, encounter, session } = disarmFixture();
     const state = { ...encounter, participants: { ...encounter.participants,
       object: { ...encounter.participants.object, heldByParticipantId: "actor" },
@@ -384,7 +384,7 @@ describe("Versioned maneuver events", () => {
       type: "register-participant", participantId: "object", kind: "object",
       objectProfile: { material: "wood", baseToughness: 3, thicknessRankAdjustment: 0 },
     }).state;
-    h.store.set(doc, { ...h.store.get(doc), state, session: registered });
+    h.store.set(doc, { ...h.store.get(doc), tabletop, state, session: registered });
     h.store.set("users/actor/characters/char-actor", actor as unknown as Record<string, unknown>);
     h.store.set("users/holder/characters/char-holder", {
       ...holder, advantages: [{ id: "bind", advantageId: "travar_arma", ranks: 1 }],
@@ -396,17 +396,23 @@ describe("Versioned maneuver events", () => {
       .mockReturnValueOnce(0.95).mockReturnValueOnce(0.02)
       .mockReturnValueOnce(0.99).mockReturnValueOnce(0.98).mockReturnValueOnce(0.01);
     try {
+      h.identity(tabletop ? "holder" : "gm");
       expect((await request({ ...bind, expectedVersion: 3 })).status).toBe(409);
       expect(dice).not.toHaveBeenCalled();
       h.replay(true);
+      h.identity(tabletop ? "actor" : "gm");
       const attempted = await request(attack);
       expect(attempted.status).toBe(200);
       expect(await attempted.json()).toMatchObject({ encounter: { version: 4, state: {
         lastSceneObjectAttack: { outcome: "miss" }, defendedWeaponWindow: { objectId: "object", options: ["bind"] },
       } } });
-      h.identity("holder");
+      h.identity(tabletop ? "actor" : "holder");
       expect((await request(bind)).status).toBe(403);
-      h.identity("gm");
+      if (tabletop) {
+        h.identity("gm");
+        expect((await request(bind)).status).toBe(403);
+      }
+      h.identity(tabletop ? "holder" : "gm");
       expect((await request({ ...bind, objectId: "replacement" })).status).toBe(400);
       const response = await request(bind);
       expect(response.status, await response.clone().text()).toBe(200);

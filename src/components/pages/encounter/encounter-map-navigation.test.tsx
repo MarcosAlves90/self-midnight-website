@@ -563,3 +563,36 @@ it("plays a complete scripted fight through the console with sheet-driven Damage
   expect(results).toHaveLength(3);
   expect(results[2]).toMatchObject({ target: { conditions: expect.arrayContaining(["Incapacitado"]) } });
 });
+it("routes a defended-weapon reaction to the defending sheet owner, not the attacker or observing GM", () => {
+  const { encounter: state, session } = disarmFixture();
+  const apply = vi.fn(() => new Promise<void>((resolve) => queueMicrotask(resolve)));
+  const tabletop: EncounterDocument = {
+    ...encounter, tabletop: true, version: 4, status: "active", participantUserIds: ["actor", "holder"], session,
+    state: {
+      ...state,
+      participants: {
+        ...state.participants,
+        object: { ...state.participants.object, heldByParticipantId: "actor" },
+        holder: { ...state.participants.holder, defending: true },
+      },
+      defendedWeaponWindow: { attackerId: "actor", defenderId: "holder", objectId: "object",
+        round: state.round, allowedVersion: 4, options: ["bind", "break"] },
+    },
+  };
+  const props = consoleProps();
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} onApplyEvent={apply} />);
+  expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
+  view.rerender(<EncounterLiveConsole {...props} currentUserId="actor" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
+  expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
+  view.rerender(<EncounterLiveConsole {...props} currentUserId="holder" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
+  const button = screen.getByRole("button", { name: "Travar Arma" });
+  expect(button.closest("details")).toBeTruthy();
+  expect(button.closest("details")?.querySelector("summary")?.textContent).toMatch(/dispon.vel/);
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(apply).toHaveBeenCalledWith({ type: "weapon-defense-reaction", kind: "bind", defenderId: "holder", expectedVersion: 4 });
+  view.rerender(<EncounterLiveConsole {...props} currentUserId="holder" isAdministrator={false}
+    encounter={{ ...tabletop, version: 5 }} onApplyEvent={apply} />);
+  expect(screen.queryByRole("button", { name: "Travar Arma" })).toBeNull();
+});

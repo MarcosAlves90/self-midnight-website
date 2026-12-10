@@ -147,6 +147,7 @@ import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
 import { EncounterAidAction, EncounterAidReceipt } from "./encounter-aid-action";
 import { EncounterTripAction } from "./encounter-trip-action";
 import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
+import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { EncounterDefendedWeaponAction } from "./encounter-defended-weapon-action";
 import { EncounterMoveByAction } from "./encounter-move-by-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
@@ -1221,8 +1222,11 @@ export function EncounterLiveConsole({
   const interpose = getInterposePanelAccess(encounter, currentUserId, isAdministrator);
   const hasInterposeReaction = Boolean(onInterpose && interpose.eligible.length > 0);
   const needsInterposeRuling = Boolean(onInterpose && interpose.pending && interpose.gm);
+  const weaponDefenderId = encounter.state.defendedWeaponWindow?.defenderId;
+  const hasWeaponReaction = encounter.tabletop && weaponDefenderId && canPlayParticipant(weaponDefenderId) &&
+    getDefendedWeaponWindow(encounter.state, weaponDefenderId, encounter.version);
   const hasReactionWindow = encounter.status === "active" && Boolean(
-    hasInterposeReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
+    hasInterposeReaction || hasWeaponReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
     (redirectAttackWindow && canPlayParticipant(redirectAttackWindow.tricksterId))
   );
   const disarmReactionAvailable = encounter.tabletop && !isEncounterGm &&
@@ -1506,12 +1510,12 @@ export function EncounterLiveConsole({
                       <EncounterMinionClassification
                         encounter={encounter} disabled={isApplying} onApply={onApplyEvent}
                       />
-                      <EncounterDefendedWeaponAction
+                      {!encounter.tabletop && <EncounterDefendedWeaponAction
                         key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
                         encounter={encounter}
                         isApplying={isApplying}
                         onApply={onApplyEvent}
-                      />
+                      />}
                       {canPlayParticipant(activeParticipantId ?? undefined) && (
                         <>
                           <EncounterSceneObjectAction
@@ -2083,6 +2087,15 @@ export function EncounterLiveConsole({
             onApplyEvent={onApplyEvent}
             canPlayParticipant={canPlayParticipant}
             reactionOnly
+          />
+        )}
+        {encounter.tabletop && (
+          <EncounterDefendedWeaponAction
+            key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
+            encounter={encounter}
+            isApplying={isApplying}
+            onApply={onApplyEvent}
+            canPlayParticipant={canPlayParticipant}
           />
         )}
         <EncounterAidReceipt encounter={encounter} />

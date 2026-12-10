@@ -325,6 +325,9 @@ export function assertTabletopEncounterActorAuthorized({
     case "redirect-attack":
       participantId = event.tricksterId;
       break;
+    case "weapon-defense-reaction":
+      participantId = event.defenderId;
+      break;
     case "resolve-vehicle-pursuit":
       participantId = event.pursuerParticipantId;
       break;
@@ -598,7 +601,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "weapon-defense-reaction") {
-    if (!isReferee)
+    if (!tabletop && !isReferee)
       throw new Error("Somente o mestre deste encontro pode registrar a reação contra a arma.");
     return;
   }

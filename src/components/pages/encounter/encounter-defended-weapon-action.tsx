@@ -1,7 +1,7 @@
 "use client";
 
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
@@ -9,18 +9,22 @@ import { listReadyDisarmWeapons } from "@/modules/encounter-session-state/applic
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 export function EncounterDefendedWeaponAction({
-  encounter, isApplying, onApply,
+  encounter, isApplying, onApply, canPlayParticipant,
 }: {
   encounter: EncounterDocument;
   isApplying: boolean;
+  canPlayParticipant?: (id: string) => boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [assetId, setAssetId] = useState("");
   const [tokenId, setTokenId] = useState("");
+  const submitting = useRef(false);
   const { state, session } = encounter;
   const defenderId = state.defendedWeaponWindow?.defenderId;
-  const pending = defenderId && getDefendedWeaponWindow(state, defenderId, encounter.version);
-  const last = state.lastWeaponDefenseReaction?.round === state.round ? state.lastWeaponDefenseReaction : undefined;
+  const canRespond = (id: string) => canPlayParticipant?.(id) ?? !encounter.tabletop;
+  const pending = defenderId && canRespond(defenderId) ? getDefendedWeaponWindow(state, defenderId, encounter.version) : undefined;
+  const receipt = state.lastWeaponDefenseReaction;
+  const last = receipt?.round === state.round && canRespond(receipt.defenderId) ? receipt : undefined;
   if (!session || encounter.status !== "active" || (!pending && !last)) return null;
   const assets = pending ? listReadyDisarmWeapons(session, pending.defenderId).filter(
     ({ profile }) => profile.category === "melee",
@@ -36,15 +40,21 @@ export function EncounterDefendedWeaponAction({
     caught: "O defensor tomou a arma.", resisted: "A arma resistiu.", damaged: "A arma sofreu Dano.",
     broken: "A arma quebrou.", destroyed: "A arma foi destruída.",
   };
-  const react = (kind: "bind" | "break") => {
-    if (!pending || isApplying) return;
+  const react = async (kind: "bind" | "break") => {
+    if (!pending?.options.includes(kind) || isApplying || submitting.current) return;
+    if (kind === "bind" && tokens.length > 1 && !token) return;
     const command = { type: "weapon-defense-reaction", defenderId: pending.defenderId,
       expectedVersion: encounter.version } as const;
-    if (kind === "break") void onApply({ ...command, kind });
-    else void onApply({ ...command, kind,
-      ...(selected ? { weaponAssetId: selected.id } : {}),
-      ...(token ? { weaponObjectId: token.id } : {}),
-    });
+    submitting.current = true;
+    try {
+      if (kind === "break") await onApply({ ...command, kind });
+      else await onApply({ ...command, kind,
+        ...(selected ? { weaponAssetId: selected.id } : {}),
+        ...(token ? { weaponObjectId: token.id } : {}),
+      });
+    } finally {
+      submitting.current = false;
+    }
   };
   return (
     <section className="grid min-w-0 gap-2 rounded-md border p-2" aria-label="Reação após Defender">
