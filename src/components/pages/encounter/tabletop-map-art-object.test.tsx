@@ -111,3 +111,22 @@ it("does not delete a newer object when an older version is already in the remov
   fireEvent.click(confirm);
   expect(request).not.toHaveBeenCalled();
 });
+
+it("claims shared board input for the first pointer and releases it only on its own cancellation", () => {
+  const release = vi.fn();
+  const pointerOwnership = { claim: vi.fn(() => release), hasOwner: vi.fn(() => false) };
+  render(
+    <EditableMapArt tableId="board" view={view} target={target} frame={frame} editing selected select={() => undefined}
+      pointerOwnership={pointerOwnership}>{({ x }) => <code>{x}</code>}</EditableMapArt>,
+  );
+  const grip = screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  pressPointer(grip, "pointerdown", 9, 10, 10, false);
+  expect(pointerOwnership.claim).not.toHaveBeenCalled();
+  pressPointer(grip, "pointerdown", 7, 10, 10);
+  expect(pointerOwnership.claim).toHaveBeenCalledWith(7);
+  pressPointer(grip, "pointercancel", 9, 55, 10, false);
+  expect(release).not.toHaveBeenCalled();
+  pressPointer(grip, "pointercancel", 7, 55, 10);
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(request).not.toHaveBeenCalled();
+});

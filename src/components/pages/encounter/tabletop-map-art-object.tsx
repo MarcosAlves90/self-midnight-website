@@ -9,13 +9,17 @@ import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
 import type { MapArtView } from "./tabletop-map-art-layer";
 
+export type MapArtPointerOwnership = {
+  claim: (pointerId: number) => (() => void) | null;
+  hasOwner: () => boolean;
+};
 type Operation = "move" | "resize";
-type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView; capture: HTMLButtonElement };
+type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView; capture: HTMLButtonElement; release?: () => void };
 type Preview = { revision: number; frame: MapArtFrame };
 type ArtContextEvent = { preventDefault(): void; stopPropagation(): void };
 type ShowArtContextMenu = (event: ArtContextEvent) => void;
 
-export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, children }: {
+export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, children }: {
   tableId: string;
   view: MapArtView;
   target: MapArtTarget;
@@ -23,6 +27,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   editing: boolean;
   selected: boolean;
   select: () => void;
+  pointerOwnership?: MapArtPointerOwnership;
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
   const [preview, setPreview] = useState<Preview>();
@@ -82,6 +87,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     const current = gesture.current;
     if (!current || (id !== undefined && current.id !== id)) return;
     gesture.current = undefined;
+    current.release?.();
     if (current.capture.hasPointerCapture?.(current.id)) current.capture.releasePointerCapture(current.id);
     setPreview(undefined);
   }, []);
@@ -92,7 +98,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       window.removeEventListener("blur", lostFocus);
       cancel();
     };
-  }, [cancel, editing, onScreen, tableId, target.id, target.kind, target.revision, view.cellSize, view.originX, view.originY,
+  }, [cancel, editing, onScreen, selected, tableId, target.id, target.kind, target.revision, view.cellSize, view.originX, view.originY,
     view.viewport?.width, view.viewport?.height]);
 
 
@@ -117,11 +123,18 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   function begin(event: PointerEvent<HTMLButtonElement>, operation: Operation) {
-    if (!event.isPrimary || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
+    if (event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
+    const release = pointerOwnership?.claim(event.pointerId);
+    if (release === null) return;
     event.stopPropagation();
     select();
-    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view, capture: event.currentTarget };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view, capture: event.currentTarget, release };
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // The pointer can disappear before capture (e.g. a synthetic event or an interrupted touch).
+      cancel(event.pointerId);
+    }
   }
 
   function next(event: PointerEvent<HTMLButtonElement>) {
@@ -150,6 +163,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (!current || current.id !== event.pointerId) return;
     const updated = next(event);
     gesture.current = undefined;
+    current.release?.();
     if (current.capture.hasPointerCapture?.(current.id)) current.capture.releasePointerCapture(current.id);
     if (updated && updated !== frame) {
       setPreview({ revision: target.revision, frame: updated });
@@ -163,7 +177,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (!dx && !dy) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.repeat || gesture.current || request.current || preview?.revision === target.revision) return;
+    if (event.repeat || pointerOwnership?.hasOwner() || gesture.current || request.current || preview?.revision === target.revision) return;
     select();
     const step = event.shiftKey ? 1 : 0.25;
     const width = Math.min(4096, Math.max(minWidth, frame.width + step * (dx || dy)));
@@ -176,8 +190,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   function showMenu(event: ArtContextEvent) {
     event.preventDefault();
     event.stopPropagation();
+    if (pointerOwnership?.hasOwner()) return;
     select();
     setMenu(true);
+  }
+
+  function selectWhenIdle() {
+    if (!pointerOwnership?.hasOwner()) select();
   }
 
   const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
@@ -202,9 +221,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none cursor-move rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
         style={active ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined}
-        onFocus={select}
+        onFocus={selectWhenIdle}
         title={target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
-        onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={select}>
+        onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         <Move className="mx-auto size-4" aria-hidden="true" />
       </button>
       {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
@@ -214,7 +233,11 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
       </button>}
-      <DropdownMenu modal={false} open={editing && menu} onOpenChange={(open) => { if (open) select(); setMenu(open); }}>
+      <DropdownMenu modal={false} open={editing && menu} onOpenChange={(open) => {
+        if (open && pointerOwnership?.hasOwner()) return;
+        if (open) select();
+        setMenu(open);
+      }}>
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
             className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}

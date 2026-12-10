@@ -1,5 +1,6 @@
 "use client";
 
+import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { MapArtBackdrop, MapArtMarks } from "./tabletop-map-art-layer";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { canOpenMapGrab } from "./encounter-grab-action";
@@ -704,6 +705,15 @@ export function EncounterSpatialPosition({
     travelled: boolean;
   } | null>(null);
   const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
+  const artPointer = useRef<number | null>(null);
+  const artPointerOwnership = useMemo<MapArtPointerOwnership>(() => ({
+    claim(pointerId) {
+      if (artPointer.current !== null || panRef.current || tokenDragRef.current) return null;
+      artPointer.current = pointerId;
+      return () => { if (artPointer.current === pointerId) artPointer.current = null; };
+    },
+    hasOwner: () => artPointer.current !== null,
+  }), []);
   const panFrame = useRef<number | null>(null);
   const pendingPan = useRef<Pick<MapCamera, "offsetX" | "offsetY"> | null>(null);
   useEffect(() => () => {
@@ -846,6 +856,7 @@ export function EncounterSpatialPosition({
   }, []);
 
   const selectParticipant = (participantId: string, remoteVehicle = false) => {
+    if (artPointerOwnership.hasOwner()) return;
     setSelectedArt(undefined);
     setSelectedParticipantId(participantId);
     setRemoteVehicleSelected(remoteVehicle);
@@ -967,7 +978,7 @@ export function EncounterSpatialPosition({
     ? target.closest("[data-art-select-key]")?.getAttribute("data-art-select-key") ?? undefined
     : undefined;
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -985,7 +996,7 @@ export function EncounterSpatialPosition({
     event: ReactPointerEvent<HTMLButtonElement>,
     participantId: string,
   ) => {
-    if (activeMapTool || panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
+    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current || tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying) return;
     const participant = encounter.state.participants[participantId];
     if (!participant) return;
     const startCell = participant.position
@@ -1131,7 +1142,7 @@ export function EncounterSpatialPosition({
 
   const handleWheel = useCallback((event: WheelEvent) => {
     if (!event.ctrlKey && !event.metaKey) return;
-    if (activeMapTool) {
+    if (activeMapTool || artPointerOwnership.hasOwner()) {
       event.preventDefault();
       return;
     }
@@ -1160,7 +1171,7 @@ export function EncounterSpatialPosition({
           pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
       };
     });
-  }, [activeMapTool, flushPan]);
+  }, [activeMapTool, artPointerOwnership, flushPan]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -1194,7 +1205,7 @@ export function EncounterSpatialPosition({
       }
     }
     if (
-      activeMapTool ||
+      activeMapTool || artPointerOwnership.hasOwner() ||
       event.target !== event.currentTarget ||
       event.ctrlKey ||
       event.metaKey ||
@@ -1711,7 +1722,7 @@ export function EncounterSpatialPosition({
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
-        {mapArt && <MapArtBackdrop tableId={encounter.id} view={artView} editing={canSelectMapArt}
+        {mapArt && <MapArtBackdrop tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
           selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
           select={(id) => setSelectedArt({ table: encounter.id, key: "image:" + id })} />}
         <div
@@ -1726,7 +1737,7 @@ export function EncounterSpatialPosition({
               visibleMap.originX + "px " + visibleMap.originY + "px",
           }}
         >
-          {mapArt && <MapArtMarks tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} stopTool={mapArt.stopTool}
+          {mapArt && <MapArtMarks tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (
