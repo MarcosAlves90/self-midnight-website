@@ -300,6 +300,94 @@ describe("maps and session", () => {
     expect(screen.queryByRole("group", { name: "Ferramentas do mapa" })).toBeNull();
   });
 
+  it("aligns the combat status above the room controls and keeps eligible feedback while collapsed", async () => {
+    const table = resistanceFixture();
+    const props = { ...consoleProps(), tabletopRoster: <p>Jogadores</p>, currentUserId: "owner-1", isAdministrator: false };
+    const { container, rerender } = render(<EncounterLiveConsole {...props} encounter={table} />);
+    const canvas = screen.getByRole("region", { name: "Mapa do encontro" });
+    const rail = screen.getByRole("complementary", { name: "Jogo da mesa" });
+    const status = rail.querySelector("[data-tabletop-zone=scene]")!;
+    expect(rail.firstElementChild).toBe(status);
+    expect(container.querySelectorAll("[data-tabletop-zone=scene]")).toHaveLength(1);
+    expect(status.querySelector("h1")?.textContent).toBe(table.title);
+    expect(status.querySelector("[data-play-phase]")?.textContent).toMatch(/^Rodada/);
+    expect(status.querySelector("[data-play-active-turn]")?.textContent).toMatch(/^Vez de /);
+    const toggle = within(rail).getByRole("button", { name: "Recolher barra da mesa" });
+    const disclosure = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    fireEvent.click(toggle);
+    expect(within(rail).getByRole("button", { name: "Expandir barra da mesa" })).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(disclosure.hidden).toBe(true);
+    expect(within(rail).queryByRole("group", { name: "Pessoas e atividade" })).toBeNull();
+    expect(status.querySelector("[data-play-reply-cue]")?.textContent).toBe("Resistência disponível");
+    expect(screen.getByRole("region", { name: "Mapa do encontro" })).toBe(canvas);
+
+    rerender(<EncounterLiveConsole {...props} encounter={table} currentUserId="caster-1" />);
+    expect(status.querySelector("[data-play-reply-cue]")).toBeNull();
+    const nextId = Object.keys(table.state.participants).find((id) => id !== table.state.activeParticipantId)!;
+    const next = { ...table, state: { ...table.state, activeParticipantId: nextId, round: table.state.round + 1 } };
+    rerender(<EncounterLiveConsole {...props} encounter={next} currentUserId="observer" />);
+    expect(status.querySelector("[data-play-active-turn]")?.textContent).toBe(`Vez de ${next.state.participants[nextId].label}`);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(disclosure.hidden).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    const actions = within(rail).getByRole("button", { name: "Mostrar ações do turno" });
+    fireEvent.click(actions);
+    await screen.findByRole("dialog", { name: "Ações do turno" });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ações do turno" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("dialog", { name: "Ações do turno" })).toBeNull();
+  });
+
+  it("shows the compact own-turn cue for the GM's NPC without taking the guest's turn", () => {
+    const gm = { ...consoleProps(), currentUserId: "gm", isAdministrator: true };
+    let state = createEncounterState("map-test");
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: { id: "session-npc", label: "Sentinela", npcCampaignId: "campaign", initiative: 12 },
+    }).state;
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: { id: "guest-token", label: "Muiraquitã", characterId: "guest-sheet", userId: "guest", initiative: 10 },
+    }).state;
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const table: EncounterDocument = { ...gm.encounter, tabletop: true, state };
+    const view = render(<EncounterLiveConsole {...gm} encounter={table} />);
+    fireEvent.click(screen.getByRole("button", { name: "Recolher barra da mesa" }));
+    const cue = view.container.querySelector("[data-play-active-turn]")!;
+    expect(cue.textContent).toBe("Sua vez");
+    expect(cue.getAttribute("title")).toBe("Vez de Sentinela");
+
+    const guestTurn = { ...table, state: { ...state, activeParticipantId: "guest-token" } };
+    view.rerender(<EncounterLiveConsole {...gm} encounter={guestTurn} />);
+    expect(cue.textContent).toBe("Vez de Muiraquitã");
+    view.rerender(<EncounterLiveConsole {...gm} encounter={guestTurn} currentUserId="guest" isAdministrator={false} />);
+    expect(cue.textContent).toBe("Sua vez");
+  });
+
+  it("closes open rail resources when collapsing and keeps free play free of a turn indicator", async () => {
+    render(<EncounterLiveConsole {...consoleProps()} />);
+    const rail = screen.getByRole("complementary", { name: "Jogo da mesa" });
+    const toggle = within(rail).getByRole("button", { name: "Recolher barra da mesa" });
+    expect(within(rail).getByText("Cena livre")).toBeTruthy();
+    expect(rail.querySelector("[data-play-active-turn]")).toBeNull();
+    openToolbarMenuItem("Extras da mesa", "Recursos da mesa");
+    await screen.findByRole("dialog", { name: "Ferramentas do encontro" });
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("dialog", { name: "Ferramentas do encontro" })).toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+    expect(within(rail).queryByRole("button", { name: "Extras da mesa" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(within(rail).getByRole("button", { name: "Extras da mesa" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Ferramentas do encontro" })).toBeNull();
+  });
+
   it("groups the controls over one persistent canvas and keeps dialog focus reversible", async () => {
     const { container } = render(<EncounterLiveConsole {...consoleProps()} />);
     const canvas = screen.getByRole("region", { name: "Mapa do encontro" });

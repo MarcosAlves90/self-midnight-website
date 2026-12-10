@@ -30,17 +30,7 @@
   min-width: 0;
 }
 
-.sceneRail {
-  position: absolute;
-  inset: var(--tabletop-gutter) auto auto calc(var(--play-width) + 1.15rem);
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-  width: min(32rem, calc(100% - var(--play-width) - 10rem));
-  pointer-events: none;
-}
-
-.scene,
+.playStatus,
 .controlGroup,
 .turnControls > aside,
 .turnControls > button:not([data-primary-turn-control]),
@@ -52,10 +42,34 @@
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 26%);
 }
 
-.scene {
-  min-width: 0;
-  max-width: min(100%, 20rem);
-  padding: 0.25rem 0.625rem;
+.playStatus {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem;
+  inline-size: 100%;
+  padding: 0.375rem;
+}
+
+.playTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.playToggle {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0.25rem;
+  flex-direction: column;
+  gap: 0.125rem;
+  font-size: 0.625rem;
 }
 
 .saveStatus {
@@ -98,9 +112,30 @@
   position: absolute;
   z-index: 1;
   inset: var(--tabletop-gutter) auto auto var(--tabletop-gutter);
-  width: var(--play-width);
-  display: grid;
+  inline-size: min(15rem, calc(100cqi - 8.5rem));
+  max-block-size: calc(100% - var(--tabletop-gutter) - var(--tabletop-bottom));
+  display: flex;
+  flex-direction: column;
   gap: 0.25rem;
+}
+
+.playRail[data-collapsed="true"] {
+  inline-size: min(11rem, calc(100cqi - 8.5rem));
+}
+
+.playRailControls {
+  display: grid;
+  align-content: start;
+  min-block-size: 0;
+  inline-size: var(--play-width);
+  overflow: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+  gap: 0.25rem;
+}
+
+.playRailControls[hidden] {
+  display: none;
 }
 
 .playRail .dockButton {
@@ -152,9 +187,12 @@
   width: min(25rem, calc(100cqi - 1.5rem));
 }
 
-.panelDock[data-position="tools"] {
-  inset: var(--tabletop-gutter) auto auto calc(var(--play-width) + 1.25rem);
-  max-width: calc(100cqi - var(--play-width) - 2rem);
+.playPanelDock {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 0.5rem) auto auto calc(var(--play-width) + 0.5rem);
+  inline-size: min(25rem, calc(100cqi - var(--play-width) - 2rem));
+  pointer-events: none;
 }
 
 .toolRail {
@@ -223,10 +261,6 @@
 }
 
 @container (min-width: 62rem) {
-  .sceneRail {
-    inset-block-start: 4.25rem;
-  }
-
   .selectionDock {
     inset: var(--tabletop-gutter) auto auto 50%;
     transform: translateX(-50%);
@@ -278,7 +312,7 @@
     inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem);
   }
 
-  .piecesDock:not([data-tray-mode="expanded"]) {
+  .workspace:has(.playRail:not([data-collapsed])) .piecesDock:not([data-tray-mode="expanded"]) {
     inset-inline-start: calc(var(--play-width) + 1.25rem);
   }
 
@@ -286,9 +320,6 @@
     inset-block-end: calc(var(--tabletop-bottom) + 7.5rem);
   }
 
-  .scene {
-    max-width: min(100%, 16rem);
-  }
 }
 
 /* Preserve a scroll route and a usable map on landscape phones and zoomed windows. */
@@ -302,15 +333,9 @@
     min-height: 16rem;
   }
 
-  /* Short landscape viewports keep the full rail reachable. Compact the
-     group spacing before allowing the rail to scroll independently. */
-  .playRail {
-    max-height: calc(100% - var(--tabletop-gutter) - var(--tabletop-bottom));
-    align-content: start;
+  /* Retain the status and toggle while the controls below them can scroll. */
+  .playRailControls {
     gap: 0.125rem;
-    overflow: auto;
-    scrollbar-width: none;
-    pointer-events: auto;
   }
 
   .playRail .controlGroup,
@@ -333,7 +358,7 @@
 
   /* On short screens the expanded library is a temporary surface. Do not put
      scene controls (including focusable buttons) on top of its scrolling area. */
-  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.sceneRail > :not(.dockError), .playRail, .toolRail) {
+  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.playRail, .toolRail) {
     visibility: hidden;
   }
 

@@ -208,7 +208,8 @@ describe("EncounterConsole", () => {
     expect(markup).toContain("sm:flex-wrap");
     expect(markup).toContain('aria-haspopup="dialog"');
     expect(source).toContain('closeLabel="Fechar painel do turno"');
-    expect(source).toContain("panelTrigger.current?.focus()");
+    expect(source).toContain("if (panelTrigger.current?.isConnected) panelTrigger.current.focus();");
+    expect(source).toContain("else onFocusFallback?.();");
     expect(markup).not.toContain("Versão");
     expect(markup).toMatch(/>\s*Iniciativa<\/button>/);
     expect(markup).toMatch(/>\s*Ações<\/button>/);
