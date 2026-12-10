@@ -129,6 +129,30 @@ describe("GM account actions", () => {
     expect(second.nextCursor).toBeUndefined();
   });
 
+  it("finds a name past the first Auth page on one search submission", async () => {
+    for (let i = 0; i < 14; i++) {
+      const uid = "a" + String(i).padStart(2, "0");
+      mocks.auth.set(uid, { uid, disabled: false, displayName: "Other player" });
+    }
+    mocks.auth.set("z", { uid: "z", disabled: false, displayName: "Álvaro Teste" });
+    const result = await (await send("gm", { action: "directory", query: "alvaro teste" })).json();
+    expect(result).toEqual({ accounts: [{ userId: "z", displayName: "Álvaro Teste", identifier: expect.any(String), member: false }] });
+  });
+
+  it("preserves continuation when the bounded search finds no match", async () => {
+    for (let i = 0; i < 50; i++) {
+      const uid = "a" + String(i).padStart(2, "0");
+      mocks.auth.set(uid, { uid, disabled: false, displayName: "Other player" });
+    }
+    mocks.auth.set("z", { uid: "z", disabled: false, displayName: "Somente na última página" });
+    const request = { action: "directory", query: "ultima pagina" };
+    const first = await (await send("gm", request)).json();
+    expect(first).toEqual({ accounts: [], nextCursor: "48" });
+    const next = await (await send("gm", { ...request, cursor: first.nextCursor })).json();
+    expect(next.accounts.map((entry: { userId: string }) => entry.userId)).toEqual(["z"]);
+    expect(next.nextCursor).toBeUndefined();
+  });
+
   it("looks up exact account with minimal output, adds without a sheet, and never changes initiative", async () => {
     const initial = stored();
     const found = await send("gm", { ...lookup, email: " Guest@EXAMPLE.test " });
