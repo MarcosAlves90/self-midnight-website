@@ -357,7 +357,7 @@ it("edits shared and effect descriptor scopes separately, saves and reopens with
   fireEvent.change(shared.getByRole("textbox"), { target: { value: "Elemental" } });
   fireEvent.click(shared.getByRole("button", { name: "Salvar alteração" }));
   fireEvent.click(editor.getByRole("button", { name: /^Efeitos/ }));
-  fireEvent.click(editor.getByRole("button", { name: /Rajada ígnea/ }));
+  fireEvent.click(editor.getByRole("button", { name: /^Rajada ígnea/, expanded: false }));
   let scope = within(editor.getByRole("region", { name: "Escopo dos descritores" }));
   expect(scope.getByText("Elemental")).toBeTruthy();
   expect(scope.queryByText("Gelo")).toBeNull();
@@ -365,7 +365,7 @@ it("edits shared and effect descriptor scopes separately, saves and reopens with
   fireEvent.keyDown(scope.getByRole("textbox"), { key: "Enter" });
   fireEvent.click(scope.getByRole("button", { name: "Remover Fogo" }));
   fireEvent.click(editor.getByRole("button", { name: /^Variações/ }));
-  fireEvent.click(editor.getByRole("button", { name: /^Proteção/ }));
+  fireEvent.click(editor.getByRole("button", { name: /^Proteção/, expanded: false }));
   scope = within(editor.getByRole("region", { name: "Escopo dos descritores" }));
   expect(scope.getByText("Gelo")).toBeTruthy();
   expect(scope.queryByText("Chamas")).toBeNull();
@@ -379,7 +379,7 @@ it("edits shared and effect descriptor scopes separately, saves and reopens with
   render(<PowerBuilderModal editingPower={saved} onClose={() => {}} onSave={() => {}} />);
   editor = within(screen.getByRole("dialog"));
   fireEvent.click(editor.getByRole("button", { name: /^Efeitos/ }));
-  fireEvent.click(editor.getByRole("button", { name: /Rajada ígnea/ }));
+  fireEvent.click(editor.getByRole("button", { name: /^Rajada ígnea/, expanded: false }));
   scope = within(editor.getByRole("region", { name: "Escopo dos descritores" }));
   expect(scope.getByText("Elemental")).toBeTruthy();
   expect(scope.getByText("Chamas")).toBeTruthy();
