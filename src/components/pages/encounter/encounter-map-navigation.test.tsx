@@ -111,7 +111,6 @@ function consoleProps(): ComponentProps<typeof EncounterLiveConsole> {
   };
   return {
     encounter,
-    availableMaps: [encounter],
     currentUserId: "gm",
     isAdministrator: true,
     isApplying: false,
@@ -176,7 +175,7 @@ it("heals the token selected in the context menu and consumes exactly one action
   };
   function Table() {
     const [table, setTable] = useState(initial);
-    return <EncounterLiveConsole {...consoleProps()} encounter={table} availableMaps={[table]}
+    return <EncounterLiveConsole {...consoleProps()} encounter={table}
       currentUserId="actor" isAdministrator={false}
       onLoadCureOptions={async () => ({
         ...listCharacterCureOptions(sheet, [{ participantId: "holder", label: "Holder" }], {
@@ -224,7 +223,7 @@ describe("maps and session", () => {
     expect(screen.getByRole("heading", { name: "Mapa de teste", level: 1 })).toBeTruthy();
 
     for (const panel of [
-      { button: "Mapas e sessão", title: "Mapas e sessão", close: "Fechar mapas e sessão" },
+      { button: "Sessão da mesa", title: "Sessão da mesa", close: "Fechar sessão da mesa" },
       { button: "Ferramentas", title: "Ferramentas do encontro", close: "Fechar ferramentas" },
     ]) {
       const trigger = within(controls).getByRole("button", { name: panel.button });
@@ -234,28 +233,6 @@ describe("maps and session", () => {
       await waitFor(() => expect(document.activeElement).toBe(trigger));
       expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
     }
-  });
-
-  it("shows a failed duplicate inside the open dialog and preserves the input", async () => {
-    const duplicate = vi.fn(async () => {
-      throw new Error("Não foi possível salvar a cópia.");
-    });
-    const props = { ...consoleProps(), onDuplicateMap: duplicate };
-    render(<EncounterLiveConsole {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
-    const dialog = screen.getByRole("dialog", { name: "Mapas e sessão" });
-    const input = within(dialog).getByLabelText<HTMLInputElement>(
-      "Nome do mapa duplicado",
-    );
-    fireEvent.change(input, { target: { value: "Cópia do cais" } });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Duplicar mapa" }),
-    );
-    expect((await within(dialog).findByRole("alert")).textContent).toBe(
-      "Não foi possível salvar a cópia.",
-    );
-    expect(input.value).toBe("Cópia do cais");
-    expect(duplicate).toHaveBeenCalledWith("Cópia do cais");
   });
 
   it("keeps a rejected equipment action visible inside the session dialog", async () => {
@@ -289,8 +266,8 @@ describe("maps and session", () => {
       );
     }
     render(<ConsoleWithRepositoryError />);
-    fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
-    const dialog = screen.getByRole("dialog", { name: "Mapas e sessão" });
+    fireEvent.click(screen.getByRole("button", { name: "Sessão da mesa" }));
+    const dialog = screen.getByRole("dialog", { name: "Sessão da mesa" });
     fireEvent.click(within(dialog).getByText("Ajustes da sessão"));
     fireEvent.click(within(dialog).getByRole("button", { name: "− Feature" }));
     expect(repository).toHaveBeenCalledWith(
@@ -300,7 +277,7 @@ describe("maps and session", () => {
     expect(alert.textContent).toBe("Não foi possível atualizar o equipamento.");
     expect(screen.getAllByRole("alert", { hidden: true })).toEqual([alert]);
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Fechar mapas e sessão" }),
+      within(dialog).getByRole("button", { name: "Fechar sessão da mesa" }),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("alert").textContent).toBe(alert.textContent);
@@ -356,28 +333,26 @@ describe("tools reserved for the table GM", () => {
         {...consoleProps()}
         currentUserId={uid}
         isAdministrator={isAdministrator}
-        onDuplicateMap={vi.fn()}
         gmPrepPanel={<p>Preparação exclusiva</p>}
         informationPanel={<p>Decisão exclusiva</p>}
         fortunePanel={<p>Opções do jogador</p>}
         assessmentPanel={<p>Avaliação disponível</p>}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
-    const session = within(screen.getByRole("dialog", { name: "Mapas e sessão" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sessão da mesa" }));
+    const session = within(screen.getByRole("dialog", { name: "Sessão da mesa" }));
     fireEvent.click(session.getByText("Regras e ajustes da sessão"));
     expect(session.getByText("Opções do jogador")).toBeTruthy();
     if (gm) {
       const group = session.getByText("Ajustes da sessão").closest("details")!;
       expect(within(group).getByText("Mestre")).toBeTruthy();
       expect(within(group).getByText("Preparação exclusiva")).toBeTruthy();
-      expect(session.getByRole("button", { name: "Duplicar mapa" })).toBeTruthy();
     } else {
       expect(session.queryByText("Ajustes da sessão")).toBeNull();
       expect(session.queryByText("Preparação exclusiva")).toBeNull();
       expect(session.queryByRole("button", { name: "Duplicar mapa" })).toBeNull();
     }
-    fireEvent.click(session.getByRole("button", { name: "Fechar mapas e sessão" }));
+    fireEvent.click(session.getByRole("button", { name: "Fechar sessão da mesa" }));
     fireEvent.click(screen.getByRole("button", { name: "Ferramentas" }));
     const tools = within(screen.getByRole("dialog", { name: "Ferramentas do encontro" }));
     fireEvent.click(tools.getByText("Planos e complicações"));
@@ -542,7 +517,7 @@ it("plays a complete scripted fight through the console with sheet-driven Damage
         setTable({ ...table, version: table.version + 1, state: nextState });
         setViewer(other);
       }}>Switch to next player</button>
-      <EncounterLiveConsole {...consoleProps()} encounter={table} availableMaps={[table]}
+      <EncounterLiveConsole {...consoleProps()} encounter={table}
         currentUserId={viewer} isAdministrator={false}
         onLoadDamageAttackOptions={async () => ({
           actorId: viewer,

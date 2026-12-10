@@ -1,7 +1,7 @@
+import { LocalEncounterFixtureRepository as LocalEncounterRepository } from "@/test/fixtures/local-encounter-fixture-repository";
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 import { LocalCharacterRepository } from "./local-character-repo";
-import { LocalEncounterRepository } from "./local-encounter-repo";
 import {
   getResolvedEncounterParticipantId,
   type EncounterDocument,
