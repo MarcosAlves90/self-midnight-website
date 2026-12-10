@@ -3,7 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
-import { assertEligibleTabletopAccount, isEligibleOwnedTabletopSheet, readTabletopOwnedSheet } from "@/lib/tabletop-account-access";
+import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
@@ -73,11 +73,13 @@ export async function GET(request: Request, { params }: Context) {
         const sheets = eligible.length ? await transaction.getAll(...eligible.map(({ userId, characterId }) =>
           db.collection("users").doc(userId).collection("characters").doc(characterId),
         )) : [];
-        return eligible.flatMap((offer, index) => {
+        const visibilityCache: TabletopFolderVisibilityCache = new Map();
+        const visibleOffers = await Promise.all(eligible.map(async (offer, index) => {
           const data = sheets[index]?.data();
-          return data && isEligibleOwnedTabletopSheet(data, offer.userId)
-            ? [{ ...offer, ...sheetOfferPresentation(offer.characterId, data) }] : [];
-        });
+          return data && await canReadTabletopOwnedSheet(db, transaction, offer.userId, actor.uid, data, visibilityCache)
+            ? { ...offer, ...sheetOfferPresentation(offer.characterId, data) } : undefined;
+        }));
+        return visibleOffers.filter((offer) => offer !== undefined);
       }, { readOnly: true });
       return NextResponse.json({ offers }, { headers: { "Cache-Control": "private, no-store" } });
     }
@@ -215,6 +217,7 @@ export async function POST(request: Request, { params }: Context) {
           const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
           if (!manager.administrator) throw new TabletopError(403, "Somente um mestre pode posicionar fichas de outra conta.");
           await assertEligibleTabletopAccount(db, transaction, piece.userId);
+          if (piece.characterId) await readTabletopOwnedSheet(db, transaction, piece.userId, piece.characterId, actor.uid);
         }
         try {
           updated = placeExistingTabletopPiece(current, command);
@@ -244,7 +247,7 @@ export async function POST(request: Request, { params }: Context) {
           claimedOffer = offerRef;
         }
         const sheet = placesAnotherAccount
-          ? await readTabletopOwnedSheet(db, transaction, ownerId, command.characterId)
+          ? await readTabletopOwnedSheet(db, transaction, ownerId, command.characterId, actor.uid)
           : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(command.characterId));
         if (!sheet.exists || sheet.data()?.userId !== ownerId)
           throw new TabletopError(404, "A ficha não foi encontrada.");

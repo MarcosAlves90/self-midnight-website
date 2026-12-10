@@ -68,8 +68,8 @@ vi.mock("@/lib/account-erasure-write-guard", () => ({
 vi.mock("@/lib/tabletop-account-access", () => ({
   assertEligibleTabletopAccount: state.checkAccount,
   readTabletopOwnedSheet: state.readOwnedSheet,
-  isEligibleOwnedTabletopSheet: (data: Record<string, unknown> | undefined, owner: string) =>
-    data?.userId === owner && data.adminHidden !== true,
+  canReadTabletopOwnedSheet: async (_db: unknown, _tx: unknown, owner: string, actor: string, data: Record<string, unknown> | undefined) =>
+    data?.userId === owner && (owner === actor || (!data.adminHidden && !data.fixtureHiddenAncestor)),
 }));
 
 import { TabletopError } from "@/services/repository/tabletop-roster";
@@ -92,9 +92,9 @@ describe("tabletop membership", () => {
     state.checkAccount.mockImplementation(async (_db, _tx, uid: string) => ({
       administrator: uid === "host" || uid === "second-admin",
     }));
-    state.readOwnedSheet.mockImplementation(async (_db, _tx, owner: string, id: string) => {
+    state.readOwnedSheet.mockImplementation(async (_db, _tx, owner: string, id: string, actor: string) => {
       const stored = state.records.get(owner + "/" + id);
-      if (!stored || stored.userId !== owner || stored.adminHidden) throw new TabletopError(404, "Not available");
+      if (!stored || stored.userId !== owner || (actor !== owner && (stored.adminHidden || stored.fixtureHiddenAncestor))) throw new TabletopError(404, "Not available");
       return { id, exists: true, data: () => stored };
     });
     document = createEncounterDocument({ title: "Table", tabletop: true, participants: [] }, "table", "host");
@@ -226,6 +226,10 @@ describe("tabletop membership", () => {
     expect(state.readOwnedSheet).not.toHaveBeenCalled();
     state.records.set("another/sheet", { userId: "another", version: 1, adminHidden: true });
     expect((await POST(request("host", cmd), context)).status).toBe(404);
+    expect(state.update).not.toHaveBeenCalled();
+    state.records.set("another/sheet", { userId: "another", version: 1, fixtureHiddenAncestor: true });
+    expect((await POST(request("host", cmd), context)).status).toBe(404);
+    expect(state.readOwnedSheet).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "another", "sheet", "host");
     expect(state.update).not.toHaveBeenCalled();
   });
 
