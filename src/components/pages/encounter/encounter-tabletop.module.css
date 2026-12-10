@@ -350,6 +350,14 @@
 
 }
 
+@container (max-width: 26.5rem) {
+  /* The compact tray shares the width with the play sidebar; keep labels from
+     spilling into adjacent buttons on the narrowest phones. */
+  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Preserve a scroll route and a usable map on landscape phones and zoomed windows. */
 @media (max-height: 544px) {
   .workspace {
