@@ -60,6 +60,23 @@ To use a separate baseline checkout while keeping identical fixture code, set `M
 - 12 keyboard-pan events must change the camera and preserve focus; zoom changes grid size; a selected token exposes its selected state; a genuine Firefox pointer drag must write exactly once on release; map adjustments expose their open state; next turn must commit exactly once and make the expected participant active.
 - Raw trial timings are printed in milliseconds, followed by median/min/max for each scene. `--trials 3` is the minimum comparison; use more trials if ranges overlap. Treat overlapping/noisy samples as a characterization, not a performance improvement.
 
+## Browser reference run
+
+Moto G6 Plus, Firefox ESR 153.9.0 headless, 1024 × 720, three valid trials per scene. All eight checks passed in each trial, including exactly one write each for drag and turn, zero writes for local interactions, and no uncaught JavaScript errors. Raw output: [moto-g6-reference.jsonl](./moto-g6-reference.jsonl). Values are milliseconds (median and observed minimum–maximum).
+
+| Interaction | 8 tokens | 64 tokens |
+| --- | ---: | ---: |
+| Cold console open | 3047 (2654–3186) | 2636 (2510–2825) |
+| Warm console open | 2238 (1974–2674) | 2831 (2048–3238) |
+| 12-event keyboard pan | 160 (89–192) | 180 (172–190) |
+| Zoom | 119 (78–229) | 232 (222–232) |
+| Select token | 200 (168–329) | 378 (332–468) |
+| Pointer drag release | 105 (95–125) | 232 (221–270) |
+| Open map adjustments panel | 464 (243–482) | 404 (401–413) |
+| Advance turn | 133 (110–188) | 438 (396–460) |
+
+This is a reference characterization, not a browser before/after claim. The reference build used the production console/domain code at `edde331` and the synthetic preview callbacks; the subsequent type-only completion of the fixture's unused actions does not affect an exercised path. Opening itself varies enough that the small and dense ranges overlap; individual timings are neither service-level targets nor production measures.
+
 ## Limits
 
 The fixture uses the real console, spatial controls and reducer but an in-memory state adapter. It does not measure auth/routing, Firestore, multi-client propagation, production rendering, all mobile touch behaviors, or complex art/scene datasets. Actual two-account synchronization, server authorization, full-route open, and responsive visual equivalence require separate authenticated integration evidence before expanding the performance claim.
