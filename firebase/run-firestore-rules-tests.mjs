@@ -7,7 +7,13 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
 
 const result = spawnSync(
   "vitest",
-  ["run", "firebase/firestore.rules.test.ts", "firebase/narrative-items.integration.test.ts", "firebase/map-art-position-lock.integration.test.ts"],
+  [
+    "run",
+    "firebase/firestore.rules.test.ts",
+    "firebase/narrative-items.integration.test.ts",
+    "firebase/map-art-position-lock.integration.test.ts",
+    "firebase/tabletop-position-lock.integration.test.ts",
+  ],
   {
     env: { ...process.env, REQUIRE_FIRESTORE_RULES: "1" },
     shell: process.platform === "win32",
