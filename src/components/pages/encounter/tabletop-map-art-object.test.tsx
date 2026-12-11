@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditableMapArt } from "./tabletop-map-art-object";
 
@@ -17,8 +17,8 @@ afterEach(cleanup);
 const view = { originX: 50, originY: 20, cellSize: 30 };
 const target = { kind: "image" as const, id: "art", revision: 0 };
 const frame = { x: 1, y: 2, width: 3, height: 6 };
-function object(revision = 0, editing = true, projection = view) {
-  return <EditableMapArt tableId="board" view={projection} target={{ ...target, revision }} frame={frame} editing={editing}
+function object(revision = 0, editing = true, projection = view, kind: "image" | "stroke" = "image") {
+  return <EditableMapArt tableId="board" view={projection} target={{ ...target, revision, kind }} frame={frame} editing={editing}
     selected select={() => undefined}>{({ x, y, width, height }) => <code>{[x, y, width, height].join(",")}</code>}</EditableMapArt>;
 }
 
@@ -130,6 +130,40 @@ it("claims shared board input for the first pointer and releases it only on its 
   pressPointer(grip, "pointercancel", 7, 55, 10);
   expect(release).toHaveBeenCalledTimes(1);
   expect(request).not.toHaveBeenCalled();
+});
+
+
+it.each([
+  ["image", "imagem", "Opções da imagem"],
+  ["stroke", "desenho", "Opções da marcação"],
+] as const)("keeps resize on the visible handle, not the %s context menu", async (kind, label, menuLabel) => {
+  request.mockResolvedValue({});
+  render(object(0, true, view, kind));
+  const options = screen.getByRole("button", { name: menuLabel });
+  options.focus();
+  fireEvent.keyDown(options, { key: "Enter" });
+  const master = await screen.findByRole("menuitem", { name: /Mestre/ });
+  expect(screen.queryByRole("menuitem", { name: /Redimensionar/ })).toBeNull();
+  fireEvent.keyDown(master, { key: "ArrowRight" });
+  expect(await screen.findByRole("menuitem", { name: /^Mover/ })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: /Remover da mesa/ })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: /Redimensionar/ })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: /^Mover/ }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(options));
+
+  const handle = screen.getByRole("button", { name: "Redimensionar " + label });
+  handle.focus();
+  expect(document.activeElement).toBe(handle);
+  pressPointer(handle, "pointerdown", 5, 0, 0);
+  pressPointer(handle, "pointermove", 5, 30, 60);
+  expect(screen.getByText("1,2,4,8")).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+  await act(async () => { pressPointer(handle, "pointerup", 5, 30, 60); });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith("board", {
+    type: "place-object", target: { ...target, kind }, placement: { ...frame, width: 4, height: 8 },
+  });
 });
 
 it("shows the position lock inside selected art's control and separately for guests", () => {
