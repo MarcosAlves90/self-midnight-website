@@ -26,6 +26,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -371,6 +372,25 @@ function fitParticipantCamera(
 
 export { getVisibleSquareMap, getPositionCell, fitParticipantCamera };
 
+const TOKEN_DETAILS_GAP = 8;
+const TOKEN_DETAILS_WIDTH = 192;
+const TOKEN_DETAILS_HEIGHT = 80;
+
+export function tokenDetailsFrame(anchor: { x: number; y: number }, size: number, viewport: CanvasViewport) {
+  const width = Math.min(TOKEN_DETAILS_WIDTH, viewport.width - 2 * TOKEN_DETAILS_GAP);
+  const below = anchor.y + size / 2 + TOKEN_DETAILS_GAP;
+  const above = anchor.y - size / 2 - TOKEN_DETAILS_GAP;
+  if (width <= 0 || viewport.height < TOKEN_DETAILS_HEIGHT + 2 * TOKEN_DETAILS_GAP ||
+      anchor.x + size / 2 <= 0 || anchor.x - size / 2 >= viewport.width ||
+      anchor.y + size / 2 <= 0 || anchor.y - size / 2 >= viewport.height) return undefined;
+  const fitsBelow = below + TOKEN_DETAILS_HEIGHT <= viewport.height - TOKEN_DETAILS_GAP;
+  const fitsAbove = above >= TOKEN_DETAILS_HEIGHT + TOKEN_DETAILS_GAP;
+  const top = fitsBelow ? below : fitsAbove ? above - TOKEN_DETAILS_HEIGHT
+    : Math.max(TOKEN_DETAILS_GAP, Math.min(below, viewport.height - TOKEN_DETAILS_HEIGHT - TOKEN_DETAILS_GAP));
+  return { width, top, left: Math.max(TOKEN_DETAILS_GAP,
+    Math.min(anchor.x - width / 2, viewport.width - width - TOKEN_DETAILS_GAP)) };
+}
+
 function EncounterToken({
   participant,
   cellSize,
@@ -393,6 +413,7 @@ function EncounterToken({
   onCloseObjectTarget,
   socialActions,
   actionDock,
+  details,
   onCureTarget,
   onWakeHearing,
   onRemovePiece,
@@ -425,6 +446,7 @@ function EncounterToken({
   onCloseObjectTarget?: () => void;
   socialActions?: readonly CardAction[];
   actionDock?: HTMLDivElement | null;
+  details?: { layer: HTMLDivElement; anchor: { x: number; y: number }; viewport: CanvasViewport };
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
   onRemovePiece?: () => void;
@@ -499,6 +521,29 @@ function EncounterToken({
   ], { move: onMovePiece, remove: onRemovePiece, busy: isApplying });
 
   const menuTitle = perspectiveLabel ? "Perspectiva de " + perspectiveLabel : participant.label;
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const detailFrame = details && (hovered || focused) && !dismissed && !isDragging
+    ? tokenDetailsFrame(details.anchor, tokenSize, details.viewport)
+    : undefined;
+  const detailDescriptionId = useId();
+  const detailContent = <>
+    <span className="block truncate text-[10px] text-slate-300">
+      {participant.sceneOnly ? "Na cena, fora do combate" : participant.kind === "object" ? "Objeto da cena" : "Iniciativa " + participant.initiative}
+      {isPerspective ? " · ficha em uso" : isOwn ? " · seu personagem" : participant.characterId ? " · ficha vinculada" : ""}
+    </span>
+    {passengerCarrierLabel && (
+      <span className="block truncate text-[10px] text-amber-200">
+        A bordo de {passengerCarrierLabel} · mantém turno e ações
+        próprios
+      </span>
+    )}
+    <span className="block truncate text-[10px] text-slate-400">
+      Tamanho {footprint.sizeRank} · {footprint.cellsPerSide}×
+      {footprint.cellsPerSide} célula(s)
+    </span>
+  </>;
   return (
     <CanvasObjectMenu title={menuTitle} actions={actions}>
       <div
@@ -527,12 +572,18 @@ function EncounterToken({
             passengerCarrierLabel ? "a bordo de " + passengerCarrierLabel : null,
           ].filter(Boolean).join(", ")}
           aria-pressed={isSelected}
+          aria-describedby={detailDescriptionId}
           draggable={false}
           onPointerDown={
             canDrag && !isApplying && passengerCarrierLabel === undefined
               ? onPointerDown
               : undefined
           }
+          onPointerEnter={details ? () => { setHovered(true); setDismissed(false); } : undefined}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={details ? () => { setFocused(true); setDismissed(false); } : undefined}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => { if (event.key === "Escape" && detailFrame) setDismissed(true); }}
           onClick={onSelect}
         >
           <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
@@ -554,26 +605,24 @@ function EncounterToken({
               <UserRound className="size-3" aria-hidden="true" />
             </span>
           )}
-          <span className="pointer-events-none absolute inset-x-[-0.45rem] top-full z-50 mt-2 w-max max-w-52 -translate-y-1 rounded-md border border-primary/30 bg-slate-950/95 px-2.5 py-2 text-left opacity-0 shadow-xl transition-opacity group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
-            <span className="block truncate text-xs font-semibold text-slate-100">
-              {participant.label}
-            </span>
-            <span className="block truncate text-[10px] text-slate-300">
-              {participant.sceneOnly ? "Na cena, fora do combate" : participant.kind === "object" ? "Objeto da cena" : "Iniciativa " + participant.initiative}
-              {isPerspective ? " · ficha em uso" : isOwn ? " · seu personagem" : participant.characterId ? " · ficha vinculada" : ""}
-            </span>
-            {passengerCarrierLabel && (
-              <span className="block truncate text-[10px] text-amber-200">
-                A bordo de {passengerCarrierLabel} · mantém turno e ações
-                próprios
-              </span>
-            )}
-            <span className="block truncate text-[10px] text-slate-400">
-              Tamanho {footprint.sizeRank} · {footprint.cellsPerSide}×
-              {footprint.cellsPerSide} célula(s)
-            </span>
+          <span className="sr-only" id={detailDescriptionId}>
+            {detailContent}
           </span>
+          {tray && (
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-[-0.45rem] top-full z-50 mt-2 w-max max-w-52 rounded-md border border-primary/30 bg-slate-950/95 px-2.5 py-2 text-left opacity-0 shadow-xl transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <span className="block truncate text-xs font-semibold text-slate-100">{participant.label}</span>
+              {detailContent}
+            </span>
+          )}
         </button>
+        {detailFrame && details && createPortal((
+          <span data-token-details={participant.id} aria-hidden="true"
+            className="absolute block rounded-md border border-primary/30 bg-slate-950 px-2.5 py-2 text-left shadow-xl"
+            style={detailFrame}>
+            <span className="block truncate text-xs font-semibold text-slate-100">{participant.label}</span>
+            {detailContent}
+          </span>
+        ), details.layer)}
         {actions.length > 0 && tray && (
           <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
             ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
@@ -762,6 +811,7 @@ export function EncounterSpatialPosition({
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
+  const [tokenDetailsLayer, setTokenDetailsLayer] = useState<HTMLDivElement | null>(null);
   const [actionDock, setActionDock] = useState<HTMLDivElement | null>(null);
   const [remoteVehicleSelected, setRemoteVehicleSelected] = useState(false);
   const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
@@ -1858,7 +1908,7 @@ export function EncounterSpatialPosition({
       <div
         ref={viewportRef}
         className={
-          "absolute inset-0 touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary " +
+          "absolute inset-0 isolate touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary " +
           (activeMapTool ? "cursor-crosshair" : tokenDragPreview || isPanning ? "cursor-grabbing" : "cursor-grab")
         }
         role="group"
@@ -1988,22 +2038,24 @@ export function EncounterSpatialPosition({
             const passengerOffset = passengerOffsets.get(participantId);
             const left = visibleMap.originX + cell.column * visibleMap.cellSize;
             const top = visibleMap.originY + cell.row * visibleMap.cellSize;
+            const anchor = {
+              x: left + visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.x ?? 0)),
+              y: top + visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.y ?? 0)),
+            };
             return (
               <div
                 key={participant.id}
                 className={"absolute z-20 -translate-x-1/2 -translate-y-1/2" + (isPanning ? "" : " motion-safe:transition-[left,top] motion-safe:duration-75 motion-safe:ease-out")}
                 style={{
                   visibility: visibleParticipants.has(participantId) ? undefined : "hidden",
-                  left:
-                    left +
-                    visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.x ?? 0)),
-                  top:
-                    top +
-                    visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.y ?? 0)),
+                  left: anchor.x,
+                  top: anchor.y,
                 }}
               >
                 <EncounterToken
                   {...tokenProps(participant, visibleMap.cellSize)}
+                  details={tokenDetailsLayer && visibleParticipants.has(participantId) && !activeMapTool
+                    ? { layer: tokenDetailsLayer, anchor, viewport: viewportSize } : undefined}
                   passengerCarrierLabel={
                     carrier?.vehicleLabel ?? carrier?.label
                   }
@@ -2105,6 +2157,8 @@ export function EncounterSpatialPosition({
             );
           })}
         </div>
+        <div ref={setTokenDetailsLayer} data-token-details-layer="true"
+          className="pointer-events-none absolute inset-0 z-[34] overflow-hidden" />
       </div>
 
       <div className="pointer-events-none absolute inset-0">
