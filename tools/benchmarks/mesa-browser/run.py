@@ -10,18 +10,55 @@ import statistics
 import subprocess
 import tempfile
 import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--url", default="http://127.0.0.1:19502/tools/benchmarks/mesa-browser/index.html")
-parser.add_argument("--port", type=int, default=29502)
-parser.add_argument("--sizes", type=int, nargs="+", choices=[8, 64], default=[8, 64])
-parser.add_argument("--trials", type=int, default=3)
-parser.add_argument("--width", type=int, default=1024)
-parser.add_argument("--height", type=int, default=720)
-parser.add_argument("--firefox", default="firefox-esr")
-parser.add_argument("--screenshots", type=Path)
-args = parser.parse_args()
-assert args.trials > 0
+DEFAULT_URL = "http://127.0.0.1:19502/tools/benchmarks/mesa-browser/index.html"
+
+
+def local_fixture_url(value):
+    try:
+        url = urlsplit(value)
+        valid = (url.scheme == "http" and url.hostname in {"127.0.0.1", "::1", "localhost"}
+                 and url.port is not None and not url.username and url.password is None)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise argparse.ArgumentTypeError("use a local HTTP fixture URL with an explicit port")
+    return value
+
+
+def fixture_visit(url, size, warm=False):
+    parts = urlsplit(url)
+    inputs = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+              if key not in {"size", "visit"}]
+    inputs.append(("size", size))
+    if warm:
+        inputs.append(("visit", "warm"))
+    return urlunsplit(parts._replace(query=urlencode(inputs), fragment=""))
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default=DEFAULT_URL, type=local_fixture_url, help="Fixture URL (baseline when paired)")
+    parser.add_argument("--compare-url", type=local_fixture_url, help="Candidate fixture URL; alternate before/after runs")
+    parser.add_argument("--port", type=int, default=29502)
+    parser.add_argument("--sizes", type=int, nargs="+", choices=[8, 64], default=[8, 64])
+    parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--width", type=int, default=1024)
+    parser.add_argument("--height", type=int, default=720)
+    parser.add_argument("--firefox", default="firefox-esr")
+    parser.add_argument("--screenshots", type=Path)
+    args = parser.parse_args(argv)
+    if args.trials < 1:
+        parser.error("at least one trial is required")
+    if args.compare_url and args.trials < 3:
+        parser.error("at least three trials are required for paired runs")
+    if args.compare_url and fixture_visit(args.compare_url, 8) == fixture_visit(args.url, 8):
+        parser.error("baseline and candidate must have distinct URLs")
+    if args.compare_url and args.screenshots:
+        parser.error("collect screenshots separately from paired timing runs")
+    return args
+
 
 READY = """
 const done = arguments[arguments.length - 1];
@@ -175,14 +212,14 @@ class Marionette:
             raise RuntimeError(value)
         return value
 
-    def resize(self):
+    def resize(self, width_target, height_target):
         for _ in range(4):
             outer = self.command("WebDriver:GetWindowRect")
             width, height = self.script("return [innerWidth,innerHeight]")
-            if (width, height) == (args.width, args.height):
+            if (width, height) == (width_target, height_target):
                 return
-            self.command("WebDriver:SetWindowRect", width=outer["width"] + args.width - width,
-                         height=outer["height"] + args.height - height)
+            self.command("WebDriver:SetWindowRect", width=outer["width"] + width_target - width,
+                         height=outer["height"] + height_target - height)
         raise RuntimeError(f"Viewport ignored: {width}x{height}")
 
     def drag(self):
@@ -208,12 +245,12 @@ class Marionette:
             self.command("WebDriver:ReleaseActions")
         return self.script(DRAG_CHECK, asynchronous=True)["ms"]
 
-    def screenshot(self, name):
-        if args.screenshots is None:
+    def screenshot(self, directory, name):
+        if directory is None:
             return
-        args.screenshots.mkdir(parents=True, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
         image = self.command("WebDriver:TakeScreenshot", full=False, scroll=False)
-        (args.screenshots / f"{name}.png").write_bytes(base64.b64decode(image))
+        (directory / f"{name}.png").write_bytes(base64.b64decode(image))
 
     def close(self):
         try:
@@ -223,7 +260,7 @@ class Marionette:
             self.connection.close()
 
 
-def trial(size, number):
+def trial(args, fixture_url, size, number):
     with tempfile.TemporaryDirectory(prefix="mesa-502-fx-") as directory:
         path = Path(directory)
         (path / "user.js").write_text(
@@ -245,21 +282,20 @@ def trial(size, number):
                 driver = Marionette(args.port)
                 driver.command("WebDriver:NewSession", capabilities={"alwaysMatch": {}})
                 driver.command("WebDriver:SetTimeouts", script=60000, pageLoad=70000)
-                driver.resize()
-                url = f"{args.url}?size={size}"
-                driver.command("WebDriver:Navigate", url=url)
+                driver.resize(args.width, args.height)
+                driver.command("WebDriver:Navigate", url=fixture_visit(fixture_url, size))
                 cold = driver.script(READY, asynchronous=True)
                 assert cold["tokens"] == size and cold["active"] == "piece-0", cold
-                driver.command("WebDriver:Navigate", url=url + "&visit=warm")
+                driver.command("WebDriver:Navigate", url=fixture_visit(fixture_url, size, warm=True))
                 warm = driver.script(READY, asynchronous=True)
                 assert warm["tokens"] == size and warm["active"] == "piece-0", warm
                 result = {"coldOpen": cold["open"], "warmOpen": warm["open"]}
                 if number == 1:
-                    driver.screenshot(f"{size}-{args.width}-initial")
+                    driver.screenshot(args.screenshots, f"{size}-{args.width}-initial")
                 for kind in ("select", "panel", "turn", "panKeys", "zoom"):
                     result[kind] = driver.script(INTERACTION, kind, asynchronous=True)["ms"]
                     if kind == "panel" and number == 1:
-                        driver.screenshot(f"{size}-{args.width}-panel")
+                        driver.screenshot(args.screenshots, f"{size}-{args.width}-panel")
                     if kind == "select":
                         result["moveRelease"] = driver.drag()
                 errors = driver.script("return [...window.mesaBenchBootErrors, window.mesaBench.error].filter(Boolean)")
@@ -277,14 +313,60 @@ def trial(size, number):
                     firefox.wait(timeout=10)
 
 
-for size in args.sizes:
-    samples = []
-    for index in range(args.trials):
-        sample = trial(size, index + 1)
-        samples.append(sample)
-        print(json.dumps({"size": size, "trial": index + 1, **sample}), flush=True)
+def summarize(samples):
     summary = {}
     for action in samples[0]:
         row = [sample[action] for sample in samples]
         summary[action] = {"median": round(statistics.median(row), 2), "min": min(row), "max": max(row)}
-    print(json.dumps({"size": size, "viewport": [args.width, args.height], "summaryMs": summary}), flush=True)
+    return summary
+
+
+def paired_summary(samples):
+    baseline_summary, candidate_summary = (summarize(samples[name]) for name in ("baseline", "candidate"))
+    result = {}
+    for action, baseline in baseline_summary.items():
+        candidate = candidate_summary[action]
+        deltas = [
+            after[action] - before[action]
+            for before, after in zip(samples["baseline"], samples["candidate"], strict=True)
+        ]
+        result[action] = {
+            "baseline": baseline,
+            "candidate": candidate,
+            "pairedMedianDelta": round(statistics.median(deltas), 2),
+            "rangesOverlap": max(baseline["min"], candidate["min"]) <= min(baseline["max"], candidate["max"]),
+        }
+    return result
+
+
+def capture(args, run_trial=trial, emit=print):
+    def output(record):
+        emit(json.dumps(record), flush=True)
+
+    viewport = [args.width, args.height]
+    for size in args.sizes:
+        if args.compare_url is None:
+            samples = []
+            for number in range(1, args.trials + 1):
+                sample = run_trial(args, args.url, size, number)
+                samples.append(sample)
+                output({"size": size, "trial": number, **sample})
+            output({"size": size, "viewport": viewport, "summaryMs": summarize(samples)})
+            continue
+
+        variants = (("baseline", args.url), ("candidate", args.compare_url))
+        paired = {name: [] for name, _ in variants}
+        for number in range(1, args.trials + 1):
+            # Each pair has the same scene/viewport and a new profile for each run.
+            # Alternate which build runs first to reduce browser/host warm-up bias.
+            order = variants if number % 2 else reversed(variants)
+            for name, url in order:
+                sample = run_trial(args, url, size, number)
+                paired[name].append(sample)
+                output({"size": size, "viewport": viewport, "trial": number, "variant": name, "url": url, **sample})
+        output({"size": size, "viewport": viewport, "samplesPerVariant": args.trials,
+                "comparisonMs": paired_summary(paired)})
+
+
+if __name__ == "__main__":
+    capture(parse_args())
