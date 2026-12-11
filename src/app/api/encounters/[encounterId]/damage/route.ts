@@ -1904,10 +1904,17 @@ export async function POST(
           const eligibleIds = await resolveConfiguredInterposerIds(current.state, input.targetId, async (id) => {
             const member = current.state.participants[id];
             const owner = getEncounterParticipantUserId(member);
-            const snapshot = scopedActorId
-              ? await readScopedSheet(owner, member.characterId!)
-              : await transaction.get(db.collection("users").doc(owner).collection("characters").doc(member.characterId!));
-            return snapshot.exists ? mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}) : undefined;
+            try {
+              const snapshot = scopedActorId
+                ? await readScopedSheet(owner, member.characterId!)
+                : await transaction.get(db.collection("users").doc(owner).collection("characters").doc(member.characterId!));
+              return snapshot.exists ? mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}) : undefined;
+            } catch (error) {
+              // Interposers are optional. An unavailable scoped sheet is not an eligible interposer;
+              // actor and explicit target authorization still fail closed at their separate checks.
+              if (scopedActorId && error instanceof TabletopError && error.status === 403 && error.message === TABLETOP_GM_SHEET_UNAVAILABLE) return undefined;
+              throw error;
+            }
           });
           const stance = readAttackTradeoffSubmission({
             attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,

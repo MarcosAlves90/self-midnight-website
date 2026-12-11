@@ -1,4 +1,5 @@
 import { getEnhancedTraitRank, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
+import { TabletopError } from "@/services/repository/tabletop-roster";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import {
@@ -2455,4 +2456,28 @@ it("uses the eligible nonmember sheet for a scoped ordinary attack without editi
   expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
   expect(adminFirestore.transactionUpdate.mock.calls[0]?.[0]).toEqual({ id: "encounter-1" });
   expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.actionsByParticipant.actor.standard).toBe(0);
+});
+
+it("ignores an unavailable optional interposer during a scoped ordinary attack", async () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const unrelated = { ...encounter.participants.holder, id: "unrelated", userId: "hidden-owner", characterId: "hidden-sheet" };
+  const state = { ...encounter, activeParticipantId: "actor", actionsByParticipant: { ...encounter.actionsByParticipant, unrelated: { ...encounter.actionsByParticipant.holder } },
+    interposeAllies: [{ interposerId: "unrelated", allyId: "holder", movementFeet: 30 }],
+    participants: { ...encounter.participants, holder: { ...encounter.participants.holder, position: { x: 1, y: 0 } }, unrelated } };
+  adminFirestore.setStoredDocument({ adminId: "gm", title: "Scoped attack", tabletop: true, participantUserIds: [],
+    status: "active", version: 3, state, session, createdAt: new Date(), updatedAt: new Date() });
+  adminFirestore.setCharacterDocument(actor.userId, actor.id, { ...actor });
+  adminFirestore.setCharacterDocument(holder.userId, holder.id, { ...holder });
+  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
+    if (owner === "hidden-owner") throw new TabletopError(403, "unavailable");
+  });
+  resolveGmDefend.mockResolvedValue("actor");
+  adminFirestore.setIdentity({ uid: "gm", admin: true });
+  const response = await attack(new Request("http://test.invalid/damage", { method: "POST",
+    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3 }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+  const result = await response.clone().text();
+  expect(response.status, result).toBe(200);
+  expect(adminFirestore.transactionGet.mock.calls.some(([ref]) => ref.path === "users/hidden-owner/characters/hidden-sheet")).toBe(false);
 });
