@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
 import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { createPortal } from "react-dom";
+import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
 
 export type MapArtPointerOwnership = {
@@ -31,6 +33,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   pointerOwnership?: MapArtPointerOwnership;
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
+  const layers = useTabletopLayer();
+  const rank = layers?.index(target);
   const [preview, setPreview] = useState<Preview>();
   const menu = useCanvasObjectMenu();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
@@ -203,7 +207,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
-  const actions = canvasObjectActions([{
+  const actions = withTabletopLayerAction(canvasObjectActions([{
     id: "resize-piece", label: "Redimensionar", badge: "Só GM", icon: Maximize2,
     onSelect: () => requestAnimationFrame(() => resizeGrip.current?.focus()),
   }], {
@@ -219,17 +223,19 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       });
     },
     remove: () => setRemoval(target),
-  });
+  }), layers?.actions(target));
 
   const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
-  return <>
+  const visual = <>
     {children(display, showMenu)}
-    {editing && onScreen && target.kind === "image" && <div
+    {(editing || rank !== undefined) && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
-      className="absolute z-[1] cursor-grab"
-      style={{ left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
-        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={showMenu} />}
+      className="pointer-events-auto absolute z-[1] cursor-grab"
+      style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
+        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={editing ? showMenu : undefined} />}
+  </>;
+  const controls = <>
     {editing && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
       className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "")}
@@ -292,5 +298,11 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       </AlertDialog>
       {error && <p role="alert" className="absolute top-full z-40 w-40 rounded-md border bg-background p-2 text-xs">{error}</p>}
     </div>}
+  </>;
+  return <>
+    {rank === undefined ? visual : <div className="pointer-events-none absolute inset-0" style={{ zIndex: rank }}>
+      {visual}
+    </div>}
+    {layers?.overlay ? createPortal(controls, layers.overlay) : controls}
   </>;
 }
