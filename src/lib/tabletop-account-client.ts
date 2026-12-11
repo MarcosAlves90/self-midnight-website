@@ -2,7 +2,7 @@
 import { getAuth } from "firebase/auth";
 import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView, TabletopSheetCatalog } from "./tabletop-account-contract";
 
-async function request<T>(encounterId: string, payload: Record<string, string>, signal?: AbortSignal): Promise<T> {
+async function request<T>(encounterId: string, payload: Record<string, string | number>, signal?: AbortSignal): Promise<T> {
   const token = await getAuth().currentUser?.getIdToken();
   signal?.throwIfAborted();
   if (!token) throw new Error("Usuário não autenticado.");
@@ -35,4 +35,8 @@ export async function openTabletopAccountSheet(encounterId: string, userId: stri
 }
 export async function addTabletopAccount(encounterId: string, userId: string) {
   return (await request<{ added: boolean }>(encounterId, { action: "add", userId })).added;
+}
+
+export async function resolveTabletopGmActiveSheet(encounterId: string, expectedVersion: number, signal: AbortSignal) {
+  return (await request<{ participantId: string | null }>(encounterId, { action: "gm-active-sheet", expectedVersion }, signal)).participantId;
 }

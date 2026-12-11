@@ -1,3 +1,4 @@
+import { canPlayEncounterParticipant } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -9,12 +10,14 @@ export function EncounterAimAction({
   currentUserId,
   isAdministrator,
   isApplying,
+  scopedGmTurn = false,
   onApply,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
+  scopedGmTurn?: boolean;
   onApply: (command: EncounterEventCommand) => Promise<void>;
 }) {
   const { state, session, version } = encounter;
@@ -28,10 +31,12 @@ export function EncounterAimAction({
   )
     return null;
   const aim = participant.aimManeuver;
-  const canControl =
-    (isAdministrator && encounter.adminId === currentUserId) ||
-    (encounter.participantUserIds.includes(currentUserId) &&
-      getEncounterParticipantUserId(participant) === currentUserId);
+  const isOwner = encounter.participantUserIds.includes(currentUserId) &&
+    getEncounterParticipantUserId(participant) === currentUserId;
+  const canControl = encounter.tabletop
+    ? (isAdministrator && scopedGmTurn) ||
+      (canPlayEncounterParticipant(participant, currentUserId, isAdministrator) && (isAdministrator || isOwner))
+    : (isAdministrator && encounter.adminId === currentUserId) || isOwner;
   if (!canControl && !aim) return null;
 
   const maintained = aim?.maintainedRound === state.round;
