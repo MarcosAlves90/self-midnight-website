@@ -2,6 +2,7 @@
   container-type: inline-size;
   --tabletop-gutter: 0.75rem;
   --play-width: 7.25rem;
+  --compact-play-width: 3.625rem;
   --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
@@ -122,7 +123,8 @@
 }
 
 .playRail[data-collapsed="true"] {
-  inline-size: min(var(--play-width), 10rem, calc(100cqi - 8.5rem));
+  inline-size: var(--compact-play-width);
+  background: var(--background);
 }
 
 .playRailControls {
@@ -136,9 +138,6 @@
   padding-block-end: 0.25rem;
 }
 
-.playRailControls[hidden] {
-  display: none;
-}
 
 .playRail .dockButton {
   position: relative;
@@ -377,8 +376,7 @@
 }
 
 @media (max-width: 1023px), (max-height: 544px) {
-  /* Reserve only the phase row for the toggle. The active actor and response
-     cue get the whole sidebar width, including on a collapsed touch layout. */
+  /* In the expanded touch layout, reserve the phase row for the toggle. */
   .playStatus {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -511,4 +509,97 @@
     inline-size: 1.875rem;
     block-size: 1.875rem;
   }
+}
+
+.playRail[data-collapsed="true"] .playStatus {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding: 0.25rem;
+}
+
+.playRail[data-collapsed="true"] .playToggle {
+  position: static;
+  grid-row: 1;
+  min-inline-size: 2.75rem;
+}
+
+.playRail[data-collapsed="true"] :is(.playToggle > span, .controlLabel, [data-play-rail-label], [data-play-compact]) {
+  display: none;
+}
+
+.playRail[data-collapsed="true"] :is(.dockButton, [data-turn-control="true"]) {
+  flex-direction: row;
+  justify-content: center;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0;
+}
+
+.playRail[data-collapsed="true"] :is(.dockButton, [data-turn-control="true"])[aria-expanded="true"] {
+  color: var(--primary);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.compactPhase {
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+
+.compactPhase > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.compactPhase[data-own-turn] {
+  border-color: currentColor;
+  color: var(--primary);
+  background: var(--accent);
+}
+
+.playRail[data-collapsed="true"] .saveStatus[data-saving] {
+  justify-content: center;
+}
+
+.playRail[data-collapsed="true"] .activityCount {
+  position: absolute;
+  inset-block-start: 0.05rem;
+  inset-inline-end: 0.05rem;
+}
+
+.playRail[data-collapsed="true"] .dockError {
+  position: absolute;
+  inset: 0 auto auto calc(100% + 0.5rem);
+  inline-size: min(20rem, calc(100cqi - var(--compact-play-width) - 2rem));
+}
+
+.playRail[data-collapsed="true"] .playPanelDock {
+  inline-size: min(25rem, calc(100cqi - var(--compact-play-width) - 2rem));
+}
+
+.workspace[data-compact-play-rail="true"] {
+  --play-width: var(--compact-play-width);
+}
+
+.compactFocusHint {
+  position: absolute;
+  inset: 0.25rem auto auto calc(100% + 0.5rem);
+  z-index: 3;
+  inline-size: max-content;
+  max-inline-size: min(15rem, calc(100cqi - var(--compact-play-width) - 2rem));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  padding: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.compactFocusHint:empty {
+  display: none;
 }
