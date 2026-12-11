@@ -83,13 +83,35 @@ function Fixture() {
     });
   };
 
-  // Unused action callbacks and server persistence are not part of this fixture.
-  const props = {
+  // No character sheets or remote actions are part of these reference scenes.
+  const props: ComponentProps<typeof EncounterLiveConsole> = {
     encounter, onApplyEvent, currentUserId: player ? guest : gm,
     isAdministrator: !player, isApplying: false,
+    onApplyEventWithResult: unavailablePreview,
+    onLoadDamageAttackOptions: unavailablePreview,
+    onExecuteDamageAttack: unavailablePreview,
+    onLoadCureOptions: unavailablePreview,
+    onExecuteCure: unavailablePreview,
+    onLoadComplicationOptions: unavailablePreview,
+    onExecuteComplication: unavailablePreview,
+    onExecuteHeroPointGrant: unavailablePreview,
+    onLoadNullifyAttackOptions: unavailablePreview,
+    onExecuteNullifyAttack: unavailablePreview,
+    onLoadNullifyAreaOptions: unavailablePreview,
+    onExecuteNullifyArea: unavailablePreview,
+    onLoadNullifySimultaneousOptions: unavailablePreview,
+    onExecuteNullifySimultaneous: unavailablePreview,
     onLoadAfflictionAttackOptions: unavailablePreview,
+    onExecuteAfflictionAttack: unavailablePreview,
     onLoadWeakenAttackOptions: unavailablePreview,
-  } as ComponentProps<typeof EncounterLiveConsole>;
+    onExecuteWeakenAttack: unavailablePreview,
+    onLoadTeamDamageAttackOptions: unavailablePreview,
+    onExecuteTeamDamageAttack: unavailablePreview,
+    onLoadTeamAfflictionAttackOptions: unavailablePreview,
+    onExecuteTeamAfflictionAttack: unavailablePreview,
+    onLoadTeamWeakenAttackOptions: unavailablePreview,
+    onExecuteTeamWeakenAttack: unavailablePreview,
+  };
   return <EncounterLiveConsole {...props} />;
 }
 

@@ -107,8 +107,15 @@ const target = candidates.find(([x,y]) => {
 if (!target) return {error:'No unobscured synthetic destination', start, candidates, cell};
 const before = JSON.stringify(window.mesaBench.position);
 const writes = window.mesaBench.writes.length;
-window.mesaBenchDrag = {before, writes};
-window.addEventListener('pointerup', () => { window.mesaBenchDrag.up = performance.now(); }, {capture:true, once:true});
+window.mesaBenchDrag = {before, writes, start, target};
+window.addEventListener('pointerdown', event => {
+  window.mesaBenchDrag.downAt = [event.clientX, event.clientY];
+  window.mesaBenchDrag.downToken = event.target.closest('[data-encounter-participant-id]')?.dataset.encounterParticipantId;
+}, {capture:true, once:true});
+window.addEventListener('pointerup', event => {
+  window.mesaBenchDrag.up = performance.now();
+  window.mesaBenchDrag.upAt = [event.clientX, event.clientY];
+}, {capture:true, once:true});
 return {start, target};
 """
 
@@ -182,15 +189,23 @@ class Marionette:
         points = self.script(DRAG_PREP)
         x0, y0 = points["start"]
         x1, y1 = points["target"]
-        def move(x, y):
-            return {"type": "pointerMove", "x": x, "y": y, "duration": 0, "origin": "viewport"}
+        def move(x, y, duration):
+            return {"type": "pointerMove", "x": x, "y": y, "duration": duration, "origin": "viewport"}
 
-        self.command("WebDriver:PerformActions", actions=[
-            {"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
-             "actions": [move(x0, y0), {"type": "pointerDown", "button": 0},
-                         move(x1, y1), {"type": "pointerUp", "button": 0}]},
-        ])
-        self.command("WebDriver:ReleaseActions")
+        def perform(*sequence):
+            self.command("WebDriver:PerformActions", actions=[
+                {"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
+                 "actions": sequence},
+            ])
+
+        perform(move(x0, y0, 0), {"type": "pointerDown", "button": 0})
+        try:
+            observed = self.script("return window.mesaBenchDrag.downToken")
+            assert observed == "piece-0", observed
+            perform(move(x1, y1, 80))
+            perform({"type": "pointerUp", "button": 0})
+        finally:
+            self.command("WebDriver:ReleaseActions")
         return self.script(DRAG_CHECK, asynchronous=True)["ms"]
 
     def screenshot(self, name):
