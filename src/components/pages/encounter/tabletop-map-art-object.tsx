@@ -207,7 +207,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
-  const actions = withTabletopLayerAction(canvasObjectActions([], {
+  const layerAction = layers?.actions(target);
+  const actions = withTabletopLayerAction(editing ? canvasObjectActions([], {
     busy,
     move: () => {
       const anchor = target;
@@ -220,7 +221,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       });
     },
     remove: () => setRemoval(target),
-  }), layers?.actions(target));
+  }) : [], layerAction);
 
   const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
@@ -230,10 +231,10 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
       className="pointer-events-auto absolute z-[1] cursor-grab"
       style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
-        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={editing ? showMenu : undefined} />}
+        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={editing || layerAction ? showMenu : undefined} />}
   </>;
   const controls = <>
-    {editing && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
+    {(editing || layerAction) && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
       className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
@@ -243,14 +244,14 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         cancel();
       }}
       onContextMenu={showMenu}>
-      <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
+      {editing && <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none cursor-move rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
         style={active ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined}
         onFocus={selectWhenIdle}
         title={target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
         onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         <Move className="mx-auto size-4" aria-hidden="true" />
-      </button>
+      </button>}
       {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
@@ -258,7 +259,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
       </button>}
-      <DropdownMenu modal={false} open={editing && menu.open} onOpenChange={(open) => {
+      <DropdownMenu modal={false} open={menu.open} onOpenChange={(open) => {
         if (open && pointerOwnership?.hasOwner()) return;
         if (open) select();
         menu.onOpenChange(open);

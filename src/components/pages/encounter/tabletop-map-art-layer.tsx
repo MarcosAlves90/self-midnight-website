@@ -273,7 +273,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
           vectorEffect="non-scaling-stroke" className="stroke-primary" />
         {(editing || layers) && <polyline points={coordinates} stroke="transparent" strokeWidth={layers ? 4 : Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
-          className="cursor-grab" onContextMenu={editing ? showMenu : undefined} />}
+          className="cursor-grab" onContextMenu={editing || layers?.actions({ kind: "stroke", id: stroke.id }) ? showMenu : undefined} />}
       </svg>}
     </EditableMapArt>)}
     {layers?.overlay ? createPortal(overlay, layers.overlay) : overlay}
