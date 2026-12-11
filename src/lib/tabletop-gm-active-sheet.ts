@@ -27,6 +27,20 @@ export async function readEligibleGmTabletopSheet(
   }
 }
 
+/** Background settlement can defer an unavailable source. Explicit actors and
+ * targets must still use the strict reader; operational failures propagate. */
+export async function readOptionalGmTabletopSheet(
+  ...args: Parameters<typeof readEligibleGmTabletopSheet>
+) {
+  try {
+    return await readEligibleGmTabletopSheet(...args);
+  } catch (error) {
+    if (error instanceof TabletopError && error.status === 403 &&
+        error.message === TABLETOP_GM_SHEET_UNAVAILABLE) return null;
+    throw error;
+  }
+}
+
 /**
  * Resolve only the active character recorded on the encounter. Both callers
  * must first authorize access to the table and confirm the caller is its GM.

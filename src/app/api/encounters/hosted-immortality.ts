@@ -1,4 +1,4 @@
-import { readEligibleGmTabletopSheet } from "@/lib/tabletop-gm-active-sheet";
+import { readOptionalGmTabletopSheet } from "@/lib/tabletop-gm-active-sheet";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -28,9 +28,9 @@ export async function settleHostedImmortality(
       const owner = getEncounterParticipantUserId(participant);
       if (!scopedGmId && owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
       const sheet = scopedGmId
-        ? await readEligibleGmTabletopSheet(db, transaction, scopedGmId, owner, participant.characterId)
+        ? await readOptionalGmTabletopSheet(db, transaction, scopedGmId, owner, participant.characterId)
         : await transaction.get(db.collection("users").doc(owner).collection("characters").doc(participant.characterId));
-      return sheet.exists ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : null;
+      return sheet?.exists ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : null;
     },
   });
 }

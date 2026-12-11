@@ -1,7 +1,7 @@
 import { readEligibleGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { assertTableAccess } from "../../private-table-access";
-import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
+import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
@@ -1351,7 +1351,8 @@ export async function POST(
         "damage",
       );
       const scopedGmId = scopedActorId ? user.uid : undefined;
-      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedGmId);
+      const scopedTraits: ScopedGmTraits | undefined = scopedGmId ? { gmId: scopedGmId, deferred: new Map() } : undefined;
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
       const actor = current.state.participants[actorId];
       if (isObjectInput(input)) {
         const targetId = input.targetId.trim();
@@ -2040,7 +2041,7 @@ export async function POST(
       captureArchive(updated);
       transaction.update(encounterReference, {
         state: updated.state,
-        session: updated.session,
+        session: preserveDeferredHostedTraits(settled.encounter, settled.session, scopedTraits),
         version: updated.version,
         updatedAt: updated.updatedAt,
       });

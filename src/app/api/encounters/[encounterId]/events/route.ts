@@ -1,7 +1,7 @@
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
-import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
+import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { getImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
@@ -343,8 +343,9 @@ export async function POST(
         }
       }
       const scopedGmId = gmManeuverParticipantId ? user.uid : undefined;
+      const scopedTraits: ScopedGmTraits | undefined = scopedGmId ? { gmId: scopedGmId, deferred: new Map() } : undefined;
       if (canProjectBeforeAction && current.session)
-        current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedGmId);
+        current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
 
       if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
         if (!canReferee)
@@ -1856,12 +1857,14 @@ export async function POST(
         ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
       const objectState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
       const settledTraits = reconciledObjects && await settleHostedEnhancedTraitSession(
-        db, transaction, { ...current, state: objectState }, reconciledObjects.session, scopedGmId);
+        db, transaction, { ...current, state: objectState }, reconciledObjects.session, scopedTraits);
       const settled = settledTraits
         ? await settleHostedImmortality(db, transaction, current, objectState, settledTraits, undefined, scopedGmId)
         : undefined;
       const nextState = settled?.encounter ?? objectState;
       const sessionPatch = settled && settled.session !== storedSession ? { session: settled.session } : {};
+      const persistedSession = settled && scopedTraits?.deferred.size
+        ? { session: preserveDeferredHostedTraits(nextState, settled.session, scopedTraits) } : sessionPatch;
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,
@@ -1881,7 +1884,7 @@ export async function POST(
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,
-        ...sessionPatch,
+        ...persistedSession,
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });

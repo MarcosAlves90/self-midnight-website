@@ -2500,3 +2500,61 @@ it("ignores an unavailable optional interposer during a scoped ordinary attack",
   expect(forbidden.status).toBe(403);
   expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
 });
+
+it("preserves a pending return for an unavailable bystander during a scoped maneuver", async () => {
+  const { encounter, session } = disarmFixture();
+  const dead = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: { id: "bystander-death", conditionId: "morto", label: "Morto", participantId: "holder",
+      components: ["condition"], source: "damage-resistance" },
+  }).state;
+  const pending = { participantId: "holder", deathConditionId: "bystander-death", powerId: "immortal",
+    due: { dueRound: 1 }, limitationPending: false };
+  const state = { ...encounter, activeParticipantId: "actor",
+    immortality: { clock: { sceneSeconds: 0, round: 1 }, pending: [pending] } };
+  adminFirestore.setStoredDocument({ adminId: "gm", title: "Scoped maneuver", tabletop: true, participantUserIds: [],
+    status: "active", version: 3, state, session: dead, createdAt: new Date(), updatedAt: new Date() });
+  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
+    if (owner === "holder") throw new TabletopError(403, "unavailable");
+  });
+  resolveGmDefend.mockResolvedValue("actor");
+  adminFirestore.setIdentity({ uid: "gm", admin: true });
+  const send = () => POST(new Request("http://test.invalid/events", { method: "POST",
+    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+    body: JSON.stringify({ event: { type: "begin-defend", participantId: "actor", expectedVersion: 3 } }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+  const response = await send();
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(damageEligibility.sheet).not.toHaveBeenCalled();
+  expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+  const stored = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+  expect(stored.state.participants.actor.defending).toBeTruthy();
+  expect(stored.state.immortality.pending).toEqual([pending]);
+  expect((stored.session ?? dead).participants.holder.conditions).toEqual(dead.participants.holder.conditions);
+});
+
+it("defers unavailable bystander traits without projecting or erasing them during a scoped maneuver", async () => {
+  const { encounter, session } = disarmFixture();
+  const pending = [{ powerId: "unavailable-source", kind: "defense" as const, pointsPerRank: 1,
+    maintainedRound: 1, additions: [{ traitId: "APARAR", rank: 2 }] }];
+  const withTraits = setEnhancedTraitSources(session, "holder", pending);
+  const state = { ...encounter, activeParticipantId: "actor" };
+  adminFirestore.setStoredDocument({ adminId: "gm", title: "Scoped maneuver", tabletop: true, participantUserIds: [],
+    status: "active", version: 3, state, session: withTraits, createdAt: new Date(), updatedAt: new Date() });
+  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
+    if (owner === "holder") throw new TabletopError(409, "unavailable");
+  });
+  resolveGmDefend.mockResolvedValue("actor");
+  adminFirestore.setIdentity({ uid: "gm", admin: true });
+  const response = await POST(new Request("http://test.invalid/events", { method: "POST",
+    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+    body: JSON.stringify({ event: { type: "begin-defend", participantId: "actor", expectedVersion: 3 } }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(damageEligibility.sheet).not.toHaveBeenCalled();
+  expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+  const stored = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+  expect(stored.state.participants.actor.defending).toBeTruthy();
+  expect(stored.session.participants.holder.activeEnhancedTraits).toEqual(pending);
+  expect((await response.json()).encounter.session.participants.holder.activeEnhancedTraits).toBeUndefined();
+});
