@@ -14,6 +14,11 @@ import { readInventoryMedia, writeInventoryItem } from "../src/lib/inventory-ite
 
 import { DELETE as deleteAccount, PATCH as patchAccount } from "../src/app/api/admin/users/[userId]/route";
 import { GET as discover } from "../src/app/api/encounters/discovery/route";
+import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
+import { mapStoredEncounter } from "../src/app/api/encounters/encounter-document";
+import { applyEncounterEvent } from "../src/modules/encounter-state";
+import { createEncounterDocument, type EncounterDocument } from "../src/services/repository/encounter-repo";
+import { watchDiscoveredTables } from "../src/services/repository/discovered-tables-watch";
 import { readPrivateTableAccess } from "../src/app/api/encounters/private-table-access";
 
 const backend = vi.hoisted(() => ({
@@ -271,6 +276,123 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await row.update({ participantUserIds: ["gm"], version: 4 });
     await assertFails(getDoc(doc(player, base)));
   }, 25_000);
+
+  it("publishes committed hosted Mesa moves and turns to both authorized live clients", async () => {
+    const db = adminServer();
+    const gm = "sync-gm";
+    const player = "sync-player";
+    const outsider = "sync-outsider";
+    const gmPiece = "sync-gm-piece";
+    const playerPiece = "sync-player-piece";
+    const table = createEncounterDocument({
+      title: "Synthetic live Mesa",
+      tabletop: true,
+      participants: [
+        { participantId: gmPiece, userId: gm, characterId: "gm-sheet", label: "GM", initiative: 15 },
+        { participantId: playerPiece, userId: player, characterId: "player-sheet", label: "Player", initiative: 5 },
+      ],
+    }, "mesa-sync", gm);
+    const start = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const initialPosition = { x: 0, y: 0 };
+    const position = { x: 10, y: 5 };
+    const state = applyEncounterEvent(start, {
+      type: "set-position", participantId: gmPiece, position: initialPosition,
+    }).state;
+    expect(state.activeParticipantId).toBe(gmPiece);
+    const path = "encounters/" + table.id;
+    const row = db.doc(path);
+    await row.set({ ...table, state });
+
+    const knownAccounts = new Set([gm, player, outsider]);
+    async function verify(uid: string) {
+      if (!knownAccounts.has(uid)) throw new Error("Unknown synthetic account");
+      return { uid, admin: uid === gm };
+    }
+    const auth = {
+      getUser: async (uid: string) => ({
+        uid,
+        disabled: false,
+        customClaims: { admin: (await verify(uid)).admin },
+      }),
+    };
+    const headers = (uid: string) => ({ authorization: "Bearer " + uid, "content-type": "application/json" });
+    const list = (uid: string, signal?: AbortSignal) =>
+      discover(new Request("http://localhost/encounters/discovery", { headers: headers(uid), signal }));
+    const send = (uid: string, event: object) =>
+      applyEvent(new Request("http://localhost/encounters/mesa-sync/events", {
+        method: "POST", headers: headers(uid), body: JSON.stringify({ event }),
+      }), { params: Promise.resolve({ encounterId: table.id }) });
+    const client = (uid: string) => testEnvironment!.authenticatedContext(uid, { admin: uid === gm }).firestore();
+
+    await backend.getAdminDb.withImplementation(() => db, () =>
+      backend.getAdminAuth.withImplementation(() => auth, () =>
+        backend.verifyIdToken.withImplementation(verify, async () => {
+          // Firestore uses two distinct authenticated SDK contexts. Only the
+          // HTTP ID-token verifier and Auth account lookup are synthetic.
+          const errors: unknown[] = [];
+          const views = new Map<string, EncounterDocument[]>();
+          const stops = [gm, player].map((uid) => {
+            const firestore = client(uid);
+            return watchDiscoveredTables<EncounterDocument>({
+              discover: async (signal) => {
+                const response = await list(uid, signal);
+                if (response.status !== 200) throw new Error("Discovery rejected " + uid);
+                return (await response.json()).tableIds;
+              },
+              watch: (id, change, unavailable) => onSnapshot(
+                doc(firestore, "encounters", id), { includeMetadataChanges: true },
+                (snapshot) => {
+                  if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+                  if (!snapshot.exists()) { unavailable(); return; }
+                  change(mapStoredEncounter(snapshot.id, snapshot.data()));
+                },
+                (error) => { errors.push(error); unavailable(); },
+              ),
+              update: (rows) => { views.set(uid, rows); },
+              error: (error) => { errors.push(error); },
+              intervalMs: 60_000,
+            });
+          });
+          const expectBoth = (version: number, activeParticipantId: string, expectedPosition: typeof position) =>
+            vi.waitFor(() => {
+              expect(errors).toEqual([]);
+              for (const uid of [gm, player]) {
+                expect(views.get(uid)).toEqual([expect.objectContaining({
+                  id: table.id,
+                  version,
+                  state: expect.objectContaining({
+                    activeParticipantId,
+                    participants: expect.objectContaining({
+                      [gmPiece]: expect.objectContaining({ position: expectedPosition }),
+                    }),
+                  }),
+                })]);
+              }
+            }, { timeout: 10_000 });
+          try {
+            await expectBoth(1, gmPiece, initialPosition);
+            await expect((await list(outsider)).json()).resolves.toEqual({ tableIds: [] });
+            await assertFails(getDoc(doc(client(outsider), path)));
+            await assertFails(updateDoc(doc(client(player), path), { version: 100 }));
+            const move = { type: "set-position", participantId: gmPiece, position, expectedVersion: 1 };
+            expect((await send(player, move)).status).toBe(403);
+            expect((await send(player, { type: "advance-turn", expectedVersion: 1 })).status).toBe(403);
+            expect((await row.get()).data()).toMatchObject({ version: 1, state });
+            expect((await send(gm, move)).status).toBe(200);
+            await expectBoth(2, gmPiece, position);
+            expect((await send(gm, { ...move, position: initialPosition })).status).toBe(409);
+            expect((await row.get()).data()).toMatchObject({
+              version: 2, state: { participants: { [gmPiece]: { position } } },
+            });
+            expect((await send(gm, { type: "advance-turn", expectedVersion: 2 })).status).toBe(200);
+            await expectBoth(3, playerPiece, position);
+            expect((await send(player, { type: "advance-turn", expectedVersion: 3 })).status).toBe(200);
+            await expectBoth(4, gmPiece, position);
+          } finally { stops.forEach((stop) => stop()); }
+        }),
+      ),
+    );
+  }, 60_000);
 
   async function privateLifecycleFixture() {
     const db = adminServer();
