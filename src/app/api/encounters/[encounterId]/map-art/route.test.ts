@@ -101,6 +101,22 @@ describe("map art authorization and transitions", () => {
     expect(state.documents.has(art + "pointer")).toBe(true);
   });
 
+  it("keeps stroke brush style per record and rejects invalid or unauthorized writes", async () => {
+    const points = [{ x: 0, y: 0 }, { x: 1, y: 2 }];
+    const legacy = { id: "old", points };
+    const red = { id: "red", points, brush: { color: "#f87171", width: 12 } };
+    const blue = { id: "blue", points, brush: { color: "#60a5fa", width: 2 } };
+    const draw = (stroke: unknown) => command({ type: "stroke", stroke });
+    expect((await draw(legacy)).status).toBe(200);
+    expect((await draw(red)).status).toBe(200);
+    expect((await draw(blue)).status).toBe(200);
+    expect((await draw({ ...red, brush: { color: "#60a5fa", width: 8 } })).status).toBe(200);
+    expect((await draw({ ...blue, id: "invalid", brush: { color: "invalid", width: 100 } })).status).toBe(400);
+    state.actor = { uid: "guest", isAdministrator: false };
+    expect((await draw({ ...blue, id: "unauthorized" })).status).toBe(403);
+    expect(state.documents.get(art + "drawing")).toEqual({ strokes: [legacy, red, blue] });
+  });
+
   it("normalizes actual images and limits viewing to the current table", async () => {
     const file = await sharp({ create: { width: 8, height: 6, channels: 3, background: "#785435" } }).png().toBuffer();
     const upload = (bytes: Uint8Array<ArrayBuffer>) => POST(new Request(url, {

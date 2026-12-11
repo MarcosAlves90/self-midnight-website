@@ -6,6 +6,7 @@ import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopL
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
+import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { canOpenMapGrab } from "./encounter-grab-action";
 import { getSessionActionRestriction } from "@/modules/session-state";
@@ -141,7 +142,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 };
 
 export interface EncounterSpatialPositionProps {
-  mapArt?: { tool: MapArtTool; stopTool: () => void };
+  mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: () => void };
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
@@ -1983,7 +1984,7 @@ export function EncounterSpatialPosition({
         >
           {orderedLayers && backdrop}
           {orderedLayers && <TabletopLayerGrid style={gridStyle} />}
-          {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool}
+          {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (

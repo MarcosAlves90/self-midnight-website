@@ -225,6 +225,22 @@
   padding: 1.375rem 0.375rem 1.75rem;
 }
 
+.brushSettings {
+  position: absolute;
+  inset: 0 calc(100% + 0.375rem) auto auto;
+  z-index: 2;
+  inline-size: min(10rem, calc(100vw - 1rem));
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: 0.75rem;
+  pointer-events: auto;
+}
+
 .toolProfile {
   position: absolute;
   z-index: -1;
@@ -487,6 +503,8 @@
 }
 
 @media (orientation: landscape) and (max-height: 544px) {
+  .brushSettings { inset: 100% 0 auto auto; }
+
   /* The right edge still anchors the profile; a short room uses a single row
      so both selection and camera controls stay clear of the tool targets. */
   .toolRail {

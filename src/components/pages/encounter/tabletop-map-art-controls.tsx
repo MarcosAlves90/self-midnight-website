@@ -3,7 +3,7 @@ import { Crosshair, ImagePlus, MousePointer2, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { maxMapImageBytes } from "@/lib/tabletop-map-art";
+import { defaultMapArtBrush, maxMapArtBrushWidth, maxMapImageBytes, minMapArtBrushWidth, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import styles from "./encounter-tabletop.module.css";
 
@@ -29,10 +29,18 @@ async function prepareMapImage(file: File) {
   } finally { bitmap.close(); }
 }
 
-export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
+const brushColors = [
+  ["", "Padrão"], ["#f8fafc", "Branco"], ["#f87171", "Vermelho"],
+  ["#fbbf24", "Âmbar"], ["#4ade80", "Verde"], ["#60a5fa", "Azul"],
+  ["#c084fc", "Violeta"],
+] as const;
+
+export function TabletopMapArtControls({ tableId, tool, setTool, brush = defaultMapArtBrush, setBrush, disabled }: {
   tableId: string;
   tool: MapArtTool;
   setTool: (tool: MapArtTool) => void;
+  brush?: MapArtBrush;
+  setBrush?: (brush: MapArtBrush) => void;
   disabled?: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -96,6 +104,23 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
           <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {tool === "draw" && setBrush && <fieldset className={styles.brushSettings} disabled={disabled || !!busy} aria-label="Ajustes do lápis">
+        <label className="grid gap-1">
+          Cor do pincel
+          <select className="min-h-11 rounded-md border bg-background px-2 text-foreground"
+            value={brush.color ?? ""} onChange={(event) => setBrush({ ...brush, color: event.target.value || undefined })}>
+            {brushColors.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          Grossura do pincel
+          <select className="min-h-11 rounded-md border bg-background px-2 text-foreground"
+            value={brush.width} onChange={(event) => setBrush({ ...brush, width: Number(event.target.value) })}>
+            {[minMapArtBrushWidth, 2, 4, 6, 8, 12, maxMapArtBrushWidth].map((width) =>
+              <option value={width} key={width}>{width} px</option>)}
+          </select>
+        </label>
+      </fieldset>}
       <input type="file" ref={fileInput} hidden accept="image/jpeg,image/png,image/webp" aria-label="Arquivo da imagem do mapa" onChange={(event) => {
         const selected = event.target.files?.[0];
         event.target.value = "";

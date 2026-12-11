@@ -58,6 +58,35 @@ integration("hosted map art position locks", () => {
     if (app) await deleteApp(app);
   });
 
+  it("persists independent brush styles to a live and freshly loaded guest", async () => {
+    const guest = environment.authenticatedContext("guest").firestore();
+    firebase.client.db = guest;
+    const seen = new Map<string, unknown>();
+    type StrokeData = { strokes: { id: string; brush?: { color?: string; width: number } }[] };
+    const stop = await watchMapArt<StrokeData>(encounterId, "drawing", (data) => {
+      for (const stroke of data?.strokes ?? []) seen.set(stroke.id, stroke.brush);
+    }, () => undefined);
+    const red = { color: "#f87171", width: 12 };
+    const blue = { color: "#60a5fa", width: 2 };
+    const points = [{ x: 0, y: 0 }, { x: 2, y: 2 }];
+    try {
+      expect((await post("keeper", { type: "stroke", stroke: { id: "brush-red", points, brush: red } })).status).toBe(200);
+      expect((await post("keeper", { type: "stroke", stroke: { id: "brush-blue", points, brush: blue } })).status).toBe(200);
+      expect((await post("guest", { type: "stroke", stroke: { id: "denied-brush", points, brush: red } })).status).toBe(403);
+      await vi.waitFor(() => {
+        expect(seen.get("brush-red")).toEqual(red);
+        expect(seen.get("brush-blue")).toEqual(blue);
+      }, { timeout: 5000 });
+      const fresh = environment.authenticatedContext("guest").firestore();
+      const drawing = (await getDocFromServer(doc(fresh, artPath + "/drawing"))).data() as StrokeData;
+      expect(drawing.strokes.filter(({ id }) => id.startsWith("brush-"))).toMatchObject([
+        { id: "brush-red", brush: red }, { id: "brush-blue", brush: blue },
+      ]);
+      expect(drawing.strokes.find(({ id }) => id === "pencil-line")?.brush).toBeUndefined();
+      expect(drawing.strokes.some(({ id }) => id === "denied-brush")).toBe(false);
+    } finally { stop(); }
+  }, 30000);
+
   async function post(uid: string, input: object) {
     const request = new Request(`http://localhost/api/encounters/${encounterId}/map-art`, {
       method: "POST",

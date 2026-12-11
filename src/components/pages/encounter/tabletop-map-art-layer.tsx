@@ -1,7 +1,7 @@
 "use client";
 import { ImageIcon, ImageOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { artImages, defaultMapArtBrush, imageFrame, parseMapArtBrush, type MapArtBrush, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
 import { createPortal } from "react-dom";
 import { useTabletopLayer } from "./tabletop-layer-scope";
@@ -113,8 +113,18 @@ function toPolyline(points: MapArtPoint[]) {
   return points.map(({ x, y }) => x + "," + y).join(" ");
 }
 
-export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, selected, select, pointerOwnership, snapshot }: {
+function strokePresentation(brush: MapArtBrush | undefined) {
+  const style = parseMapArtBrush(brush) ?? defaultMapArtBrush;
+  return {
+    strokeWidth: style.width,
+    stroke: style.color,
+    className: style.color ? undefined : "stroke-primary",
+  };
+}
+
+export function MapArtMarks({ tableId, view, tool, stopTool, brush = defaultMapArtBrush, editing = false, selected, select, pointerOwnership, snapshot }: {
   tableId: string; view: MapArtView; tool: MapArtTool; stopTool: () => void;
+  brush?: MapArtBrush;
   editing?: boolean; selected?: string; select?: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
   snapshot?: { data?: { strokes: MapArtStroke[] } };
 }) {
@@ -123,7 +133,8 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
   const drawing = snapshot ? snapshot.data : live;
   const marker = useMapArt<MapArtPointer>(tableId, "pointer");
   const [expired, setExpired] = useState<number>();
-  const [preview, setPreview] = useState<MapArtPoint[]>();
+  const [preview, setPreview] = useState<{ points: MapArtPoint[]; brush: MapArtBrush }>();
+  const gestureBrush = useRef<MapArtBrush>(defaultMapArtBrush);
   const pointsRef = useRef<MapArtPoint[] | undefined>(undefined);
   const gestureRef = useRef<number | undefined>(undefined);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -207,8 +218,9 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
       return;
     }
     gestureRef.current = event.pointerId;
+    gestureBrush.current = { ...brush };
     pointsRef.current = [point];
-    setPreview(pointsRef.current);
+    setPreview({ points: pointsRef.current, brush: gestureBrush.current });
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -220,7 +232,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
     const last = points.at(-1);
     if (!next || !last || Math.hypot(next.x - last.x, next.y - last.y) < 0.08) return;
     pointsRef.current = [...points, next];
-    setPreview(pointsRef.current);
+    setPreview({ points: pointsRef.current, brush: gestureBrush.current });
   }
 
   function finish(event: PointerEvent<HTMLDivElement>) {
@@ -229,7 +241,11 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
     extend(event);
     const points = pointsRef.current;
     cancel();
-    if (points && points.length > 1) void send({ type: "stroke", stroke: { id: crypto.randomUUID(), points } });
+    const style = parseMapArtBrush(gestureBrush.current) ?? defaultMapArtBrush;
+    const brush = style.color || style.width !== defaultMapArtBrush.width ? style : undefined;
+    if (points && points.length > 1) void send({ type: "stroke", stroke: {
+      id: crypto.randomUUID(), points, ...(brush ? { brush } : {}),
+    } });
   }
 
   const activePointer = marker && marker.expiresAt !== expired && marker.expiresAt > Date.now() ? marker : undefined;
@@ -238,11 +254,11 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
   const transform = "translate(" + view.originX + " " + view.originY + ") scale(" + view.cellSize + ")";
 
   const overlay = <>
-    {(preview?.length || awaitingStroke || activePointer) ? (
+    {(preview?.points.length || awaitingStroke || activePointer) ? (
       <svg aria-hidden="true" data-map-art-marks="true" className="pointer-events-none absolute inset-0 z-10 size-full" fill="none">
         <g transform={transform} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-          {awaitingStroke && <polyline points={toPolyline(awaitingStroke.points)} vectorEffect="non-scaling-stroke" className="stroke-primary/70" />}
-          {preview && tool === "draw" && <polyline points={toPolyline(preview)} vectorEffect="non-scaling-stroke" className="stroke-primary/70" />}
+          {awaitingStroke && <polyline points={toPolyline(awaitingStroke.points)} vectorEffect="non-scaling-stroke" {...strokePresentation(awaitingStroke.brush)} />}
+          {preview && tool === "draw" && <polyline points={toPolyline(preview.points)} vectorEffect="non-scaling-stroke" {...strokePresentation(preview.brush)} />}
         </g>
         {activePointer && <g transform={"translate(" + (activePointer.x * view.cellSize + view.originX) + "," + (activePointer.y * view.cellSize + view.originY) + ")"}>
           <circle r="12" className="fill-background stroke-primary" strokeWidth="3" />
@@ -281,9 +297,9 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
         viewBox={`${raw.x} ${raw.y} ${raw.width} ${raw.height}`}
         style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
           width: width * view.cellSize, height: height * view.cellSize }}>
-        <polyline points={coordinates} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" className="stroke-primary" />
-        {(editing || layers) && <polyline points={coordinates} stroke="transparent" strokeWidth={layers ? 4 : Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
+        <polyline points={coordinates} strokeLinecap="round" strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke" {...strokePresentation(stroke.brush)} />
+        {(editing || layers) && <polyline points={coordinates} stroke="transparent" strokeWidth={layers ? strokePresentation(stroke.brush).strokeWidth : Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
           vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
           className="cursor-grab" onContextMenu={editing || layers?.actions({ kind: "stroke", id: stroke.id }) ? showMenu : undefined} />}
       </svg>}
