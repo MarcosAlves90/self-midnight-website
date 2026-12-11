@@ -136,3 +136,20 @@ it("moves an exact note instance and rejects collisions and stale writes without
   expect(moved.participantUserIds).toEqual(two.participantUserIds);
   expect(moved.session).toBe(two.session);
 });
+
+it("locks individual marker positions without affecting editing or other markers", () => {
+  const note = applyTabletopSceneAssetCommand(table(), { type: "place-scene-note", color: "pink", position, expectedVersion: 1 }, "note");
+  const lock = parseTabletopCommand({ type: "set-scene-marker-position-lock", markerId: "note", locked: true, expectedVersion: 2 });
+  const auth = { ...note, participantUserIds: ["player"] };
+  expect(() => assertTabletopCommand(auth, "player", lock)).toThrow("não tem permissão");
+  expect(() => assertTabletopCommand(auth, "gm", lock, true)).not.toThrow();
+  if (lock.type !== "set-scene-marker-position-lock") throw new Error("Expected marker lock");
+  const locked = applyTabletopSceneAssetCommand(note, lock, "unused");
+  const move = { type: "move-scene-marker", markerId: "note", position: { x: 20, y: 10 }, expectedVersion: 3 } as const;
+  expect(() => applyTabletopSceneAssetCommand(locked, move, "unused")).toThrow("travada");
+  const edited = applyTabletopSceneAssetCommand(locked, { type: "edit-scene-note", markerId: "note", text: "Mapa", expectedVersion: 3 }, "unused");
+  expect(edited.state.tabletopAssets?.markers).toMatchObject([{ position, positionLocked: true, text: "Mapa" }]);
+  expect(() => applyTabletopSceneAssetCommand(edited, lock, "unused")).toThrow("A mesa mudou");
+  const unlocked = applyTabletopSceneAssetCommand(edited, { ...lock, locked: false, expectedVersion: 4 }, "unused");
+  expect(applyTabletopSceneAssetCommand(unlocked, { ...move, expectedVersion: 5 }, "unused").state.tabletopAssets?.markers).toMatchObject([{ position: move.position }]);
+});

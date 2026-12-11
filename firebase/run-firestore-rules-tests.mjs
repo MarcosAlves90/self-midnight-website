@@ -12,6 +12,8 @@ const result = spawnSync(
     "firebase/firestore.rules.test.ts",
     "firebase/narrative-items.integration.test.ts",
     "firebase/tabletop-gm-active-sheet.integration.test.ts",
+    "firebase/map-art-position-lock.integration.test.ts",
+    "firebase/tabletop-position-lock.integration.test.ts",
   ],
   {
     env: { ...process.env, REQUIRE_FIRESTORE_RULES: "1" },

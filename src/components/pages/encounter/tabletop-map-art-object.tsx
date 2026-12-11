@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, CanvasPositionLockCue, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
@@ -22,7 +22,7 @@ type Preview = { revision: number; frame: MapArtFrame };
 type ArtContextEvent = { preventDefault(): void; stopPropagation(): void };
 type ShowArtContextMenu = (event: ArtContextEvent) => void;
 
-export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, children }: {
+export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, positionLocked, children }: {
   tableId: string;
   view: MapArtView;
   target: MapArtTarget;
@@ -31,6 +31,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   selected: boolean;
   select: () => void;
   pointerOwnership?: MapArtPointerOwnership;
+  positionLocked?: boolean;
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
   const layers = useTabletopLayer();
@@ -130,7 +131,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   function begin(event: PointerEvent<HTMLButtonElement>, operation: Operation) {
-    if (event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
+    if ((operation === "move" && positionLocked) || event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
     const release = pointerOwnership?.claim(event.pointerId);
     if (release === null) return;
     event.stopPropagation();
@@ -210,7 +211,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const layerAction = layers?.actions(target);
   const actions = withTabletopLayerAction(editing ? canvasObjectActions([], {
     busy,
-    move: () => {
+    move: positionLocked ? undefined : () => {
       const anchor = target;
       const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
       setMoveRequest({ position: frame, step: 1, version: anchor.revision,
@@ -220,6 +221,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         },
       });
     },
+    positionLock: editing ? { locked: positionLocked === true, toggle: () => void save({ type: "set-object-position-lock", target, locked: !positionLocked }) } : undefined,
     remove: () => setRemoval(target),
   }) : [], layerAction);
 
@@ -227,6 +229,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
   const visual = <>
     {children(display, showMenu)}
+    {positionLocked && onScreen && !active && <span className="pointer-events-none absolute z-[18]" style={{ left, top }}>
+      <CanvasPositionLockCue />
+    </span>}
     {(editing || rank !== undefined) && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
       className="pointer-events-auto absolute z-[1] cursor-grab"
@@ -244,13 +249,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         cancel();
       }}
       onContextMenu={showMenu}>
-      {editing && <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
-        className={active ? "pointer-events-auto absolute size-11 touch-none cursor-move rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
+      {editing && <button type="button" aria-label={(positionLocked ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
+        className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
         style={active ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined}
         onFocus={selectWhenIdle}
-        title={target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
-        onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
-        <Move className="mx-auto size-4" aria-hidden="true" />
+        title={positionLocked ? "Posição travada" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
+        onKeyDown={(event) => { if (!positionLocked) keyboardAdjust(event, "move"); }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
+        {positionLocked ? <CanvasPositionLockCue /> : <Move className="mx-auto size-4" aria-hidden="true" />}
       </button>}
       {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"

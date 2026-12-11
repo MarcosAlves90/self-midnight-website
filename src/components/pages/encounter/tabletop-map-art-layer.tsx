@@ -95,10 +95,10 @@ function MapArtImageAsset({ tableId, view, image, editing, selected, select, poi
   </div>;
 
   return <>
-    {display || editing ? <EditableMapArt tableId={tableId} view={view} frame={frame} editing={editing} selected={selected}
+    <EditableMapArt tableId={tableId} view={view} frame={frame} positionLocked={image.positionLocked} editing={editing} selected={selected}
       select={select} pointerOwnership={pointerOwnership} target={{ kind: "image", id: image.id, revision: image.revision ?? 0 }}>
       {paint}
-    </EditableMapArt> : paint(frame)}
+    </EditableMapArt>
     {failure === key && <div className="absolute left-3 top-1/2 z-40 flex max-w-[75%] items-center gap-2 rounded-md border bg-background px-2 text-xs shadow-md" data-map-control="true">
       <span role="alert">Não foi possível carregar a imagem do mapa.</span>
       <button type="button" className="min-h-11 shrink-0 text-primary underline focus-visible:outline-2" onClick={() => {
@@ -274,7 +274,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
   </>;
   return <>
     {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
-      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} frame={strokeFrame(stroke)}
+      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} positionLocked={stroke.positionLocked} frame={strokeFrame(stroke)}
       editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
       {({ x, y, width, height }, showMenu) => <svg aria-hidden="true" data-map-art-marks="true"
         className="pointer-events-none absolute z-10 overflow-visible" fill="none"

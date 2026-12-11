@@ -1098,6 +1098,7 @@ export function attachVehicleToEncounterParticipant(
   if (participant.vehicleAssetId === attachment.vehicleAssetId) {
     return { state, changed: false };
   }
+  if (participant.vehiclePositionLocked) throw new TabletopPositionLockError();
   if (
     getVehiclePassengerParticipantIds(
       state.participants,
@@ -2960,12 +2961,35 @@ function reconcileSlamMovementProof(state: EncounterState, event: EncounterEvent
   return next;
 }
 
+/** Placement controls never grant permission to move another locked anchor
+ * indirectly (e.g. by moving a carrier with a locked passenger). */
+export class TabletopPositionLockError extends Error {
+  constructor(message = "A posição desta peça está travada. O mestre precisa destravá-la.") { super(message); }
+}
+
+export function assertEncounterAnchorsUnchanged(before: EncounterState, after: EncounterState): void {
+  if (before.participants === after.participants) return;
+  const same = (a: EncounterPosition | undefined, b: EncounterPosition | undefined) =>
+    a?.x === b?.x && a?.y === b?.y;
+  for (const [id, old] of Object.entries(before.participants)) {
+    if (!old.positionLocked && !old.vehiclePositionLocked) continue;
+    const next = Object.hasOwn(after.participants, id) ? after.participants[id] : undefined;
+    // Deleting a piece is a separate, already authorized operation.
+    if (!next) continue;
+    if ((old.positionLocked && !same(old.position, next.position)) ||
+        (old.vehiclePositionLocked && !same(old.vehiclePosition, next.vehiclePosition))) {
+      throw new TabletopPositionLockError();
+    }
+  }
+}
+
 export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
   session?: SessionState,
 ): { state: EncounterState; changed: boolean } {
   const reduced = reduceEncounterEvent(state, event, session);
+  assertEncounterAnchorsUnchanged(state, reduced.state);
   const reconciled = reduced.changed
     ? reconcileSlamMovementProof(
         trackRoundMovement(state, pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event)))),
@@ -2997,6 +3021,7 @@ function reduceEncounterEvent(
   if (
     "participantId" in event &&
     state.participants[event.participantId]?.remoteCampaignVehicle &&
+    event.type !== "set-position-lock" &&
     event.type !== "move-vehicle" &&
     event.type !== "vehicle-maneuver" &&
     event.type !== "remove-participant"
@@ -3223,6 +3248,20 @@ function reduceEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "set-position-lock": {
+      const participant = Object.hasOwn(state.participants, event.participantId) ? state.participants[event.participantId] : undefined;
+      const remote = event.anchor === "remote-vehicle";
+      if (!participant || (remote ? !participant.vehiclePosition : !participant.position)) {
+        throw new TabletopPositionLockError("Posicione a peça no mapa antes de travá-la.");
+      }
+      const flag = remote ? "vehiclePositionLocked" : "positionLocked";
+      if ((participant[flag] === true) === event.locked) return { state, changed: false };
+      const next = { ...participant };
+      if (event.locked) next[flag] = true;
+      else delete next[flag];
+      return { state: { ...state, participants: { ...state.participants, [event.participantId]: next } }, changed: true };
     }
 
     case "set-position": {

@@ -1,10 +1,17 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move, Shield, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, LockKeyhole, LockKeyholeOpen, Move, Shield, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
+
+export function CanvasPositionLockCue({ className = "" }: { className?: string }) {
+  return <span role="img" aria-label="Posição travada" title="Posição travada"
+    className={"pointer-events-none inline-grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground " + className}>
+    <LockKeyhole className="size-3" aria-hidden="true" />
+  </span>;
+}
 
 export type CanvasObjectPosition = { x: number; y: number };
 export type CanvasMoveAdapter = {
@@ -18,14 +25,17 @@ export type CanvasObjectActions = {
   move?: () => void;
   remove?: () => void;
   busy?: boolean;
+  positionLock?: { locked: boolean; toggle: () => void };
 };
 
 /** Use the token menu's presentation for all canvas management actions. */
-export function canvasObjectActions(specific: CardAction[], { move, remove, busy }: CanvasObjectActions = {}): CardAction[] {
-  if (!move && !remove) return specific;
+export function canvasObjectActions(specific: CardAction[], { move, remove, busy, positionLock }: CanvasObjectActions = {}): CardAction[] {
+  if (!move && !remove && !positionLock) return specific;
   const master = specific.find(({ id }) => id === "gm-tools");
   const management = [
     ...(move ? [{ id: "move-piece", label: "Mover", badge: "Só GM", icon: Move, disabled: busy, onSelect: move }] : []),
+    ...(positionLock ? [{ id: "toggle-position-lock", label: positionLock.locked ? "Destravar posição" : "Travar posição",
+      badge: "Só GM", icon: positionLock.locked ? LockKeyholeOpen : LockKeyhole, disabled: busy, onSelect: positionLock.toggle }] : []),
     ...(remove ? [{ id: "remove-piece", label: "Remover da mesa", badge: "Só GM", icon: Trash2,
       destructive: true, separatorBefore: true, disabled: busy, onSelect: remove }] : []),
   ];
@@ -40,6 +50,32 @@ export function canvasObjectActions(specific: CardAction[], { move, remove, busy
   ];
 }
 
+/** A cascading GM submenu cannot fit beside the root on a narrow viewport. */
+export function compactCanvasObjectActions(actions: CardAction[]): CardAction[] {
+  return actions.flatMap((group) => group.id === "gm-tools" && group.submenu?.length
+    ? group.submenu.map((item, index) => ({
+      ...item,
+      badge: item.badge ?? group.badge,
+      separatorBefore: item.separatorBefore || (index === 0 && group.separatorBefore),
+    }))
+    : [group]);
+}
+
+const COMPACT_CANVAS_MENU = "(max-width: 480px)";
+const CanvasCompactMenu = createContext(false);
+function subscribeToCompactCanvasMenu(listener: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const media = window.matchMedia(COMPACT_CANVAS_MENU);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+function isCompactCanvasMenu() {
+  return typeof window.matchMedia === "function" && window.matchMedia(COMPACT_CANVAS_MENU).matches;
+}
+function useResponsiveCanvasActions(actions: CardAction[]) {
+  const compact = useContext(CanvasCompactMenu);
+  return useMemo(() => compact ? compactCanvasObjectActions(actions) : actions, [actions, compact]);
+}
 export function createCanvasMenuOwner() {
   let active: string | undefined;
   const listeners = new Set<() => void>();
@@ -60,7 +96,10 @@ const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> |
 
 export function CanvasObjectMenuScope({ children, tableId }: { children: ReactNode; tableId: string }) {
   const owner = useMemo(() => ({ tableId, ...createCanvasMenuOwner() }), [tableId]);
-  return <CanvasMenuOwner.Provider value={owner}>{children}</CanvasMenuOwner.Provider>;
+  const compact = useSyncExternalStore(subscribeToCompactCanvasMenu, isCompactCanvasMenu, isClosed);
+  return <CanvasMenuOwner.Provider value={owner}>
+    <CanvasCompactMenu.Provider value={compact}>{children}</CanvasCompactMenu.Provider>
+  </CanvasMenuOwner.Provider>;
 }
 
 const noSubscription = () => () => {};
@@ -88,12 +127,14 @@ export function CanvasObjectMenu({ children, title, actions }: {
   children: ReactNode; title: string; actions: CardAction[];
 }) {
   const menu = useCanvasObjectMenu();
-  return <CardActionsMenu title={title} actions={actions} disabled={!actions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
+  const responsiveActions = useResponsiveCanvasActions(actions);
+  return <CardActionsMenu title={title} actions={responsiveActions} disabled={!responsiveActions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
 }
 
 export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
   const menu = useCanvasObjectMenu();
-  return <CardActionsButton {...props} {...menu} />;
+  const actions = useResponsiveCanvasActions(props.actions);
+  return <CardActionsButton {...props} actions={actions} {...menu} />;
 }
 
 export function CanvasObjectMenuButton({ title, actions }: { title: string; actions: CardAction[] }) {
@@ -102,7 +143,7 @@ export function CanvasObjectMenuButton({ title, actions }: { title: string; acti
 }
 
 export function CanvasObjectMenuContents({ title, actions }: { title: string; actions: CardAction[] }) {
-  return <ActionMenuItems title={title} actions={actions} kind="dropdown" />;
+  return <ActionMenuItems title={title} actions={useResponsiveCanvasActions(actions)} kind="dropdown" />;
 }
 
 const moves = [

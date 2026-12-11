@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, compactCanvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -129,4 +129,28 @@ it("accepts actual grid and piece surfaces but rejects in-viewport controls and 
   for (const name of ["camera-icon", "marker-menu", "resize", "missing"])
     expect(isCanvasObjectDropSurface(viewport, viewport.querySelector("#" + name))).toBe(false);
   expect(isCanvasObjectDropSurface(viewport, document.createElement("div"))).toBe(false);
+});
+
+it("lists an explicitly supplied lock action in the GM menu without adding movement", () => {
+  const toggle = vi.fn();
+  const actions = canvasObjectActions([], { positionLock: { locked: true, toggle } });
+  expect(actions[0]).toMatchObject({ label: "Mestre", submenu: [{ label: "Destravar posição", badge: "Só GM" }] });
+  actions[0].submenu?.[0].onSelect?.();
+  expect(toggle).toHaveBeenCalledOnce();
+  expect(canvasObjectActions([], { positionLock: { locked: false, toggle } })[0].submenu?.[0].label).toBe("Travar posição");
+});
+
+it("keeps the lock reachable without a cascading GM submenu on a narrow canvas", () => {
+  const toggle = vi.fn();
+  const move = vi.fn();
+  const actions = canvasObjectActions([], { move, positionLock: { locked: false, toggle } });
+  const compact = compactCanvasObjectActions(actions);
+  expect(compact.map(({ id }) => id)).toEqual(["move-piece", "toggle-position-lock"]);
+  expect(compact[0].separatorBefore).toBe(true);
+  expect(compact[1].badge).toBe(actions[0].badge);
+  expect(actions[0].submenu).toHaveLength(2);
+  compact[1].onSelect?.();
+  expect(toggle).toHaveBeenCalledOnce();
+  expect(move).not.toHaveBeenCalled();
+  expect(compactCanvasObjectActions([])).toEqual([]);
 });

@@ -60,6 +60,8 @@ export function executeBasicMoveObject(
     Object.values(state.participants).some(({ position }) => position?.x === destination.x && position.y === destination.y)) {
     throw new Error("Escolha um destino livre, desimpedido e dentro do alcance.");
   }
+  if (target.positionLocked && (target.position.x !== destination.x || target.position.y !== destination.y))
+    throw new Error("A posição desta peça está travada. O mestre precisa destravá-la.");
   const spent = applyEncounterEvent(state, {
     type: "spend-action", participantId, actionType: "standard", actionNature: "physical",
   }, session).state;

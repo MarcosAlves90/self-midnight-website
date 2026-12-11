@@ -101,3 +101,31 @@ it("rejects edits by members or unrelated users and serves bytes to members only
   expect((await GET(new Request(base + "?id=legacy-image"), context)).status).toBe(403);
   expect(state.writes).toBe(0);
 });
+
+it.each([
+  { kind: "stroke", id: "legacy-line", anchor: { x: 1, y: 2 }, width: 0.5 },
+  { kind: "image", id: "legacy-image", anchor: { x: 0, y: 0 }, width: 10 },
+] as const)("locks a placed $kind transactionally and permits resize at its original anchor", async ({ kind, id, anchor, width }) => {
+  const target = { kind, id, revision: 0 };
+  const lock = (revision: number, locked: boolean) =>
+    json({ type: "set-object-position-lock", target: { ...target, revision }, locked });
+  const place = (revision: number, x: number, y: number) =>
+    json({ type: "place-object", target: { ...target, revision }, placement: { x, y, width } });
+
+  state.role = "guest";
+  expect((await lock(0, true)).status).toBe(403);
+  expect(state.writes).toBe(0);
+  state.role = "gm";
+  expect((await lock(0, true)).status).toBe(200);
+  expect((await lock(0, false)).status).toBe(409);
+  expect((await lock(1, true)).status).toBe(200);
+  expect((await place(1, anchor.x + 1, anchor.y)).status).toBe(409);
+  expect((await place(1, anchor.x, anchor.y + 1)).status).toBe(409);
+  expect(state.writes).toBe(1);
+
+  expect((await place(1, anchor.x, anchor.y)).status).toBe(200);
+  expect((await place(2, anchor.x + 1, anchor.y)).status).toBe(409);
+  expect((await lock(2, false)).status).toBe(200);
+  expect((await place(3, anchor.x + 1, anchor.y)).status).toBe(200);
+  expect(state.writes).toBe(4);
+});

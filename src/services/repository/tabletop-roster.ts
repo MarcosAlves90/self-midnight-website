@@ -279,7 +279,7 @@ export function removeTabletopPiece(
     version: document.version + 1, updatedAt: new Date(),
   });
   if (piece.kind === "object") {
-    const { position: _position, ...parked } = piece;
+    const { position: _position, positionLocked: _positionLocked, ...parked } = piece;
     const blockers = state.perceptionBlockers?.filter((blocker) => blocker.participantId !== id);
     const next = { ...state, participants: { ...state.participants, [id]: parked } };
     if (blockers?.length) next.perceptionBlockers = blockers;
