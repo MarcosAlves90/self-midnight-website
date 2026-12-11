@@ -99,6 +99,37 @@ describe("resolveCharacterSkillCheck", () => {
     expect(result.skill.check.margin).toBe(2);
   });
 
+  it.each([
+    [5, 2, 3, -1, 7, 9],
+    [1, -3, 1, -2, -2, -3],
+    [0, undefined, 0, undefined, 0, 0],
+    [1.5, 0.5, 1, -0.5, 2, 2.5],
+  ] as const)("uses the ability adjustment exactly once (%s + %s)", (
+    value, bonus, ranks, others, contribution, modifier,
+  ) => {
+    const result = resolveCharacterSkillCheck({
+      ...request,
+      attributes: [{ ...request.attributes[0], value, bonus }],
+      skills: [{ ...request.skills[0], value: ranks, others, onlyTrained: false }],
+      modifiers: [],
+    }, () => 10);
+
+    expect(result.skill.check.request.modifiers[0]).toEqual({
+      label: "Intelecto",
+      value: contribution,
+    });
+    expect(result.skill.check.total).toBe(10 + modifier);
+  });
+
+  it("rejects an unsafe ability adjustment instead of rolling a rounded value", () => {
+    const roller = vi.fn(() => 10);
+    expect(() => resolveCharacterSkillCheck({
+      ...request,
+      attributes: [{ ...request.attributes[0], value: Number.MAX_SAFE_INTEGER, bonus: 1 }],
+    }, roller)).toThrow(/overflow/);
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("allows an untrained skill with zero ranks", () => {
     const result = resolveCharacterSkillCheck(
       {
@@ -313,25 +344,26 @@ describe("resolveCharacterSkillCheck", () => {
       },
     }).state;
 
+    const attributes = [{ ...request.attributes[0], bonus: 2 }];
     const projected = getCharacterSkillCheckModifiers({
       skill: request.skills[0],
-      attributes: request.attributes,
+      attributes,
       session,
       participantId: "hero-1",
     });
 
     expect(projected).toEqual([
-      { label: "Intelecto", value: 2 },
+      { label: "Intelecto", value: 4 },
       { label: "Investigação", value: 3 },
       { label: "Outros", value: 1 },
     ]);
 
     const result = resolveCharacterSkillCheck(
-      { ...request, session, participantId: "hero-1" },
+      { ...request, attributes, session, participantId: "hero-1" },
       () => 7,
     );
 
-    expect(result.skill.check.total).toBe(15);
+    expect(result.skill.check.total).toBe(17);
   });
 
   it("projects the explicit Perception condition scope into a session skill check", () => {

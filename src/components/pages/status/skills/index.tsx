@@ -433,17 +433,20 @@ function SkillsList({
       <Table className="w-full table-fixed">
         <TableHeader>
           <TableRow className="text-left text-xs text-muted-foreground border-b border-muted/20">
-            <TableHead className="w-[50%] sm:w-[40%] px-2 py-1 font-medium">
+            <TableHead className="w-[43%] sm:w-[35%] px-2 py-1 font-medium">
               Perícia
             </TableHead>
             <TableHead className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
               Atributo
             </TableHead>
-            <TableHead className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
+            <TableHead className="w-[19%] sm:w-[15%] px-1 py-1 text-center font-medium">
               Graus
             </TableHead>
-            <TableHead className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
+            <TableHead className="w-[19%] sm:w-[15%] px-1 py-1 text-center font-medium">
               Outros
+            </TableHead>
+            <TableHead scope="col" className="w-[19%] px-1 py-1 text-center font-medium sm:w-[15%]">
+              Total
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -467,7 +470,7 @@ function SkillsList({
           {sortedSkills.length === 0 && (
             <TableRow>
               <TableCell
-                colSpan={4}
+                colSpan={5}
                 className="py-3 text-center text-sm text-muted-foreground"
               >
                 Nenhuma perícia encontrada
@@ -475,8 +478,11 @@ function SkillsList({
             </TableRow>
           )}
         </TableBody>
-        <TableFooter aria-label="Totais de perícias da ficha inteira">
-          <TableRow>
+        <TableFooter
+          aria-label="Totais de perícias da ficha inteira"
+          className="bg-transparent"
+        >
+          <TableRow className="bg-muted/50">
             <th scope="row" className="px-2 py-2 text-left text-xs">
               Total da ficha
             </th>
@@ -493,16 +499,16 @@ function SkillsList({
             >
               {skillTotals.others ?? "—"}
             </TableCell>
+            <TableCell />
           </TableRow>
-          <TableRow>
-            <TableCell
-              colSpan={4}
-              className="whitespace-normal px-2 py-2 text-right text-xs"
-            >
-              Graus + Outros:{" "}
-              <strong className="tabular-nums">
-                {skillTotals.combined ?? "Indisponível"}
-              </strong>
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={5} className="whitespace-normal p-0 text-right text-xs">
+              <div className="rounded-b-md bg-muted/50 px-2 py-2">
+                Graus + Outros:{" "}
+                <strong className="tabular-nums">
+                  {skillTotals.combined ?? "Indisponível"}
+                </strong>
+              </div>
             </TableCell>
           </TableRow>
         </TableFooter>

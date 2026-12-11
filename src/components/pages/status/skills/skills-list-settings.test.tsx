@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
       abbreviation: "INT",
       color: "blue",
       value: 4,
+      bonus: undefined as number | undefined,
       type: "attribute",
     },
   ],
@@ -567,5 +568,39 @@ it("keeps whole-sheet totals with no matches and updates them when the sheet cha
     expect(total().textContent).toContain("Graus + Outros: 0");
   } finally {
     mocks.skills = previous;
+  }
+});
+
+it("keeps row check totals in parity with direct rolls, including signed adjustments", () => {
+  const originalSkills = mocks.skills;
+  const originalAttributes = mocks.attributes;
+  localStorage.setItem(preferenceKey(mocks.selectedCharacterId), "direct");
+  mocks.skills = [
+    { ...originalSkills[0], value: 3, others: -1 },
+    { ...originalSkills[0], id: "custom-1", name: "Arquivo", value: 0, others: 0, onlyTrained: true },
+    { ...originalSkills[0], id: "custom-2", name: "Sem vínculo", attribute: "", value: 0, others: 0 },
+  ];
+  mocks.attributes = [{ ...originalAttributes[0], value: 5, bonus: 2 }];
+  try {
+    const { rerender } = render(<SkillsList />);
+    expect(screen.getByRole("columnheader", { name: "Total" })).toBeTruthy();
+    expect(screen.getAllByText("7 INT")).toHaveLength(4);
+    expect(screen.getByRole("cell", { name: "Total de Investigação: 9" }).textContent).toBe("9");
+    expect(screen.getByRole("cell", { name: "Total de Arquivo indisponível: requer treinamento" }).textContent).toBe("—");
+    expect(screen.getByRole("cell", { name: "Total de Sem vínculo indisponível" }).textContent).toBe("—");
+    fireEvent.click(screen.getByRole("button", { name: "Rolar perícia Investigação" }));
+    expect(mocks.rollDice).toHaveBeenCalledWith(expect.objectContaining({
+      modifiers: [7, 3, -1],
+    }));
+
+    mocks.attributes = [{ ...originalAttributes[0], id: "AGI", name: "Agilidade", abbreviation: "AGI", value: -2, bonus: 0 }];
+    mocks.skills = [{...mocks.skills[0], attribute: "AGI", value: 1, others: 1}];
+    rerender(<SkillsList />);
+    expect(screen.getAllByText("-2 AGI")).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "Total de Investigação: 0" }).textContent).toBe("0");
+    expect(screen.getByText("Graus + Outros:").textContent).toContain("2");
+  } finally {
+    mocks.skills = originalSkills;
+    mocks.attributes = originalAttributes;
   }
 });
