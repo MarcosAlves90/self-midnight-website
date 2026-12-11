@@ -30,8 +30,11 @@ export function watchDiscoveredTables<T>(options: Options<T>): () => void {
 
   const publish = () => {
     if (controller.signal.aborted) return;
-    if (!last && Array.from(entries.values()).some(entry => !entry.started)) return;
-    const documents = [...entries.values()].flatMap(entry => entry.value === null ? [] : [entry.value]);
+    const documents: T[] = [];
+    for (const entry of entries.values()) {
+      if (!last && !entry.started) return;
+      if (entry.value !== null) documents.push(entry.value);
+    }
     if (last?.length === documents.length && last.every((entry, index) => entry === documents[index])) return;
     last = documents;
     options.update(documents);

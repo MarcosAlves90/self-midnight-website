@@ -33,6 +33,38 @@ describe("authorized table discovery subscriptions", () => {
     close();
   });
 
+  it("waits for initial snapshots and publishes ordered changes only once", async () => {
+    const sinks = new Map<string, (value: object | null) => void>();
+    const update = vi.fn();
+    const first = { label: "first" }, third = { label: "third" }, second = { label: "second" };
+    const close = watchDiscoveredTables<object>({
+      discover: async () => ["first", "second", "third"],
+      watch: (id, value) => {
+        sinks.set(id, value);
+        return () => undefined;
+      },
+      update,
+      intervalMs: 50,
+    });
+    await Promise.resolve();
+
+    sinks.get("third")?.(third);
+    sinks.get("second")?.(null);
+    expect(update).not.toHaveBeenCalled();
+    sinks.get("first")?.(first);
+    expect(update).toHaveBeenLastCalledWith([first, third]);
+
+    sinks.get("first")?.(first);
+    sinks.get("second")?.(null);
+    expect(update).toHaveBeenCalledTimes(1);
+    sinks.get("second")?.(second);
+    expect(update).toHaveBeenLastCalledWith([first, second, third]);
+    sinks.get("first")?.(null);
+    expect(update).toHaveBeenLastCalledWith([second, third]);
+    expect(update).toHaveBeenCalledTimes(3);
+    close();
+  });
+
   it("drops a denied doc and clears already-published data if discovery fails", async () => {
     let fails = false;
     const update = vi.fn(), error = vi.fn();
