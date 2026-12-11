@@ -3,12 +3,13 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
+import { POST as placePiece } from "../src/app/api/encounters/[encounterId]/tabletop/route";
 import { POST as readAccounts } from "../src/app/api/encounters/[encounterId]/tabletop/accounts/route";
 import { applyEncounterEvent, createCharacterEncounterParticipantId } from "../src/modules/encounter-state";
 import { createEncounterDocument } from "../src/services/repository/encounter-repo";
 
 const firebase = vi.hoisted(() => {
-  const identities = new Set(["keeper", "other-admin", "guest", "nonmember"]);
+  const identities = new Set(["keeper", "other-admin", "guest", "nonmember", "placement-owner"]);
   const isAdmin = (uid: string) => uid === "keeper" || uid === "other-admin";
   return {
     getAdminDb: vi.fn(),
@@ -42,7 +43,7 @@ integration("hosted GM control of an active tabletop sheet", () => {
   }, 45000);
   afterAll(async () => { if (app) await deleteApp(app); });
 
-  async function scenario(ownerId: "nonmember" | "other-admin" | "keeper" | "guest", hidden = false) {
+  async function scenario(ownerId: "nonmember" | "placement-owner" | "other-admin" | "keeper" | "guest", hidden = false, placed = true) {
     const encounterId = "gm-active-sheet-" + randomUUID();
     const characterId = "sheet-" + randomUUID();
     const participantId = createCharacterEncounterParticipantId(ownerId, characterId);
@@ -51,10 +52,10 @@ integration("hosted GM control of an active tabletop sheet", () => {
     const sheet = owner.collection("characters").doc(characterId);
     const table = createEncounterDocument({
       title: "Synthetic cross-account table", tabletop: true,
-      participants: [{ participantId, userId: ownerId, characterId, label: "Table piece", initiative: 10 }],
+      participants: placed ? [{ participantId, userId: ownerId, characterId, label: "Table piece", initiative: 10 }] : [],
     }, encounterId, "keeper");
-    const active = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
-    expect(active.activeParticipantId).toBe(participantId);
+    const active = placed ? applyEncounterEvent(table.state, { type: "start-encounter" }).state : table.state;
+    if (placed) expect(active.activeParticipantId).toBe(participantId);
 
     const batch = db.batch();
     batch.set(encounter, { ...table, participantUserIds: ["guest"], state: active });
@@ -65,7 +66,7 @@ integration("hosted GM control of an active tabletop sheet", () => {
     await batch.commit();
     const context = { params: Promise.resolve({ encounterId }) };
     const post = async (
-      handler: typeof applyEvent | typeof readAccounts, uid: string, body: object, status: number,
+      handler: typeof applyEvent | typeof readAccounts | typeof placePiece, uid: string, body: object, status: number,
     ) => {
       const response = await handler(new Request("http://localhost/tabletop", {
         method: "POST",
@@ -84,6 +85,11 @@ integration("hosted GM control of an active tabletop sheet", () => {
         post(readAccounts, "keeper", { action: "gm-active-sheet", expectedVersion }, 200),
       defend: (uid: string, status: number, expectedVersion = table.version) =>
         post(applyEvent, uid, { event: { type: "begin-defend", participantId, expectedVersion } }, status),
+      place: (uid: string, status: number) => post(placePiece, uid, {
+        type: "add-account-sheet", userId: ownerId, characterId, position: { x: 10, y: 0 },
+        expectedVersion: table.version,
+      }, status),
+      start: () => post(applyEvent, "keeper", { event: { type: "start-encounter", combatantIds: [participantId] } }, 200),
       before: (await encounter.get()).data(),
     };
   }
@@ -107,6 +113,36 @@ integration("hosted GM control of an active tabletop sheet", () => {
     });
     expect((await fixture.sheet.get()).data()).toEqual(sheet);
     expect((await fixture.owner.get()).data()).toEqual(owner);
+  }, 45000);
+
+  it("discovers and places a nonmember sheet, starts its turn, and applies scoped Defend", async () => {
+    const fixture = await scenario("placement-owner", false, false);
+    expect(await fixture.visible()).toMatchObject({ sheets: [{ characterId: fixture.characterId }] });
+    expect(await fixture.scoped()).toEqual({ participantId: null });
+    await fixture.place("guest", 403);
+    expect((await fixture.encounter.get()).data()).toEqual(fixture.before);
+
+    const sheetBefore = (await fixture.sheet.get()).data();
+    await fixture.place("keeper", 200);
+    expect((await fixture.encounter.get()).data()).toMatchObject({
+      participantUserIds: ["guest"], version: 2,
+      state: { participants: { [fixture.participantId]: {
+        characterId: fixture.characterId, userId: "placement-owner", position: { x: 10, y: 0 },
+      } } },
+    });
+    await fixture.start();
+    const started = (await fixture.encounter.get()).data();
+    expect(started).toMatchObject({
+      participantUserIds: ["guest"], version: 3,
+      state: { started: true, activeParticipantId: fixture.participantId },
+    });
+    expect(await fixture.scoped(3)).toEqual({ participantId: fixture.participantId });
+    await fixture.defend("keeper", 200, 3);
+    expect((await fixture.encounter.get()).data()).toMatchObject({
+      participantUserIds: ["guest"], version: 4,
+      state: { participants: { [fixture.participantId]: { defending: true } } },
+    });
+    expect((await fixture.sheet.get()).data()).toEqual(sheetBefore);
   }, 45000);
 
   it("stops offering or applying a scoped action when the placed source becomes hidden or frozen", async () => {
