@@ -38,7 +38,7 @@ it("reserves the exact projected frame from initial read through decoding, witho
   let finish: (response: ReturnType<typeof respond>) => void = () => undefined;
   let finishDecode: () => void = () => undefined;
   mocks.request.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-  vi.spyOn(Image.prototype, "decode").mockImplementationOnce(() => new Promise((resolve) => { finishDecode = resolve; }));
+  vi.spyOn(Image.prototype, "decode").mockImplementationOnce(() => new Promise<void>((resolve) => { finishDecode = resolve; }));
   const { container } = render(<MapArtBackdrop tableId="board" view={view}
     snapshot={{ data: { id: "pending", width: 200, height: 100, placement: { x: 0, y: 0, width: 8 } } }} />);
   const frame = container.querySelector<HTMLElement>('[data-map-art-image-state="loading"]')!;
