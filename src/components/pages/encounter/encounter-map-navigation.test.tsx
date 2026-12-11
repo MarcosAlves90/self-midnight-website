@@ -319,15 +319,15 @@ describe("maps and session", () => {
     expect(container.querySelectorAll("[data-tabletop-zone=scene]")).toHaveLength(1);
     expect(status.querySelector("h1")?.textContent).toBe(table.title);
     expect(status.querySelector("[data-play-phase]")?.textContent).toMatch(/^Rodada/);
-    expect(status.querySelector("[data-play-active-turn]")?.textContent).toMatch(/^Vez de /);
-    const toggle = within(rail).getByRole("button", { name: "Recolher barra da mesa" });
+    expect(status.querySelector("[data-play-active-turn]")?.textContent).toMatch(/^Sua vez · Vez de /);
+    const toggle = within(rail).getByRole("button", { name: "Expandir barra da mesa" });
     const disclosure = document.getElementById(toggle.getAttribute("aria-controls")!)!;
-    fireEvent.click(toggle);
-    expect(within(rail).getByRole("button", { name: "Expandir barra da mesa" })).toBe(toggle);
-    expect(document.activeElement).toBe(toggle);
+    const participants = within(disclosure).getByRole("button", { name: "Participantes" });
+    const actions = within(disclosure).getByRole("button", { name: "Mostrar ações do turno" });
+    const collapsedButtons = within(disclosure).getAllByRole("button");
+    expect(rail.getAttribute("data-collapsed")).toBe("true");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure.hidden).toBe(true);
-    expect(within(rail).queryByRole("group", { name: "Pessoas e atividade" })).toBeNull();
+    expect(disclosure.hidden).toBe(false);
     expect(status.querySelector("[data-play-reply-cue]")?.textContent).toBe("Resistência disponível");
     expect(screen.getByRole("region", { name: "Mapa do encontro" })).toBe(canvas);
 
@@ -342,14 +342,15 @@ describe("maps and session", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(disclosure.hidden).toBe(false);
     expect(document.activeElement).toBe(toggle);
-    const actions = within(rail).getByRole("button", { name: "Mostrar ações do turno" });
+    expect(within(disclosure).getAllByRole("button")).toEqual(collapsedButtons);
+    expect(within(disclosure).getByRole("button", { name: "Participantes" })).toBe(participants);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(actions);
-    await screen.findByRole("dialog", { name: "Ações do turno" });
-    fireEvent.click(toggle);
+    const actionDialog = await screen.findByRole("dialog", { name: "Ações do turno" });
+    fireEvent.keyDown(actionDialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ações do turno" })).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(toggle));
-    fireEvent.click(toggle);
-    expect(screen.queryByRole("dialog", { name: "Ações do turno" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(actions));
   });
 
   it("shows the compact own-turn cue for the GM's NPC without taking the guest's turn", () => {
@@ -366,34 +367,32 @@ describe("maps and session", () => {
     state = applyEncounterEvent(state, { type: "start-encounter" }).state;
     const table: EncounterDocument = { ...gm.encounter, tabletop: true, state };
     const view = render(<EncounterLiveConsole {...gm} encounter={table} />);
-    fireEvent.click(screen.getByRole("button", { name: "Recolher barra da mesa" }));
     const cue = view.container.querySelector("[data-play-active-turn]")!;
-    expect(cue.textContent).toBe("Sua vez");
+    expect(cue.textContent).toBe("Sua vez · Vez de Sentinela");
     expect(cue.getAttribute("title")).toBe("Vez de Sentinela");
 
     const guestTurn = { ...table, state: { ...state, activeParticipantId: "guest-token" } };
     view.rerender(<EncounterLiveConsole {...gm} encounter={guestTurn} />);
     expect(cue.textContent).toBe("Vez de Muiraquitã");
     view.rerender(<EncounterLiveConsole {...gm} encounter={guestTurn} currentUserId="guest" isAdministrator={false} />);
-    expect(cue.textContent).toBe("Sua vez");
+    expect(cue.textContent).toBe("Sua vez · Vez de Muiraquitã");
   });
 
-  it("closes open rail resources when collapsing and keeps free play free of a turn indicator", async () => {
+  it("opens the existing resources from the collapsed rail in free play", async () => {
     render(<EncounterLiveConsole {...consoleProps()} />);
     const rail = screen.getByRole("complementary", { name: "Jogo da mesa" });
-    const toggle = within(rail).getByRole("button", { name: "Recolher barra da mesa" });
+    const toggle = within(rail).getByRole("button", { name: "Expandir barra da mesa" });
+    const extras = within(rail).getByRole("button", { name: "Extras da mesa" });
     expect(within(rail).getByText("Cena livre")).toBeTruthy();
     expect(rail.querySelector("[data-play-active-turn]")).toBeNull();
-    openToolbarMenuItem("Extras da mesa", "Recursos da mesa");
-    await screen.findByRole("dialog", { name: "Ferramentas do encontro" });
-    fireEvent.click(toggle);
-    expect(screen.queryByRole("dialog", { name: "Ferramentas do encontro" })).toBeNull();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(toggle);
-    expect(within(rail).queryByRole("button", { name: "Extras da mesa" })).toBeNull();
+    openToolbarMenuItem("Extras da mesa", "Recursos da mesa");
+    const panel = await screen.findByRole("dialog", { name: "Ferramentas do encontro" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Fechar ferramentas" }));
+    await waitFor(() => expect(document.activeElement).toBe(extras));
     fireEvent.click(toggle);
-    expect(within(rail).getByRole("button", { name: "Extras da mesa" })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "Ferramentas do encontro" })).toBeNull();
+    expect(within(rail).getByRole("button", { name: "Extras da mesa" })).toBe(extras);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it("groups the controls over one persistent canvas and keeps dialog focus reversible", async () => {
@@ -414,7 +413,7 @@ describe("maps and session", () => {
       const trigger = openToolbarMenuItem("Extras da mesa", panel.button);
       const dialog = await screen.findByRole("dialog", { name: panel.title });
       fireEvent.click(within(dialog).getByRole("button", { name: panel.close }));
-      await waitFor(() => expect(document.activeElement).toBe(trigger));
+      await waitFor(() => expect(document.activeElement, panel.title).toBe(trigger));
       expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
     }
   });

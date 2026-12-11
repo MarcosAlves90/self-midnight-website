@@ -97,7 +97,7 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Bell, Car, ChevronDown, Ellipsis, Flag, Layers, LoaderCircle, Package, PanelLeftClose, PanelLeftOpen, Shapes, Users, Wrench } from "lucide-react";
+import { Bell, Car, ChevronDown, CircleDot, Ellipsis, Flag, Layers, LoaderCircle, Map, Package, PanelLeftClose, PanelLeftOpen, Shapes, Users, Wrench } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -812,7 +812,8 @@ export function EncounterLiveConsole({
   onViewTableList,
 }: EncounterLiveConsoleProps) {
   const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
-  const [playRailCollapsed, setPlayRailCollapsed] = useState(false);
+  const [playRailCollapsed, setPlayRailCollapsed] = useState(true);
+  const playRailFocusHintRef = useRef<HTMLSpanElement>(null);
   const playControlsId = useId();
   const playRailToggleRef = useRef<HTMLButtonElement>(null);
   const preparationButtonRef = useRef<HTMLButtonElement>(null);
@@ -847,7 +848,11 @@ export function EncounterLiveConsole({
   const closeDockPanel = () => {
     setDockPanel(null);
     const trigger = (dockPanel === "map" ? mapButtonRef : extrasMenuRef).current;
-    (trigger?.isConnected ? trigger : playRailToggleRef.current)?.focus();
+    const restoreFocus = () =>
+      (trigger?.isConnected ? trigger : playRailToggleRef.current)?.focus();
+    // The inline map control never unmounts; extras must wait for the dock to release focus.
+    if (dockPanel === "map") restoreFocus();
+    else requestAnimationFrame(restoreFocus);
   };
   const restoreToolbarFocus = (event: Event, trigger: HTMLButtonElement | null) => {
     event.preventDefault();
@@ -1317,15 +1322,8 @@ export function EncounterLiveConsole({
   const turnLabel = encounter.state.started && actor ? `Vez de ${actor.label}` : undefined;
   const turnIsYours = encounter.state.started && canPlayParticipant(activeParticipantId ?? undefined);
   const togglePlayRail = () => {
-    if (!playRailCollapsed) {
-      // Keep independent camera and inventory panels unchanged.
-      if (dockPanel === "roster" || dockPanel === "activity" || dockPanel === "session" || dockPanel === "tools") {
-        setDockPanel(null);
-      }
-      setPreparationOpen(false);
-      menuHandoff.current = null;
-    }
-    setPlayRailCollapsed(!playRailCollapsed);
+    if (playRailFocusHintRef.current) playRailFocusHintRef.current.textContent = "";
+    setPlayRailCollapsed((collapsed) => !collapsed);
     playRailToggleRef.current?.focus();
   };
   const viewport = () => mapSectionRef.current?.querySelector<HTMLElement>("[data-map-viewport]");
@@ -1333,6 +1331,7 @@ export function EncounterLiveConsole({
   return (
     <section
       data-encounter-workspace="true"
+      data-compact-play-rail={playRailCollapsed || undefined}
       className={styles.workspace + " relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
       aria-labelledby="encounter-title-heading"
     >
@@ -1718,36 +1717,54 @@ export function EncounterLiveConsole({
             </EncounterDockPanel>
         <aside className={styles.playRail} aria-label="Jogo da mesa" data-tabletop-zone="play"
           data-collapsed={playRailCollapsed ? "true" : undefined}
+          onFocus={(event) => {
+            const target = event.target;
+            const hint = playRailFocusHintRef.current;
+            if (hint && target instanceof HTMLButtonElement &&
+                event.currentTarget.contains(target) && target.matches(":focus-visible")) {
+              hint.textContent = target.title || target.getAttribute("aria-label") || "";
+            }
+          }}
+          onBlur={() => {
+            if (playRailFocusHintRef.current) playRailFocusHintRef.current.textContent = "";
+          }}
         >
           <div className={styles.playStatus} data-tabletop-zone="scene">
             <div className="min-w-0 space-y-0.5">
               <div className="text-[11px] font-medium text-muted-foreground" role="status">
-                <span className="block" data-play-phase>{phaseLabel}</span>
-                {playRailCollapsed && turnLabel && (
-                  <span className="block truncate text-foreground" data-play-active-turn title={turnLabel}>
-                    {turnIsYours ? "Sua vez" : turnLabel}
+                <span className={playRailCollapsed ? "sr-only" : "block"} data-play-phase>{phaseLabel}</span>
+                {playRailCollapsed && (
+                  <span
+                    className={styles.compactPhase}
+                    data-own-turn={turnIsYours || undefined}
+                    title={[phaseLabel, turnIsYours ? "Sua vez" : turnLabel].filter(Boolean).join(" · ")}
+                    aria-hidden="true"
+                  >
+                    {encounter.state.started ? <CircleDot /> : <Map />}
                   </span>
                 )}
-                {!playRailCollapsed && turnLabel && <span className="sr-only">{turnLabel}</span>}
+                {turnLabel && (
+                  <span className={playRailCollapsed ? "sr-only" : "block truncate"} data-play-active-turn title={turnLabel}>
+                    {playRailCollapsed && turnIsYours ? `Sua vez · ${turnLabel}` : turnLabel}
+                  </span>
+                )}
               </div>
               <h1 id="encounter-title-heading" className={playRailCollapsed ? "sr-only" : styles.playTitle} title={encounter.title}>
                 {encounter.title}
               </h1>
-              {!playRailCollapsed && turnLabel && (
-                <p className="truncate text-xs text-muted-foreground" data-play-active-turn title={turnLabel}>{turnLabel}</p>
-              )}
               {attentionLabels.length > 0 && (
-                <p data-play-reply-cue="true" className="break-words text-xs font-medium text-primary">
+                <p data-play-reply-cue="true" className={playRailCollapsed ? "sr-only" : "break-words text-xs font-medium text-primary"}>
                   {activityLabel}
                 </p>
               )}
               <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
-                {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" /> Salvando alterações.</>}
+                {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" /><span className={playRailCollapsed ? "sr-only" : undefined}>Salvando alterações.</span></>}
               </div>
             </div>
             <Button ref={playRailToggleRef} type="button" variant="ghost" className={styles.playToggle}
               aria-expanded={!playRailCollapsed} aria-controls={playControlsId}
               aria-label={playRailCollapsed ? "Expandir barra da mesa" : "Recolher barra da mesa"}
+              title={playRailCollapsed ? "Expandir barra da mesa" : "Recolher barra da mesa"}
               onClick={togglePlayRail}
             >
               {playRailCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
@@ -1758,12 +1775,11 @@ export function EncounterLiveConsole({
           {error && !sessionOpen && !(preparationOpen && !combatStarted) && (
             <div className={styles.dockError}><EncounterActionError message={error} /></div>
           )}
-          <div className={styles.playRailControls} id={playControlsId} hidden={playRailCollapsed}>
-          {!playRailCollapsed && <>
+          <div className={styles.playRailControls} id={playControlsId}>
           <div className={styles.roomControls + " " + styles.controlGroup} role="group" aria-label="Pessoas e atividade" data-tabletop-zone="room">
             {tabletopRoster && (
                 <Button ref={rosterButtonRef} type="button" variant="ghost" className={styles.dockButton}
-                  aria-label="Participantes" title="Participantes" aria-haspopup="dialog"
+                  aria-label="Participantes" title="Participantes" aria-haspopup="dialog" aria-expanded={dockPanel === "roster"}
                   onClick={() => openDockPanel("roster")}>
                   <Users aria-hidden="true" /><span className={styles.controlLabel}>Participantes</span>
                   <span data-play-compact aria-hidden="true">Pessoas</span>
@@ -2129,8 +2145,8 @@ export function EncounterLiveConsole({
             </DropdownMenu>
           </div>
         </div>
-          </>}
           </div>
+          {playRailCollapsed && <span ref={playRailFocusHintRef} aria-hidden="true" className={styles.compactFocusHint} />}
         </aside>
         {encounter.tabletop && isEncounterGm && (
           <div ref={mapArtControlsRef} className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
