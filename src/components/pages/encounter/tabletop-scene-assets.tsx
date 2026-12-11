@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasObjectMoveDialog, CanvasPositionLockCue, type CanvasMoveAdapter, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import type { TablePiece } from "./table-piece-tray";
 
@@ -181,7 +182,8 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     clearError();
     setOpen(true);
   }
-  const actions = canvasObjectActions([{
+  const layer = useTabletopLayer()?.actions({ kind: "marker", id: marker.id });
+  const actions = withTabletopLayerAction(canvasObjectActions([{
     id: "view-scene-marker", label: note ? save ? "Editar anotação" : "Ler anotação" : "Ver montaria",
     icon: Icon, onSelect: openDetails,
   }], {
@@ -194,7 +196,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
       setRemovalVersion(version);
       setOpen(true);
     } : undefined,
-  });
+  }), layer);
 
   return <><Dialog open={open} onOpenChange={(next) => {
     if (busy) return;

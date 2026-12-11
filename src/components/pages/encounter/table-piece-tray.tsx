@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
-import Image from "next/image";
+import { TabletopPortrait } from "./tabletop-portrait";
 import { Box, ChevronDown, ChevronUp, Layers3, StickyNote, Truck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -287,9 +287,8 @@ export function TablePieceTray({
                         aria-label={`Posicionar ${piece.label}${piece.owner ? ", de " + piece.owner : ""}`}
                         className="min-h-11 w-full min-w-0 justify-start gap-2">
                         <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
-                          <UserRound className="size-4" />
-                          {portrait && <Image src={portrait} alt="" width={28} height={28} unoptimized loading="lazy"
-                            className="absolute inset-0 size-7 rounded object-cover" />}
+                          <TabletopPortrait src={portrait} width={28} height={28} unoptimized loading="lazy"
+                            className="absolute inset-0 size-7 rounded" fallback={<UserRound className="size-4" />} />
                         </span>
                         <span className="truncate text-left">{piece.label}</span>
                       </Button>

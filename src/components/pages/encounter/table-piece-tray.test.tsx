@@ -58,6 +58,24 @@ describe("table piece tray", () => {
     await act(async () => {});
   });
 
+  it("keeps tray portraits decorative and the row interactive through loading and failure", async () => {
+    const safe = { id: "portrait", label: "Farol", image: "https://res.cloudinary.com/demo/image/upload/photo.png" };
+    const blocked = { id: "unknown", label: "Bruma", image: "https://unlisted.example/tracker.png" };
+    const view = mount(vi.fn(async () => [safe, blocked]));
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    const row = await screen.findByRole("button", { name: "Posicionar Farol" });
+    const img = row.querySelector("img")!;
+    expect(row.querySelector('[data-tabletop-portrait="loading"]')).not.toBeNull();
+    expect(row.getAttribute("draggable")).toBe("true");
+    fireEvent.error(img);
+    expect(row.querySelector('[data-tabletop-portrait="error"]')).not.toBeNull();
+    const disallowed = screen.getByRole("button", { name: "Posicionar Bruma" });
+    expect(disallowed.querySelector('[data-tabletop-portrait="empty"]')).not.toBeNull();
+    expect(disallowed.querySelector("img")).toBeNull();
+    fireEvent.click(row);
+    expect(view.onSelect).toHaveBeenCalledWith(safe);
+  });
+
   it("keeps availability provisional for a sheet without a known footprint", () => {
     const destination = "Coluna 1, linha 2.";
     const { props } = mount();
