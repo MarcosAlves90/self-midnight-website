@@ -35,6 +35,14 @@ vi.hoisted(() => {
     configurable: true,
   });
 });
+const crossAccountProbe = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("@/lib/runtime-mode", async (original) => ({
+  ...await original<typeof import("@/lib/runtime-mode")>(), isLocalMode: false,
+}));
+vi.mock("@/lib/tabletop-account-client", async (original) => ({
+  ...await original<typeof import("@/lib/tabletop-account-client")>(),
+  resolveTabletopGmActiveSheet: crossAccountProbe,
+}));
 afterEach(cleanup);
 
 const encounter: EncounterDocument = {
@@ -635,6 +643,33 @@ it("mounts actual ordinary maneuvers for the active sheet owner and GM NPC, not 
   view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: { ...tabletop.state, activeParticipantId: npc.id } }} onApplyEvent={apply} />);
   fireEvent.click(screen.getByRole("button", { name: "Começar a defender" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "begin-defend", participantId: npc.id }));
+});
+
+it("selects the placed nonmember character and exposes only scoped actions in the real turn rail", async () => {
+  const guest = { id: "player-piece", userId: "player", label: "Oráculo", initiative: 12,
+    characterId: "sheet", position: { x: 5, y: 5 } };
+  const session = applySessionEvent(createSessionState(), {
+    type: "register-participant", participantId: guest.id, kind: "character",
+  }).state;
+  const apply = vi.fn(async () => {});
+  crossAccountProbe.mockResolvedValueOnce(guest.id);
+  const tabletop = {
+    ...encounter, tabletop: true as const, session,
+    state: {
+      ...encounter.state, started: true, round: 1, initiativeOrder: [guest.id],
+      participants: { [guest.id]: guest }, activeParticipantId: guest.id,
+      actionsByParticipant: { [guest.id]: { standard: 1, move: 1, free: 1 } },
+    },
+  };
+  render(<EncounterLiveConsole {...consoleProps()} encounter={tabletop} onApplyEvent={apply} />);
+  const token = document.querySelector<HTMLElement>('[data-encounter-participant-id="player-piece"]');
+  expect(token).toBeTruthy();
+  fireEvent.click(token!);
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+  const actions = within(await screen.findByRole("region", { name: "Ações da ficha para o mestre" }));
+  fireEvent.click(actions.getByRole("button", { name: "Começar a defender" }));
+  expect(apply).toHaveBeenCalledWith({ type: "begin-defend", participantId: guest.id, expectedVersion: tabletop.version });
+  expect(screen.queryByRole("button", { name: "Gastar ação padrão" })).toBeNull();
 });
 
 it("keeps GM-only setup and offers standard maneuvers to the guest who owns the sheet", async () => {

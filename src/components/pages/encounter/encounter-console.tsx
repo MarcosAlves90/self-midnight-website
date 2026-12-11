@@ -93,6 +93,7 @@ export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
   actionsRequireReferee?: boolean;
   canRefereeDirectedTurns?: boolean;
   extraActions?: ReactNode;
+  scopedGmActions?: ReactNode;
 }
 
 function displayError(error: unknown): string {
@@ -1235,6 +1236,7 @@ export function EncounterTurnSidebar({
   actionsRequireReferee = false,
   canRefereeDirectedTurns = false,
   extraActions,
+  scopedGmActions,
 }: EncounterTurnSidebarProps) {
   const [openPanel, setOpenPanel] = useState<"initiative" | "actions" | null>(
     null,
@@ -1389,8 +1391,10 @@ export function EncounterTurnSidebar({
                   ? "Ações impostas são confirmadas pelo mestre no painel Controle e transformação."
                   : canPlayTurn
                     ? "Veja as ações disponíveis neste turno."
-                    : isAdministrator
-                      ? "Este turno é de outro jogador. O mestre pode avançar o turno."
+                    : scopedGmActions
+                      ? "Consulte as ações disponíveis para o mestre neste turno."
+                      : isAdministrator
+                        ? "Este turno é de outro jogador. O mestre pode avançar o turno."
                       : "Aguarde a vez do seu personagem."}
             </SheetDescription>
           </SheetHeader>
@@ -1481,6 +1485,7 @@ export function EncounterTurnSidebar({
               {extraActions && canChooseAction && (
                 <div className="mt-3 grid gap-2">{extraActions}</div>
               )}
+              {!actionsRequireReferee && scopedGmActions}
             </div>
           )}
         </SheetContent>

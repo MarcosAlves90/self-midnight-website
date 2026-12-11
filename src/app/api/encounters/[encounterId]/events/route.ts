@@ -1,3 +1,5 @@
+import { TabletopError } from "@/services/repository/tabletop-roster";
+import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
@@ -24,7 +26,7 @@ import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand, isGmActiveSheetManeuver } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -295,6 +297,11 @@ export async function POST(
         assertEncounterMutationAllowed(current.state);
       }
 
+      const gmManeuverParticipantId = canReferee && isGmActiveSheetManeuver(event)
+        ? await resolveTabletopGmActiveSheet(
+          db, transaction, current, user.uid, event.participantId, event.expectedVersion,
+        ) ?? undefined
+        : undefined;
       try {
         assertTabletopEncounterActorAuthorized({
           tabletop: current.tabletop,
@@ -304,6 +311,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
+          gmManeuverParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
@@ -327,14 +335,16 @@ export async function POST(
           assertEncounterEventAuthorized({
             tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event,
+            gmManeuverParticipantId,
           });
           canProjectBeforeAction = true;
         } catch {
           // Keep the command-specific denial or session-aware authorization below.
         }
       }
+      const scopedGmId = gmManeuverParticipantId ? user.uid : undefined;
       if (canProjectBeforeAction && current.session)
-        current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
+        current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedGmId);
 
       if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
         if (!canReferee)
@@ -814,6 +824,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
+          gmManeuverParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(
@@ -1845,9 +1856,9 @@ export async function POST(
         ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
       const objectState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
       const settledTraits = reconciledObjects && await settleHostedEnhancedTraitSession(
-        db, transaction, { ...current, state: objectState }, reconciledObjects.session);
+        db, transaction, { ...current, state: objectState }, reconciledObjects.session, scopedGmId);
       const settled = settledTraits
-        ? await settleHostedImmortality(db, transaction, current, objectState, settledTraits)
+        ? await settleHostedImmortality(db, transaction, current, objectState, settledTraits, undefined, scopedGmId)
         : undefined;
       const nextState = settled?.encounter ?? objectState;
       const sessionPatch = settled && settled.session !== storedSession ? { session: settled.session } : {};
@@ -1894,7 +1905,7 @@ export async function POST(
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });
     }
-    if (cause instanceof EncounterHttpError) {
+    if (cause instanceof EncounterHttpError || cause instanceof TabletopError) {
       return NextResponse.json(
         { message: cause.message },
         { status: cause.status },

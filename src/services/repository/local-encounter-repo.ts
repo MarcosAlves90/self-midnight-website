@@ -1268,6 +1268,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterDamageInput,
   ): Promise<EncounterDamageExecution> {
+    if ("gmActiveSheetVersion" in input && input.gmActiveSheetVersion !== undefined)
+      throw new Error("As ações desta ficha não estão disponíveis.");
     if ("counteringDeclarationId" in input && input.counteringDeclarationId)
       throw new Error("A contraposição vinculada a um anúncio está disponível apenas em encontros online.");
     const current = this.readEncounter(encounterId);
