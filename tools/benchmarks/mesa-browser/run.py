@@ -235,10 +235,21 @@ class Marionette:
                  "actions": sequence},
             ])
 
-        perform(move(x0, y0, 0), {"type": "pointerDown", "button": 0})
+        # Let Firefox finish the native pointer move before the down action.
+        # The timing starts at pointer-up, so this settling is not measured.
+        perform(move(x0, y0, 0))
+        hit_token = self.script(
+            "return document.elementFromPoint(arguments[0], arguments[1])?."
+            "closest('[data-encounter-participant-id]')?.dataset.encounterParticipantId;",
+            x0, y0,
+        )
+        if hit_token != "piece-0":
+            raise RuntimeError(f"Expected a token under the pointer at {(x0, y0)}, found {hit_token!r}")
+        perform({"type": "pointerDown", "button": 0})
         try:
             observed = self.script("return window.mesaBenchDrag.downToken")
-            assert observed == "piece-0", observed
+            if observed != "piece-0":
+                raise RuntimeError(f"Unexpected native pointer-down: {self.script('return window.mesaBenchDrag')!r}")
             perform(move(x1, y1, 80))
             perform({"type": "pointerUp", "button": 0})
         finally:
