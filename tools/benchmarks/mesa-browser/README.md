@@ -60,6 +60,21 @@ To use a separate baseline checkout while keeping identical fixture code, set `M
 - 12 keyboard-pan events must change the camera and preserve focus; zoom changes grid size; a selected token exposes its selected state; a genuine Firefox pointer drag must write exactly once on release; map adjustments expose their open state; next turn must commit exactly once and make the expected participant active.
 - Raw trial timings are printed in milliseconds, followed by median/min/max for each scene. `--trials 3` is the minimum comparison; use more trials if ranges overlap. Treat overlapping/noisy samples as a characterization, not a performance improvement.
 
+### Paired comparison
+
+Prefer paired runs for a change that could affect the browser interactions. Build the two revisions with the same fixture checkout into separate directories (for example, set `MIDNIGHT_SOURCE` and `MESA_DIST` for each build). Serve those directories on two loopback ports with the same static server and cache behavior; keep the browser binary, device, viewport, and fixture constant. Record both source SHAs with the raw output:
+
+```sh
+python3 tools/benchmarks/mesa-browser/run.py \
+  --url http://127.0.0.1:19502/tools/benchmarks/mesa-browser/index.html \
+  --compare-url http://127.0.0.1:19503/tools/benchmarks/mesa-browser/index.html \
+  --sizes 8 64 --trials 5 --width 1024 --height 720 > paired.jsonl
+```
+
+Each pair uses two fresh Firefox profiles and the same scene and viewport, then reverses the start order for the next pair. Pairing reduces run-order bias, but does not remove all environmental noise. Summary rows contain the median and observed range for each build, the median of the same-pair candidate-minus-baseline differences, and a range overlap flag. Negative deltas indicate lower observed timings, not proof of a speedup. Overlapping ranges, small differences, or inconsistent pairs warrant more trials rather than a speed claim. The runner rejects fewer than three pairs and forbids screenshot capture during paired runs; collect visual evidence separately.
+
+Runner test without Firefox: `python3 -m unittest discover -s tools/benchmarks/mesa-browser -p test_run.py`.
+
 ## Browser reference run
 
 Moto G6 Plus, Firefox ESR 153.9.0 headless, 1024 × 720, three valid trials per scene. All eight checks passed in each trial, including exactly one write each for drag and turn, zero writes for local interactions, and no uncaught JavaScript errors. Raw output: [moto-g6-reference.jsonl](./moto-g6-reference.jsonl). Values are milliseconds (median and observed minimum–maximum).
