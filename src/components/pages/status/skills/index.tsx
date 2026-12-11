@@ -39,7 +39,6 @@ import { Label } from "@/components/ui/label";
 import { ComparativeCheckDialog } from "./comparative-check-dialog";
 import { SkillCheckDialog } from "./skill-check-dialog";
 import { TeamworkCheckDialog } from "./teamwork-check-dialog";
-import type { Skill } from "./types";
 
 type SortOption =
   | "name-asc"
@@ -60,7 +59,7 @@ function SkillsList({
   const { skills, updateSkill, addSpecialization, removeSkill } =
     useSkillsContext();
   const { state } = useCharacterSheet();
-  const { attributes } = useAttributesContext();
+  const { attributes, constructProfile } = useAttributesContext();
   const { selectedCharacter } = useCharacter();
   const { mode: skillRollMode, setMode: setSkillRollMode } = useSkillRollMode(
     selectedCharacter?.id,
@@ -85,7 +84,8 @@ function SkillsList({
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [specName, setSpecName] = useState("");
-  const [skillToCheck, setSkillToCheck] = useState<Skill | null>(null);
+  const [checkedSkillId, setCheckedSkillId] = useState<string | null>(null);
+  const skillToCheck = skills.find((skill) => skill.id === checkedSkillId) ?? null;
   const masteredSkillIds = (state?.advantages ?? [])
     .filter((advantage) => advantage.advantageId === "maestria_em_pericia")
     .flatMap((advantage) => advantage.masteredSkillIds ?? [])
@@ -459,7 +459,7 @@ function SkillsList({
               value={skill.value ?? 0}
               others={skill.others ?? 0}
               onChange={handleChange}
-              onRoll={setSkillToCheck}
+              onRoll={(rolledSkill) => setCheckedSkillId(rolledSkill.id)}
               rollMode={skillRollMode}
               onRemove={
                 skill.parentId ? () => removeSkill(skill.id) : undefined
@@ -516,19 +516,11 @@ function SkillsList({
       <SkillCheckDialog
         open={skillToCheck !== null}
         onOpenChange={(open) => {
-          if (!open) setSkillToCheck(null);
+          if (!open) setCheckedSkillId(null);
         }}
-        skill={
-          skillToCheck === null
-            ? null
-            : {
-                ...sortedSkills.find(
-                  (candidate) => candidate.id === skillToCheck.id,
-                ),
-                ...skillToCheck,
-              }
-        }
+        skill={skillToCheck}
         attributes={attributes}
+        constructProfile={constructProfile}
         masteredSkillIds={masteredSkillIds}
         advantages={state?.advantages}
         powers={state?.powers}

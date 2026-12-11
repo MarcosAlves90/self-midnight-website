@@ -9,6 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { CharacterConstructProfile } from "@/modules/constructs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   const originalNavigator = globalThis.navigator;
@@ -47,6 +48,7 @@ const mocks = vi.hoisted(() => ({
     },
   ],
   selectedCharacterId: "hero-1",
+  constructProfile: undefined as CharacterConstructProfile | undefined,
   markFieldDirty: vi.fn(),
   updateSkill: vi.fn(),
   addSpecialization: vi.fn(),
@@ -73,7 +75,10 @@ vi.mock("@/contexts/CharacterContext", () => ({
   }),
 }));
 vi.mock("@/contexts/AttributesContext", () => ({
-  useAttributesContext: () => ({ attributes: mocks.attributes }),
+  useAttributesContext: () => ({
+    attributes: mocks.attributes,
+    constructProfile: mocks.constructProfile,
+  }),
 }));
 vi.mock("@/contexts/StatusContext", () => ({
   useStatusContext: () => ({ powerLevel: 10 }),
@@ -87,6 +92,7 @@ const preferenceKey = (characterId: string) =>
 
 afterEach(() => {
   cleanup();
+  mocks.constructProfile = undefined;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -603,4 +609,51 @@ it("keeps row check totals in parity with direct rolls, including signed adjustm
     mocks.skills = originalSkills;
     mocks.attributes = originalAttributes;
   }
+});
+
+const constructWithoutInt: CharacterConstructProfile = {
+  kind: "construct",
+  absentAbilities: "intellect-presence",
+  noStamina: true,
+  fortitudeImmunity: true,
+};
+
+it.each(["direct", "dialog"])(
+  "blocks a stored but absent construct attribute in %s mode",
+  (mode) => {
+    localStorage.setItem(preferenceKey(mocks.selectedCharacterId), mode);
+    mocks.constructProfile = constructWithoutInt;
+    render(<SkillsList />);
+
+    expect(screen.getByRole("cell", {
+      name: "Total de Investigação indisponível: atributo ausente",
+    }).textContent).toBe("—");
+    fireEvent.click(screen.getByRole("button", { name: "Rolar perícia Investigação" }));
+    const dialog = screen.getByRole("dialog", { name: "Teste de Investigação" });
+    expect(within(dialog).getByText(/atributo necessário está ausente/)).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Rolar perícia" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Testar como rotina" })).toBeNull();
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  },
+);
+
+it("rechecks a construct attribute while the configured dialog remains open", () => {
+  mocks.constructProfile = { ...constructWithoutInt, restoredAbilities: ["INT"] };
+  const { rerender } = render(<SkillsList />);
+  fireEvent.click(screen.getByRole("button", { name: "Rolar perícia Investigação" }));
+  const dialog = screen.getByRole("dialog", { name: "Teste de Investigação" });
+  expect(within(dialog).getByRole("button", { name: "Rolar perícia" })).toBeTruthy();
+
+  mocks.constructProfile = constructWithoutInt;
+  rerender(<SkillsList />);
+  expect(within(dialog).getByText(/atributo necessário está ausente/)).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Rolar perícia" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Testar como rotina" })).toBeNull();
+  expect(mocks.rollDice).not.toHaveBeenCalled();
+
+  mocks.constructProfile = { ...constructWithoutInt, restoredAbilities: ["INT"] };
+  rerender(<SkillsList />);
+  mocks.rollDice.mockReturnValue({ selected: 10 });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rolar perícia" }));
+  expect(mocks.rollDice).toHaveBeenCalledOnce();
 });

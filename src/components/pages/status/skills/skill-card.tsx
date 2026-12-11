@@ -167,7 +167,7 @@ function SkillCard({
     ],
   );
   const [skillModifiers, hasPrecisionOverflow] = useMemo(() => {
-    if (!linkedAbility || abilityOverflow) return [null, abilityOverflow] as const;
+    if (!linkedAbility || abilityAbsent || abilityOverflow) return [null, abilityOverflow] as const;
     try {
       return [
         getCharacterSkillCheckModifiers({
@@ -182,7 +182,7 @@ function SkillCard({
       }
       return [null, false] as const;
     }
-  }, [abilityOverflow, attributes, linkedAbility, skillSnapshot]);
+  }, [abilityAbsent, abilityOverflow, attributes, linkedAbility, skillSnapshot]);
   const totalBonus = useMemo(() => {
     if (skillModifiers === null) return null;
     try {
@@ -195,8 +195,7 @@ function SkillCard({
   const isCombatSkill =
     id === "COMBATE_CORPO_A_CORPO" || id === "COMBATE_DISTANCIA";
 
-  const canRollDirectly = totalBonus !== null && !hasCandidateError;
-  const totalAvailable = canRollDirectly && !abilityAbsent;
+  const totalAvailable = totalBonus !== null && !hasCandidateError;
   // Keep the existing construction warning policy separate from the roll modifier.
   const limitValue = (totalBonus ?? 0) - (linkedAbility?.bonus ?? 0);
   const exceedsLimit = totalAvailable && limitValue > skillLimit;
@@ -213,7 +212,7 @@ function SkillCard({
     if (rollMode === "direct") {
       // shortcut: only eligible when skill has training, prevents untrained precision rolls from bypassing dialog
       const isEligible = !onlyTrained || valueState.value > 0;
-      if (isEligible && canRollDirectly && skillModifiers !== null) {
+      if (isEligible && totalAvailable && skillModifiers !== null) {
         rollDice({
           count: 1,
           faces: 20,
@@ -261,9 +260,11 @@ function SkillCard({
     ? `Total de ${name}: ${totalBonus}`
     : `Total de ${name} indisponível${hasPrecisionError
         ? " por limite de precisão"
-        : onlyTrained && valueState.value <= 0
-          ? ": requer treinamento"
-          : ""}`;
+        : abilityAbsent
+          ? ": atributo ausente"
+          : onlyTrained && valueState.value <= 0
+            ? ": requer treinamento"
+            : ""}`;
 
   return (
     <tr
