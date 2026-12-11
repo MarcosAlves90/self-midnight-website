@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditableMapArt } from "./tabletop-map-art-object";
 
@@ -130,4 +130,16 @@ it("claims shared board input for the first pointer and releases it only on its 
   pressPointer(grip, "pointercancel", 7, 55, 10);
   expect(release).toHaveBeenCalledTimes(1);
   expect(request).not.toHaveBeenCalled();
+});
+
+it("shows the position lock inside selected art's control and separately for guests", () => {
+  const locked = (editing: boolean) => <EditableMapArt tableId="board" view={view} target={target} frame={frame}
+    editing={editing} selected positionLocked select={() => undefined}>{() => null}</EditableMapArt>;
+  const { rerender } = render(locked(true));
+  const selection = screen.getByRole("button", { name: "Selecionar imagem" });
+  expect(within(selection).getByRole("img", { name: "Posição travada" })).toBeTruthy();
+  expect(screen.getAllByRole("img", { name: "Posição travada" })).toHaveLength(1);
+  rerender(locked(false));
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("img", { name: "Posição travada" })).toBeTruthy();
 });

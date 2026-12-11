@@ -227,7 +227,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
   return <>
     {children(display, showMenu)}
-    {positionLocked && onScreen && <span className="pointer-events-none absolute z-[18]" style={{ left, top }}>
+    {positionLocked && onScreen && !active && <span className="pointer-events-none absolute z-[18]" style={{ left, top }}>
       <CanvasPositionLockCue />
     </span>}
     {editing && onScreen && target.kind === "image" && <div
@@ -251,7 +251,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         onFocus={selectWhenIdle}
         title={positionLocked ? "Posição travada" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
         onKeyDown={(event) => { if (!positionLocked) keyboardAdjust(event, "move"); }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
-        <Move className="mx-auto size-4" aria-hidden="true" />
+        {positionLocked ? <CanvasPositionLockCue /> : <Move className="mx-auto size-4" aria-hidden="true" />}
       </button>
       {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
