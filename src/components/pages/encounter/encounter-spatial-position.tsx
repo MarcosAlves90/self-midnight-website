@@ -76,7 +76,7 @@ import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type Table
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CharacterImage } from "@/components/ui/custom/character-image";
+import { TabletopPortrait } from "./tabletop-portrait";
 import {
   type CardAction,
 } from "@/components/ui/custom/card-actions-menu";
@@ -599,12 +599,10 @@ function EncounterToken({
           onClick={onSelect}
         >
           <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
-            <CharacterImage
+            <TabletopPortrait
               src={getSafeProfileImageSource(participant.profileImage)}
-              alt=""
               fill
               sizes={Math.max(1, Math.round(tokenSize)) + "px"}
-              className="object-cover"
               fallback={
                 <span className="flex size-full items-center justify-center bg-primary/10 text-xs font-semibold text-primary">
                   {getInitials(participant.label)}
