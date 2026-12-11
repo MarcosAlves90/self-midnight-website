@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mesas benchmark (synthetic)</title></head>
+  <body><div id="root" class="fixed inset-0 flex flex-col bg-background text-foreground"></div><script>
+  window.mesaBenchBootErrors = [];
+  addEventListener("error", (event) => window.mesaBenchBootErrors.push(event.message));
+  addEventListener("unhandledrejection", (event) => window.mesaBenchBootErrors.push(String(event.reason)));
+  </script><script type="module" src="./fixture.tsx"></script></body>
+</html>
