@@ -142,9 +142,23 @@ const target = candidates.find(([x,y]) => {
     !hit.closest('[data-map-control], [data-encounter-participant-id], button');
 });
 if (!target) return {error:'No unobscured synthetic destination', start, candidates, cell};
+return {start, target};
+"""
+
+DRAG_ARM = """
+const [points] = arguments;
+const hit = ([x,y]) => document.elementFromPoint(x,y);
+const token = document.querySelector('[data-encounter-participant-id="piece-0"]');
+const grid = document.querySelector('[data-map-grid]');
+const bounds = token.getBoundingClientRect();
+const center = [Math.round(bounds.x+bounds.width/2), Math.round(bounds.y+bounds.height/2)];
+const destination = hit(points.target);
+if (center.some((coordinate,i) => coordinate !== points.start[i]) ||
+    !token.contains(hit(points.start)) || !destination || !grid.contains(destination) ||
+    destination.closest('[data-map-control], [data-encounter-participant-id], button')) return false;
 const before = JSON.stringify(window.mesaBench.position);
 const writes = window.mesaBench.writes.length;
-window.mesaBenchDrag = {before, writes, start, target};
+window.mesaBenchDrag = {before, writes, start: points.start, target: points.target};
 window.addEventListener('pointerdown', event => {
   window.mesaBenchDrag.downAt = [event.clientX, event.clientY];
   window.mesaBenchDrag.downToken = event.target.closest('[data-encounter-participant-id]')?.dataset.encounterParticipantId;
@@ -153,7 +167,7 @@ window.addEventListener('pointerup', event => {
   window.mesaBenchDrag.up = performance.now();
   window.mesaBenchDrag.upAt = [event.clientX, event.clientY];
 }, {capture:true, once:true});
-return {start, target};
+return true;
 """
 
 DRAG_CHECK = """
@@ -223,9 +237,6 @@ class Marionette:
         raise RuntimeError(f"Viewport ignored: {width}x{height}")
 
     def drag(self):
-        points = self.script(DRAG_PREP)
-        x0, y0 = points["start"]
-        x1, y1 = points["target"]
         def move(x, y, duration):
             return {"type": "pointerMove", "x": x, "y": y, "duration": duration, "origin": "viewport"}
 
@@ -235,16 +246,22 @@ class Marionette:
                  "actions": sequence},
             ])
 
-        # Let Firefox finish the native pointer move before the down action.
-        # The timing starts at pointer-up, so this settling is not measured.
-        perform(move(x0, y0, 0))
-        hit_token = self.script(
-            "return document.elementFromPoint(arguments[0], arguments[1])?."
-            "closest('[data-encounter-participant-id]')?.dataset.encounterParticipantId;",
-            x0, y0,
-        )
-        if hit_token != "piece-0":
-            raise RuntimeError(f"Expected a token under the pointer at {(x0, y0)}, found {hit_token!r}")
+        # The initial viewport fit can move the canvas during setup, before
+        # the stopwatch starts. Arm the gesture only on fresh, verified points.
+        for _ in range(4):
+            self.script(
+                "const done=arguments[arguments.length-1];"
+                "requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));",
+                asynchronous=True,
+            )
+            points = self.script(DRAG_PREP)
+            x0, y0 = points["start"]
+            x1, y1 = points["target"]
+            perform(move(x0, y0, 0))
+            if self.script(DRAG_ARM, points):
+                break
+        else:
+            raise RuntimeError("Canvas did not settle on the expected drag origin and destination")
         perform({"type": "pointerDown", "button": 0})
         try:
             observed = self.script("return window.mesaBenchDrag.downToken")
