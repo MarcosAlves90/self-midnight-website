@@ -219,6 +219,70 @@ export function getEnhancedTraitCostBreakdown(
   });
 }
 
+/** Ranked costs before flat modifiers; band boundaries are coverage endpoints. */
+export function getRankedEffectCostBreakdown(
+  effect: Effect,
+  options: EffectOptions,
+  modifiers: readonly ModifierInstance[],
+  fallbackRank: number,
+) {
+  const rank = options.rank ?? fallbackRank;
+  const base = typeof options.ppCost === "number" ? options.ppCost : effect.baseCost;
+  // Legacy non-positive overrides encode reciprocal rates (0 => 1:2).
+  const position = base <= 0
+    ? 1 - Math.min(5, 2 - base)
+    : base >= 1 ? base - 1 : 1 - 1 / base;
+  const steps = new Map<number, number>();
+  let net = 0;
+  for (const modifier of modifiers) {
+    if (isRemovableModifier(modifier) ||
+        getPowerModifierIsFlatDomain(effect, modifier) ||
+        !doesModifierApplyToEffectDomain(modifier, effect.id)) continue;
+    const coverage = Math.min(rank, getPowerModifierRankDomain(effect, options, modifier, rank));
+    if (coverage <= 0) continue;
+    const delta = getPowerModifierCostPerRankDomain(effect, options, modifier);
+    net += delta;
+    steps.set(coverage, (steps.get(coverage) ?? 0) + delta);
+  }
+  if (!steps.has(rank)) steps.set(rank, 0);
+  let previous = 0;
+  let whole = 0;
+  let numerator = BigInt(0);
+  let denominator = BigInt(1);
+  const gcd = (left: bigint, right: bigint): bigint =>
+    right === BigInt(0) ? left : gcd(right, left % right);
+  const bands = [];
+  for (const [end, delta] of [...steps].sort(([left], [right]) => left - right)) {
+    const ranks = end - previous;
+    const adjusted = position + net;
+    const points = adjusted >= 0 ? adjusted + 1 : 1;
+    const ranksPerPoint = adjusted >= 0 ? 1 : 1 - adjusted;
+    if (ranks > 0) {
+      bands.push({ ranks, points, ranksPerPoint });
+      if (ranksPerPoint === 1) {
+        whole += ranks * points;
+      } else if (Number.isSafeInteger(ranks) && Number.isSafeInteger(ranksPerPoint)) {
+        whole += Math.floor(ranks / ranksPerPoint);
+        const remainder = ranks % ranksPerPoint;
+        if (remainder !== 0) {
+          const divisor = BigInt(ranksPerPoint);
+          const common = gcd(denominator, divisor);
+          numerator = numerator * (divisor / common) + BigInt(remainder) * (denominator / common);
+          denominator *= divisor / common;
+        }
+      } else {
+        whole += ranks / ranksPerPoint;
+      }
+    }
+    previous = end;
+    net -= delta;
+  }
+  const total = Number.isInteger(whole)
+    ? whole + Number((numerator + denominator - BigInt(1)) / denominator)
+    : Math.ceil(whole + Number(numerator) / Number(denominator));
+  return { bands, total };
+}
+
 export const calculatePowerCostDomain = (
   selectedEffects: Effect[],
   selectedModifierInstances: ModifierInstance[],
@@ -248,41 +312,7 @@ export const calculatePowerCostDomain = (
     );
     if (traitCosts)
       return acc + traitCosts.reduce((sum, row) => sum + row.total, 0);
-    const effectRank = opts.rank ?? fallbackRank;
-    const effectBaseCost =
-      typeof opts.ppCost === "number" ? opts.ppCost : effect.baseCost;
-
-    const modifiersTotal = normalModifiers
-      .filter((inst) => {
-        return (
-          !getPowerModifierIsFlatDomain(effect, inst) &&
-          doesModifierApplyToEffectDomain(inst, effect.id)
-        );
-      })
-      .reduce((sum, inst) => {
-        const modifierRank = getPowerModifierRankDomain(
-          effect,
-          opts,
-          inst,
-          effectRank,
-        );
-
-        return (
-          sum +
-          getPowerModifierCostPerRankDomain(effect, opts, inst) * modifierRank
-        );
-      }, 0);
-
-    let effectBaseTotal = 0;
-
-    if (effectBaseCost <= 0) {
-      const ranksPerPoint = Math.min(5, Math.abs(effectBaseCost - 1) + 1);
-      effectBaseTotal = Math.ceil(effectRank / ranksPerPoint);
-    } else {
-      effectBaseTotal = Math.ceil(effectBaseCost * effectRank);
-    }
-
-    return acc + effectBaseTotal + modifiersTotal;
+    return acc + getRankedEffectCostBreakdown(effect, opts, normalModifiers, fallbackRank).total;
   }, 0);
 
   const flatModifiersTotal = normalModifiers

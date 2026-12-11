@@ -6,6 +6,7 @@ import { PowerProfileDiagnostics } from "./power-profile-diagnostics";
 import { PowerCard } from "./power-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { ENHANCED_TRAIT_ID, readEnhancedBuildRows } from "../domain/enhanced-trait-build";
 import {
   calculateArrayMemberBudget,
   calculatePowerTotalCostDomain,
@@ -15,7 +16,7 @@ import {
   isRemovableModifier,
   getPowerModifierIsFlatDomain,
   getEnhancedTraitCostBreakdown,
-  getPowerModifierRankDomain,
+  getRankedEffectCostBreakdown,
 } from "../domain/power-cost";
 
 interface PowerBuilderPreviewProps {
@@ -36,85 +37,15 @@ export const PowerBuilderPreview = memo(
     className,
     compact,
   }: PowerBuilderPreviewProps) => {
-    const baseCost = useMemo(
-      () =>
-        selectedEffects.reduce((acc: number, e: Effect) => {
-          const opts = power.effectOptions?.[e.id];
-          const r = opts?.rank ?? 1;
-          const b = opts?.ppCost ?? e.baseCost;
-          return acc + r * b;
-        }, 0),
-      [power.effectOptions, selectedEffects],
-    );
-
-    const extrasCost = useMemo(
-      () =>
-        selectedEffects.reduce((effectTotal, effect) => {
-          const options = power.effectOptions?.[effect.id] ?? {};
-          const effectTotalModifiers = selectedModifierInstances
-            .filter(
-              (m) =>
-                m.modifier.type === "extra" &&
-                !getPowerModifierIsFlatDomain(effect, m) &&
-                doesModifierApplyToEffectDomain(m, effect.id),
-            )
-            .reduce((modifierTotal, m) => {
-              const modifierRank = getPowerModifierRankDomain(
-                effect,
-                options,
-                m,
-                power.rank,
-              );
-              return (
-                modifierTotal +
-                getPowerModifierCostPerRankDomain(effect, options, m) *
-                  modifierRank
-              );
-            }, 0);
-          return effectTotal + effectTotalModifiers;
-        }, 0),
-      [
-        power.effectOptions,
-        power.rank,
-        selectedEffects,
-        selectedModifierInstances,
-      ],
-    );
-
-    const flawsCost = useMemo(
-      () =>
-        selectedEffects.reduce((effectTotal, effect) => {
-          const options = power.effectOptions?.[effect.id] ?? {};
-          const effectTotalModifiers = selectedModifierInstances
-            .filter(
-              (m) =>
-                m.modifier.type === "falha" &&
-                !getPowerModifierIsFlatDomain(effect, m) &&
-                doesModifierApplyToEffectDomain(m, effect.id),
-            )
-            .reduce((modifierTotal, m) => {
-              const modifierRank = getPowerModifierRankDomain(
-                effect,
-                options,
-                m,
-                power.rank,
-              );
-              return (
-                modifierTotal +
-                getPowerModifierCostPerRankDomain(effect, options, m) *
-                  modifierRank
-              );
-            }, 0);
-          return effectTotal + effectTotalModifiers;
-        }, 0),
-      [
-        power.effectOptions,
-        power.rank,
-        selectedEffects,
-        selectedModifierInstances,
-      ],
-    );
-
+    const rankedCosts = selectedEffects.flatMap((effect) => {
+      const options = power.effectOptions?.[effect.id] ?? {};
+      if (effect.id === ENHANCED_TRAIT_ID && readEnhancedBuildRows(options)) return [];
+      return [{
+        id: effect.id,
+        name: effect.name,
+        ...getRankedEffectCostBreakdown(effect, options, selectedModifierInstances, power.rank),
+      }];
+    });
     const isArray = Boolean(power.alternatives?.length);
     const flatCost = useMemo(
       () =>
@@ -131,7 +62,7 @@ export const PowerBuilderPreview = memo(
                 getPowerModifierIsFlatDomain(candidate, m) &&
                 doesModifierApplyToEffectDomain(m, candidate.id),
             );
-            if (effect === undefined) return [];
+            if (effect === undefined || (effect.id === ENHANCED_TRAIT_ID && readEnhancedBuildRows(power.effectOptions?.[effect.id] ?? {}))) return [];
             return [
               getPowerModifierCostPerRankDomain(
                 effect,
@@ -175,10 +106,6 @@ export const PowerBuilderPreview = memo(
           power.rank,
         )
       : 0;
-    const otherEffectCost =
-      grossCost -
-      arrayFees -
-      enhancedCosts.reduce((sum, row) => sum + row.total, 0);
 
     return (
       <div className={cn("min-w-0 space-y-3", className)}>
@@ -207,34 +134,26 @@ export const PowerBuilderPreview = memo(
                     </dd>
                   </div>
                 ))}
-              {enhancedCosts.length === 0 && (
-                <>
-                  <div className="flex justify-between gap-2 text-muted-foreground">
-                    <dt>Base ({selectedEffects.length} efeitos)</dt>
-                    <dd className="shrink-0">{baseCost} PP</dd>
-                  </div>
-                  {selectedModifierInstances.length > 0 && (
-                    <>
-                      <div className="flex justify-between gap-2">
-                        <dt>Extras por graduação</dt>
-                        <dd className="shrink-0">+{extrasCost} PP</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt>Falhas por graduação</dt>
-                        <dd className="shrink-0">{flawsCost} PP</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt>Modificadores fixos</dt>
-                        <dd className="shrink-0">{flatCost} PP</dd>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-              {enhancedCosts.length > 0 && otherEffectCost > 0 && (
-                <div className="flex justify-between gap-2 text-muted-foreground">
-                  <dt>Outros efeitos e ajustes</dt>
-                  <dd>{otherEffectCost} PP</dd>
+              {rankedCosts.map(({ id, name, bands, total }) => (
+                <div className="flex justify-between gap-2" key={id}>
+                  <dt className="min-w-0">
+                    {name}
+                    <span className="block text-xs text-muted-foreground">
+                      {bands.length === 1
+                        ? bands[0].points + ":" + bands[0].ranksPerPoint
+                        : bands.map((band) =>
+                            band.ranks + " × " + band.points + ":" + band.ranksPerPoint
+                          ).join(" · ")}
+                      {" (PP:graduações)"}
+                    </span>
+                  </dt>
+                  <dd className="shrink-0">{total} PP</dd>
+                </div>
+              ))}
+              {flatCost !== 0 && (
+                <div className="flex justify-between gap-2">
+                  <dt>Modificadores fixos</dt>
+                  <dd className="shrink-0">{flatCost > 0 ? "+" : ""}{flatCost} PP</dd>
                 </div>
               )}
               {arrayFees > 0 && (

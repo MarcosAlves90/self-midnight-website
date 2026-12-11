@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { EFFECTS } from "@/lib/powers/effects";
+import { calculatePowerPointBreakdown } from "@/modules/character-build/domain/economy";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
 import { remapImportedPowers } from "./import";
 import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
@@ -453,4 +455,37 @@ it("round-trips old shared descriptors and new effect scopes under stable rekeye
   expect(variation.effectDescriptors?.[variation.effects[0].id]).toEqual(["Gelo"]);
   expect(legacy.descriptors).toEqual(first.descriptors);
   expect(legacy.effectDescriptors?.[legacy.effects[0].id]).toBeUndefined();
+});
+
+it("keeps a rank-6 fractional effect cost in the budget through portable export and import", () => {
+  const effect = EFFECTS.find(({ id }) => id === "protecao")!;
+  const power = {
+    ...structuredClone(fixtureCharacter.powers[0]),
+    rank: 6,
+    alternatives: [],
+    effects: [effect],
+    effectOptions: { [effect.id]: { rank: 6 } },
+    modifiers: [{
+      id: "limited-instance",
+      modifierId: "limitado",
+      modifier: { id: "limitado", name: "Limitado", description: "", type: "falha" as const, costPerRank: -1 },
+      appliesTo: [effect.id],
+      options: { rank: 6 },
+    }],
+  };
+  const pack = exportCharacterPack({ characters: [{ ...fixtureCharacter, skills: [], powers: [power] }], folders: [] });
+  const parsed = parseCharacterPack(serializeCharacterPack(pack));
+  if (!parsed.ok) throw Error(JSON.stringify(parsed.errors));
+  let counter = 0;
+  const imported = remapImportedPowers(parsed.pack.characters[0].powers, (kind) => kind + "-fractional-" + (++counter));
+  for (const powers of [[power], imported]) {
+    const other = { ...fixtureCharacter, skills: [], powers };
+    const budget = calculatePowerPointBreakdown({
+      ...other,
+      powerLevel: other.status.powerLevel,
+      extraPoints: other.status.extraPoints,
+      defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    });
+    expect(budget.spentByCategory.powers).toBe(3);
+  }
 });

@@ -384,3 +384,38 @@ it("edits shared and effect descriptor scopes separately, saves and reopens with
   expect(scope.getByText("Elemental")).toBeTruthy();
   expect(scope.getByText("Chamas")).toBeTruthy();
 });
+
+it("shows the shared fractional ratio and cost before and after reopening a saved power", async () => {
+  const effect = EFFECTS.find(({ id }) => id === "protecao")!;
+  const save = vi.fn();
+  const power: Power = {
+    id: "limited-protection",
+    name: "Proteção limitada",
+    rank: 6,
+    descriptors: [],
+    effects: [effect],
+    effectOptions: { [effect.id]: { rank: 6 } },
+    modifiers: [{
+      id: "limited-1",
+      modifierId: "limitado",
+      modifier: { id: "limitado", name: "Limitado", description: "", type: "falha", costPerRank: -1 },
+      options: { rank: 6 },
+    }],
+  };
+  const first = render(<PowerBuilderModal editingPower={power} onClose={() => {}} onSave={save} />);
+  const verifyPreview = () => {
+    const editor = within(screen.getByRole("dialog"));
+    fireEvent.click(editor.getByRole("button", { name: "Revisão" }));
+    const ratios = editor.getAllByText(/\(PP:graduações\)/);
+    expect(ratios.map((label) => label.textContent)).toEqual(ratios.map(() => "1:2 (PP:graduações)"));
+    const totals = editor.getAllByText("Total final");
+    expect(totals.map((label) => label.parentElement?.textContent)).toEqual(totals.map(() => "Total final3 PP"));
+    return editor;
+  };
+  fireEvent.click(verifyPreview().getByRole("button", { name: "Salvar poder" }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  const reopened: Power = JSON.parse(JSON.stringify(save.mock.calls[0][0]));
+  first.unmount();
+  render(<PowerBuilderModal editingPower={reopened} onClose={() => {}} onSave={() => {}} />);
+  verifyPreview();
+});

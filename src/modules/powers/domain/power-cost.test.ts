@@ -12,6 +12,7 @@ import {
   calculateArrayMemberBudget,
   calculatePowerCostDomain,
   calculatePowerTotalCostDomain,
+  getRankedEffectCostBreakdown,
 } from "./power-cost";
 
 const reactionModifier = {
@@ -314,5 +315,66 @@ describe("Removable power point pricing", () => {
     expect(calculatePowerCostDomain([first], [targeted], {}, 11, false)).toBe(
       11,
     );
+  });
+});
+
+describe("fractional effect costs", () => {
+  it.each([
+    [1, 0, 6],
+    [1, -1, 3],
+    [1, -2, 2],
+    [2, -1, 6],
+    [2, -2, 3],
+    [3, -2, 6],
+    [3, -3, 3],
+  ])("base %i, net %i, rank 6 costs %i PP", (baseCost, delta, expected) => {
+    const effect = { ...makeEffect("nenhuma", "protecao"), baseCost };
+    const modifier = makeInstance(
+      { id: "limitado", name: "Limitado", type: "falha", costPerRank: delta, description: "" },
+      { rank: 6 },
+    );
+    expect(calculatePowerCostDomain([effect], delta === 0 ? [] : [modifier], {}, 6)).toBe(expected);
+  });
+});
+
+const limited = { id: "limitado", type: "falha", name: "Limitado", costPerRank: -1, description: "" } satisfies Modifier;
+const protection = makeEffect("nenhuma", "protecao");
+describe("fractional rank bands", () => {
+  it("coalesces overlapping modifiers by covered rank and rounds once per effect", () => {
+    const modifiers = [makeInstance(limited, { rank: 3 }), makeInstance(limited, { rank: 2 })];
+    expect(getRankedEffectCostBreakdown(protection, {}, modifiers, 4)).toEqual({
+      bands: [
+        { ranks: 2, points: 1, ranksPerPoint: 3 },
+        { ranks: 1, points: 1, ranksPerPoint: 2 },
+        { ranks: 1, points: 1, ranksPerPoint: 1 },
+      ],
+      total: 3,
+    });
+  });
+
+  it("adds net offsets before pricing shared and separate bands", () => {
+    const modifiers = [makeInstance(limited, { rank: 5 }), makeInstance(normalModifier, { rank: 2 })];
+    expect(getRankedEffectCostBreakdown(protection, {}, modifiers, 5)).toMatchObject({
+      bands: [{ ranks: 2, points: 1, ranksPerPoint: 1 }, { ranks: 3, points: 1, ranksPerPoint: 2 }],
+      total: 4,
+    });
+  });
+
+  it("adds flat modifiers after rank rounding and retains the current cost floors", () => {
+    const flat = makeInstance({ ...limited, id: "flat", isFlat: true, costPerRank: -2 });
+    expect(calculatePowerCostDomain([protection], [makeInstance(limited, { rank: 5 }), flat], {}, 5)).toBe(1);
+    expect(calculatePowerCostDomain([protection], [makeInstance(limited, { rank: 6 }), { ...flat, options: { costPerRank: 2 } }], {}, 6)).toBe(5);
+    expect(getRankedEffectCostBreakdown(protection, {}, [makeInstance(limited, { rank: 18, costPerRank: -8 })], 18))
+      .toEqual({ bands: [{ ranks: 18, points: 1, ranksPerPoint: 9 }], total: 2 });
+  });
+
+  it("adds 1/6, 1/3 and 1/2 exactly before the single rounding", () => {
+    const modifiers = [makeInstance(limited, { rank: 1, costPerRank: -3 }), makeInstance(limited, { rank: 2 }), makeInstance(limited, { rank: 3 })];
+    expect(getRankedEffectCostBreakdown(protection, {}, modifiers, 3).total).toBe(1);
+  });
+
+  it("does not change the legacy encoded base ratio", () => {
+    expect(getRankedEffectCostBreakdown(protection, { ppCost: 0, rank: 5 }, [], 1))
+      .toEqual({ bands: [{ ranks: 5, points: 1, ranksPerPoint: 2 }], total: 3 });
   });
 });
