@@ -34,16 +34,89 @@ beforeEach(() => {
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
 });
 
+it("reserves the exact projected frame from initial read through decoding, without intercepting the map", async () => {
+  let finish: (response: ReturnType<typeof respond>) => void = () => undefined;
+  let finishDecode: () => void = () => undefined;
+  mocks.request.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  vi.spyOn(Image.prototype, "decode").mockImplementationOnce(() => new Promise((resolve) => { finishDecode = resolve; }));
+  const { container } = render(<MapArtBackdrop tableId="board" view={view}
+    snapshot={{ data: { id: "pending", width: 200, height: 100, placement: { x: 0, y: 0, width: 8 } } }} />);
+  const frame = container.querySelector<HTMLElement>('[data-map-art-image-state="loading"]')!;
+  const geometry = [frame.style.left, frame.style.top, frame.style.width, frame.style.height];
+  expect(geometry).toEqual(["10px", "20px", "200px", "100px"]);
+  expect(frame.classList.contains("pointer-events-none")).toBe(true);
+  expect(frame.getAttribute("aria-hidden")).toBe("true");
+  await act(async () => finish(respond()));
+  expect(container.querySelector('[data-map-art-image-state="loading"]')).not.toBeNull();
+  await act(async () => finishDecode());
+  const loaded = container.querySelector<HTMLElement>('[data-map-art-image-state="loaded"]')!;
+  expect([loaded.style.left, loaded.style.top, loaded.style.width, loaded.style.height]).toEqual(geometry);
+  expect(loaded.style.backgroundImage).toContain("blob:map-image");
+});
+
+it("reuses decoded art for moves but never displays old art in its replacement frame", async () => {
+  mocks.request.mockResolvedValueOnce(respond()).mockImplementationOnce(() => new Promise(() => undefined));
+  const panel = (id: string, x: number, tableId = "board") => <MapArtBackdrop tableId={tableId} view={view}
+    snapshot={{ data: { id, width: 200, height: 100, placement: { x, y: 0, width: 8 }, revision: x } }} />;
+  const { container, rerender } = render(panel("first", 0));
+  await waitFor(() => expect(container.querySelector('[data-map-art-image-state="loaded"]')).not.toBeNull());
+  rerender(panel("first", 2));
+  expect(container.querySelector<HTMLElement>('[data-map-art-image-state="loaded"]')?.style.left).toBe("60px");
+  expect(mocks.request).toHaveBeenCalledOnce();
+
+  rerender(panel("second", 4));
+  const loading = container.querySelector<HTMLElement>('[data-map-art-image-state="loading"]')!;
+  expect(loading.style.left).toBe("110px");
+  expect(loading.style.backgroundImage).toBe("");
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:map-image");
+  expect(mocks.request).toHaveBeenCalledTimes(2);
+});
+
+it("does not reuse even the same artwork ID when the table changes", async () => {
+  mocks.request.mockResolvedValueOnce(respond()).mockImplementationOnce(() => new Promise(() => undefined));
+  const panel = (tableId: string) => <MapArtBackdrop tableId={tableId} view={view}
+    snapshot={{ data: { id: "same-id", width: 200, height: 100 } }} />;
+  const { container, rerender } = render(panel("first-table"));
+  await waitFor(() => expect(container.querySelector('[data-map-art-image-state="loaded"]')).not.toBeNull());
+  rerender(panel("second-table"));
+  expect(container.querySelector('[data-map-art-image-state="loaded"]')).toBeNull();
+  expect(container.querySelector('[data-map-art-image-state="loading"]')).not.toBeNull();
+  expect(mocks.request).toHaveBeenLastCalledWith("second-table", "same-id", expect.any(AbortSignal));
+});
+
 it("retries a failed upload read once, then gives the viewer a way to recover", async () => {
   mocks.request.mockRejectedValueOnce(new Error("temporary"))
     .mockRejectedValueOnce(new Error("temporary")).mockResolvedValue(respond());
   const { container } = render(<MapArtBackdrop tableId="board" view={view} />);
   act(() => mocks.streams.get("board")?.({ id: "art-v1", width: 200, height: 100 }));
   expect((await screen.findByRole("alert", undefined, { timeout: 4000 })).textContent).toContain("Não foi possível carregar");
+  expect(container.querySelector('[data-map-art-image-state="error"]')).not.toBeNull();
   expect(mocks.request).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  expect(container.querySelector('[data-map-art-image-state="loading"]')).not.toBeNull();
   await waitFor(() => expect(container.querySelector("[data-map-art-image]")).not.toBeNull());
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the existing GM art target and removal menu usable while bytes load or fail", async () => {
+  mocks.request.mockRejectedValueOnce(new Error("missing")).mockRejectedValueOnce(new Error("missing")).mockResolvedValue({});
+  const metadata = { data: { id: "broken", width: 200, height: 100, revision: 2 } };
+  const panel = (editing: boolean) => <MapArtBackdrop tableId="board" view={view} editing={editing} snapshot={metadata} />;
+  const { container, rerender } = render(panel(true));
+  const surface = container.querySelector('[data-art-select-key="image:broken"]')!;
+  expect(container.querySelector('[data-map-art-image-state="loading"]')).not.toBeNull();
+  await screen.findByRole("alert");
+  expect(container.querySelector('[data-art-select-key="image:broken"]')).toBe(surface);
+  fireEvent.contextMenu(surface);
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre/ }), { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Remover da mesa/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar remoção" }));
+  await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("board", {
+    type: "delete-object", target: { kind: "image", id: "broken", revision: 2 },
+  }));
+  rerender(panel(false));
+  expect(container.querySelector('[data-art-select-key="image:broken"]')).toBeNull();
+  expect(screen.queryByRole("button", { name: "Opções da imagem" })).toBeNull();
 });
 
 it("reuses the board's catalog snapshots without opening a duplicate art subscription", async () => {

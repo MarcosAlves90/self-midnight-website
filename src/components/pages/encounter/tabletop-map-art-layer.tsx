@@ -1,6 +1,7 @@
 "use client";
+import { ImageIcon, ImageOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
 import { EditableMapArt, type MapArtPointerOwnership } from "./tabletop-map-art-object";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -27,7 +28,7 @@ export function MapArtBackdrop({ tableId, view, editing = false, selected, selec
 }) {
   const live = useMapArt<MapArtImage | MapArtImageManifest>(tableId, "image", !snapshot);
   const metadata = snapshot ? snapshot.data : live;
-  return <>{artImages(metadata).map((image) => <MapArtImageAsset key={image.id}
+  return <>{artImages(metadata).map((image) => <MapArtImageAsset key={JSON.stringify([tableId, image.id])}
     tableId={tableId} view={view} image={image} editing={editing} selected={selected === image.id} pointerOwnership={pointerOwnership}
     select={() => select?.(image.id)} />)}</>;
 }
@@ -78,13 +79,24 @@ function MapArtImageAsset({ tableId, view, image, editing, selected, select, poi
 
   const display = source?.tableId === tableId && source.id === id ? source : undefined;
 
+  const frame = imageFrame(image);
+  const loading = !display && failure !== key;
+  const paint = ({ x, y, width, height }: MapArtFrame) => <div aria-hidden="true"
+    data-map-art-image={display ? "true" : undefined} data-map-art-image-state={display ? "loaded" : loading ? "loading" : "error"}
+    className={"pointer-events-none absolute overflow-hidden " + (display
+      ? "bg-contain bg-no-repeat"
+      : "grid place-items-center border border-dashed border-muted-foreground/40 bg-muted/40 text-muted-foreground")}
+    style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
+      width: width * view.cellSize, height: height * view.cellSize,
+      backgroundImage: display ? "url(" + display.url + ")" : undefined }}>
+    {!display && (loading ? <ImageIcon className="size-4" /> : <ImageOff className="size-4" />)}
+  </div>;
+
   return <>
-    {display && <EditableMapArt tableId={tableId} view={view} frame={imageFrame(image)} editing={editing} selected={selected}
+    {display || editing ? <EditableMapArt tableId={tableId} view={view} frame={frame} editing={editing} selected={selected}
       select={select} pointerOwnership={pointerOwnership} target={{ kind: "image", id: image.id, revision: image.revision ?? 0 }}>
-      {({ x, y, width, height }) => <div aria-hidden="true" data-map-art-image="true" className="pointer-events-none absolute bg-contain bg-no-repeat"
-        style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
-          width: width * view.cellSize, height: height * view.cellSize, backgroundImage: "url(" + display.url + ")" }} />}
-    </EditableMapArt>}
+      {paint}
+    </EditableMapArt> : paint(frame)}
     {failure === key && <div className="absolute left-3 top-1/2 z-40 flex max-w-[75%] items-center gap-2 rounded-md border bg-background px-2 text-xs shadow-md" data-map-control="true">
       <span role="alert">Não foi possível carregar a imagem do mapa.</span>
       <button type="button" className="min-h-11 shrink-0 text-primary underline focus-visible:outline-2" onClick={() => {
