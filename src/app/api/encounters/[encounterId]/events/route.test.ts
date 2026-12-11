@@ -2535,7 +2535,7 @@ it("preserves a pending return for an unavailable bystander during a scoped mane
 
 it("defers unavailable bystander traits without projecting or erasing them during a scoped maneuver", async () => {
   const { encounter, session } = disarmFixture();
-  const pending = [{ powerId: "unavailable-source", kind: "defense" as const, pointsPerRank: 1,
+  const pending = [{ powerId: "unavailable-source", kind: "defense" as const, pointsPerRank: 1 as const,
     maintainedRound: 1, additions: [{ traitId: "APARAR", rank: 2 }] }];
   const withTraits = setEnhancedTraitSources(session, "holder", pending);
   const state = { ...encounter, activeParticipantId: "actor" };
