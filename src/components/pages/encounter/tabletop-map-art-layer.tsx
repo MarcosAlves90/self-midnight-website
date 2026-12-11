@@ -95,10 +95,10 @@ function MapArtImageAsset({ tableId, view, image, editing, selected, select, poi
   </div>;
 
   return <>
-    {display || editing ? <EditableMapArt tableId={tableId} view={view} frame={frame} positionLocked={image.positionLocked} editing={editing} selected={selected}
+    <EditableMapArt tableId={tableId} view={view} frame={frame} positionLocked={image.positionLocked} editing={editing} selected={selected}
       select={select} pointerOwnership={pointerOwnership} target={{ kind: "image", id: image.id, revision: image.revision ?? 0 }}>
       {paint}
-    </EditableMapArt> : paint(frame)}
+    </EditableMapArt>
     {failure === key && <div className="absolute left-3 top-1/2 z-40 flex max-w-[75%] items-center gap-2 rounded-md border bg-background px-2 text-xs shadow-md" data-map-control="true">
       <span role="alert">Não foi possível carregar a imagem do mapa.</span>
       <button type="button" className="min-h-11 shrink-0 text-primary underline focus-visible:outline-2" onClick={() => {
