@@ -32,11 +32,10 @@ it("shows Defender only with matching approval and forgets it on a table version
     ...initial, participantUserIds: [], state: applyEncounterEvent(initial.state, { type: "start-encounter" }).state,
   };
   const apply = vi.fn(async () => {});
-  const attack = vi.fn(async (): Promise<never> => { throw new Error("Synthetic rejection"); });
   let complete!: (id: string | null) => void;
   resolve.mockImplementationOnce(() => new Promise<string | null>((accept) => { complete = accept; }));
   resolve.mockResolvedValue(null);
-  const props = { table: encounter, selectedParticipantId: null, currentUserId: "unrelated-gm", isGm: true, disabled: false, apply, attack };
+  const props = { table: encounter, selectedParticipantId: null, currentUserId: "unrelated-gm", isGm: true, disabled: false, apply };
   const view = render(<EncounterCrossAccountTurnActions {...props} />);
   expect(screen.getByText(/Selecione no mapa/)).toBeTruthy();
   expect(resolve).not.toHaveBeenCalled();
@@ -48,10 +47,7 @@ it("shows Defender only with matching approval and forgets it on a table version
   expect(apply).toHaveBeenCalledWith({ type: "begin-defend", participantId: "active-piece", expectedVersion: encounter.version });
   fireEvent.click(screen.getByRole("button", { name: "Começar a mirar" }));
   expect(apply).toHaveBeenCalledWith({ type: "begin-aim", participantId: "active-piece", expectedVersion: encounter.version });
-  fireEvent.change(screen.getByLabelText("Alvo no mapa"), { target: { value: "target-piece" } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Atacar sem arma" })));
-  expect(attack).toHaveBeenCalledWith({ powerId: "scene-ordinary-unarmed", effectId: "dano",
-    targetId: "target-piece", gmActiveSheetVersion: encounter.version });
+  expect(screen.queryByRole("button", { name: "Atacar sem arma" })).toBeNull();
   view.rerender(<EncounterCrossAccountTurnActions {...props} selectedParticipantId="active-piece" table={{ ...encounter, version: encounter.version + 1 }} />);
   expect(screen.queryByRole("button", { name: "Começar a defender" })).toBeNull();
 });

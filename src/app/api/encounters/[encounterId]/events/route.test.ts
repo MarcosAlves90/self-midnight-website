@@ -2409,6 +2409,8 @@ it("drops a completed-turn Parry before the next hosted attack, not just on read
   expect(privateReads()).toHaveLength(0);
   adminFirestore.setIdentity({ uid: "actor", admin: false });
   expect((await send({ extraEffortBonusVersion: 2 })).status).toBe(409);
+  // The ordinary damage endpoint rejects a scoped maneuver-only field.
+  expect((await send({ gmActiveSheetVersion: 3 })).status).toBe(400);
   expect(privateReads()).toHaveLength(0);
 
   const loaded = await read();
@@ -2423,83 +2425,6 @@ it("drops a completed-turn Parry before the next hosted attack, not just on read
   expect(getEnhancedTraitRank(adminFirestore.transactionUpdate.mock.calls[0]?.[1].session, "holder", "defense", "APARAR")).toBe(0);
 });
 
-
-it("uses the eligible nonmember sheet for a scoped ordinary attack without editing an account or sheet", async () => {
-  const { encounter, session, actor, holder } = disarmFixture();
-  const state = { ...encounter, activeParticipantId: "actor",
-    participants: { ...encounter.participants, holder: { ...encounter.participants.holder, position: { x: 1, y: 0 } } } };
-  adminFirestore.setStoredDocument({ adminId: "gm", title: "Scoped attack", tabletop: true,
-    participantUserIds: [], status: "active", version: 3, state, session,
-    createdAt: new Date(), updatedAt: new Date() });
-  adminFirestore.setCharacterDocument(actor.userId, actor.id, { ...actor });
-  adminFirestore.setCharacterDocument(holder.userId, holder.id, { ...holder });
-  const headers = { Authorization: "Bearer fixture", "Content-Type": "application/json" };
-  const params = { params: Promise.resolve({ encounterId: "encounter-1" }) };
-  const send = (extra: object = {}) => attack(new Request("http://test.invalid/damage", {
-    method: "POST", headers,
-    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3, ...extra }),
-  }), params);
-
-  adminFirestore.setIdentity({ uid: "player", admin: false });
-  expect((await send()).status).toBe(403);
-  expect(resolveGmDefend).not.toHaveBeenCalled();
-  adminFirestore.setIdentity({ uid: "gm", admin: true });
-  expect((await send({ extraEffortBonusVersion: 3 })).status).toBe(400);
-  expect((await send()).status).toBe(403);
-  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
-
-  resolveGmDefend.mockResolvedValue("actor");
-  const applied = await send();
-  expect(applied.status).toBe(200);
-  expect(damageEligibility.account).toHaveBeenCalledWith(adminFirestore.db, expect.anything(), holder.userId);
-  expect(damageEligibility.sheet).toHaveBeenCalledWith(adminFirestore.db, expect.anything(), holder.userId, holder.id, "gm");
-  expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
-  expect(adminFirestore.transactionUpdate.mock.calls[0]?.[0]).toEqual({ id: "encounter-1" });
-  expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.actionsByParticipant.actor.standard).toBe(0);
-});
-
-it("ignores an unavailable optional interposer during a scoped ordinary attack", async () => {
-  const { encounter, session, actor, holder } = disarmFixture();
-  const unrelated = { ...encounter.participants.holder, id: "unrelated", userId: "hidden-owner", characterId: "hidden-sheet" };
-  const state = { ...encounter, activeParticipantId: "actor", actionsByParticipant: { ...encounter.actionsByParticipant, unrelated: { ...encounter.actionsByParticipant.holder } },
-    interposeAllies: [{ interposerId: "unrelated", allyId: "holder", movementFeet: 30 }],
-    participants: { ...encounter.participants, holder: { ...encounter.participants.holder, position: { x: 1, y: 0 } }, unrelated } };
-  adminFirestore.setStoredDocument({ adminId: "gm", title: "Scoped attack", tabletop: true, participantUserIds: [],
-    status: "active", version: 3, state, session, createdAt: new Date(), updatedAt: new Date() });
-  adminFirestore.setCharacterDocument(actor.userId, actor.id, { ...actor });
-  adminFirestore.setCharacterDocument(holder.userId, holder.id, { ...holder });
-  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
-    if (owner === "hidden-owner") throw new TabletopError(403, "unavailable");
-  });
-  resolveGmDefend.mockResolvedValue("actor");
-  adminFirestore.setIdentity({ uid: "gm", admin: true });
-  const response = await attack(new Request("http://test.invalid/damage", { method: "POST",
-    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
-    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3 }),
-  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
-  const result = await response.clone().text();
-  expect(response.status, result).toBe(200);
-  expect(adminFirestore.transactionGet.mock.calls.some(([ref]) => ref.path === "users/hidden-owner/characters/hidden-sheet")).toBe(false);
-  adminFirestore.transactionUpdate.mockClear();
-  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
-    if (owner === "hidden-owner") throw new Error("synthetic storage failure");
-  });
-  const failed = await attack(new Request("http://test.invalid/damage", { method: "POST",
-    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
-    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3 }),
-  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
-  expect(failed.status).not.toBe(200);
-  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
-  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
-    if (owner === holder.userId) throw new TabletopError(403, "unavailable");
-  });
-  const forbidden = await attack(new Request("http://test.invalid/damage", { method: "POST",
-    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
-    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3 }),
-  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
-  expect(forbidden.status).toBe(403);
-  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
-});
 
 it("preserves a pending return for an unavailable bystander during a scoped maneuver", async () => {
   const { encounter, session } = disarmFixture();

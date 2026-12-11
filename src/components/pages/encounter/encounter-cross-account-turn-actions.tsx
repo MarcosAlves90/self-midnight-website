@@ -1,21 +1,16 @@
-import { useEffect, useId, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useEffect, useState } from "react";
 import { Shield } from "lucide-react";
-import { toast } from "@/lib/toast";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-account-client";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import type { EncounterDamageSummary } from "@/modules/encounter-session-state";
-import type { EncounterDocument, ExecuteEncounterDamageInput } from "@/services/repository/encounter-repo";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterDefendAction } from "./encounter-defend-action";
 import { canPlayEncounterParticipant } from "./encounter-ui";
 
 /** Explicitly limited to session maneuvers. Do not reuse this as a generic sheet-control grant. */
 export function EncounterCrossAccountTurnActions({
-  table, currentUserId, selectedParticipantId, isGm, disabled, apply, attack,
+  table, currentUserId, selectedParticipantId, isGm, disabled, apply,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -23,7 +18,6 @@ export function EncounterCrossAccountTurnActions({
   isGm: boolean;
   disabled: boolean;
   apply: (action: EncounterEventCommand) => Promise<void>;
-  attack?: (input: ExecuteEncounterDamageInput) => Promise<EncounterDamageSummary>;
 }) {
   const { id, version, state } = table;
   const active = state.activeParticipantId ? state.participants[state.activeParticipantId] : undefined;
@@ -66,57 +60,6 @@ export function EncounterCrossAccountTurnActions({
         isAdministrator scopedGmTurn disabled={disabled} apply={apply} />
       <EncounterAimAction encounter={table} currentUserId={currentUserId}
         isAdministrator scopedGmTurn isApplying={disabled} onApply={apply} />
-      {attack && <CrossAccountUnarmed key={scope} table={table} actorId={active.id}
-        disabled={disabled} attack={attack} />}
-    </section>
-  );
-}
-
-
-function CrossAccountUnarmed({ table, actorId, disabled, attack }: {
-  table: EncounterDocument;
-  actorId: string;
-  disabled: boolean;
-  attack: NonNullable<Parameters<typeof EncounterCrossAccountTurnActions>[0]["attack"]>;
-}) {
-  const selectId = useId();
-  const [targetId, setTargetId] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
-  const { state } = table;
-  const targets = state.initiativeOrder.flatMap((id) => {
-    const target = state.participants[id];
-    return id !== actorId && target?.kind !== "object" && target?.characterId &&
-      target.userId && !target.npcCampaignId && table.session?.participants[id]
-      ? [target] : [];
-  });
-  if (!targets.length) return null;
-  const validTarget = targets.some(({ id }) => id === targetId);
-  const canAttack = !disabled && !pending && validTarget && !state.interposeWindow &&
-    (state.actionsByParticipant[actorId]?.standard ?? 0) > 0;
-  return (
-    <section aria-label="Ataque desarmado" className="min-w-0 space-y-2 rounded-lg border p-3">
-      <p className="text-sm font-medium">Ataque desarmado</p>
-      <Label htmlFor={selectId}>Alvo no mapa</Label>
-      <NativeSelect id={selectId} value={targetId} className="h-11 w-full max-w-full"
-        onChange={(event) => { setTargetId(event.currentTarget.value); setError(false); }}>
-        <NativeSelectOption value="">Selecione o alvo</NativeSelectOption>
-        {targets.map(({ id, label }) => <NativeSelectOption key={id} value={id}>{label}</NativeSelectOption>)}
-      </NativeSelect>
-      <Button type="button" variant="outline" disabled={!canAttack} className="min-h-11 w-full"
-        onClick={() => {
-          setPending(true);
-          setError(false);
-          void attack({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId,
-            gmActiveSheetVersion: table.version }).then((summary) => {
-              const outcome = "outcome" in summary ? summary.outcome : undefined;
-              toast.success(outcome === "hit" ? "Ataque desarmado acertou." :
-                outcome === "miss" ? "Ataque desarmado errou." : "Ataque desarmado resolvido.");
-            }).catch(() => setError(true)).finally(() => setPending(false));
-        }}>
-        {pending ? "Atacando…" : "Atacar sem arma"}
-      </Button>
-      {error && <p role="alert" className="text-sm text-destructive">Não foi possível executar este ataque.</p>}
     </section>
   );
 }

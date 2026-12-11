@@ -572,8 +572,6 @@ export interface EncounterCureExecution {
 }
 
 export interface ExecuteEncounterDamageAttackInput extends AttackTradeoffSubmission {
-  /** Scoped GM ordinary unarmed attack against the current table version. */
-  gmActiveSheetVersion?: number;
   minionRoutineVersion?: number;
   /** Requests Bônus and binds it to the rendered encounter snapshot. */
   extraEffortBonusVersion?: number;

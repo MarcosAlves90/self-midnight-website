@@ -1946,7 +1946,6 @@ export function EncounterLiveConsole({
               isGm={isEncounterGm}
               disabled={isApplying}
               apply={onApplyEvent}
-              attack={onExecuteDamageAttack}
             />
           ) : undefined}
           surpriseMovementBlocked={Boolean(

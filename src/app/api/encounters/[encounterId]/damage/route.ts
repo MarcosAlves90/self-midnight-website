@@ -1,7 +1,5 @@
-import { readEligibleGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
-import { TabletopError } from "@/services/repository/tabletop-roster";
 import { assertTableAccess } from "../../private-table-access";
-import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
+import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
@@ -830,16 +828,6 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     } satisfies ExecuteEncounterDamageMultiattackInput;
   }
 
-  if (input.gmActiveSheetVersion !== undefined) {
-    if (!hasExactFields(input, ["powerId", "effectId", "targetId", "gmActiveSheetVersion"]) ||
-        powerId !== "scene-ordinary-unarmed" || effectId !== "dano" ||
-        typeof input.gmActiveSheetVersion !== "number" ||
-        !Number.isSafeInteger(input.gmActiveSheetVersion) || input.gmActiveSheetVersion < 1)
-      throw new Error("Ataque desarmado do mestre recebeu campos inválidos.");
-    return { powerId, effectId, targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
-      gmActiveSheetVersion: input.gmActiveSheetVersion };
-  }
-
   const allowedFields = new Set([
     "powerId",
     "effectId",
@@ -996,7 +984,6 @@ function assertActionContext(
   current: EncounterDocument,
   userId: string,
   isAdministrator: boolean,
-  authorizedGmActorId?: string,
 ): asserts current is EncounterDocument & { session: SessionState } {
   if (current.status !== "active") {
     throw new EncounterDamageHttpError(409, "O encontro não está ativo");
@@ -1007,14 +994,14 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = authorizedGmActorId ?? getActiveEncounterParticipantIdForUser(current.state, userId);
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterDamageHttpError(
       403,
       "Somente o participante do turno atual pode executar o ataque",
     );
   }
-  if (!authorizedGmActorId && !canUseOwnLinkedAction(current, userId, isAdministrator)) {
+  if (!canUseOwnLinkedAction(current, userId, isAdministrator)) {
     throw new EncounterDamageHttpError(403, "Participante fora do encontro");
   }
   const actor = current.state.participants[actorId];
@@ -1240,7 +1227,7 @@ export async function GET(
     };
     return NextResponse.json({ options });
   } catch (cause) {
-    if (cause instanceof EncounterDamageHttpError || cause instanceof TabletopError) {
+    if (cause instanceof EncounterDamageHttpError) {
       return NextResponse.json(
         { message: cause.message },
         { status: cause.status },
@@ -1322,21 +1309,19 @@ export async function POST(
         }, user.uid);
         if (replay) return { encounter: current, summary: replay };
       }
-      const gmVersion = "gmActiveSheetVersion" in input ? input.gmActiveSheetVersion : undefined;
-      const scopedActorId = gmVersion !== undefined && user.isAdministrator
-        ? await resolveTabletopGmActiveSheet(db, transaction, current, user.uid, current.state.activeParticipantId, gmVersion)
-        : null;
-      if (gmVersion !== undefined && !scopedActorId)
-        throw new EncounterDamageHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
-      assertActionContext(current, user.uid, user.isAdministrator, scopedActorId ?? undefined);
+      assertActionContext(current, user.uid, user.isAdministrator);
       assertEncounterMutationAllowed(current.state);
 
-      const actorId = scopedActorId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
-      if (!actorId) throw new EncounterDamageHttpError(403, "Participante fora do encontro");
-      const sourceOwnerId = scopedActorId
-        ? getEncounterParticipantUserId(current.state.participants[scopedActorId])
-        : user.uid;
-
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId) {
+        throw new EncounterDamageHttpError(
+          403,
+          "Participante fora do encontro",
+        );
+      }
       if ("extraEffortBonusVersion" in input && input.extraEffortBonusVersion !== undefined &&
           current.version !== input.extraEffortBonusVersion)
         throw new EncounterDamageHttpError(409, "O encontro mudou. Revise o ataque antes de usar Esforço Extra.");
@@ -1350,9 +1335,7 @@ export async function POST(
         user.uid,
         "damage",
       );
-      const scopedGmId = scopedActorId ? user.uid : undefined;
-      const scopedTraits: ScopedGmTraits | undefined = scopedGmId ? { gmId: scopedGmId, deferred: new Map() } : undefined;
-      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
+      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
       if (isObjectInput(input)) {
         const targetId = input.targetId.trim();
@@ -1473,7 +1456,7 @@ export async function POST(
         }
 
         const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
-        const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session, undefined, scopedGmId);
+        const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
         const updated: EncounterDocument = {
           ...current,
           state: settled.encounter,
@@ -1566,7 +1549,7 @@ export async function POST(
         }
 
         const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
-        const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session, undefined, scopedGmId);
+        const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
         const updated: EncounterDocument = {
           ...current,
           state: settled.encounter,
@@ -1624,7 +1607,7 @@ export async function POST(
 
       const actorCharacterReference = db
         .collection("users")
-        .doc(sourceOwnerId)
+        .doc(user.uid)
         .collection("characters")
         .doc(actor.characterId!);
       const targetCharacterIds =
@@ -1642,15 +1625,6 @@ export async function POST(
           .collection("characters")
           .doc(target.characterId!);
       });
-      const readScopedSheet = (owner: string, characterId: string) =>
-        readEligibleGmTabletopSheet(db, transaction, user.uid, owner, characterId);
-      if (scopedActorId) {
-        // A stale, formerly visible token does not grant access to its source.
-        const target = targets[0];
-        if (target.kind === "object" || target.npcCampaignId || !target.userId || !target.characterId)
-          throw new EncounterDamageHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
-        await readScopedSheet(target.userId, target.characterId);
-      }
       const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
         await Promise.all([
           transaction.get(actorCharacterReference),
@@ -1681,7 +1655,7 @@ export async function POST(
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== sourceOwnerId
+        actorCharacter.userId !== user.uid
       ) {
         throw new EncounterDamageHttpError(
           409,
@@ -1905,17 +1879,10 @@ export async function POST(
           const eligibleIds = await resolveConfiguredInterposerIds(current.state, input.targetId, async (id) => {
             const member = current.state.participants[id];
             const owner = getEncounterParticipantUserId(member);
-            try {
-              const snapshot = scopedActorId
-                ? await readScopedSheet(owner, member.characterId!)
-                : await transaction.get(db.collection("users").doc(owner).collection("characters").doc(member.characterId!));
-              return snapshot.exists ? mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}) : undefined;
-            } catch (error) {
-              // Interposers are optional. An unavailable scoped sheet is not an eligible interposer;
-              // actor and explicit target authorization still fail closed at their separate checks.
-              if (scopedActorId && error instanceof TabletopError && error.status === 403 && error.message === TABLETOP_GM_SHEET_UNAVAILABLE) return undefined;
-              throw error;
-            }
+            const snapshot = await transaction.get(
+              db.collection("users").doc(owner).collection("characters").doc(member.characterId!),
+            );
+            return snapshot.exists ? mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}) : undefined;
           });
           const stance = readAttackTradeoffSubmission({
             attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
@@ -2022,7 +1989,7 @@ export async function POST(
           }
         }
       } catch (cause) {
-        if (cause instanceof EncounterDamageHttpError || cause instanceof TabletopError) throw cause;
+        if (cause instanceof EncounterDamageHttpError) throw cause;
         throw new EncounterDamageHttpError(
           400,
           cause instanceof Error ? cause.message : "Ataque de Dano inválido",
@@ -2030,7 +1997,7 @@ export async function POST(
       }
 
       const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
-      const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session, undefined, scopedGmId);
+      const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
       const updated: EncounterDocument = {
         ...current,
         state: settled.encounter,
@@ -2041,7 +2008,7 @@ export async function POST(
       captureArchive(updated);
       transaction.update(encounterReference, {
         state: updated.state,
-        session: preserveDeferredHostedTraits(settled.encounter, settled.session, scopedTraits),
+        session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
       });
@@ -2056,7 +2023,7 @@ export async function POST(
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });
     }
-    if (cause instanceof EncounterDamageHttpError || cause instanceof TabletopError) {
+    if (cause instanceof EncounterDamageHttpError) {
       return NextResponse.json(
         { message: cause.message },
         { status: cause.status },
