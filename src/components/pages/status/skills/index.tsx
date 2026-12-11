@@ -39,7 +39,6 @@ import { Label } from "@/components/ui/label";
 import { ComparativeCheckDialog } from "./comparative-check-dialog";
 import { SkillCheckDialog } from "./skill-check-dialog";
 import { TeamworkCheckDialog } from "./teamwork-check-dialog";
-import type { Skill } from "./types";
 
 type SortOption =
   | "name-asc"
@@ -60,7 +59,7 @@ function SkillsList({
   const { skills, updateSkill, addSpecialization, removeSkill } =
     useSkillsContext();
   const { state } = useCharacterSheet();
-  const { attributes } = useAttributesContext();
+  const { attributes, constructProfile } = useAttributesContext();
   const { selectedCharacter } = useCharacter();
   const { mode: skillRollMode, setMode: setSkillRollMode } = useSkillRollMode(
     selectedCharacter?.id,
@@ -85,7 +84,8 @@ function SkillsList({
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [specName, setSpecName] = useState("");
-  const [skillToCheck, setSkillToCheck] = useState<Skill | null>(null);
+  const [checkedSkillId, setCheckedSkillId] = useState<string | null>(null);
+  const skillToCheck = skills.find((skill) => skill.id === checkedSkillId) ?? null;
   const masteredSkillIds = (state?.advantages ?? [])
     .filter((advantage) => advantage.advantageId === "maestria_em_pericia")
     .flatMap((advantage) => advantage.masteredSkillIds ?? [])
@@ -433,17 +433,20 @@ function SkillsList({
       <Table className="w-full table-fixed">
         <TableHeader>
           <TableRow className="text-left text-xs text-muted-foreground border-b border-muted/20">
-            <TableHead className="w-[50%] sm:w-[40%] px-2 py-1 font-medium">
+            <TableHead className="w-[43%] sm:w-[35%] px-2 py-1 font-medium">
               Perícia
             </TableHead>
             <TableHead className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
               Atributo
             </TableHead>
-            <TableHead className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
+            <TableHead className="w-[19%] sm:w-[15%] px-1 py-1 text-center font-medium">
               Graus
             </TableHead>
-            <TableHead className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
+            <TableHead className="w-[19%] sm:w-[15%] px-1 py-1 text-center font-medium">
               Outros
+            </TableHead>
+            <TableHead scope="col" className="w-[19%] px-1 py-1 text-center font-medium sm:w-[15%]">
+              Total
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -456,7 +459,7 @@ function SkillsList({
               value={skill.value ?? 0}
               others={skill.others ?? 0}
               onChange={handleChange}
-              onRoll={setSkillToCheck}
+              onRoll={(rolledSkill) => setCheckedSkillId(rolledSkill.id)}
               rollMode={skillRollMode}
               onRemove={
                 skill.parentId ? () => removeSkill(skill.id) : undefined
@@ -467,7 +470,7 @@ function SkillsList({
           {sortedSkills.length === 0 && (
             <TableRow>
               <TableCell
-                colSpan={4}
+                colSpan={5}
                 className="py-3 text-center text-sm text-muted-foreground"
               >
                 Nenhuma perícia encontrada
@@ -475,8 +478,11 @@ function SkillsList({
             </TableRow>
           )}
         </TableBody>
-        <TableFooter aria-label="Totais de perícias da ficha inteira">
-          <TableRow>
+        <TableFooter
+          aria-label="Totais de perícias da ficha inteira"
+          className="bg-transparent"
+        >
+          <TableRow className="bg-muted/50">
             <th scope="row" className="px-2 py-2 text-left text-xs">
               Total da ficha
             </th>
@@ -493,16 +499,16 @@ function SkillsList({
             >
               {skillTotals.others ?? "—"}
             </TableCell>
+            <TableCell />
           </TableRow>
-          <TableRow>
-            <TableCell
-              colSpan={4}
-              className="whitespace-normal px-2 py-2 text-right text-xs"
-            >
-              Graus + Outros:{" "}
-              <strong className="tabular-nums">
-                {skillTotals.combined ?? "Indisponível"}
-              </strong>
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={5} className="whitespace-normal p-0 text-right text-xs">
+              <div className="rounded-b-md bg-muted/50 px-2 py-2">
+                Graus + Outros:{" "}
+                <strong className="tabular-nums">
+                  {skillTotals.combined ?? "Indisponível"}
+                </strong>
+              </div>
             </TableCell>
           </TableRow>
         </TableFooter>
@@ -510,19 +516,11 @@ function SkillsList({
       <SkillCheckDialog
         open={skillToCheck !== null}
         onOpenChange={(open) => {
-          if (!open) setSkillToCheck(null);
+          if (!open) setCheckedSkillId(null);
         }}
-        skill={
-          skillToCheck === null
-            ? null
-            : {
-                ...sortedSkills.find(
-                  (candidate) => candidate.id === skillToCheck.id,
-                ),
-                ...skillToCheck,
-              }
-        }
+        skill={skillToCheck}
         attributes={attributes}
+        constructProfile={constructProfile}
         masteredSkillIds={masteredSkillIds}
         advantages={state?.advantages}
         powers={state?.powers}

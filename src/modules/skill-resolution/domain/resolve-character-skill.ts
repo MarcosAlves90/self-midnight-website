@@ -7,6 +7,7 @@ import { getBeginnersLuckSceneRanks, getInspirationModifier } from "../../sessio
 import { resolveSkillCheck } from "./resolve-skill";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import { isCheckTrait } from "../../check-resolution";
+import { checkedAdd, checkedSubtract } from "@/lib/checked-arithmetic";
 import type { Attribute, Skill } from "@/lib/types/character";
 import {
   collectSessionConditionModifiers,
@@ -308,6 +309,11 @@ export function resolveCharacterSkillCheckOutcome(
   };
 }
 
+/** A sheet ability stores its purchased value and manual adjustment separately. */
+export function getSkillAbilityContribution(attribute: Attribute): number {
+  return checkedAdd(attribute.value, attribute.bonus ?? 0);
+}
+
 export function getCharacterSkillCheckModifiers({
   skill,
   attributes,
@@ -335,7 +341,7 @@ export function getCharacterSkillCheckModifiers({
   const skillLoss = getWeakenedPoints(session, participantId, skill.id);
 
   const modifiers = [
-    { label: attribute.name, value: attribute.value - attributeLoss },
+    { label: attribute.name, value: checkedSubtract(getSkillAbilityContribution(attribute), attributeLoss) },
     { label: skill.name, value: (skill.value ?? 0) - skillLoss },
   ];
 

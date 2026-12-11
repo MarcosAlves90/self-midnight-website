@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
 import { hasPositiveAdvantage, type AdvantageInstance } from "@/modules/advantages";
+import { getConstructAbilitySemantics, type CharacterConstructProfile } from "@/modules/constructs";
 import type { Attribute, Skill } from "@/lib/types/character";
 import { resolveRoutineOpposedSide } from "@/modules/check-resolution";
 import {
@@ -62,6 +63,7 @@ export interface SkillCheckDialogProps {
   onOpenChange: (open: boolean) => void;
   skill: Skill | null;
   attributes: readonly Attribute[];
+  constructProfile?: CharacterConstructProfile;
   advantages?: readonly AdvantageInstance[];
   masteredSkillIds?: readonly string[];
   powers?: readonly Power[];
@@ -230,6 +232,7 @@ export function SkillCheckDialog({
   onOpenChange,
   skill,
   attributes,
+  constructProfile,
   advantages = [],
   masteredSkillIds = [],
   powers = [],
@@ -281,6 +284,8 @@ export function SkillCheckDialog({
 
   if (!skill) return null;
 
+  const abilityAbsent = getConstructAbilitySemantics(constructProfile)
+    ?.absentAbilityIds.some((id) => id === skill.attribute);
   const contexts = listContextualSkillUses(skill.id, advantages);
   const selectedContext = contexts.some(({ id }) => id === contextId)
     ? findFixedContextualSkillUse(skill.id, contextId)
@@ -321,8 +326,9 @@ export function SkillCheckDialog({
     (skill.value ?? 0) <= 0 &&
     typeof skill.specialization === "string" &&
     skill.specialization.trim() !== "";
-  const result = outcome ? presentSkillCheckOutcome(outcome) : undefined;
+  const result = !abilityAbsent && outcome ? presentSkillCheckOutcome(outcome) : undefined;
   const [projectedBonus, hasPrecisionOverflow] = (() => {
+    if (abilityAbsent) return [null, false] as const;
     try {
       const projectedSkill = isUntrainedExpertise || canUseUntrained
         ? { ...skill, onlyTrained: false }
@@ -346,7 +352,8 @@ export function SkillCheckDialog({
   })();
 
   const canAttemptCheck =
-    !skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise || canUseUntrained;
+    !abilityAbsent &&
+    (!skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise || canUseUntrained);
   const expertiseDifficulty = parseSkillCheckDifficulty(difficulty);
   const canRollCheck =
     canAttemptCheck &&
@@ -377,7 +384,7 @@ export function SkillCheckDialog({
       : buildSkillCheckPassiveTarget(opponentLabel, parsedOppositionModifier);
 
   const buildRequest = () => {
-    if (!validContext) return null;
+    if (!canAttemptCheck || !validContext) return null;
     if (contextTarget) {
       return {
         skillId: skill.id,
@@ -654,7 +661,11 @@ export function SkillCheckDialog({
               aria-live="polite"
               className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm"
             >
-              <p>Esta perícia exige pelo menos uma graduação.</p>
+              <p>
+                {abilityAbsent
+                  ? "Não é possível testar esta perícia: o atributo necessário está ausente."
+                  : "Esta perícia exige pelo menos uma graduação."}
+              </p>
             </div>
           )}
 

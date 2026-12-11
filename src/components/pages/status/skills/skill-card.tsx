@@ -20,7 +20,11 @@ import { RollMode } from "@/hooks/use-skill-roll-mode";
 import { rollDice } from "@/lib/dice-system";
 import SkillWarning from "@/components/ui/custom/warning-icon";
 import { Trash2, AlertTriangle } from "lucide-react";
-import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
+import {
+  getCharacterSkillCheckModifiers,
+  getSkillAbilityContribution,
+} from "@/modules/skill-resolution/domain/resolve-character-skill";
+import { getConstructAbilitySemantics } from "@/modules/constructs";
 import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import type { Skill } from "./types";
 
@@ -52,21 +56,25 @@ function SkillCard({
   rollMode = "dialog",
 }: SkillCardProps) {
   const { markFieldDirty, lastPrecisionViolation } = useSkillsContext();
-  const { attributes } = useAttributesContext();
+  const { attributes, constructProfile } = useAttributesContext();
   const { powerLevel } = useStatusContext();
 
   // Refs hold current accepted values for cross-validation (avoids circular hook deps).
   const valueRef = useRef(value);
   const othersRef = useRef(others ?? 0);
-  const attributeValueRef = useRef(
-    attributes.find((a) => a.id === attribute)?.value ?? 0,
-  );
+  const linkedAbility = attributes.find((a) => a.id === attribute);
+  const abilityAbsent = getConstructAbilitySemantics(constructProfile)
+    ?.absentAbilityIds.some((id) => id === attribute);
+  const [abilityContribution, abilityOverflow] = useMemo(() => {
+    if (!linkedAbility || abilityAbsent) return [null, false] as const;
+    try {
+      return [getSkillAbilityContribution(linkedAbility), false] as const;
+    } catch (error) {
+      if (error instanceof PrecisionOverflowError) return [null, true] as const;
+      throw error;
+    }
+  }, [abilityAbsent, linkedAbility]);
   const [hasCandidateError, setHasCandidateError] = useState(false);
-
-  useEffect(() => {
-    attributeValueRef.current =
-      attributes.find((a) => a.id === attribute)?.value ?? 0;
-  }, [attributes, attribute]);
 
   const valueState = useEditableValue(
     value,
@@ -81,7 +89,7 @@ function SkillCard({
     undefined,
     (candidate, _current) => {
       try {
-        checkedAdd(attributeValueRef.current, candidate, othersRef.current);
+        checkedAdd(abilityContribution ?? 0, candidate, othersRef.current);
         return { valid: true };
       } catch (e) {
         if (e instanceof PrecisionOverflowError) {
@@ -105,7 +113,7 @@ function SkillCard({
     undefined,
     (candidate, _current) => {
       try {
-        checkedAdd(attributeValueRef.current, valueRef.current, candidate);
+        checkedAdd(abilityContribution ?? 0, valueRef.current, candidate);
         return { valid: true };
       } catch (e) {
         if (e instanceof PrecisionOverflowError) {
@@ -130,8 +138,7 @@ function SkillCard({
     }
   }, [lastPrecisionViolation, valueState]);
 
-  const attributeColor =
-    attributes.find((a) => a.id === attribute)?.color ?? "gray";
+  const attributeColor = linkedAbility?.color ?? "gray";
   const colorClasses = useMemo(
     () => getColorClasses(attributeColor),
     [attributeColor],
@@ -160,6 +167,7 @@ function SkillCard({
     ],
   );
   const [skillModifiers, hasPrecisionOverflow] = useMemo(() => {
+    if (!linkedAbility || abilityAbsent || abilityOverflow) return [null, abilityOverflow] as const;
     try {
       return [
         getCharacterSkillCheckModifiers({
@@ -170,39 +178,41 @@ function SkillCard({
       ] as const;
     } catch (error) {
       if (error instanceof PrecisionOverflowError) {
-        return [[], true];
+        return [null, true] as const;
       }
-      return [[], false];
+      return [null, false] as const;
     }
-  }, [attributes, skillSnapshot]);
+  }, [abilityAbsent, abilityOverflow, attributes, linkedAbility, skillSnapshot]);
   const totalBonus = useMemo(() => {
-    if (hasPrecisionOverflow) return null;
+    if (skillModifiers === null) return null;
     try {
       return skillModifiers.reduce((acc, m) => checkedAdd(acc, m.value), 0);
     } catch {
       return null;
     }
-  }, [skillModifiers, hasPrecisionOverflow]);
+  }, [skillModifiers]);
   const skillLimit = powerLevel + 10;
   const isCombatSkill =
     id === "COMBATE_CORPO_A_CORPO" || id === "COMBATE_DISTANCIA";
 
   const totalAvailable = totalBonus !== null && !hasCandidateError;
-  const totalValue = totalBonus ?? 0;
-  const exceedsLimit = totalAvailable && totalValue > skillLimit;
+  // Keep the existing construction warning policy separate from the roll modifier.
+  const limitValue = (totalBonus ?? 0) - (linkedAbility?.bonus ?? 0);
+  const exceedsLimit = totalAvailable && limitValue > skillLimit;
   const combatLimitExceeded =
-    isCombatSkill && totalAvailable && totalValue > 2 * powerLevel;
+    isCombatSkill && totalAvailable && limitValue > 2 * powerLevel;
 
   // Erro de precisão: candidato rejeitado localmente OU violação de overflow no
   // contexto (ex: custo PP extrapola MAX_SAFE_INTEGER).
   // Usa != para tratar tanto null quanto undefined como "sem violação".
-  const hasPrecisionError = hasCandidateError || lastPrecisionViolation != null;
+  const hasPrecisionError = hasCandidateError || hasPrecisionOverflow ||
+    (skillModifiers !== null && totalBonus === null) || lastPrecisionViolation != null;
 
   const handleRollSkill = () => {
     if (rollMode === "direct") {
       // shortcut: only eligible when skill has training, prevents untrained precision rolls from bypassing dialog
       const isEligible = !onlyTrained || valueState.value > 0;
-      if (isEligible && totalAvailable) {
+      if (isEligible && totalAvailable && skillModifiers !== null) {
         rollDice({
           count: 1,
           faces: 20,
@@ -232,6 +242,29 @@ function SkillCard({
       </button>
     </DialogTrigger>
   );
+
+  const abilityLabel = abilityContribution === null
+    ? `${linkedAbility?.name ?? "Atributo"} indisponível`
+    : `${linkedAbility?.name}: ${abilityContribution}`;
+  const abilityDisplay = (
+    <>
+      <span aria-hidden="true">
+        {abilityContribution === null
+          ? "—"
+          : `${abilityContribution} ${linkedAbility?.abbreviation || attribute}`}
+      </span>
+      <span className="sr-only">{abilityLabel}</span>
+    </>
+  );
+  const totalLabel = totalAvailable
+    ? `Total de ${name}: ${totalBonus}`
+    : `Total de ${name} indisponível${hasPrecisionError
+        ? " por limite de precisão"
+        : abilityAbsent
+          ? ": atributo ausente"
+          : onlyTrained && valueState.value <= 0
+            ? ": requer treinamento"
+            : ""}`;
 
   return (
     <tr
@@ -266,27 +299,19 @@ function SkillCard({
               <SkillWarning
                 type="skill-limit"
                 label={name}
-                total={totalValue}
+                total={limitValue}
                 limit={skillLimit}
-                excess={totalValue - skillLimit}
+                excess={limitValue - skillLimit}
               />
             )}
             {combatLimitExceeded && (
               <SkillWarning
                 type="skill-combat"
                 label={name}
-                total={totalValue}
+                total={limitValue}
                 limit={2 * powerLevel}
-                excess={totalValue - 2 * powerLevel}
+                excess={limitValue - 2 * powerLevel}
               />
-            )}
-            {!totalAvailable && (
-              <span
-                role="status"
-                className="text-xs text-muted-foreground font-medium"
-              >
-                — Total indisponível por limite de precisão
-              </span>
             )}
             {hasPrecisionError && (
               <div
@@ -337,15 +362,15 @@ function SkillCard({
                 )}
               </DialogContent>
             </Dialog>
-            <span className="block text-[9px] leading-none text-muted-foreground sm:hidden font-mono">
-              {attribute}
+            <span className="block wrap-anywhere font-mono text-[10px] leading-tight text-muted-foreground sm:hidden">
+              {abilityDisplay}
             </span>
           </div>
         </div>
       </td>
 
-      <td className="hidden px-2 py-1 align-middle text-xs text-muted-foreground sm:table-cell">
-        {attribute}
+      <td className="hidden wrap-anywhere px-2 py-1 align-middle text-xs tabular-nums text-muted-foreground sm:table-cell">
+        {abilityDisplay}
       </td>
 
       <td className="px-1 py-0 align-middle text-center">
@@ -421,6 +446,12 @@ function SkillCard({
             className="h-10 min-w-0 w-full max-w-20 px-1 text-center tabular-nums"
           />
         )}
+      </td>
+      <td
+        aria-label={totalLabel}
+        className="wrap-anywhere px-1 py-0 text-center text-sm font-semibold tabular-nums"
+      >
+        {totalAvailable ? totalBonus : "—"}
       </td>
     </tr>
   );
