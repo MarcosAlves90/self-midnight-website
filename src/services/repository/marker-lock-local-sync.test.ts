@@ -1,0 +1,26 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { LocalEncounterFixtureRepository as Repository } from '@/test/fixtures/local-encounter-fixture-repository';
+import { resetLocalEncounterRepositoryForTests } from './local-encounter-repo';
+import type { EncounterDocument } from './encounter-repo';
+afterEach(()=>{resetLocalEncounterRepositoryForTests();vi.unstubAllGlobals();});
+it('persists marker lock and rejects guest unlock and movement in local repository',async()=>{
+ const storage=new Map<string,string>();
+ const listeners=new Set<(event:{key:string|null})=>void>();
+ vi.stubGlobal('window',{addEventListener:(_name:string,listener:(event:{key:string|null})=>void)=>listeners.add(listener)});
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,value:string)=>storage.set(key,value),removeItem:(key:string)=>storage.delete(key)});
+ const gm=new Repository('admin-1',true); const guest=new Repository('user-1',false);
+ const updates:EncounterDocument[][]=[];const stop=guest.onAvailableEncounters(items=>updates.push(items));
+ const created=await gm.createEncounter({title:'Synthetic marker lock',tabletop:true,participants:[{userId:'user-1',label:'Guest',initiative:10}]});
+ const placed=await gm.updateTabletop(created.id,{type:'place-scene-note',color:'pink',position:{x:10,y:10},expectedVersion:created.version});
+ const markerId=placed.state.tabletopAssets!.markers[0].id;
+ const locked=await gm.updateTabletop(created.id,{type:'set-scene-marker-position-lock',markerId,locked:true,expectedVersion:placed.version});
+ expect(locked.state.tabletopAssets!.markers[0].positionLocked).toBe(true);
+ expect(updates.at(-1)?.find(item=>item.id===created.id)?.state.tabletopAssets?.markers[0].positionLocked).toBe(true);
+ for(const listener of listeners) listener({key:'midnight-local-encounters'});
+ expect(updates.at(-1)?.find(item=>item.id===created.id)?.state.tabletopAssets?.markers[0].positionLocked).toBe(true);
+ await expect(guest.updateTabletop(created.id,{type:'set-scene-marker-position-lock',markerId,locked:false,expectedVersion:locked.version})).rejects.toThrow();
+ await expect(gm.updateTabletop(created.id,{type:'move-scene-marker',markerId,position:{x:20,y:10},expectedVersion:locked.version})).rejects.toThrow();
+ const unlocked=await gm.updateTabletop(created.id,{type:'set-scene-marker-position-lock',markerId,locked:false,expectedVersion:locked.version});
+ const moved=await gm.updateTabletop(created.id,{type:'move-scene-marker',markerId,position:{x:20,y:10},expectedVersion:unlocked.version});
+ expect(moved.state.tabletopAssets!.markers[0].position).toEqual({x:20,y:10}); stop();
+});
