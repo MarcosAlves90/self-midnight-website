@@ -71,7 +71,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, disabled }: {
   return (
     <div className={styles.toolSurface} role="group" aria-label="Desenho e imagem do mapa">
       <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 68 280" preserveAspectRatio="none">
-        <path fill="currentColor" d="M68 0C68 14 57 24 43 24H25C11 24 0 35 0 50V230C0 245 11 256 25 256H43C57 256 68 266 68 280" />
+        <path fill="currentColor" d="M68 0C68 14 62 20 51 26L13 46C5 50 0 57 0 64V216C0 223 5 230 13 234L51 254C62 260 68 266 68 280Z" />
       </svg>
       <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="cursor"
         aria-label="Cursor" title="Cursor: selecione peças, imagens e desenhos ou arraste o mapa" aria-pressed={tool === null}

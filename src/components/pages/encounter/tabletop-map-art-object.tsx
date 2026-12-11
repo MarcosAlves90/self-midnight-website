@@ -207,10 +207,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
-  const actions = withTabletopLayerAction(canvasObjectActions([{
-    id: "resize-piece", label: "Redimensionar", badge: "Só GM", icon: Maximize2,
-    onSelect: () => requestAnimationFrame(() => resizeGrip.current?.focus()),
-  }], {
+  const actions = withTabletopLayerAction(canvasObjectActions([], {
     busy,
     move: () => {
       const anchor = target;
