@@ -12,7 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDamageAttackOptions, EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterDamageAction } from "./encounter-damage-action";
-import { EncounterSpatialPosition } from "./encounter-spatial-position";
+import { EncounterSpatialPosition, tokenDetailsFrame } from "./encounter-spatial-position";
 import { EncounterMapFinishing } from "./encounter-map-finishing";
 import { EncounterMapConditionAttack } from "./encounter-map-condition-attack";
 import { EncounterMapCureAction } from "./encounter-map-cure-action";
@@ -545,4 +545,41 @@ it("does not show removal to a player who owns the piece", () => {
     onApplyEvent={vi.fn()} onRemoveTabletopPiece={vi.fn()} />);
   fireEvent.contextMenu(screen.getByRole("button", { name: /Holder (pelo mapa|no mapa)/ }));
   expect(screen.queryByRole("menuitem", { name: /Mestre|Remover da mesa/ })).toBeNull();
+});
+
+
+it.each([
+  [{ x: 24, y: 36 }, { width: 390, height: 500 }, { left: 8, top: 64, width: 192 }],
+  [{ x: 375, y: 470 }, { width: 390, height: 500 }, { left: 190, top: 362, width: 192 }],
+  [{ x: 50, y: 120 }, { width: 100, height: 130 }, { left: 8, top: 12, width: 84 }],
+] as const)("keeps token details within the board at its edges (%j)", (anchor, viewport, expected) => {
+  expect(tokenDetailsFrame(anchor, 40, viewport)).toEqual(expected);
+});
+
+it("opens passive token details outside the token stacking context and keeps the action menu independent", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+  const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(500);
+  try {
+    const encounter = fixture();
+    encounter.state.participants.actor.position = { x: 0, y: 0 };
+    encounter.state.participants.holder.position = { x: 5, y: 0 };
+    render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+      isApplying={false} onApplyEvent={vi.fn()} onOpenAction={vi.fn()} />);
+    const token = screen.getByRole("button", { name: "Ver Holder no mapa" });
+    const layer = document.querySelector("[data-token-details-layer]")!;
+    expect(layer.querySelector("[data-token-details]")).toBeNull();
+    expect(document.getElementById(token.getAttribute("aria-describedby")!)?.textContent).toContain("Tamanho");
+    fireEvent.focus(token);
+    const details = layer.querySelector('[data-token-details="holder"]')!;
+    expect(layer.classList.contains("pointer-events-none")).toBe(true);
+    expect(details.textContent).toContain("Holder");
+    expect(token.contains(details)).toBe(false);
+    fireEvent.keyDown(token, { key: "Escape" });
+    expect(layer.querySelector("[data-token-details]")).toBeNull();
+    fireEvent.contextMenu(token);
+    expect(await screen.findByRole("menuitem", { name: "Atacar" })).toBeDefined();
+  } finally {
+    width.mockRestore();
+    height.mockRestore();
+  }
 });

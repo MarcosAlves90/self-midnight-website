@@ -317,7 +317,8 @@
   pointer-events: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--background) 92%, transparent);
+  z-index: 1;
+  background: var(--background);
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 26%);
 }
 
