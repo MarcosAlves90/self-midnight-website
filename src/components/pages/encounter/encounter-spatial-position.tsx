@@ -2,6 +2,8 @@
 
 import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
+import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
+import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
@@ -391,6 +393,14 @@ export function tokenDetailsFrame(anchor: { x: number; y: number }, size: number
     Math.min(anchor.x - width / 2, viewport.width - width - TOKEN_DETAILS_GAP)) };
 }
 
+function TabletopLayerTokenMenu({ target, title, actions, children }: {
+  target: { kind: "remote-vehicle"; id: string }; title: string; actions: CardAction[]; children: (actions: CardAction[]) => ReactNode;
+}) {
+  const layer = useTabletopLayer()?.actions(target);
+  const available = withTabletopLayerAction(actions, layer);
+  return <CanvasObjectMenu title={title} actions={available}>{children(available)}</CanvasObjectMenu>;
+}
+
 function EncounterToken({
   participant,
   cellSize,
@@ -458,10 +468,11 @@ function EncounterToken({
   isPerspective: boolean;
   tray?: boolean;
 }) {
+  const layers = useTabletopLayer();
   const footprint = getTokenFootprint(participant.sizeRank);
   const tokenSize = tray ? 44 : cellSize * footprint.scale;
 
-  const actions: CardAction[] = canvasObjectActions([
+  const actions: CardAction[] = withTabletopLayerAction(canvasObjectActions([
     ...(onChoosePerspective ? [{
       id: "choose-perspective", label: "Usar esta ficha", icon: UserRound,
       onSelect: onChoosePerspective,
@@ -518,7 +529,8 @@ function EncounterToken({
         }] : []),
       ],
     }] : []),
-  ], { move: onMovePiece, remove: onRemovePiece, busy: isApplying });
+  ], { move: onMovePiece, remove: onRemovePiece, busy: isApplying }),
+    tray ? undefined : layers?.actions({ kind: "participant", id: participant.id }));
 
   const menuTitle = perspectiveLabel ? "Perspectiva de " + perspectiveLabel : participant.label;
   const [hovered, setHovered] = useState(false);
@@ -811,6 +823,7 @@ export function EncounterSpatialPosition({
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
+  const [interactiveLayer, setInteractiveLayer] = useState<HTMLDivElement | null>(null);
   const [tokenDetailsLayer, setTokenDetailsLayer] = useState<HTMLDivElement | null>(null);
   const [actionDock, setActionDock] = useState<HTMLDivElement | null>(null);
   const [remoteVehicleSelected, setRemoteVehicleSelected] = useState(false);
@@ -933,6 +946,8 @@ export function EncounterSpatialPosition({
 
   const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
   const artStrokesData = useMapArt<{ strokes: MapArtStroke[] }>(encounter.id, "drawing", !!mapArt);
+  const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
+    artStrokesData?.strokes ?? []), [encounter.state, artImagesData, artStrokesData]);
 
   function canvasInventory(mounted: CanvasMountedEntry[]): CanvasListedEntry[] {
     const entries = new Map(mounted.map(({ kind, id, label }) => [kind + ":" + id, { kind, id, label } as CanvasListedEntry]));
@@ -1857,7 +1872,16 @@ export function EncounterSpatialPosition({
     };
   };
 
-  return (
+  const orderedLayers = encounter.tabletop && !!mapArt;
+  const gridStyle = {
+    backgroundImage: "linear-gradient(to right, rgba(100,116,139,0.32) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.32) 1px, transparent 1px)",
+    backgroundSize: visibleMap.cellSize + "px " + visibleMap.cellSize + "px",
+    backgroundPosition: visibleMap.originX + "px " + visibleMap.originY + "px",
+  };
+  const backdrop = mapArt && <MapArtBackdrop snapshot={{ data: artImagesData }} tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
+    selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
+    select={(id) => setSelectedArt({ table: encounter.id, key: "image:" + id })} />;
+  const map = (
     <CanvasObjectMenuScope tableId={encounter.id}>
     <div
       className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
@@ -1940,21 +1964,15 @@ export function EncounterSpatialPosition({
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
-        {mapArt && <MapArtBackdrop snapshot={{ data: artImagesData }} tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
-          selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
-          select={(id) => setSelectedArt({ table: encounter.id, key: "image:" + id })} />}
+
+        {!orderedLayers && backdrop}
         <div
-          className="absolute inset-0"
+          className={orderedLayers ? "absolute inset-0 isolate" : "absolute inset-0"}
           data-map-grid="true"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, rgba(100,116,139,0.32) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.32) 1px, transparent 1px)",
-            backgroundSize:
-              visibleMap.cellSize + "px " + visibleMap.cellSize + "px",
-            backgroundPosition:
-              visibleMap.originX + "px " + visibleMap.originY + "px",
-          }}
+          style={orderedLayers ? { ...gridStyle, backgroundImage: undefined } : gridStyle}
         >
+          {orderedLayers && backdrop}
+          {orderedLayers && <TabletopLayerGrid style={gridStyle} />}
           {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
@@ -1995,7 +2013,7 @@ export function EncounterSpatialPosition({
             const left = visibleMap.originX + (column + 0.5) * visibleMap.cellSize;
             const top = visibleMap.originY + row * visibleMap.cellSize;
             const padding = 4;
-            return <div key={encounter.id + ":" + marker.id} data-map-drag-preview={preview ? "true" : undefined}
+            return <TabletopLayerPlane target={{ kind: "marker", id: marker.id }} key={encounter.id + ":" + marker.id} data-map-drag-preview={preview ? "true" : undefined}
                 className="absolute z-[12]" style={{
               left: Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding)),
               top: Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
@@ -2021,7 +2039,7 @@ export function EncounterSpatialPosition({
                 remove={updateSceneAssets && ((expectedVersion) => updateSceneAssets({
                   type: "remove-scene-marker", markerId: marker.id, expectedVersion,
                 }))} />
-            </div>;
+            </TabletopLayerPlane>;
           })}
           {Array.from(renderedParticipantIds, (participantId) => {
             const participant = encounter.state.participants[participantId];
@@ -2043,7 +2061,7 @@ export function EncounterSpatialPosition({
               y: top + visibleMap.cellSize * (occupiedCells / 2 + (passengerOffset?.y ?? 0)),
             };
             return (
-              <div
+              <TabletopLayerPlane target={{ kind: "participant", id: participant.id }}
                 key={participant.id}
                 className={"absolute z-20 -translate-x-1/2 -translate-y-1/2" + (isPanning ? "" : " motion-safe:transition-[left,top] motion-safe:duration-75 motion-safe:ease-out")}
                 style={{
@@ -2060,7 +2078,7 @@ export function EncounterSpatialPosition({
                     carrier?.vehicleLabel ?? carrier?.label
                   }
                 />
-              </div>
+              </TabletopLayerPlane>
             );
           })}
           {remoteVehicleParticipants.map((participant) => {
@@ -2104,10 +2122,12 @@ export function EncounterSpatialPosition({
                 }],
               });
             }
+            const layerTarget = { kind: "remote-vehicle", id: participant.id } as const;
             const actions = canvasObjectActions(standardActions, { busy: isApplying, move: moveRemote });
             return (
-              <CanvasObjectMenu key={participant.id + ":remote-vehicle"} title="Ações do veículo" actions={actions}>
-                <div
+              <TabletopLayerTokenMenu key={participant.id + ":remote-vehicle"} target={layerTarget}
+                title="Ações do veículo" actions={actions}>
+                {(available) => <TabletopLayerPlane target={layerTarget}
                   className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
                   style={{
                     left:
@@ -2146,17 +2166,18 @@ export function EncounterSpatialPosition({
                   >
                     V
                   </button>
-                  {actions.length > 0 && remoteDockActive && selectedId === participant.id && actionDock && createPortal((
+                  {available.length > 0 && remoteDockActive && selectedId === participant.id && actionDock && createPortal((
                     <div className="flex items-center border-l border-border/70 pl-1">
                       <CanvasObjectActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
-                        className="size-11 sm:opacity-100" actions={actions} />
+                        className="size-11 sm:opacity-100" actions={available} />
                     </div>
                   ), actionDock)}
-                </div>
-              </CanvasObjectMenu>
+                </TabletopLayerPlane>}
+              </TabletopLayerTokenMenu>
             );
           })}
         </div>
+        <div ref={setInteractiveLayer} className="pointer-events-none absolute inset-0 z-[36]" />
         <div ref={setTokenDetailsLayer} data-token-details-layer="true"
           className="pointer-events-none absolute inset-0 z-[34] overflow-hidden" />
       </div>
@@ -2839,4 +2860,6 @@ export function EncounterSpatialPosition({
     </div>
     </CanvasObjectMenuScope>
   );
+  return orderedLayers ? <TabletopLayerScope key={encounter.id} tableId={encounter.id}
+    version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{map}</TabletopLayerScope> : map;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Move } from "lucide-react";
+import { Ellipsis, Maximize2, Move } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
 import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { createPortal } from "react-dom";
+import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
 
 export type MapArtPointerOwnership = {
@@ -31,6 +33,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   pointerOwnership?: MapArtPointerOwnership;
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
+  const layers = useTabletopLayer();
+  const rank = layers?.index(target);
   const [preview, setPreview] = useState<Preview>();
   const menu = useCanvasObjectMenu();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
@@ -39,6 +43,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const [error, setError] = useState<string>();
   const gesture = useRef<Gesture | undefined>(undefined);
   const request = useRef(false);
+  const resizeGrip = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
@@ -202,7 +207,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
-  const actions = canvasObjectActions([], {
+  const layerAction = layers?.actions(target);
+  const actions = withTabletopLayerAction(editing ? canvasObjectActions([], {
     busy,
     move: () => {
       const anchor = target;
@@ -215,18 +221,20 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       });
     },
     remove: () => setRemoval(target),
-  });
+  }) : [], layerAction);
 
   const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
-  return <>
+  const visual = <>
     {children(display, showMenu)}
-    {editing && onScreen && target.kind === "image" && <div
+    {(editing || rank !== undefined) && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
-      className="absolute z-[1] cursor-grab"
-      style={{ left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
-        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={showMenu} />}
-    {editing && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
+      className="pointer-events-auto absolute z-[1] cursor-grab"
+      style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
+        width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={editing || layerAction ? showMenu : undefined} />}
+  </>;
+  const controls = <>
+    {(editing || layerAction) && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
       className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
@@ -236,22 +244,22 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         cancel();
       }}
       onContextMenu={showMenu}>
-      <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
+      {editing && <button type="button" aria-label={"Selecionar e mover " + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none cursor-move rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
         style={active ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined}
         onFocus={selectWhenIdle}
         title={target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
         onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         <Move className="mx-auto size-4" aria-hidden="true" />
-      </button>
-      {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
+      </button>}
+      {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
         title="Arraste ou use as setas para redimensionar"
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
       </button>}
-      <DropdownMenu modal={false} open={editing && menu.open} onOpenChange={(open) => {
+      <DropdownMenu modal={false} open={menu.open} onOpenChange={(open) => {
         if (open && pointerOwnership?.hasOwner()) return;
         if (open) select();
         menu.onOpenChange(open);
@@ -288,5 +296,11 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       </AlertDialog>
       {error && <p role="alert" className="absolute top-full z-40 w-40 rounded-md border bg-background p-2 text-xs">{error}</p>}
     </div>}
+  </>;
+  return <>
+    {rank === undefined ? visual : <div className="pointer-events-none absolute inset-0" style={{ zIndex: rank }}>
+      {visual}
+    </div>}
+    {layers?.overlay ? createPortal(controls, layers.overlay) : controls}
   </>;
 }

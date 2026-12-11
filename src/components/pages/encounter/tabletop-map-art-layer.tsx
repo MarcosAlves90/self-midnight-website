@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { artImages, imageFrame, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
+import { createPortal } from "react-dom";
+import { useTabletopLayer } from "./tabletop-layer-scope";
 import { EditableMapArt, type MapArtPointerOwnership } from "./tabletop-map-art-object";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 
@@ -104,6 +106,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
   editing?: boolean; selected?: string; select?: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
   snapshot?: { data?: { strokes: MapArtStroke[] } };
 }) {
+  const layers = useTabletopLayer();
   const live = useMapArt<{ strokes: MapArtStroke[] }>(tableId, "drawing", !snapshot);
   const drawing = snapshot ? snapshot.data : live;
   const marker = useMapArt<MapArtPointer>(tableId, "pointer");
@@ -222,22 +225,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
   const awaitingStroke = pendingStroke && !stored.some(({ stroke }) => stroke.id === pendingStroke.id) ? pendingStroke : undefined;
   const transform = "translate(" + view.originX + " " + view.originY + ") scale(" + view.cellSize + ")";
 
-  return <>
-    {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
-      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} frame={strokeFrame(stroke)}
-      editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
-      {({ x, y, width, height }, showMenu) => <svg aria-hidden="true" data-map-art-marks="true"
-        className="pointer-events-none absolute z-10 overflow-visible" fill="none"
-        viewBox={`${raw.x} ${raw.y} ${raw.width} ${raw.height}`}
-        style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
-          width: width * view.cellSize, height: height * view.cellSize }}>
-        <polyline points={coordinates} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" className="stroke-primary" />
-        {editing && <polyline points={coordinates} stroke="transparent" strokeWidth={Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
-          className="cursor-grab" onContextMenu={showMenu} />}
-      </svg>}
-    </EditableMapArt>)}
+  const overlay = <>
     {(preview?.length || awaitingStroke || activePointer) ? (
       <svg aria-hidden="true" data-map-art-marks="true" className="pointer-events-none absolute inset-0 z-10 size-full" fill="none">
         <g transform={transform} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
@@ -253,7 +241,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
     {(tool === "draw" || tool === "pointer") && <div
       ref={layerRef} tabIndex={0} role="group" data-map-art-hit-area="true" data-map-control="true"
       aria-label={tool === "draw" ? "Lápis no mapa. Arraste para desenhar. Esc sai." : "Ponteiro no mapa. Clique ou toque para apontar. Enter aponta ao centro, Esc sai."}
-      className="absolute inset-0 z-[35] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      className="pointer-events-auto absolute inset-0 z-[35] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       onPointerDown={begin} onPointerMove={extend} onPointerUp={finish}
       onPointerCancel={(event) => { if (gestureRef.current === event.pointerId) cancel(); }}
       onLostPointerCapture={(event) => { if (gestureRef.current === event.pointerId) cancel(); }}
@@ -271,5 +259,23 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
     />}
     {saving && <span aria-live="polite" className="sr-only">Salvando marcação do mapa.</span>}
     {notice && <span role="alert" className="pointer-events-none absolute bottom-20 left-3 z-30 max-w-[70%] rounded-md border bg-background p-2 text-xs">{notice}</span>}
+  </>;
+  return <>
+    {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
+      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} frame={strokeFrame(stroke)}
+      editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
+      {({ x, y, width, height }, showMenu) => <svg aria-hidden="true" data-map-art-marks="true"
+        className="pointer-events-none absolute z-10 overflow-visible" fill="none"
+        viewBox={`${raw.x} ${raw.y} ${raw.width} ${raw.height}`}
+        style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
+          width: width * view.cellSize, height: height * view.cellSize }}>
+        <polyline points={coordinates} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke" className="stroke-primary" />
+        {(editing || layers) && <polyline points={coordinates} stroke="transparent" strokeWidth={layers ? 4 : Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
+          className="cursor-grab" onContextMenu={editing || layers?.actions({ kind: "stroke", id: stroke.id }) ? showMenu : undefined} />}
+      </svg>}
+    </EditableMapArt>)}
+    {layers?.overlay ? createPortal(overlay, layers.overlay) : overlay}
   </>;
 }
