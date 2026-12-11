@@ -2480,4 +2480,23 @@ it("ignores an unavailable optional interposer during a scoped ordinary attack",
   const result = await response.clone().text();
   expect(response.status, result).toBe(200);
   expect(adminFirestore.transactionGet.mock.calls.some(([ref]) => ref.path === "users/hidden-owner/characters/hidden-sheet")).toBe(false);
+  adminFirestore.transactionUpdate.mockClear();
+  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
+    if (owner === "hidden-owner") throw new Error("synthetic storage failure");
+  });
+  const failed = await attack(new Request("http://test.invalid/damage", { method: "POST",
+    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3 }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+  expect(failed.status).not.toBe(200);
+  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  damageEligibility.account.mockImplementation(async (_db, _transaction, owner) => {
+    if (owner === holder.userId) throw new TabletopError(403, "unavailable");
+  });
+  const forbidden = await attack(new Request("http://test.invalid/damage", { method: "POST",
+    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+    body: JSON.stringify({ powerId: "scene-ordinary-unarmed", effectId: "dano", targetId: "holder", gmActiveSheetVersion: 3 }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+  expect(forbidden.status).toBe(403);
+  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
 });
