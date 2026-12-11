@@ -1,0 +1,65 @@
+# Mesas performance characterization (#502)
+
+## Responsibility and update boundaries
+
+| Boundary | Responsibility | Update cadence / observable |
+| --- | --- | --- |
+| `src/app/dashboard/mesas/page.tsx` → `EncounterPage` | Routes the optional initial Mesa identifier and owns repository-backed available-table state, selection and command handoff. | Mount or selected route; repository updates can publish an updated list/document. |
+| `firebase-encounter-repo.ts` → `watchDiscoveredTables` | Authenticated discovery gates per-document listeners; permission loss/stale callbacks, ordering and publication are separate from Firestore decoding. | Discovery poll (default 6 s) plus eligible document snapshots; identical references in the same order are not published again. Repository also sorts published documents and handles active-trait projection. |
+| `EncounterLiveConsole` | Composes controls, selection, settings, turn actions and permission-driven availability; hands accepted commands to its parent. | Local state/prop changes; selection or a panel is not itself a server write. The active document changes after a committed command. |
+| `EncounterSpatialPosition` and map/tray components | Own camera, canvas hit-testing, token previews, pointer capture and visual overlays; emit position commands only on valid commits. | Pointer input can arrive faster than paint; pan uses a single scheduled frame for pending input. A drop commits once, while keyboard pan and zoom are local. |
+| Encounter reducer, repository and authenticated routes | Apply authoritative state transitions/version checks and store or publish them to each authorized client. | Committed commands/state updates; must be tested separately from a single client fixture. |
+
+The only product change in this slice is the discovery watcher's snapshot publication: one iteration replaces the readiness materialization and per-document temporary arrays. The focused tests cover identical publication behavior, incoming order, initial readiness, null values, permission removal and failure recovery. The map, live console, routes, permissions, layout, and reducer are unchanged; do not attribute a time difference in the browser matrix to this watcher because the fixture mounts the console directly.
+
+## Verified watcher benchmark
+
+Moto G6 Plus, Debian/Termux, Node 22.24.0. Baseline `a144a56`, candidate
+`71a02e5`. The real watcher processed 4,000 callbacks per sample; seven
+samples per condition with a warm-up and alternating variant order. The
+benchmark asserts the same publication count and input-relative order before
+and after. Values are median milliseconds per batch, not latency per action.
+
+| Published documents | Same-reference snapshots, before → after | Changed snapshots, before → after |
+| ---: | ---: | ---: |
+| 8 | 19.71 → 4.57 | 20.51 → 5.44 |
+| 32 | 43.12 → 9.40 | 44.20 → 9.31 |
+| 128 | 154.99 → 34.34 | 151.73 → 32.75 |
+| 512 | 575.92 → 139.35 | 568.70 → 141.76 |
+
+The 512-document row is a stress case, not the number of pieces on one table.
+These measurements do not include Firestore, the repository's sorting, React,
+layout, or paint.
+
+```sh
+base_source="$(mktemp --suffix=.ts)"
+git show a144a56:src/services/repository/discovered-tables-watch.ts > "$base_source"
+node --experimental-strip-types tools/benchmarks/mesa-discovery.mjs \
+  "$base_source" src/services/repository/discovered-tables-watch.ts
+rm "$base_source"
+```
+
+## Reproduction
+
+Run on the Moto G6 Plus, with Debian inside Termux, Firefox ESR, Python 3 and Node 22+. Use only fictional fixture data. The run does not need authentication or external services. One headless Firefox instance runs at a time; turn off any other local benchmark or build first. The source and fixture must have compatible versions. Run from the fixture checkout's root.
+
+```sh
+# Same browser/viewport and commands for each revision. This is a fixture-only build.
+export MESA_DIST=/tmp/mesa-browser-dist
+node node_modules/vite/bin/vite.js build --config tools/benchmarks/mesa-browser/vite.config.mjs
+python3 -m http.server 19502 --bind 127.0.0.1 --directory "$MESA_DIST" &
+server=$!
+trap 'kill "$server"' EXIT
+python3 tools/benchmarks/mesa-browser/run.py --sizes 8 64 --trials 3 --width 1024 --height 720
+```
+
+To use a separate baseline checkout while keeping identical fixture code, set `MIDNIGHT_SOURCE` to its absolute path before building; rebuild into a distinct `MESA_DIST`. To collect visual evidence (preferably in a separate run so screenshot work doesn't affect times), pass `--screenshots /tmp/mesa-browser-evidence`. Use distinct WebDriver ports when running other headless sessions. Profiles are disposable and not stored with evidence.
+
+- Cold open uses a fresh Firefox profile. Warm open changes only a fixture query marker in the same profile, reusing the same assets. Report navigation time to the first console commit, not browser startup or a Next/Firebase route request.
+- 8 or 64 fictional combat participants, fixed grid, no remote resources or credentials. Timing starts with the browser's action and stops when the expected observable state is first available. The move sample uses the actual pointer release timestamp and the React state commit, excluding the WebDriver round-trip. Other interaction samples can include the next animation frame. These are not rendering CPU or production latency measurements.
+- 12 keyboard-pan events must change the camera and preserve focus; zoom changes grid size; a selected token exposes its selected state; a genuine Firefox pointer drag must write exactly once on release; map adjustments expose their open state; next turn must commit exactly once and make the expected participant active.
+- Raw trial timings are printed in milliseconds, followed by median/min/max for each scene. `--trials 3` is the minimum comparison; use more trials if ranges overlap. Treat overlapping/noisy samples as a characterization, not a performance improvement.
+
+## Limits
+
+The fixture uses the real console, spatial controls and reducer but an in-memory state adapter. It does not measure auth/routing, Firestore, multi-client propagation, production rendering, all mobile touch behaviors, or complex art/scene datasets. Actual two-account synchronization, server authorization, full-route open, and responsive visual equivalence require separate authenticated integration evidence before expanding the performance claim.
