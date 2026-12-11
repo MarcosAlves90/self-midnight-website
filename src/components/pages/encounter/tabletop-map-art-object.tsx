@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Maximize2, Move } from "lucide-react";
+import { Ellipsis, Move } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -39,7 +39,6 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const [error, setError] = useState<string>();
   const gesture = useRef<Gesture | undefined>(undefined);
   const request = useRef(false);
-  const resizeGrip = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
@@ -203,10 +202,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }
 
   const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
-  const actions = canvasObjectActions([{
-    id: "resize-piece", label: "Redimensionar", badge: "Só GM", icon: Maximize2,
-    onSelect: () => requestAnimationFrame(() => resizeGrip.current?.focus()),
-  }], {
+  const actions = canvasObjectActions([], {
     busy,
     move: () => {
       const anchor = target;
@@ -248,7 +244,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         onKeyDown={(event) => keyboardAdjust(event, "move")} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         <Move className="mx-auto size-4" aria-hidden="true" />
       </button>
-      {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
+      {active && <button type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
         title="Arraste ou use as setas para redimensionar"
