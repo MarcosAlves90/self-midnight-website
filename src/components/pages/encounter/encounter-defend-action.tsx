@@ -1,23 +1,27 @@
+import { canPlayEncounterParticipant } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
-export function EncounterDefendAction({ encounter, currentUserId, isAdministrator, disabled, apply }: {
+export function EncounterDefendAction({ encounter, currentUserId, isAdministrator, scopedGmTurn = false, disabled, apply }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
   disabled: boolean;
+  scopedGmTurn?: boolean;
   apply: (command: EncounterEventCommand) => Promise<void>;
 }) {
   const { state, session } = encounter;
   const id = state.activeParticipantId;
-  if (!id || encounter.status !== "active") return null;
-  const participant = state.participants[id];
-  if (!participant || participant.kind === "object") return null;
-  const isOwner = getEncounterParticipantUserId(participant) === currentUserId &&
+  const participant = id ? state.participants[id] : undefined;
+  const isOwner = participant && getEncounterParticipantUserId(participant) === currentUserId &&
     encounter.participantUserIds.includes(currentUserId);
-  if (!isOwner && !(isAdministrator && currentUserId === encounter.adminId)) return null;
+  const canPlayNormally = encounter.tabletop
+    ? canPlayEncounterParticipant(participant, currentUserId, isAdministrator) && (isAdministrator || isOwner)
+    : isOwner || (isAdministrator && currentUserId === encounter.adminId);
+  if (!id || !participant || participant.kind === "object" || encounter.status !== "active" ||
+      !(canPlayNormally || (isAdministrator && scopedGmTurn))) return null;
   let canAct = session !== undefined && !state.interposeWindow &&
     !participant.defending && (state.actionsByParticipant[id]?.standard ?? 0) > 0;
   try {

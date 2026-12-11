@@ -284,8 +284,16 @@ export interface EncounterEventAuthorizationInput {
   participantUserIds: readonly string[];
   state: EncounterState;
   event: EncounterEventCommand;
+  /** Server-resolved proof limited to the allowlisted active-turn maneuvers. */
+  gmManeuverParticipantId?: string;
 }
 
+
+export function isGmActiveSheetManeuver(
+  event: EncounterEventCommand,
+): event is Extract<EncounterEvent, { type: "begin-defend" | "begin-aim" | "maintain-aim" }> {
+  return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim";
+}
 
 type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
 
@@ -302,6 +310,12 @@ export function assertTabletopEncounterActorAuthorized({
   ...context
 }: TabletopActorContext & Pick<EncounterEventAuthorizationInput, "event">): void {
   if (!context.tabletop) return;
+
+  if (isGmActiveSheetManeuver(event) && context.isAdministrator && context.actorId &&
+      context.gmManeuverParticipantId === event.participantId &&
+      context.state.activeParticipantId === event.participantId &&
+      Object.hasOwn(context.state.participants, event.participantId) &&
+      context.state.participants[event.participantId].kind !== "object") return;
 
   if (event.type === "spend-team-attack") {
     for (const id of event.participantIds) {
@@ -442,11 +456,12 @@ export function assertEncounterEventAuthorized({
   participantUserIds,
   state,
   event,
+  gmManeuverParticipantId,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
   const isReferee = isAdministrator && (tabletop === true || actorId === adminId);
   if (tabletop) {
-    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event });
+    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmManeuverParticipantId });
   }
   if (event.type === "set-position-lock") {
     if (!tabletop || !isAdministrator) throw new Error("Só o mestre pode travar posições na mesa.");

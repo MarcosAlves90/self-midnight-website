@@ -182,6 +182,7 @@ import {
   type EncounterActionPanel,
 } from "./encounter-spatial-position";
 
+import { EncounterCrossAccountTurnActions } from "./encounter-cross-account-turn-actions";
 import { canPlayEncounterParticipant } from "./encounter-ui";
 
 export interface EncounterLiveConsoleProps {
@@ -1936,6 +1937,17 @@ export function EncounterLiveConsole({
           actionsRequireReferee={!!(activeParticipantId && encounter.session &&
             getImposedActionConditions(encounter.session, activeParticipantId).length)}
           canRefereeDirectedTurns={isEncounterGm}
+          scopedGmActions={encounter.tabletop && isEncounterGm && actor?.characterId &&
+            !canPlayParticipant(activeParticipantId ?? undefined) ? (
+            <EncounterCrossAccountTurnActions
+              table={encounter}
+              currentUserId={currentUserId}
+              selectedParticipantId={selectedParticipantId}
+              isGm={isEncounterGm}
+              disabled={isApplying}
+              apply={onApplyEvent}
+            />
+          ) : undefined}
           surpriseMovementBlocked={Boolean(
             encounter.state.surpriseRound && activeParticipantId &&
             !canUseOpeningMovement(encounter.state, encounter.session, activeParticipantId)

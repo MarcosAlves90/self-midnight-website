@@ -1,3 +1,4 @@
+import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../../private-table-access";
 import { NextResponse } from "next/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -17,6 +18,7 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
+  | { action: "gm-active-sheet"; expectedVersion: number }
   | { action: "piece-catalog"; query: string; cursor?: string }
   | { action: "directory"; query: string; cursor?: string }
   | { action: "invite-directory"; query: string; cursor?: string }
@@ -34,6 +36,9 @@ function parseInput(value: unknown): Input {
     if (input.action === "invite-directory") return { action: "invite-directory", ...page };
     return { action: "piece-catalog", ...page };
   }
+  if (input.action === "gm-active-sheet" && keys === 2 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0)
+    return { action: "gm-active-sheet", expectedVersion: input.expectedVersion };
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
     const email = input.email.trim().toLowerCase();
     if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { action: "find", email };
@@ -130,6 +135,14 @@ export async function POST(request: Request, { params }: Context) {
       await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       const table = mapStoredEncounter(snapshot.id, snapshot.data()!);
       if (!table.tabletop || table.status !== "active") throw new TabletopError(409, "A mesa não está disponível.");
+      if (input.action === "gm-active-sheet") {
+        if (!canManageEncounter(table, actor.uid, actor.isAdministrator))
+          return { participantId: null };
+        const participantId = await resolveTabletopGmActiveSheet(
+          db, transaction, table, actor.uid, table.state.activeParticipantId, input.expectedVersion,
+        );
+        return { participantId };
+      }
       const currentActor = await assertEligibleTabletopAccount(db, transaction, actor.uid);
       if (!canManageEncounter(table, actor.uid, currentActor.administrator))
         throw new TabletopError(403, "Somente um mestre pode gerenciar participantes e consultar outras fichas.");
