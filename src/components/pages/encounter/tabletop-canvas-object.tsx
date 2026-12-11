@@ -50,6 +50,32 @@ export function canvasObjectActions(specific: CardAction[], { move, remove, busy
   ];
 }
 
+/** A cascading GM submenu cannot fit beside the root on a narrow viewport. */
+export function compactCanvasObjectActions(actions: CardAction[]): CardAction[] {
+  return actions.flatMap((group) => group.id === "gm-tools" && group.submenu?.length
+    ? group.submenu.map((item, index) => ({
+      ...item,
+      badge: item.badge ?? group.badge,
+      separatorBefore: item.separatorBefore || (index === 0 && group.separatorBefore),
+    }))
+    : [group]);
+}
+
+const COMPACT_CANVAS_MENU = "(max-width: 480px)";
+const CanvasCompactMenu = createContext(false);
+function subscribeToCompactCanvasMenu(listener: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const media = window.matchMedia(COMPACT_CANVAS_MENU);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+function isCompactCanvasMenu() {
+  return typeof window.matchMedia === "function" && window.matchMedia(COMPACT_CANVAS_MENU).matches;
+}
+function useResponsiveCanvasActions(actions: CardAction[]) {
+  const compact = useContext(CanvasCompactMenu);
+  return useMemo(() => compact ? compactCanvasObjectActions(actions) : actions, [actions, compact]);
+}
 export function createCanvasMenuOwner() {
   let active: string | undefined;
   const listeners = new Set<() => void>();
@@ -70,7 +96,10 @@ const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> |
 
 export function CanvasObjectMenuScope({ children, tableId }: { children: ReactNode; tableId: string }) {
   const owner = useMemo(() => ({ tableId, ...createCanvasMenuOwner() }), [tableId]);
-  return <CanvasMenuOwner.Provider value={owner}>{children}</CanvasMenuOwner.Provider>;
+  const compact = useSyncExternalStore(subscribeToCompactCanvasMenu, isCompactCanvasMenu, isClosed);
+  return <CanvasMenuOwner.Provider value={owner}>
+    <CanvasCompactMenu.Provider value={compact}>{children}</CanvasCompactMenu.Provider>
+  </CanvasMenuOwner.Provider>;
 }
 
 const noSubscription = () => () => {};
@@ -98,12 +127,14 @@ export function CanvasObjectMenu({ children, title, actions }: {
   children: ReactNode; title: string; actions: CardAction[];
 }) {
   const menu = useCanvasObjectMenu();
-  return <CardActionsMenu title={title} actions={actions} disabled={!actions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
+  const responsiveActions = useResponsiveCanvasActions(actions);
+  return <CardActionsMenu title={title} actions={responsiveActions} disabled={!responsiveActions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
 }
 
 export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
   const menu = useCanvasObjectMenu();
-  return <CardActionsButton {...props} {...menu} />;
+  const actions = useResponsiveCanvasActions(props.actions);
+  return <CardActionsButton {...props} actions={actions} {...menu} />;
 }
 
 export function CanvasObjectMenuButton({ title, actions }: { title: string; actions: CardAction[] }) {
@@ -112,7 +143,7 @@ export function CanvasObjectMenuButton({ title, actions }: { title: string; acti
 }
 
 export function CanvasObjectMenuContents({ title, actions }: { title: string; actions: CardAction[] }) {
-  return <ActionMenuItems title={title} actions={actions} kind="dropdown" />;
+  return <ActionMenuItems title={title} actions={useResponsiveCanvasActions(actions)} kind="dropdown" />;
 }
 
 const moves = [
