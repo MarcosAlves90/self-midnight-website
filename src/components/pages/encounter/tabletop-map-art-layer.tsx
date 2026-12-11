@@ -79,7 +79,7 @@ function MapArtImageAsset({ tableId, view, image, editing, selected, select, poi
   const display = source?.tableId === tableId && source.id === id ? source : undefined;
 
   return <>
-    {display && <EditableMapArt tableId={tableId} view={view} frame={imageFrame(image)} editing={editing} selected={selected}
+    {display && <EditableMapArt tableId={tableId} view={view} frame={imageFrame(image)} positionLocked={image.positionLocked} editing={editing} selected={selected}
       select={select} pointerOwnership={pointerOwnership} target={{ kind: "image", id: image.id, revision: image.revision ?? 0 }}>
       {({ x, y, width, height }) => <div aria-hidden="true" data-map-art-image="true" className="pointer-events-none absolute bg-contain bg-no-repeat"
         style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
@@ -224,7 +224,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, editing = false, se
 
   return <>
     {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
-      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} frame={strokeFrame(stroke)}
+      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} positionLocked={stroke.positionLocked} frame={strokeFrame(stroke)}
       editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
       {({ x, y, width, height }, showMenu) => <svg aria-hidden="true" data-map-art-marks="true"
         className="pointer-events-none absolute z-10 overflow-visible" fill="none"

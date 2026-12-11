@@ -7,9 +7,9 @@ export type SceneAsset = SceneAssetDraft & { id: string };
 export const NOTE_COLORS = ["yellow", "pink", "blue", "green"] as const;
 export type NoteColor = typeof NOTE_COLORS[number];
 export type SceneMapPosition = { x: number; y: number };
-export type SceneMarker =
+export type SceneMarker = { positionLocked?: true } & (
   | { id: string; kind: "note"; position: SceneMapPosition; color: NoteColor; text: string }
-  | { id: string; kind: "mount"; position: SceneMapPosition; assetId: string };
+  | { id: string; kind: "mount"; position: SceneMapPosition; assetId: string });
 
 export type TabletopSceneAssets = {
   library: readonly SceneAsset[];
@@ -22,12 +22,13 @@ export type TabletopSceneAssetCommand = Versioned & (
   | { type: "place-scene-asset"; assetId: string; position: SceneMapPosition }
   | { type: "place-scene-note"; color: NoteColor; position: SceneMapPosition }
   | { type: "edit-scene-note"; markerId: string; text: string }
+  | { type: "set-scene-marker-position-lock"; markerId: string; locked: boolean }
   | { type: "move-scene-marker"; markerId: string; position: SceneMapPosition }
   | { type: "remove-scene-marker"; markerId: string }
 );
 
 export function isTabletopSceneAssetCommand(command: { type: string }): command is TabletopSceneAssetCommand {
-  return ["create-scene-asset", "place-scene-asset", "place-scene-note", "edit-scene-note", "move-scene-marker", "remove-scene-marker"]
+  return ["create-scene-asset", "place-scene-asset", "place-scene-note", "edit-scene-note", "move-scene-marker", "set-scene-marker-position-lock", "remove-scene-marker"]
     .includes(command.type);
 }
 
@@ -75,6 +76,10 @@ export function parseTabletopSceneAssetCommand(input: Record<string, unknown>): 
     case "edit-scene-note":
       if (only("markerId", "text") && isAssetId(input.markerId) && typeof input.text === "string" && input.text.length <= 400)
         return { type, markerId: input.markerId, text: input.text.trim(), expectedVersion };
+      return;
+    case "set-scene-marker-position-lock":
+      if (only("markerId", "locked") && isAssetId(input.markerId) && typeof input.locked === "boolean")
+        return { type, markerId: input.markerId, locked: input.locked, expectedVersion };
       return;
     case "move-scene-marker":
       if (only("markerId", "position") && isAssetId(input.markerId) && isSceneMarkerPosition(input.position))

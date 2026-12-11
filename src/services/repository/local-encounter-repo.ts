@@ -1,3 +1,4 @@
+import { assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { resolveTableAccess } from "@/modules/encounter-state/domain/table-access";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
@@ -951,6 +952,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): void {
     const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterAnchorsUnchanged(current.state, updated.state);
     const completedHeldHit = consumedInterposeWindowId !== undefined &&
       consumedInterposeWindowId === current.state.interposeWindow?.id &&
       updated.state.interposeWindow === undefined;
@@ -4334,6 +4336,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     if ((event.type === "set-position" || event.type === "set-vehicle-position") &&
         event.expectedVersion !== undefined && event.expectedVersion !== current.version)
       throw new Error("A mesa mudou. Selecione a peça novamente.");
+    if (event.type === "set-position-lock" && event.expectedVersion !== current.version)
+      throw new Error("A mesa mudou. Reabra o menu da peça.");
     if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
       throw new Error("O encontro mudou antes da classificação.");
 

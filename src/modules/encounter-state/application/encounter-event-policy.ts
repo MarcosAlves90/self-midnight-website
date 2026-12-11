@@ -448,6 +448,10 @@ export function assertEncounterEventAuthorized({
   if (tabletop) {
     assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event });
   }
+  if (event.type === "set-position-lock") {
+    if (!tabletop || !isAdministrator) throw new Error("Só o mestre pode travar posições na mesa.");
+    return;
+  }
   if (event.type === "approve-second-chance-focus") {
     if (!isReferee) throw new Error("Somente o mestre pode aprovar Segunda Chance.");
     return;

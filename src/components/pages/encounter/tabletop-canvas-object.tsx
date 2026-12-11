@@ -1,10 +1,17 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move, Shield, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, LockKeyhole, LockKeyholeOpen, Move, Shield, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
+
+export function CanvasPositionLockCue({ className = "" }: { className?: string }) {
+  return <span role="img" aria-label="Posição travada" title="Posição travada"
+    className={"pointer-events-none inline-grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground " + className}>
+    <LockKeyhole className="size-3" aria-hidden="true" />
+  </span>;
+}
 
 export type CanvasObjectPosition = { x: number; y: number };
 export type CanvasMoveAdapter = {
@@ -18,14 +25,17 @@ export type CanvasObjectActions = {
   move?: () => void;
   remove?: () => void;
   busy?: boolean;
+  positionLock?: { locked: boolean; toggle: () => void };
 };
 
 /** Use the token menu's presentation for all canvas management actions. */
-export function canvasObjectActions(specific: CardAction[], { move, remove, busy }: CanvasObjectActions = {}): CardAction[] {
-  if (!move && !remove) return specific;
+export function canvasObjectActions(specific: CardAction[], { move, remove, busy, positionLock }: CanvasObjectActions = {}): CardAction[] {
+  if (!move && !remove && !positionLock) return specific;
   const master = specific.find(({ id }) => id === "gm-tools");
   const management = [
     ...(move ? [{ id: "move-piece", label: "Mover", badge: "Só GM", icon: Move, disabled: busy, onSelect: move }] : []),
+    ...(positionLock ? [{ id: "toggle-position-lock", label: positionLock.locked ? "Destravar posição" : "Travar posição",
+      badge: "Só GM", icon: positionLock.locked ? LockKeyholeOpen : LockKeyhole, disabled: busy, onSelect: positionLock.toggle }] : []),
     ...(remove ? [{ id: "remove-piece", label: "Remover da mesa", badge: "Só GM", icon: Trash2,
       destructive: true, separatorBefore: true, disabled: busy, onSelect: remove }] : []),
   ];

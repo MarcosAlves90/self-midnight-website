@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
-import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasObjectMoveDialog, type CanvasMoveAdapter, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasObjectMoveDialog, CanvasPositionLockCue, type CanvasMoveAdapter, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -138,13 +138,14 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, save, move, remove, onRemoved, select, selected, onPointerDown }: {
+export function SceneMarkerControl({ marker, mountLabel, version, save, move, remove, setPositionLock, onRemoved, select, selected, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
   save?: (text: string, version: number) => Promise<void>;
   move?: (position: CanvasObjectPosition, version: number) => Promise<void>;
   remove?: (version: number) => Promise<void>;
+  setPositionLock?: (locked: boolean, version: number) => Promise<void>;
   onRemoved?: () => void;
   select?: () => void;
   selected?: boolean;
@@ -185,7 +186,8 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     icon: Icon, onSelect: openDetails,
   }], {
     busy,
-    move: move ? () => setMoveRequest({ position: marker.position, step: 5, version, commit: move }) : undefined,
+    positionLock: setPositionLock ? { locked: marker.positionLocked === true, toggle: () => void run(() => setPositionLock(!marker.positionLocked, version)) } : undefined,
+    move: move && !marker.positionLocked ? () => setMoveRequest({ position: marker.position, step: 5, version, commit: move }) : undefined,
     remove: remove ? () => {
       setValue(note?.text ?? "");
       setLoadedText(note?.text ?? "");
@@ -204,18 +206,20 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     <CanvasObjectMenu title={label} actions={actions}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
     <DialogTrigger asChild>
-      <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label}
+      <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label + (marker.positionLocked ? ", posição travada" : "")}
         aria-pressed={select ? Boolean(selected) : undefined}
-        onPointerDown={onPointerDown}
+        onPointerDown={marker.positionLocked ? undefined : onPointerDown}
         onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
-        className={"h-auto justify-start px-2 text-xs shadow-md" + (onPointerDown ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
+        className={"h-auto justify-start px-2 text-xs shadow-md" + (onPointerDown && !marker.positionLocked ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
         style={{ maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX, ...color?.style }}>
         <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
+        {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
-    {(select || move || save || remove) && <CanvasObjectMenuButton title={label} actions={actions} />}
+    {(select || move || save || remove || setPositionLock) && <CanvasObjectMenuButton title={label} actions={actions} />}
     </div>
     </CanvasObjectMenu>
+    {!open && error && <p role="alert" className="rounded-md bg-background px-2 py-1 text-xs text-destructive">{error}</p>}
     <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto"
       onKeyDown={(event) => event.stopPropagation()}>
       <DialogHeader>

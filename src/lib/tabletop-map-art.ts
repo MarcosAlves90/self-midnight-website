@@ -8,10 +8,10 @@ export const minMapPointerInterval = 600;
 export type MapArtPoint = { x: number; y: number };
 export type MapArtFrame = MapArtPoint & { width: number; height: number };
 export type MapArtPlacement = MapArtPoint & { width: number };
-export type MapArtStroke = { id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number };
+export type MapArtStroke = { id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
 export type MapArtTarget = { kind: "stroke" | "image"; id: string; revision: number };
 export type MapArtPointer = MapArtPoint & { expiresAt: number };
-export type MapArtImage = { id: string; width: number; height: number; placement?: MapArtPlacement; revision?: number };
+export type MapArtImage = { id: string; width: number; height: number; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
 export type MapArtImageManifest = { images: MapArtImage[] };
 export function artImages(data?: MapArtImage | MapArtImageManifest): MapArtImage[] {
   if (!data) return [];
@@ -35,6 +35,24 @@ export function strokeFrame(stroke: MapArtStroke): MapArtFrame {
   if (!stroke.placement) return raw;
   return { ...stroke.placement, height: stroke.placement.width * raw.height / raw.width };
 }
+// Compare only the canonical anchor: width changes at the same anchor are not movement.
+export function canPlaceMapArt(
+  object: MapArtStroke | MapArtImage,
+  placement: MapArtPoint,
+): boolean {
+  if (object.positionLocked !== true) return true;
+  const anchor = "points" in object ? strokeFrame(object) : imageFrame(object);
+  return anchor.x === placement.x && anchor.y === placement.y;
+}
+
+export function setMapArtPositionLock<T extends MapArtStroke | MapArtImage>(object: T, locked: boolean): T {
+  if ((object.positionLocked === true) === locked) return object;
+  const next = { ...object, revision: (object.revision ?? 0) + 1 };
+  if (locked) next.positionLocked = true;
+  else delete next.positionLocked;
+  return next;
+}
+
 export function placeStroke(stroke: MapArtStroke, placement: MapArtPlacement): MapArtStroke | null {
   const old = rawStrokeFrame(stroke);
   const ratio = placement.width / old.width;
@@ -50,6 +68,7 @@ export type MapArtCommand =
   | { type: "stroke"; stroke: MapArtStroke }
   | { type: "place-object"; target: MapArtTarget; placement: MapArtPlacement }
   | { type: "delete-object"; target: MapArtTarget }
+  | { type: "set-object-position-lock"; target: MapArtTarget; locked: boolean }
   | { type: "clear-drawing" }
   | { type: "remove-image" };
 
@@ -83,6 +102,10 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
     const points = stroke.points.map(parseMapArtPoint);
     return points.every((point): point is MapArtPoint => point !== null)
       ? { type: "stroke", stroke: { id: stroke.id, points } } : null;
+  }
+  if (command.type === "set-object-position-lock") {
+    const target = parseTarget(command.target);
+    return target && typeof command.locked === "boolean" ? { type: command.type, target, locked: command.locked } : null;
   }
   if (command.type === "delete-object" || command.type === "place-object") {
     const target = parseTarget(command.target);

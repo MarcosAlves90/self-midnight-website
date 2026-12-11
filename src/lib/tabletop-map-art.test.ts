@@ -23,3 +23,12 @@ describe("table art contract", () => {
     }
   });
 });
+
+it("requires an explicit boolean and a versioned art target for position locks", () => {
+  const target = { kind: "image", id: "map", revision: 0 };
+  const command = { type: "set-object-position-lock", target, locked: false };
+  expect(parseMapArtCommand(command)).toEqual(command);
+  expect(parseMapArtCommand({ ...command, locked: "false" })).toBeNull();
+  expect(parseMapArtCommand({ ...command, target: { ...target, revision: -1 } })).toBeNull();
+  expect(parseMapArtCommand({ ...command, target: { ...target, kind: "token" } })).toBeNull();
+});

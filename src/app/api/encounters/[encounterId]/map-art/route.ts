@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
-import { artImages, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, minMapPointerInterval, parseMapArtCommand, placeStroke, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget } from "@/lib/tabletop-map-art";
+import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, minMapPointerInterval, parseMapArtCommand, placeStroke, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
 import { readPrivateTableAccess } from "../../private-table-access";
 
@@ -167,10 +167,19 @@ export async function POST(request: Request, { params }: Context) {
             return;
           }
           case "place-object":
+          case "set-object-position-lock":
           case "delete-object": {
             if (command.target.kind === "stroke") {
               const strokes = ((await transaction.get(drawing)).data()?.strokes ?? []) as MapArtStroke[];
               const current = currentObject(strokes, command.target);
+              if (command.type === "set-object-position-lock") {
+                const updated = setMapArtPositionLock(current, command.locked);
+                if (updated !== current) transaction.set(drawing, { strokes: strokes.map((stroke) => stroke === current ? updated : stroke) });
+                return;
+              }
+              if (command.type === "place-object" && !canPlaceMapArt(current, command.placement)) {
+                throw new EncounterRouteHttpError(409, "A posição deste elemento está travada.");
+              }
               const next = command.type === "place-object" ? placeStroke(current, command.placement) : null;
               if (command.type === "place-object" && !next) throw new EncounterRouteHttpError(400, "O desenho ficaria fora dos limites.");
               transaction.set(drawing, { strokes: strokes.flatMap((stroke) => stroke === current ? next ? [next] : [] : [stroke]) });
@@ -178,7 +187,15 @@ export async function POST(request: Request, { params }: Context) {
             }
             const images = artImages((await transaction.get(imageInfo)).data() as MapArtImage | MapArtImageManifest | undefined);
             const current = currentObject(images, command.target);
+            if (command.type === "set-object-position-lock") {
+              const updated = setMapArtPositionLock(current, command.locked);
+              if (updated !== current) transaction.set(imageInfo, { images: images.map((image) => image === current ? updated : image) });
+              return;
+            }
             if (command.type === "place-object") {
+              if (!canPlaceMapArt(current, command.placement)) {
+                throw new EncounterRouteHttpError(409, "A posição deste elemento está travada.");
+              }
               const next = { ...current, placement: command.placement, revision: (current.revision ?? 0) + 1 };
               const frame = imageFrame(next);
               if (frame.x + frame.width > 4096 || frame.y + frame.height > 4096 || frame.height > 4096) {

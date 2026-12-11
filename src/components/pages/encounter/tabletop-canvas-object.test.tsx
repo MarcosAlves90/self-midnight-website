@@ -130,3 +130,12 @@ it("accepts actual grid and piece surfaces but rejects in-viewport controls and 
     expect(isCanvasObjectDropSurface(viewport, viewport.querySelector("#" + name))).toBe(false);
   expect(isCanvasObjectDropSurface(viewport, document.createElement("div"))).toBe(false);
 });
+
+it("lists an explicitly supplied lock action in the GM menu without adding movement", () => {
+  const toggle = vi.fn();
+  const actions = canvasObjectActions([], { positionLock: { locked: true, toggle } });
+  expect(actions[0]).toMatchObject({ label: "Mestre", submenu: [{ label: "Destravar posição", badge: "Só GM" }] });
+  actions[0].submenu?.[0].onSelect?.();
+  expect(toggle).toHaveBeenCalledOnce();
+  expect(canvasObjectActions([], { positionLock: { locked: false, toggle } })[0].submenu?.[0].label).toBe("Travar posição");
+});

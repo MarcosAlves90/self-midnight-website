@@ -55,6 +55,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-initiative",
   "set-minion-category",
   "set-position",
+  "set-position-lock",
   "set-vehicle-position",
   "move-vehicle",
   "resolve-vehicle-collision",
@@ -1787,6 +1788,14 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "set-position-lock") {
+    const input = body.event;
+    assertExactFields(input, ["type", "participantId", "anchor", "locked", "expectedVersion"], "Trava de posição inválida.");
+    const expectedVersion = safeInteger(input.expectedVersion, "versão");
+    if (expectedVersion < 1 || typeof input.locked !== "boolean" ||
+        (input.anchor !== "token" && input.anchor !== "remote-vehicle")) throw new Error("Trava de posição inválida.");
+    return { type: eventType, participantId: requiredString(input.participantId, "peça"), anchor: input.anchor, locked: input.locked, expectedVersion };
+  }
   if (eventType === "set-position" || eventType === "set-vehicle-position") {
     const event = body.event;
     assertFieldsWithOptional(event, ["type", "participantId", "position"], ["expectedVersion"],

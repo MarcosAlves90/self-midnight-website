@@ -1,3 +1,4 @@
+import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
@@ -1729,6 +1730,8 @@ export async function POST(
       if ((event.type === "set-position" || event.type === "set-vehicle-position") &&
           event.expectedVersion !== undefined && event.expectedVersion !== current.version)
         throw new EncounterHttpError(409, "A mesa mudou. Selecione a peça novamente.");
+      if (event.type === "set-position-lock" && event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "A mesa mudou. Reabra o menu da peça.");
       if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
         throw new EncounterHttpError(409, "O encontro mudou antes da classificação.");
 
@@ -1778,6 +1781,7 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
+      assertEncounterAnchorsUnchanged(current.state, reducedState);
       const stateBeforeObjectExpiry =
         event.type === "advance-turn" && advanced === undefined
           ? pruneEncounterConcentration(reducedState, current.state)
@@ -1891,7 +1895,7 @@ export async function POST(
       ...(standUpCheck === undefined ? {} : { standUpCheck }),
     });
   } catch (cause) {
-    if (cause instanceof InterposePendingError) {
+    if (cause instanceof InterposePendingError || cause instanceof TabletopPositionLockError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });
     }
     if (cause instanceof EncounterHttpError) {

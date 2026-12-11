@@ -232,6 +232,8 @@ export interface EncounterParticipant {
   sizeRank?: CharacterSizeRank;
   /** Optional spatial projection retained for legacy encounters when absent. */
   position?: EncounterPosition;
+  positionLocked?: true;
+  vehiclePositionLocked?: true;
   /** Character backing this participant. Absent on legacy encounters. */
   characterId?: string;
   /** Stable Equipment asset selected for the character's deployed vehicle. */
@@ -621,6 +623,7 @@ export interface EncounterState {
 
 export type EncounterEvent =
   | { type: "add-participant"; participant: EncounterParticipant }
+  | { type: "set-position-lock"; participantId: string; anchor: "token" | "remote-vehicle"; locked: boolean; expectedVersion: number }
   | { type: "set-minion-category"; participantId: string; minion: boolean; expectedVersion: number }
   | { type: "remove-participant"; participantId: string }
   | { type: "seize-initiative"; participantId: string }
