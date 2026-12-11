@@ -14,7 +14,10 @@ vi.hoisted(() => {
 vi.mock("next/image", () => ({
   default: ({ src, className, onLoad, onError, ref }: ImgHTMLAttributes<HTMLImageElement> & {
     ref: Ref<HTMLImageElement>;
-  }) => <img src={src} className={className} onLoad={onLoad} onError={onError} ref={ref} alt="" />,
+  }) => (
+    // eslint-disable-next-line @next/next/no-img-element -- The mock exposes native image events and cache fields.
+    <img src={src} className={className} onLoad={onLoad} onError={onError} ref={ref} alt="" />
+  ),
 }));
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
