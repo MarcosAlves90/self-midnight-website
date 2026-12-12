@@ -123,6 +123,11 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     setSelection({ table, multi, keys: next });
   }
 
+  function clearChoices() {
+    setSelection((previous) => previous?.table === table && (previous.keys.length || previous.group)
+      ? { table, multi: previous.multi, keys: [] } : previous);
+  }
+
   function toggleMulti() {
     clearSingleSelection();
     setSelection({ table, multi: !multi, keys: multi ? [] : keys });
@@ -219,6 +224,6 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   }
 
   return { groups, keys, selected, locked, multi, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
-    inventory, artOffsets, canEdit: canEdit && loaded, preview: activeShift, select, toggleMulti, pointerCapture, clickCapture,
+    inventory, artOffsets, canEdit: canEdit && loaded, preview: activeShift, select, clearChoices, toggleMulti, pointerCapture, clickCapture,
     create, remove, start, track, finish, cancel, nudge };
 }
