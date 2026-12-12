@@ -38,6 +38,7 @@
     }
   ],
   "fieldOverrides": [
-    { "collectionGroup": "mapArt", "fieldPath": "dragPurgeAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "mapArt", "fieldPath": "dragPurgeAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "tabletopAudit", "fieldPath": "patch", "indexes": [] }
   ]
 }

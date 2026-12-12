@@ -1,3 +1,4 @@
+import { prepareTabletopAuditRemoval } from "../../tabletop-audit-journal";
 import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertTableAccess } from "../../private-table-access";
 import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
@@ -247,6 +248,8 @@ export async function POST(request: Request, { params }: Context) {
         });
       } else if (command.type === "remove-table") {
         updated = removeTabletop(current, command);
+        const removeAudit = await prepareTabletopAuditRemoval(transaction, ref);
+        removeAudit?.();
         transaction.update(ref, { status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "remove-piece") {
         const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);

@@ -1,3 +1,4 @@
+import { prepareTabletopMovementAudit } from "../../tabletop-audit-journal";
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { expireEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
@@ -348,6 +349,7 @@ export async function POST(
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
 
       const storedSession = current.session;
+      const storedState = current.state;
       // Some commands have a later session-aware authorization layer. The
       // early projection must not read sheets for an outsider, stale command,
       // or a command rejected by the ordinary policy.
@@ -2003,6 +2005,12 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      const recordMovement = event.type === "set-position" || event.type === "set-vehicle-position"
+        ? await prepareTabletopMovementAudit(transaction, reference,
+          { ...current, state: storedState, session: storedSession },
+          { ...nextDocument, session: persistedSession.session ?? sessionUpdate.session ?? storedSession },
+          { id: user.uid, role: canReferee ? "gm" : "player" }, event)
+        : undefined;
       await captureEncounterArchiveOutcome(
         db,
         transaction,
@@ -2011,6 +2019,7 @@ export async function POST(
         user.uid,
         event.type,
       );
+      recordMovement?.();
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,

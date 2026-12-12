@@ -169,6 +169,10 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      match /tabletopAudit/{recordId} {
+        allow read, write: if false;
+      }
+
       match /mapArt/{layerId} {
         function canReadMapArt() {
           let table = get(/databases/$(database)/documents/encounters/$(encounterId)).data;
