@@ -95,3 +95,5 @@ This is a reference characterization, not a browser before/after claim. The refe
 ## Limits
 
 The fixture uses the real console, spatial controls and reducer but an in-memory state adapter. It does not measure auth/routing, Firestore, multi-client propagation, production rendering, all mobile touch behaviors, or complex art/scene datasets. Actual two-account synchronization, server authorization, full-route open, and responsive visual equivalence require separate authenticated integration evidence before expanding the performance claim.
+
+For interaction coverage in the mixed tabletop scene, see the separate [regression harness](REGRESSIONS.md).

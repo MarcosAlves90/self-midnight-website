@@ -1,0 +1,92 @@
+# Mixed tabletop regression harness
+
+This opt-in harness mounts the real `EncounterLiveConsole` with fictional data.
+It is separate from the [performance benchmark](README.md): reference scenes,
+runner defaults and Moto G6 records are unchanged.
+
+## Browser scenarios (synthetic transport, not production authentication)
+
+From the repository root, start a loopback-only Vite server:
+
+```sh
+MESA_REGRESSION=1 MESA_BENCH_PORT=19649 \
+  node node_modules/vite/bin/vite.js --config tools/benchmarks/mesa-browser/vite.config.mjs
+```
+
+Create a disposable **Ego Browser** workspace with `p1`, not a saved review
+workspace. Set its numeric ID below. The runner uses a second page (`p2` if
+already created; otherwise omit the `peer` field to let it create one). Run
+twice and keep the JSON lines alongside the exact `git rev-parse HEAD`.
+
+```sh
+{
+  printf '%s\n' 'const regressionOptions = {"space":5,"peer":"p2","evidence":"/tmp/mesa-regression-images"};'
+  cat tools/benchmarks/mesa-browser/regression-ego.mjs
+} | ego-browser nodejs
+```
+
+The default matrix uses desktop mouse and keyboard (1440×900), touch emulation
+(390×844 and 844×390), and two local browsing contexts relaying messages via
+BroadcastChannel. It checks real hit targets, keyboard focus, bounds, stage
+visibility, and local pan versus persisted movement. It holds the drag-preview
+response, canonical command and watcher deliveries separately; watcher queues
+can be delivered newest first. A native rapid mouse drop can commit or fail
+while the trace logs distinct painted positions. These are UI and transport
+observations, not evidence from a physical touchscreen or from production.
+
+An expected failure can be demonstrated by setting `"invert":true` (demands two
+writes and must exit nonzero with “one canonical write for a successful drop”).
+Set `"strictClear":true` to turn the #531 outside-click behavior into a strict
+assertion. By default, the runner reports how many selected pieces survive an
+outside click without baking the known behavior in as a requirement. The
+existing ownership/lock badge interaction on tiny tokens remains out of scope.
+
+Add new cases to `regression-ego.mjs`; use the gate/pending helpers and real DOM
+observations rather than sleeps. Fixture art/group records are read-only until a
+case explicitly needs a bounded mutation adapter. Do not use this fixture as a
+permission, performance, or browser support claim.
+
+## Real local Auth + Firestore (separate Node SDKs)
+
+Use Java 21 and Firebase Tools from the repository. Start fresh disposable
+emulators with the repository rules; the suite refuses other hosts/projects.
+The example runs the emulators from a temp directory so logs cannot change
+tracked files.
+
+```sh
+repo="$(pwd -P)"
+scratch="$(mktemp -d)"
+node -e '
+  const fs = require("node:fs");
+  fs.writeFileSync(process.argv[1], JSON.stringify({
+    firestore: { rules: process.argv[2] },
+    emulators: {
+      auth: { host: "127.0.0.1", port: 19949 },
+      firestore: { host: "127.0.0.1", port: 18949 },
+      ui: { enabled: false }
+    }
+  }));
+' "$scratch/firebase.json" "$repo/firebase/firestore.rules"
+(
+  cd "$scratch"
+  node "$repo/node_modules/firebase-tools/lib/bin/firebase.js" emulators:start \
+    --only auth,firestore --project demo-midnight-browser-549 --config "$scratch/firebase.json"
+)
+```
+
+In a second terminal at the repo root (Node 20):
+
+```sh
+MIDNIGHT_BROWSER_EMULATOR=1 FIREBASE_PROJECT_ID=demo-midnight-browser-549 \
+  FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19949 \
+  FIRESTORE_EMULATOR_HOST=127.0.0.1:18949 \
+  npx vitest run src/app/api/encounters/tabletop-browser-emulator.test.ts
+```
+
+The GM and player independently sign in to local Auth and subscribe as real
+Firestore SDK clients. The test invokes production routes with local ID tokens,
+checks an outsider and denied member mutation, reads the final board from a
+fresh SDK instance, and replays a genuine captured older projection after the
+confirmed one. Ordering is induced at the consumer, not blamed on Firestore.
+No DOM, mock ID-token verifier, production credentials or shared tabletop data
+are involved in this path. Stop the emulators after the run.
