@@ -8,13 +8,15 @@ import type { Power } from "@/modules/powers";
 import { GET, POST } from "./route";
 
 const mock = vi.hoisted(() => ({ db: vi.fn(), verify: vi.fn(), map: vi.fn(), dice: vi.fn(), write: vi.fn() }));
-vi.mock("@/lib/firebaseAdmin", () => ({ getAdminDb: mock.db, verifyIdToken: mock.verify }));
+vi.mock("@/lib/firebaseAdmin", () => ({ getAdminDb: mock.db, verifyIdToken: mock.verify,
+  getAdminAuth: () => ({ getUser: async (uid: string) => ({ uid, customClaims: { admin: uid === "master" } }) }) }));
 vi.mock("@/lib/mappers/character-mapper", () => ({ mapFirestoreToCharacter: mock.map }));
 vi.mock("node:crypto", async (original) => ({ ...await original<typeof import("node:crypto")>(), randomInt: mock.dice }));
 vi.mock("@/lib/encounter-archive/storage", () => ({ captureEncounterArchiveOutcome: vi.fn() }));
 const context = { params: Promise.resolve({ encounterId: "disarm-encounter" }) };
 const fixture = disarmFixture();
 let stored: Record<string, unknown>;
+let rows: Map<string, Record<string, unknown>>;
 const path = "https://midnight.invalid/api/encounters/disarm-encounter/linked-offense";
 const input = { expectedVersion: 1, powerId: "linked", targetId: "holder" };
 const send = (body = input, user = "actor") => POST(new Request(path, {
@@ -31,7 +33,7 @@ beforeEach(() => {
     modifiers: [{ id: "m", modifierId: "ligado", modifier: COMMON_EXTRAS.find(({ id }) => id === "ligado")! }],
     effects: EFFECTS.filter(({ id }) => id === "dano" || id === "aflicao"),
   };
-  const rows = new Map<string, Record<string, unknown>>([
+  rows = new Map<string, Record<string, unknown>>([
     ["users/actor/characters/char-actor", { ...fixture.actor, powers: [linked] }],
     ["users/holder/characters/char-holder", { ...fixture.holder }],
   ]);
@@ -42,7 +44,7 @@ beforeEach(() => {
       return { id: key.split("/").at(-1), exists: data !== undefined, data: () => data };
     },
   });
-  mock.verify.mockImplementation(async (uid: string) => ({ uid }));
+  mock.verify.mockImplementation(async (uid: string) => ({ uid, admin: uid === "master" }));
   mock.map.mockImplementation((_id: string, data: object) => data);
   mock.dice.mockReturnValue(13);
   mock.write.mockImplementation((_ref: object, patch: object) => { stored = { ...stored, ...patch }; });
@@ -50,11 +52,47 @@ beforeEach(() => {
     collection: (collection: string) => ({ doc: (id: string) => ref(collection + "/" + id) }),
     runTransaction: (operation: (tx: object) => unknown) => operation({
       get: (reference: ReturnType<typeof ref>) => reference.get(), update: mock.write,
+      getAll: (...references: ReturnType<typeof ref>[]) => Promise.all(references.map((reference) => reference.get())),
     }),
   });
 });
 
 describe("offensive Linked HTTP command", () => {
+  it("uses the eligible active sheet for a GM without granting sheet ownership", async () => {
+    stored = { ...stored, tabletop: true };
+    const options = (uid: string, version: string) => GET(new Request(path, {
+      headers: { Authorization: "Bearer " + uid, "x-midnight-gm-turn-version": version },
+    }), context);
+    const attack = (targetId = "holder") => POST(new Request(path, {
+      method: "POST",
+      headers: { Authorization: "Bearer master", "x-midnight-gm-turn-version": "1" },
+      body: JSON.stringify({ ...input, targetId }),
+    }), context);
+    expect((await option("master")).status).toBe(403);
+    expect((await options("holder", "1")).status).toBe(403);
+    expect((await options("master", "2")).status).toBe(409);
+    const eligible = await options("master", "1");
+    expect(eligible.status).toBe(200);
+    expect(await eligible.json()).toMatchObject({ options: [{ id: "linked" }], targets: [{ id: "holder" }] });
+    const actorDoc = rows.get("users/actor/characters/char-actor")!;
+    const holderDoc = rows.get("users/holder/characters/char-holder")!;
+    rows.set("users/holder/characters/char-holder", { ...holderDoc, adminHidden: true });
+    const noTargets = await options("master", "1");
+    expect(await noTargets.json()).toMatchObject({ targets: [] });
+    expect((await attack()).status).toBe(403);
+    rows.set("users/holder/characters/char-holder", holderDoc);
+    rows.set("users/actor/characters/char-actor", { ...actorDoc, adminHidden: true });
+    expect((await options("master", "1")).status).toBe(403);
+    expect((await attack()).status).toBe(403);
+    expect(mock.dice).not.toHaveBeenCalled();
+    expect(mock.write).not.toHaveBeenCalled();
+    rows.set("users/actor/characters/char-actor", actorDoc);
+    const result = await attack();
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ encounter: { version: 2 }, summary: { outcome: "hit" } });
+    expect(mock.write).toHaveBeenCalledTimes(1);
+    expect((await attack()).status).toBe(409);
+  });
   it("uses only the authenticated active actor, legitimate sheet and exact version", async () => {
     expect((await option("holder")).status).toBe(403);
     expect((await send(input, "holder")).status).toBe(403);

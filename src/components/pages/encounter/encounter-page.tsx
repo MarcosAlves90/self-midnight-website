@@ -1061,6 +1061,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
+        onScopedEncounterUpdate={(updated) => setEncounters((current) => acceptTabletopCommit(current, updated))}
         onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
         } : undefined}

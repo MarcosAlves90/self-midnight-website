@@ -5,6 +5,7 @@ import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-account-client";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterCureOptions, EncounterDamageAttackOptions, EncounterDocument, ExecuteEncounterCureInput, ExecuteEncounterDamageInput } from "@/services/repository/encounter-repo";
 import type { EncounterCureSummary, EncounterDamageSummary } from "@/modules/encounter-session-state";
+import { EncounterLinkedOffense } from "./encounter-linked-offense";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterDefendAction } from "./encounter-defend-action";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
@@ -38,7 +39,7 @@ function SheetActionDetails({ title, children }: { title: string; children: () =
 /** Options are scoped to the selected active sheet and table version. */
 export function EncounterCrossAccountTurnActions({
   table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
-  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify, dynamicArrayHandlers,
+  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify, dynamicArrayHandlers, onEncounterUpdate,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -48,6 +49,7 @@ export function EncounterCrossAccountTurnActions({
   apply: (action: EncounterEventCommand) => Promise<void>;
   loadPersonalPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
+  onEncounterUpdate?: (updated: EncounterDocument) => void;
   loadDamage?: (gmTurnVersion: number) => Promise<EncounterDamageAttackOptions>;
   executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
   loadCure?: (gmTurnVersion: number) => Promise<EncounterCureOptions>;
@@ -148,6 +150,8 @@ export function EncounterCrossAccountTurnActions({
           scopedParticipantId={eligibleId} isExecuting={disabled}
           onLoadOptions={() => loadWeaken(version)} onExecute={(input) => executeWeaken(input, version)} />}
       </SheetActionDetails>}
+      {onEncounterUpdate && <EncounterLinkedOffense key={`${scope}:linked`} encounterId={id}
+        version={version} scopedGmTurn onUpdate={onEncounterUpdate} />}
       {loadNullify && executeNullify && <SheetActionDetails key={`${scope}:nullify`} title="Nulificar com a ficha">
         {() => <EncounterNullifyAction encounter={table} currentUserId={currentUserId}
           scopedParticipantId={eligibleId} isExecuting={disabled}

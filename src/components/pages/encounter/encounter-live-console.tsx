@@ -198,6 +198,7 @@ export interface EncounterLiveConsoleProps {
   tabletopPieces?: import("./table-piece-tray").TablePieceSource;
   tabletopInventory?: React.ReactNode;
   onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
+  onScopedEncounterUpdate?: (updated: EncounterDocument) => void;
   onChangeTabletopCombatMembership?: (command: TabletopCombatMembershipCommand) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
@@ -771,6 +772,7 @@ export function EncounterLiveConsole({
   tabletopInventory,
   onEndTabletopCombat,
   onChangeTabletopCombatMembership,
+  onScopedEncounterUpdate,
   movementAndProtection,
   heroPointHistory,
   luckPanel,
@@ -1958,6 +1960,7 @@ export function EncounterLiveConsole({
               isGm={isEncounterGm}
               disabled={isApplying}
               apply={onApplyEvent}
+              onEncounterUpdate={onScopedEncounterUpdate}
               loadPersonalPowers={onLoadPersonalPowerOptions}
               dynamicArrayHandlers={dynamicArrayHandlers}
               loadDamage={onLoadDamageAttackOptions}
