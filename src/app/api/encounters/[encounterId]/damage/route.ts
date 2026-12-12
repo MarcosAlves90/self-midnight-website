@@ -1,5 +1,5 @@
 import type { Transaction } from "firebase-admin/firestore";
-import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
+import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { adjudicateCounteringInterrupt } from "@/modules/encounter-countering/countering-interrupt-ledger";
 import { readCounteringDeclarationAuthority, readCounteringInterruptAuthority } from "../../hosted-countering-authority";
 import { assertTableAccess } from "../../private-table-access";
@@ -1282,6 +1282,18 @@ export async function POST(
       const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
       const scoped = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
       const declaredOwnerId = scoped?.ownerId ?? user.uid;
+      const loadScopedTarget = async (gmId: string, participantId: string) => {
+        const target = Object.hasOwn(current.state.participants, participantId)
+          ? current.state.participants[participantId] : undefined;
+        return target?.characterId
+          ? await readOptionalGmTabletopSheet(db, transaction, gmId, getEncounterParticipantUserId(target), target.characterId)
+          : null;
+      };
+      const requireScopedTarget = async (gmId: string, participantId: string) => {
+        const sheet = await loadScopedTarget(gmId, participantId);
+        if (!sheet) throw damageFailure(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        return sheet;
+      };
       let announcementAuthority: Awaited<ReturnType<typeof readCounteringDeclarationAuthority>> | undefined;
       const retiredInterruptAuthorities: FirebaseFirestore.DocumentReference[] = [];
       const ricochet = "ricochet" in input ? input.ricochet : undefined;
@@ -1313,8 +1325,13 @@ export async function POST(
           id: declaredId, incoming: { participantId: declaration.incoming.participantId, powerId: input.powerId, effectId: input.effectId },
           subjectId: input.targetId,
         }, declaredOwnerId);
-        if (replay) return { encounter: current, summary: replay };
+        if (replay) {
+          if (scoped) await requireScopedTarget(user.uid, input.targetId);
+          return { encounter: current, summary: replay };
+        }
       }
+      const delegatedGmId = scoped ? user.uid
+        : announcementAuthority?.kind === "delegated" ? announcementAuthority.requestedBy : undefined;
       const ownerId = scoped?.ownerId ?? user.uid;
       const actorId = scoped?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
       if (!scoped) assertActionContext(current, user.uid, user.isAdministrator);
@@ -1385,7 +1402,9 @@ export async function POST(
             transaction.get(actorCharacterReference),
             ...(holderCharacterReference === undefined
               ? []
-              : [transaction.get(holderCharacterReference)]),
+              : [delegatedGmId && holderId
+                ? requireScopedTarget(delegatedGmId, holderId)
+                : transaction.get(holderCharacterReference)]),
           ]);
         if (
           !actorCharacterSnapshot.exists ||
@@ -1489,6 +1508,8 @@ export async function POST(
             "O alvo do veículo não possui estado de sessão",
           );
         }
+
+        if (delegatedGmId) await requireScopedTarget(delegatedGmId, targetId);
 
         const actorCharacterReference = db
           .collection("users")
@@ -1627,8 +1648,10 @@ export async function POST(
       const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
         await Promise.all([
           transaction.get(actorCharacterReference),
-          ...targetCharacterReferences.map((reference) =>
-            transaction.get(reference),
+          ...targetCharacterReferences.map((reference, index) =>
+            delegatedGmId
+              ? requireScopedTarget(delegatedGmId, targetCharacterIds[index]!)
+              : transaction.get(reference),
           ),
         ]);
       if (
@@ -1876,6 +1899,10 @@ export async function POST(
           );
         } else {
           const eligibleIds = await resolveConfiguredInterposerIds(current.state, input.targetId, async (id) => {
+            if (delegatedGmId) {
+              const sheet = await loadScopedTarget(delegatedGmId, id);
+              return sheet ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}) : undefined;
+            }
             const member = current.state.participants[id];
             const owner = getEncounterParticipantUserId(member);
             const snapshot = await transaction.get(

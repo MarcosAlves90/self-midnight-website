@@ -1,6 +1,6 @@
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { isTabletopAccountDocumentId } from "@/lib/tabletop-account-access";
-import { readGmTabletopParticipantSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
+import { readGmTabletopParticipantSheet, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
@@ -96,27 +96,43 @@ export async function POST(
       const pending = current.state.interposeWindow;
       const closing = command.command !== "configure" && pending?.id === command.windowId && pending.round === current.state.round;
       const delegated = closing && current.tabletop ? (await transaction.get(authority)).data() : undefined;
-      if (pending && delegated?.windowId === pending.id) {
-        const originGm = delegated.gmId;
-        const frozenAttackActorId = delegated.attackActorId ?? delegated.participantId;
+      const closeRevokedWindow = () => {
+        // The roll was already made. Close without resolving damage or refunding the spent action.
+        const state = { ...current.state };
+        delete state.interposeWindow;
+        const patch = { state, version: current.version + 1, updatedAt: new Date() };
+        transaction.update(ref, patch);
+        transaction.delete(authority);
+        return serializeEncounter({ ...current, ...patch });
+      };
+      const activeDelegation = pending && delegated?.windowId === pending.id ? delegated : undefined;
+      const originalGm: unknown = activeDelegation?.gmId;
+      const readResolutionSheet = (gmId: string, participantId: string) => {
+        const member = Object.hasOwn(current.state.participants, participantId)
+          ? current.state.participants[participantId] : undefined;
+        return member?.characterId
+          ? readOptionalGmTabletopSheet(db, transaction, gmId, getEncounterParticipantUserId(member), member.characterId)
+          : Promise.resolve(null);
+      };
+      let originalTargetSheet: Awaited<ReturnType<typeof readResolutionSheet>> = null;
+      if (pending && activeDelegation) {
+        const originGm = originalGm;
+        const frozenAttackActorId = activeDelegation.attackActorId ?? activeDelegation.participantId;
         const source = isTabletopAccountDocumentId(originGm) && pending.hit.actorId === frozenAttackActorId &&
-          isTabletopAccountDocumentId(delegated.participantId) &&
+          isTabletopAccountDocumentId(activeDelegation.participantId) &&
           await allowsTableAccess(db, transaction, snapshot.data(), { uid: originGm, isAdministrator: true })
-          ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, delegated.participantId) : null;
-        const needsFrozenAttacker = frozenAttackActorId !== delegated.participantId;
+          ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, activeDelegation.participantId) : null;
+        const needsFrozenAttacker = frozenAttackActorId !== activeDelegation.participantId;
         const frozenAttacker = needsFrozenAttacker && source && isTabletopAccountDocumentId(originGm)
           ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, pending.hit.actorId) : null;
-        if (!source || source.ownerId !== delegated.ownerId || source.sheet.id !== delegated.characterId ||
-            (needsFrozenAttacker && (!frozenAttacker || frozenAttacker.ownerId !== delegated.attackActorOwnerId ||
-              frozenAttacker.sheet.id !== delegated.attackActorSheetId))) {
-          // The roll was already made. Close without resolving damage or refunding the spent action.
-          const state = { ...current.state };
-          delete state.interposeWindow;
-          const patch = { state, version: current.version + 1, updatedAt: new Date() };
-          transaction.update(ref, patch);
-          transaction.delete(authority);
-          return serializeEncounter({ ...current, ...patch });
+        if (!source || source.ownerId !== activeDelegation.ownerId || source.sheet.id !== activeDelegation.characterId ||
+            (needsFrozenAttacker && (!frozenAttacker || frozenAttacker.ownerId !== activeDelegation.attackActorOwnerId ||
+              frozenAttacker.sheet.id !== activeDelegation.attackActorSheetId))) {
+          return closeRevokedWindow();
         }
+        if (!isTabletopAccountDocumentId(originGm)) return closeRevokedWindow();
+        originalTargetSheet = await readResolutionSheet(originGm, pending.hit.targetId);
+        if (!originalTargetSheet) return closeRevokedWindow();
       }
       if (command.command === "configure") {
         assertEncounterMutationAllowed(current.state);
@@ -140,14 +156,17 @@ export async function POST(
           if (!target?.characterId)
             throw new Error("Alvo vinculado indisponível.");
           const owner = getEncounterParticipantUserId(target);
-          const sheet = await transaction.get(
+          const sheet = isTabletopAccountDocumentId(originalGm)
+            ? (command.command === "finish" ? originalTargetSheet : await readResolutionSheet(originalGm, targetId))
+            : await transaction.get(
             db
               .collection("users")
               .doc(owner)
               .collection("characters")
               .doc(target.characterId),
           );
-          if (!sheet.exists) throw new Error("Ficha vinculada indisponível.");
+          if (!sheet && activeDelegation) return closeRevokedWindow();
+          if (!sheet?.exists) throw new Error("Ficha vinculada indisponível.");
           const character = mapFirestoreToCharacter(
             sheet.id,
             sheet.data() ?? {},

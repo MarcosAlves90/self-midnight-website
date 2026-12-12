@@ -50,7 +50,10 @@ vi.mock("@/lib/account-erasure-write-guard", () => ({
   assertAccountNotUnderErasure: vi.fn(), assertAccountsNotUnderErasure: vi.fn(),
 }));
 vi.mock("@/lib/tabletop-gm-active-sheet", () => ({
-  readGmTabletopParticipantSheet: fixture.sheetScope, TABLETOP_GM_SHEET_UNAVAILABLE: "Ações indisponíveis.",
+  readGmTabletopParticipantSheet: fixture.sheetScope,
+  readOptionalGmTabletopSheet: async (_db: unknown, _tx: unknown, _gm: string, userId: string, id: string) =>
+    ({ exists: true, id, data: () => ({ userId }) }),
+  TABLETOP_GM_SHEET_UNAVAILABLE: "Ações indisponíveis.",
 }));
 vi.mock("../../encounter-document", () => ({
   mapStoredEncounter: (_id: string, row: unknown) => row, serializeEncounter: (row: unknown) => row,
