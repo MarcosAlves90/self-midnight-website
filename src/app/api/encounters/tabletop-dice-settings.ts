@@ -10,7 +10,8 @@ export async function readDiceTableAccess(
   db: Firestore, tx: Transaction, table: DocumentReference,
   actor: { uid: string; isAdministrator: boolean },
 ) {
-  const raw = (await tx.get(table)).data();
+  const snapshot = await tx.get(table);
+  const raw = snapshot.data();
   if (raw?.tabletop !== true || raw.status !== "active") throw diceUnavailable();
   const roster = Array.isArray(raw.participantUserIds)
     ? [...new Set<unknown>(raw.participantUserIds)].filter(isTabletopAccountDocumentId).slice(0, 64)
@@ -24,5 +25,5 @@ export async function readDiceTableAccess(
     if (error instanceof TabletopError) throw diceUnavailable();
     throw error;
   }
-  return { raw, roster, canManage: actor.isAdministrator };
+  return { raw, roster, canManage: actor.isAdministrator, readTime: snapshot.readTime };
 }
