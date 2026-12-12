@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { CollectionReference, DocumentReference, Transaction } from "firebase-admin/firestore";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -11,7 +12,6 @@ export const auditControlId = "control";
 const entryId = (sequence: number) => "entry-" + sequence;
 
 type Actor = { id: string; role: "gm" | "player" };
-type Movement = { type: "set-position" | "set-vehicle-position"; participantId: string };
 export type AuditHead = {
   sequence: number;
   lineage: number;
@@ -19,11 +19,13 @@ export type AuditHead = {
   fence: number;
   inactive: number[];
   redoStack: number[];
+  receipts: Array<{ key: string; sequence: number }>;
 };
 export type AuditEntry = {
   operation: "action" | "undo" | "redo";
   actionIds?: string[];
   undoId?: string;
+  roll?: { d20: number; outcome: "success" | "failure" };
   kind: string;
   tableId: string;
   actor: Actor;
@@ -56,7 +58,7 @@ export function tabletopAuditEnabled() {
 }
 
 export function parseAuditHead(data: FirebaseFirestore.DocumentData | undefined): AuditHead {
-  if (!data) return { sequence: 0, lineage: 0, tableVersion: 0, fence: 0, inactive: [], redoStack: [] };
+  if (!data) return { sequence: 0, lineage: 0, tableVersion: 0, fence: 0, inactive: [], redoStack: [], receipts: [] };
   if (!Number.isSafeInteger(data.sequence) || data.sequence < 1 ||
       !Number.isSafeInteger(data.lineage) || data.lineage < 0) throw new Error("Invalid tabletop audit head");
   // Old prerelease rows can be retained, but never reversed across an unknown version gap.
@@ -70,7 +72,12 @@ export function parseAuditHead(data: FirebaseFirestore.DocumentData | undefined)
   };
   if (!Number.isSafeInteger(tableVersion) || tableVersion < 0 ||
       !Number.isSafeInteger(fence) || fence < 0 || fence > data.sequence) throw new Error("Invalid tabletop audit fence");
-  return { sequence: data.sequence, lineage: data.lineage, tableVersion, fence,
+  const receipts = data.receipts ?? [];
+  if (!Array.isArray(receipts) || receipts.length > TABLETOP_AUDIT_RETENTION ||
+      receipts.some((item) => !item || typeof item.key !== "string" || !/^[a-f0-9]{64}$/.test(item.key) ||
+        !Number.isSafeInteger(item.sequence) || item.sequence < 1 || item.sequence > data.sequence))
+    throw new Error("Invalid tabletop audit receipts");
+  return { sequence: data.sequence, lineage: data.lineage, tableVersion, fence, receipts,
     inactive: parseList(data.inactive ?? []), redoStack: parseList(data.redoStack ?? []) };
 }
 
@@ -87,7 +94,8 @@ export function stageAuditAppend(
   return () => {
     tx.create(journal.doc(id), { ...entry, id, sequence, entrySequence: sequence, lineage: index.lineage });
     tx.set(journal.doc(auditControlId), { ...index, sequence, tableVersion: entry.committedTableVersion,
-      inactive: index.inactive.filter(keep), redoStack: index.redoStack.filter(keep) });
+      inactive: index.inactive.filter(keep), redoStack: index.redoStack.filter(keep),
+      receipts: index.receipts.filter((item) => item.sequence > sequence - TABLETOP_AUDIT_RETENTION) });
     if (sequence > TABLETOP_AUDIT_RETENTION) tx.delete(journal.doc(entryId(sequence - TABLETOP_AUDIT_RETENTION)));
     return id;
   };
@@ -104,60 +112,90 @@ export function isPositionChange({ path }: RecordedChange, participantId: string
     (positionKey ? path[3] === positionKey : (path[3] === "position" || path[3] === "vehiclePosition"));
 }
 
-async function prepareAppend(tx: Transaction, table: DocumentReference, entry: AuditEntry) {
-  const journal = table.collection(TABLETOP_AUDIT_COLLECTION);
-  const head = parseAuditHead((await tx.get(journal.doc(auditControlId))).data());
-  const gap = head.sequence > 0 && head.tableVersion !== entry.expectedTableVersion;
-  return stageAuditAppend(tx, journal, head, entry, {
-    fence: gap ? head.sequence : head.fence,
-    lineage: head.lineage + Number(gap || head.redoStack.length > 0),
-    inactive: gap ? [] : head.inactive,
-    redoStack: [],
-  });
-}
-
-async function prepareNoop(tx: Transaction, table: DocumentReference, expected: number, committed: number) {
-  const control = table.collection(TABLETOP_AUDIT_COLLECTION).doc(auditControlId);
-  const head = parseAuditHead((await tx.get(control)).data());
-  // A no-op may increment the encounter version; advance the exact known
-  // fence only, never bridge a gap from an unrecorded write.
-  if (head.sequence === 0 || head.tableVersion !== expected) return undefined;
-  return () => tx.update(control, { tableVersion: committed });
-}
-
-export async function prepareTabletopMovementAudit(
-  tx: Transaction, table: DocumentReference, before: EncounterDocument, after: EncounterDocument,
-  actor: Actor, command: Movement,
+export async function prepareTabletopCommitAudit(
+  tx: Transaction, table: DocumentReference, before: EncounterDocument, raw: FirebaseFirestore.DocumentData,
+  actor: Actor, command: { type: string; participantId?: string; subjectIds?: readonly string[] },
+  requestId?: string | null,
 ) {
   if (!tabletopAuditEnabled() || before.tabletop !== true || before.status !== "active") return undefined;
-  const old = { state: before.state, session: before.session };
-  const next = { state: after.state, session: after.session };
-  if (isDeepStrictEqual(old, next)) return prepareNoop(tx, table, before.version, after.version);
+  const journal = table.collection(TABLETOP_AUDIT_COLLECTION);
+  const control = journal.doc(auditControlId);
+  const head = parseAuditHead((await tx.get(control)).data());
+  const validRequestId = requestId && /^[A-Za-z0-9_-]{16,96}$/.test(requestId);
+  const requestKey = validRequestId
+    ? createHash("sha256").update(JSON.stringify([actor.id, requestId])).digest("hex") : undefined;
+  const duplicate = requestKey !== undefined && head.receipts.some(({ key }) => key === requestKey);
+  const committed: FirebaseFirestore.DocumentData = {};
+  let hasWrites = false;
+  let secondaryWrite = false;
+  const capture = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
+    Object.assign(committed, fields);
+    hasWrites = true;
+  };
+  const finish = (roll?: AuditEntry["roll"]) => {
+    if (!hasWrites && !secondaryWrite && !roll) return;
+    const version: unknown = committed.version ?? before.version;
+    if (!Number.isSafeInteger(version) || (version as number) < before.version) throw new Error("Invalid committed audit version");
+    const committedVersion = version as number;
 
-  let patch: string | undefined;
-  try {
-    const changes = describeChanges(auditProjection(old.state, old.session), auditProjection(next.state, next.session));
-    if (!changes.length) return prepareNoop(tx, table, before.version, after.version);
-    // Do not persist other personal, authority, or transient state as a side effect of a move.
-    // Until its side effects are explicitly modeled, record that command as a reversal barrier.
-    const positionKey = command.type === "set-position" ? "position" : "vehiclePosition";
-    if (positionKey === "position" && changes.every((change) => isPositionChange(change, command.participantId, positionKey))) {
-      const serialized = JSON.stringify(changes);
-      if (Buffer.byteLength(serialized) <= TABLETOP_AUDIT_PATCH_LIMIT) patch = serialized;
+    const old = { state: before.state, session: before.session };
+    const nextState = Object.hasOwn(committed, "state") ? committed.state : raw.state;
+    const nextSession = Object.hasOwn(committed, "session") ? committed.session : raw.session;
+    const otherChanges = secondaryWrite || Object.entries(committed).some(([key, value]) =>
+      !["version", "state", "session", "updatedAt"].includes(key) && !isDeepStrictEqual(raw[key], value));
+    let material = otherChanges || !isDeepStrictEqual(old, { state: nextState, session: nextSession });
+    let patch: string | undefined;
+    if (material && !otherChanges) {
+      try {
+        const changes = describeChanges(auditProjection(old.state, old.session), auditProjection(nextState, nextSession));
+        material = changes.length > 0;
+        if (command.type === "set-position" && command.participantId && changes.length &&
+            changes.every((change) => isPositionChange(change, command.participantId!, "position"))) {
+          const serialized = JSON.stringify(changes);
+          if (Buffer.byteLength(serialized) <= TABLETOP_AUDIT_PATCH_LIMIT) patch = serialized;
+        }
+      } catch {
+        // Keep an opaque barrier for store types whose replay is not defined.
+      }
     }
-  } catch {
-    // Unsupported projections are recorded as an opaque barrier, never as a lossy replay.
-  }
-
-  return prepareAppend(tx, table, {
-    operation: "action", kind: command.type, tableId: table.id, actor, subjectIds: [command.participantId],
-    round: before.state.round, activeParticipantId: before.state.activeParticipantId ?? null,
-    expectedTableVersion: before.version, committedTableVersion: after.version, occurredAt: after.updatedAt,
-    reversible: patch !== undefined, barrier: patch === undefined,
-    ...(patch === undefined ? {} : { patch }),
-  });
+    if (!material && !roll) {
+      // Version-only writes must not destroy redo or bridge a gap.
+      if (head.sequence > 0 && head.tableVersion === before.version && before.version !== committedVersion)
+        tx.update(control, { tableVersion: committedVersion });
+      return;
+    }
+    const subjects = new Set(command.subjectIds ?? []);
+    if (command.participantId) subjects.add(command.participantId);
+    // Effects on different placed characters need live visibility checks too.
+    // Only include identifiers, never material from sheets or session objects.
+    const compareSubjects = (old: unknown, next: unknown) => {
+      if (!old || !next || typeof old !== "object" || typeof next !== "object") return;
+      const left = old as Record<string, unknown>;
+      const right = next as Record<string, unknown>;
+      for (const id of new Set([...Object.keys(left), ...Object.keys(right)])) {
+        if (!isDeepStrictEqual(left[id], right[id])) subjects.add(id);
+      }
+    };
+    compareSubjects(before.state.participants, nextState?.participants);
+    compareSubjects(before.session?.participants, nextSession?.participants);
+    const gap = head.sequence > 0 && head.tableVersion !== before.version;
+    stageAuditAppend(tx, journal, head, {
+      operation: "action", kind: command.type, tableId: table.id, actor, subjectIds: [...subjects],
+      round: before.state.round, activeParticipantId: before.state.activeParticipantId ?? null,
+      expectedTableVersion: before.version, committedTableVersion: committedVersion,
+      occurredAt: committed.updatedAt instanceof Date ? committed.updatedAt : new Date(),
+      reversible: patch !== undefined, barrier: material && patch === undefined,
+      ...(roll ? { roll } : {}), ...(patch === undefined ? {} : { patch }),
+    }, {
+      fence: gap ? head.sequence : head.fence,
+      lineage: head.lineage + Number(gap || (material && head.redoStack.length > 0)),
+      inactive: gap ? [] : head.inactive,
+      redoStack: gap || material ? [] : head.redoStack,
+      receipts: requestKey ? [...head.receipts, { key: requestKey, sequence: head.sequence + 1 }] : head.receipts,
+    })();
+  };
+  return { capture, finish, markSecondaryWrite: () => { secondaryWrite = true; }, duplicate, invalidRequestId: requestId != null && !validRequestId };
 }
-
 export async function prepareTabletopAuditRemoval(tx: Transaction, table: DocumentReference) {
   const journal = table.collection(TABLETOP_AUDIT_COLLECTION);
   const control = journal.doc(auditControlId);

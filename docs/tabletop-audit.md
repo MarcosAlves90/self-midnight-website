@@ -21,7 +21,9 @@ Firestore clients cannot read or write the journal directly.
 ## Consistency
 
 The mutation and its audit entry commit in the same Firestore transaction.
-The audit head serializes appends. Reversal checks the current table version,
+The audit head serializes appends. The shared events route uses a per-actor,
+per-table request ID receipt to reject repeats within retention, including rolls
+that do not move the table version. Reversal checks the current table version,
 then adds a linked compensating entry rather than editing the original. A new
 action after undo clears the redo stack and increments the lineage number.
 A gap in recorded state versions blocks reversal across the gap. Standalone
@@ -41,9 +43,11 @@ not persisted as audit payloads.
   committed outcomes; only simple token positions are reversible so far.
 - [x] Canonical table deletion: atomic bounded cleanup.
 - [x] Pointer/drag previews: excluded from the journal.
-- [ ] Remaining combat and turn commands, including accepted rolls with
-  no immediate saved effect.
-- [ ] Table structure, collection membership, scene and canvas writes.
+- [x] Shared encounter-event commands: one record for a committed material
+  encounter update and an audited stand-up roll even without a state change.
+- [ ] Other authoritative roll routes and roll outcomes from specialized commands.
+- [x] Shared tabletop commands: structure, membership, scene and offers.
+- [ ] Separate canvas, artwork and layer writes.
 - [ ] Companion command families with secondary documents (offers,
   scene items, campaign/encounter resources and archive effects).
 - [ ] Long-session retention/pagination and write/latency measurement.

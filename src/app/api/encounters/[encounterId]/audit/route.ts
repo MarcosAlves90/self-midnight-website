@@ -142,7 +142,7 @@ export async function GET(request: Request, { params }: Context) {
           ? row.activeParticipantId : null;
         return { id: row.id, sequence: row.sequence, kind: row.kind, operation: row.operation, actor: row.actor,
           round: row.round, activeParticipantId, occurredAt: row.occurredAt.toDate().toISOString(),
-          subjectIds: row.subjectIds, reversible: row.reversible, lineage: row.lineage };
+          subjectIds: row.subjectIds, reversible: row.reversible, lineage: row.lineage, ...(row.roll ? { roll: row.roll } : {}) };
       }));
       return { version: table.current.version, entries: entries.filter((row) => row !== null),
         before: page.size > limit ? rows.at(-1)?.sequence ?? null : null };
@@ -226,7 +226,7 @@ export async function POST(request: Request, { params }: Context) {
         actor: { id: user.uid, role: "gm" }, subjectIds: subjects, round: current.state.round,
         activeParticipantId: current.state.activeParticipantId ?? null, expectedTableVersion: current.version,
         committedTableVersion: version, occurredAt: updatedAt, reversible: false, barrier: false,
-      }, { fence: head.fence, lineage: head.lineage, inactive: [...inactive],
+      }, { fence: head.fence, lineage: head.lineage, inactive: [...inactive], receipts: head.receipts,
         redoStack: undo ? [...head.redoStack, nextSequence] : head.redoStack.slice(0, -1) });
       tx.update(table.ref, { state, version, updatedAt });
       return { version, id: append() };

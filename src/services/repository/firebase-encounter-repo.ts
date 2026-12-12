@@ -329,9 +329,10 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
+    const commandId = globalThis.crypto?.randomUUID?.();
     const { encounter } = await this.request<{ encounter: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/tabletop`,
-      { method: "POST", body: JSON.stringify(command) },
+      { method: "POST", body: JSON.stringify(command), ...(commandId ? { headers: { "x-midnight-command-id": commandId } } : {}) },
     );
     return mapResponse(encounter);
   }
@@ -525,11 +526,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     encounterId: string,
     event: EncounterEventCommand,
   ): Promise<EncounterStandUpExecution> {
+    const commandId = globalThis.crypto?.randomUUID?.();
     const body = await this.request<{
       encounter: unknown;
       standUpCheck?: unknown;
     }>(`/api/encounters/${encodeURIComponent(encounterId)}/events`, {
       method: "POST",
+      ...(commandId ? { headers: { "x-midnight-command-id": commandId } } : {}),
       body: JSON.stringify({ event }),
     });
     const response: EncounterStandUpExecution = {

@@ -1,5 +1,6 @@
 import admin from "firebase-admin";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { applyEncounterEvent } from "@/modules/encounter-state";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { POST as event } from "./[encounterId]/events/route";
 import { GET as readAudit, POST as reverseAudit } from "./[encounterId]/audit/route";
@@ -19,8 +20,9 @@ let piece: string;
 let initialVersion: number;
 
 type Route = (request: Request, context: { params: Promise<{ encounterId: string }> }) => Promise<Response>;
-const send = (route: Route, uid: string, encounterId: string, body: object) => route(new Request("http://localhost/fixture", {
-  method: "POST", headers: { Authorization: "Bearer "+tokens[uid], "Content-Type": "application/json" },
+const send = (route: Route, uid: string, encounterId: string, body: object, commandId?: string) => route(new Request("http://localhost/fixture", {
+  method: "POST", headers: { Authorization: "Bearer "+tokens[uid], "Content-Type": "application/json",
+    ...(commandId ? { "x-midnight-command-id": commandId } : {}) },
   body: JSON.stringify(body),
 }), { params: Promise.resolve({ encounterId }) });
 
@@ -152,6 +154,72 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     expect(first.entries[0]).not.toHaveProperty("patch");
     expect((await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-3").get()).data())
       .toMatchObject({ operation: "redo", actionIds: ["entry-1"], undoId: "entry-2" });
+  }, 30_000);
+
+
+  it("attributes an ordinary player and preserves a real failed roll with no state write", async () => {
+    const db = getAdminDb();
+    const table = "audit-521-ordinary-player";
+    const ref = db.doc("encounters/" + table);
+    const initial = createEncounterDocument({ title: "Synthetic roll", tabletop: true, participants: [] }, table, "gm");
+    const placed = addTabletopCharacter({ ...initial, participantUserIds: ["player"] }, {
+      userId: "player", characterId: "fictional", label: "Fictional", initiative: 0,
+      standUpProfile: { agility: 2, acrobatics: { ranks: 6 } },
+    }, { x: 0, y: 0 });
+    const state = applyEncounterEvent(placed.state, { type: "start-encounter" }).state;
+    await ref.set({ ...placed, state });
+    const key = Object.keys(state.participants)[0]!;
+    const prone = await send(event, "player", table, {
+      event: { type: "drop-prone", participantId: key, expectedVersion: placed.version },
+    });
+    expect(prone.status, await prone.clone().text()).toBe(200);
+    const prior = (await ref.get()).data()!;
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const body = { event: { type: "stand-up", participantId: key, method: "acrobatics", expectedVersion: prior.version } };
+      const commandId = "synthetic-test-same-roll";
+      const [first, retry] = await Promise.all([
+        send(event, "player", table, body, commandId),
+        send(event, "player", table, body, commandId),
+      ]);
+      expect([first.status, retry.status].sort()).toEqual([200, 409]);
+      expect(await (first.ok ? first : retry).json()).toMatchObject({ standUpCheck: { d20: 1, outcome: "failure" } });
+      expect((await send(event, "player", table, body, commandId)).status).toBe(409);
+    } finally {
+      dice.mockRestore();
+    }
+    expect((await ref.get()).data()).toEqual(prior);
+    const history = ref.collection(TABLETOP_AUDIT_COLLECTION);
+    expect((await history.get()).size).toBe(3);
+    expect((await history.doc("entry-1").get()).data()).toMatchObject({
+      kind: "drop-prone", actor: { id: "player", role: "player" }, subjectIds: [key], barrier: true,
+    });
+    expect((await history.doc("entry-2").get()).data()).toMatchObject({
+      kind: "stand-up", actor: { id: "player", role: "player" }, subjectIds: [key], barrier: false,
+      expectedTableVersion: prior.version, committedTableVersion: prior.version, roll: { d20: 1, outcome: "failure" },
+    });
+  }, 30_000);
+
+
+  it("records material sheet offer changes, not repeated writes of an identical offer", async () => {
+    const db = getAdminDb();
+    const table = "audit-521-offers";
+    const ref = db.doc("encounters/" + table);
+    const initial = createEncounterDocument({ title: "Synthetic offers", tabletop: true, participants: [] }, table, "gm");
+    await ref.set({ ...initial, participantUserIds: ["player"] });
+    const offer = { type: "offer-sheet", characterId: "fictional" };
+    const withdraw = { type: "withdraw-sheet", characterId: "fictional" };
+    for (const command of [offer, offer, withdraw, withdraw]) {
+      const response = await send(tableCommand, "player", table, command);
+      expect(response.status, await response.clone().text()).toBe(200);
+    }
+    const journal = ref.collection(TABLETOP_AUDIT_COLLECTION);
+    expect((await journal.get()).size).toBe(3);
+    expect((await journal.doc("entry-1").get()).data()).toMatchObject({
+      kind: "offer-sheet", barrier: true, actor: { id: "player", role: "player" },
+    });
+    expect((await journal.doc("entry-2").get()).data()).toMatchObject({ kind: "withdraw-sheet", barrier: true });
+    expect((await ref.collection("sheetOffers").get()).empty).toBe(true);
   }, 30_000);
 
 });

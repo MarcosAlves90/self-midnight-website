@@ -1,4 +1,4 @@
-import { prepareTabletopMovementAudit } from "../../tabletop-audit-journal";
+import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop-audit-journal";
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { expireEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
@@ -342,6 +342,28 @@ export async function POST(
         throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
       }
 
+      const prepareAudit = async () => {
+        if (!current.tabletop || !tabletopAuditEnabled()) return undefined;
+        const subjects = new Set<string>();
+        for (const [key, value] of Object.entries(event)) {
+          if (typeof value === "string" && key.endsWith("Id") &&
+              Object.hasOwn(current.state.participants, value)) subjects.add(value);
+          if (key.endsWith("Ids") && Array.isArray(value))
+            for (const id of value) if (typeof id === "string" && Object.hasOwn(current.state.participants, id)) subjects.add(id);
+        }
+        return prepareTabletopCommitAudit(transaction, reference, { ...current }, snapshot.data() ?? {},
+          { id: user.uid, role: canReferee ? "gm" : "player" }, { type: event.type, subjectIds: [...subjects],
+            ...("participantId" in event && typeof event.participantId === "string" ? { participantId: event.participantId } : {}),
+          }, request.headers.get("x-midnight-command-id"));
+      };
+      const audit = await prepareAudit();
+      if (audit?.invalidRequestId) throw new EncounterHttpError(400, "Identificador de comando inválido.");
+      if (audit?.duplicate) throw new EncounterHttpError(409, "Este comando já foi registrado.");
+      const writeEncounter = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
+        audit?.capture(fields);
+        transaction.update(reference, fields);
+      };
+      const applyCommand = async () => {
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
           current.state.activeParticipantId &&
           getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
@@ -349,7 +371,6 @@ export async function POST(
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
 
       const storedSession = current.session;
-      const storedState = current.state;
       // Some commands have a later session-aware authorization layer. The
       // early projection must not read sheets for an outsider, stale command,
       // or a command rejected by the ordinary policy.
@@ -385,7 +406,7 @@ export async function POST(
           const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, patch);
+          writeEncounter(patch);
           return { document, cloudAreaResolutions: [] };
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Imortalidade indisponível.");
@@ -406,7 +427,7 @@ export async function POST(
         const patch = { state, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -444,7 +465,7 @@ export async function POST(
           const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, patch);
+          writeEncounter(patch);
           return { document, cloudAreaResolutions: [] };
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Colisão indisponível.");
@@ -473,7 +494,7 @@ export async function POST(
           const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, patch);
+          writeEncounter(patch);
           return { document, cloudAreaResolutions: [] };
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Recuperar indisponível.");
@@ -501,7 +522,7 @@ export async function POST(
           session: result.session, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -519,7 +540,7 @@ export async function POST(
         const patch = { session, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -610,7 +631,7 @@ export async function POST(
               user.uid,
               event.type,
             );
-            transaction.update(reference, {
+            writeEncounter({
               ...result,
               version: document.version,
               updatedAt: document.updatedAt,
@@ -655,7 +676,7 @@ export async function POST(
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Vantagem indisponível.");
@@ -683,7 +704,7 @@ export async function POST(
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Reviver indisponível.");
@@ -758,7 +779,7 @@ export async function POST(
             user.uid,
             event.type,
           );
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           if (cause instanceof EncounterHttpError) throw cause;
@@ -794,7 +815,7 @@ export async function POST(
             user.uid,
             event.type,
           );
-          transaction.update(reference, updated);
+          writeEncounter(updated);
           return {
             document,
             cloudAreaResolutions: [],
@@ -960,7 +981,7 @@ export async function POST(
             ...(frozenAttacker ? { attackActorOwnerId: frozenAttacker.ownerId, attackActorSheetId: frozenAttacker.sheet.id } : {}),
           });
         }
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1010,7 +1031,7 @@ export async function POST(
         };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1028,7 +1049,7 @@ export async function POST(
         const patch = { session: result.state, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1068,7 +1089,7 @@ export async function POST(
               previousScope.sheet.id !== previousAuthority?.sheetId)) {
           const state = expireEncounterReady(current.state, event.actorId);
           const data = { state, version: current.version + 1, updatedAt: new Date() };
-          transaction.update(reference, data);
+          writeEncounter(data);
           if (authorityRef) transaction.delete(authorityRef);
           return { document: { ...current, ...data }, cloudAreaResolutions: [] };
         }
@@ -1101,7 +1122,7 @@ export async function POST(
               prepared.declaredRound, prepared.destination?.x ?? null, prepared.destination?.y ?? null]),
           });
         } else if (authorityRef && previousAuthority) transaction.delete(authorityRef);
-        transaction.update(reference, data);
+        writeEncounter(data);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1174,7 +1195,7 @@ export async function POST(
             user.uid,
             event.type,
           );
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           if (cause instanceof EncounterHttpError) throw cause;
@@ -1249,7 +1270,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1317,7 +1338,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, changes);
+        writeEncounter(changes);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1384,7 +1405,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, changes);
+        writeEncounter(changes);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1480,7 +1501,7 @@ export async function POST(
         const patch = { state: output.encounter, session: output.session, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1507,7 +1528,7 @@ export async function POST(
         const patch = { state, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1545,7 +1566,7 @@ export async function POST(
         const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1562,7 +1583,7 @@ export async function POST(
         const patch = { ...result, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1605,7 +1626,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, {
+        writeEncounter({
           session,
           version: updated.version,
           updatedAt: updated.updatedAt,
@@ -1635,7 +1656,7 @@ export async function POST(
               "events",
             );
             capture(updated);
-            transaction.update(reference, {
+            writeEncounter({
               session: updated.session,
               vehicleCollisionLedger: updated.vehicleCollisionLedger,
               version: updated.version,
@@ -1685,7 +1706,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, fields);
+        writeEncounter(fields);
         return {
           document,
           cloudAreaResolutions: [],
@@ -2005,12 +2026,6 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      const recordMovement = event.type === "set-position" || event.type === "set-vehicle-position"
-        ? await prepareTabletopMovementAudit(transaction, reference,
-          { ...current, state: storedState, session: storedSession },
-          { ...nextDocument, session: persistedSession.session ?? sessionUpdate.session ?? storedSession },
-          { id: user.uid, role: canReferee ? "gm" : "player" }, event)
-        : undefined;
       await captureEncounterArchiveOutcome(
         db,
         transaction,
@@ -2019,8 +2034,7 @@ export async function POST(
         user.uid,
         event.type,
       );
-      recordMovement?.();
-      transaction.update(reference, {
+      writeEncounter({
         state: nextState,
         ...sessionUpdate,
         ...persistedSession,
@@ -2034,6 +2048,11 @@ export async function POST(
           ? {}
           : { standUpCheck: postureExecution.check }),
       };
+      };
+      const committed = await applyCommand();
+      const roll = "standUpCheck" in committed ? committed.standUpCheck : undefined;
+      audit?.finish(roll?.d20 === undefined ? undefined : { d20: roll.d20, outcome: roll.outcome });
+      return committed;
     });
 
     const standUpCheck =

@@ -1,4 +1,4 @@
-import { prepareTabletopAuditRemoval } from "../../tabletop-audit-journal";
+import { prepareTabletopAuditRemoval, prepareTabletopCommitAudit } from "../../tabletop-audit-journal";
 import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertTableAccess } from "../../private-table-access";
 import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
@@ -177,6 +177,21 @@ export async function POST(request: Request, { params }: Context) {
       const adventure = current.state.standaloneAdventure;
       if ((command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
+      const audit = command.type === "remove-table" ? undefined : await prepareTabletopCommitAudit(
+        transaction, ref, current, snapshot.data()!, { id: actor.uid, role: actor.isAdministrator ? "gm" : "player" },
+        { type: command.type, subjectIds: "characterId" in command &&
+          (command.type === "offer-sheet" || command.type === "withdraw-sheet")
+          ? [createCharacterEncounterParticipantId(actor.uid, command.characterId)]
+          : "participantId" in command && typeof command.participantId === "string" &&
+            Object.hasOwn(current.state.participants, command.participantId) ? [command.participantId] : [] },
+        request.headers.get("x-midnight-command-id"),
+      );
+      if (audit?.invalidRequestId) throw new TabletopError(400, "Identificador de comando inválido.");
+      if (audit?.duplicate) throw new TabletopError(409, "Este comando já foi registrado.");
+      const writeTable = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
+        audit?.capture(fields);
+        transaction.update(ref, fields);
+      };
       let updated;
       if (command.type === "set-visibility") {
         if (process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true")
@@ -195,7 +210,7 @@ export async function POST(request: Request, { params }: Context) {
         updated = changeTableVisibility(current, command);
         if (updated !== current && command.hiddenFromOtherAdmins)
           transaction.set(privateTableAccountRole(db, actor.uid), { admin: true, disabled: false, blocked: false });
-        if (updated !== current) transaction.update(ref, {
+        if (updated !== current) writeTable({
           hiddenFromOtherAdmins: command.hiddenFromOtherAdmins,
           version: updated.version,
           updatedAt: updated.updatedAt,
@@ -208,7 +223,7 @@ export async function POST(request: Request, { params }: Context) {
           if (error instanceof EncounterMutationBlockedError) throw new TabletopError(409, error.message);
           throw error;
         }
-        transaction.update(ref, {
+        writeTable({
           state: updated.state,
           ...(updated.session !== current.session && updated.session ? { session: updated.session } : {}),
           version: updated.version, updatedAt: updated.updatedAt,
@@ -219,7 +234,7 @@ export async function POST(request: Request, { params }: Context) {
         const guest = await assertEligibleTabletopAccount(db, transaction, guestId);
         assertTabletopPlayerInvitation(guest);
         updated = inviteToTabletop(current, guestId);
-        if (updated !== current) transaction.update(ref, {
+        if (updated !== current) writeTable({
           participantUserIds: updated.participantUserIds,
           verifiedPlayerMemberIds: [...provenTabletopPlayerIds(snapshot.data()!), guestId],
           version: updated.version, updatedAt: updated.updatedAt,
@@ -235,14 +250,14 @@ export async function POST(request: Request, { params }: Context) {
         updated = revokeTabletopAccess(current, command.userId);
         const offers = await transaction.get(ref.collection("sheetOffers").where("userId", "==", command.userId));
         for (const offer of offers.docs) transaction.delete(offer.ref);
-        transaction.update(ref, {
+        writeTable({
           participantUserIds: updated.participantUserIds,
           verifiedPlayerMemberIds: provenTabletopPlayerIds(snapshot.data()!).filter((uid) => uid !== command.userId),
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "add-object") {
         updated = addTabletopObject(current, command, newObjectId);
-        transaction.update(ref, {
+        writeTable({
           state: updated.state, session: updated.session,
           version: updated.version, updatedAt: updated.updatedAt,
         });
@@ -250,7 +265,7 @@ export async function POST(request: Request, { params }: Context) {
         updated = removeTabletop(current, command);
         const removeAudit = await prepareTabletopAuditRemoval(transaction, ref);
         removeAudit?.();
-        transaction.update(ref, { status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
+        writeTable({ status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "remove-piece") {
         const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
         if (!manager.administrator) throw new TabletopError(403, "Somente o mestre pode remover peças.");
@@ -259,13 +274,13 @@ export async function POST(request: Request, { params }: Context) {
           if (error instanceof TabletopError) throw error;
           throw new TabletopError(409, error instanceof Error ? error.message : "Não foi possível remover a peça.");
         }
-        transaction.update(ref, {
+        writeTable({
           state: updated.state, ...(updated.session === undefined ? {} : { session: updated.session }),
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "end-combat") {
         updated = endTabletopCombat(current, command);
-        transaction.update(ref, {
+        writeTable({
           state: updated.state, ...(updated.session === undefined ? {} : { session: updated.session }),
           version: updated.version, updatedAt: updated.updatedAt,
         });
@@ -280,7 +295,7 @@ export async function POST(request: Request, { params }: Context) {
           if (error instanceof EncounterMutationBlockedError) throw new TabletopError(409, error.message);
           throw error;
         }
-        transaction.update(ref, {
+        writeTable({
           state: updated.state, version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "offer-sheet" || command.type === "withdraw-sheet") {
@@ -294,12 +309,15 @@ export async function POST(request: Request, { params }: Context) {
           const existing = await transaction.get(offers.limit(64));
           if (existing.size >= 64 && !existing.docs.some((entry) => entry.id === offerRef.id))
             throw new TabletopError(409, "Remova uma ficha compartilhada nesta mesa antes de compartilhar outra.");
+          if (audit && !existing.docs.some((entry) => entry.id === offerRef.id &&
+              entry.data().userId === actor.uid && entry.data().characterId === command.characterId)) audit.markSecondaryWrite();
           transaction.set(offerRef, { userId: actor.uid, characterId: command.characterId });
         } else {
+          if (audit && (await transaction.get(offerRef)).exists) audit.markSecondaryWrite();
           transaction.delete(offerRef);
         }
         updated = { ...current, version: current.version + 1, updatedAt: new Date() };
-        transaction.update(ref, { version: updated.version, updatedAt: updated.updatedAt });
+        writeTable({ version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "place-existing-piece") {
         const piece = Object.hasOwn(current.state.participants, command.participantId)
           ? current.state.participants[command.participantId] : undefined;
@@ -315,7 +333,7 @@ export async function POST(request: Request, { params }: Context) {
           if (error instanceof TabletopError) throw error;
           throw new TabletopError(409, error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
         }
-        transaction.update(ref, { state: updated.state, version: updated.version, updatedAt: updated.updatedAt });
+        writeTable({ state: updated.state, version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "add-character" || command.type === "add-offered-sheet" || command.type === "add-account-sheet") {
         const ownerId = command.type === "add-character" ? actor.uid : command.userId;
         const placesAnotherAccount = command.type === "add-account-sheet" || command.type === "add-offered-sheet";
@@ -372,13 +390,14 @@ export async function POST(request: Request, { params }: Context) {
           }, current.state.participants, stored.bank) };
         }
         if (claimedOffer) transaction.delete(claimedOffer);
-        transaction.update(ref, {
+        writeTable({
           state: updated.state, session: updated.session,
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else {
         throw new TabletopError(400, "Convite inválido.");
       }
+      audit?.finish();
       return updated;
     });
 
