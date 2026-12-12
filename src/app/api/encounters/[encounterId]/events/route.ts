@@ -1,3 +1,5 @@
+import { publishInitiativeDice } from "../../initiative-dice";
+import type { ResolvedInitiativeDice } from "@/modules/encounter-state/domain/initiative";
 import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
 import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop-audit-journal";
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
@@ -375,6 +377,7 @@ export async function POST(
       };
       const observeRoll = <Args extends unknown[]>(draw: (...args: Args) => number) =>
         audit ? (...args: Args) => noteDie(draw(...args)) : draw;
+      const initiativeDice: ResolvedInitiativeDice[] = [];
       const applyCommand = async () => {
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
           current.state.activeParticipantId &&
@@ -1930,6 +1933,7 @@ export async function POST(
               observeRoll(createEncounterInitiativeRoller(initiativeRollSeed)),
               event.awareness,
               event.combatantIds,
+              current.tabletop ? (roll) => { initiativeDice.push(roll); } : undefined,
             )
           : undefined;
       if (started?.changed === false) return { document: current, cloudAreaResolutions: [] };
@@ -2074,7 +2078,7 @@ export async function POST(
         diceCount > 0 ? { faces, count: diceCount } : undefined);
       const mayPublish = isPublishedDiceEvent(event) &&
         projectPublishedEventDice(event, committed.document, current.version) !== undefined;
-      return { ...committed, mayPublish, rollActor: { uid: user.uid, isAdministrator: canReferee } };
+      return { ...committed, mayPublish, initiativeDice, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });
 
     if (execution.mayPublish && isPublishedDiceEvent(event)) {
@@ -2085,6 +2089,16 @@ export async function POST(
         });
       } catch (error) {
         console.warn("[TabletopDice] Optional roll publication was not scheduled", error);
+      }
+    }
+    if (event.type === "start-encounter" && execution.initiativeDice.length) {
+      try {
+        after(async () => {
+          try { await publishInitiativeDice(reference, execution.rollActor, execution.document.version, execution.initiativeDice); }
+          catch (error) { console.warn("[TabletopDice] Optional initiative publication failed", error); }
+        });
+      } catch (error) {
+        console.warn("[TabletopDice] Optional initiative publication was not scheduled", error);
       }
     }
     const standUpCheck =

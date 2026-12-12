@@ -378,3 +378,24 @@ test("character-backed API input never accepts client initiative authority", asy
     );
   }
 });
+
+test("initiative presentation observes exact real dice and never the skipped or prefilled totals", () => {
+  const input = [
+    { id: "seizer", initiative: 100, seizeInitiativeUsed: true },
+    { id: "alice", initiative: 0 },
+    { id: "bob", initiative: 0 },
+    { id: "prefilled", initiative: 20 },
+  ].map((row) => row.id === "prefilled" ? row : {
+    ...row,
+    initiativeProfile: { id: row.id, agility: 2, dodge: 4, awareness: 1, improvedInitiativeRanks: 2 },
+  });
+  const script = [6, 6, 11, 17];
+  const seen: unknown[] = [];
+  const result = startEncounterWithInitiative(input, () => script.shift()!, (roll) => seen.push(roll));
+  assert.deepEqual(seen, [
+    { participantId: "alice", faces: [6, 11] }, { participantId: "bob", faces: [6, 17] },
+  ]);
+  assert.equal(result.participants.find((item) => item.id === "alice")?.initiative, 16);
+  assert.equal(result.participants.find((item) => item.id === "seizer")?.initiativeCheckSkipped, true);
+  assert.deepEqual(script, []);
+});

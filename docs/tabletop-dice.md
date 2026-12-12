@@ -33,7 +33,8 @@ or combat state.
 | Stand-up Acrobatics, including a failed check with no new map version | The actual die returned with the regular check result | Only the requesting viewer |
 | Damage attacks, including direct, split, multiattack, vehicle and object variants that produce an attack check | Each actual attack die in the resolved attack. Never a fixed/routine/automatic result or a defender's die | Only the requesting attacker; no private resistance or counter data |
 | Vehicle maneuver and opposed pursuit | Exact published die faces already in the committed table state; pursuit includes actual opposed draws and any rolled tiebreak | Existing authorized table viewers, subject access, and independent GM broadcast |
-| Wake hearing, initiative, resistance or countering not already in a classified result | No presentation yet: outcomes/totals don't establish permission to show raw dice | Not published |
+| Initiative | Actual initial dice and real tiebreaks only for visible subjects with already-published initiative profiles and totals; skip fixed initiative and automatic Seize Initiative | Existing authorized table viewers and the starting GM’s broadcast choice |
+| Wake hearing, resistance or countering not already in a classified result | No presentation yet: outcomes/totals don't establish permission to show raw dice | Not published |
 
 Presentation delivery is optional and intentionally separate from ordinary
 roll resolution and audit. Published receipts are written post-response only

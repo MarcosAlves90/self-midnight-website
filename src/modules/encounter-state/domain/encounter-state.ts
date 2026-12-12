@@ -2618,6 +2618,7 @@ export function startEncounterStateWithInitiative(
   roller: InitiativeRoller = defaultInitiativeRoller,
   awareness?: readonly EncounterAwarenessChoice[],
   combatantIds?: readonly string[],
+  observeRolls?: (roll: import("./initiative").ResolvedInitiativeDice) => void,
 ): { state: EncounterState; changed: boolean } {
   if (state.started) return { state, changed: false };
   const scoped = chooseCombatants(state, combatantIds);
@@ -2626,6 +2627,7 @@ export function startEncounterStateWithInitiative(
   const resolution = resolveStartInitiative(
     Object.values(scoped.participants).filter((participant) => !participant.sceneOnly),
     roller,
+    observeRolls,
   );
   const resolvedById = new Map(
     resolution.participants.map(
