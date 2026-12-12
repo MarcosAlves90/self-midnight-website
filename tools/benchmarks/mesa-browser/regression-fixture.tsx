@@ -1,0 +1,186 @@
+import { useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
+import { createRoot } from "react-dom/client";
+import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
+import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "@/modules/encounter-state";
+import { changeDragLease, parseDragMessage, type DragLease, type DragProjection } from "@/lib/tabletop-drag";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import type { TabletopGroupSnapshot } from "@/lib/tabletop-groups";
+import { publishDrag, tableId } from "./regression-map-art";
+import { syntheticToken } from "./regression-auth";
+import "@/app/globals.css";
+
+if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Local fixture only");
+const parameters = new URLSearchParams(location.search);
+const player = parameters.get("role") === "player";
+const gm = "mesa-test-gm";
+const guest = "mesa-test-player";
+let state = createEncounterState(tableId);
+for (const [id, label, userId, x, y, initiative] of [
+  ["lead", "Synthetic Lead", gm, 10, 10, 15],
+  ["group-a", "Group A", gm, -10, 5, 10],
+  ["group-b", "Group B", guest, -5, 5, 5],
+] as const) {
+  state = applyEncounterEvent(state, { type: "add-participant",
+    participant: { id, label, userId, initiative, position: { x, y } },
+  }).state;
+}
+state = { ...state, tabletopAssets: { library: [], markers: [
+  { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
+] } };
+const groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
+  { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
+] }] };
+let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserIds: [guest],
+  title: "Synthetic mixed tabletop", tabletop: true, status: "active", state, version: 1,
+  createdAt: new Date(0), updatedAt: new Date(0),
+};
+
+type Gate = "preview" | "write" | "snapshot";
+type Delivery = { encounter: EncounterDocument } | { drag: DragProjection };
+const listeners = new Set<(data: EncounterDocument) => void>();
+const channel = parameters.has("room") ? new BroadcastChannel("mesa-regression:" + parameters.get("room")) : undefined;
+let lease: DragLease | undefined;
+let drag: DragProjection = { version: 0, settling: [] };
+const queues: Record<Gate, (() => void)[]> = { preview: [], write: [], snapshot: [] };
+const held = new Set<Gate>();
+let requestedDice = 0;
+const trace = {
+  writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
+  previews: [] as string[],
+  canonicalVersion: canonical.version,
+  paintedVersion: 0,
+  failWrite: false,
+  pending: (gate: Gate) => queues[gate].length,
+  hold: (gate: Gate) => { held.add(gate); },
+  release: (gate: Gate, newestFirst = false) => {
+    held.delete(gate);
+    const jobs = queues[gate].splice(0);
+    for (const job of newestFirst ? jobs.reverse() : jobs) job();
+  },
+  rollDice: () => { requestedDice++; },
+};
+declare global { interface Window { mesaRegression: typeof trace } }
+window.mesaRegression = trace;
+
+function through(gate: Gate, job: () => void) {
+  if (held.has(gate)) queues[gate].push(job);
+  else job();
+}
+function receive(data: Delivery) {
+  through("snapshot", () => {
+    if ("drag" in data) publishDrag(data.drag);
+    else for (const listener of listeners) listener(data.encounter);
+  });
+}
+if (channel) channel.onmessage = ({ data }: MessageEvent<Delivery>) => receive(data);
+function broadcast(data: Delivery) {
+  receive(data);
+  channel?.postMessage(data);
+}
+async function writeEncounter(command: { type: string }) {
+  trace.writes.push({ type: command.type, version: canonical.version,
+    ...("position" in command ? { position: command.position as { x: number; y: number } } : {}) });
+  return new Promise<EncounterDocument>((resolve, reject) => through("write", () => {
+    try {
+      if ("expectedVersion" in command && command.expectedVersion !== canonical.version)
+        throw new Error("Fixture refused a stale encounter version");
+      if (trace.failWrite) throw new Error("Fixture rejected canonical write");
+      const next = applyEncounterEvent(canonical.state, command as EncounterEvent);
+      if (next.changed) {
+        canonical = { ...canonical, version: canonical.version + 1, state: next.state };
+        trace.canonicalVersion = canonical.version;
+        broadcast({ encounter: canonical });
+      }
+      resolve(canonical);
+    } catch (error) { reject(error); }
+  }));
+}
+
+// Run the production publisher and subscriptions against a bounded in-page transport.
+// Requests outside the fictional fixture are rejected rather than forwarded.
+window.fetch = async (input, init) => {
+  const url = new URL(String(input), location.origin);
+  if (init?.signal?.aborted) throw init.signal.reason;
+  if (url.origin !== location.origin) throw new Error("Unexpected external request in fixture");
+  const prefix = "/api/encounters/" + tableId + "/";
+  if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected synthetic encounter route");
+  const path = url.pathname.slice(prefix.length);
+  if (path === "canvas-groups" && init?.method === "GET") return Response.json(groups);
+  if (path === "dice-settings") return Response.json({ viewerEnabled: true, ownSharing: true });
+  if (path === "dice-receipts") {
+    const after = String(requestedDice);
+    const ready = requestedDice > Number(url.searchParams.get("after") ?? 0);
+    return Response.json({ after, eligible: true, receipts: ready ? [{ id: "fixture-" + after, faces: [17, 6] }] : [] });
+  }
+  if (path !== "drag-preview" || init?.method !== "POST" || typeof init.body !== "string" || player)
+    throw new Error("Unexpected request in fixture: " + path);
+  const message = parseDragMessage(JSON.parse(init.body));
+  if (!message) return new Response(null, { status: 400 });
+  trace.previews.push(message.type);
+  return new Promise<Response>((resolve) => through("preview", () => {
+    if (init.signal?.aborted) { resolve(new Response(null, { status: 408 })); return; }
+    const change = changeDragLease(lease, message, gm, Date.now());
+    if (change.status === "conflict") { resolve(new Response(null, { status: 409 })); return; }
+    if (change.status !== "throttled") {
+      lease = change.lease;
+      const head = drag.head;
+      const position = head?.target.kind === "participant" ? canonical.state.participants[head.target.id]?.position : undefined;
+      const receipt = change.status === "confirm" && head?.phase === "drop"
+        && canonical.version > head.target.revision && position?.x === head.position.x && position.y === head.position.y
+        ? { ...head, phase: "drop" as const, confirmedRevision: canonical.version }
+        : undefined;
+      drag = { version: drag.version + 1, settling: receipt ? [receipt] : drag.settling,
+        ...(change.status === "publish" ? { head: change.preview } : {}) };
+      broadcast({ drag });
+    }
+    resolve(Response.json({ ok: true }));
+  }));
+};
+
+const unavailablePreview = async (): Promise<never> => {
+  throw new Error("No sheets attached to the regression scene");
+};
+
+function Fixture() {
+  const [encounter, setEncounter] = useState(canonical);
+  useEffect(() => {
+    const accept = (data: EncounterDocument) => {
+      setEncounter((previous) => data.version > previous.version ? data : previous);
+    };
+    listeners.add(accept);
+    return () => { listeners.delete(accept); };
+  }, []);
+  useLayoutEffect(() => { trace.paintedVersion = encounter.version; }, [encounter.version]);
+
+  const props: ComponentProps<typeof EncounterLiveConsole> = {
+    encounter, onApplyEvent: async (command) => { await writeEncounter(command); }, currentUserId: player ? guest : gm,
+    isAdministrator: !player, isApplying: false,
+    onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
+    tabletopPieces: { load: async () => [], place: unavailablePreview },
+    onLoadDamageAttackOptions: unavailablePreview,
+    onExecuteDamageAttack: unavailablePreview,
+    onLoadCureOptions: unavailablePreview,
+    onExecuteCure: unavailablePreview,
+    onLoadComplicationOptions: unavailablePreview,
+    onExecuteComplication: unavailablePreview,
+    onExecuteHeroPointGrant: unavailablePreview,
+    onLoadNullifyAttackOptions: unavailablePreview,
+    onExecuteNullifyAttack: unavailablePreview,
+    onLoadNullifyAreaOptions: unavailablePreview,
+    onExecuteNullifyArea: unavailablePreview,
+    onLoadNullifySimultaneousOptions: unavailablePreview,
+    onExecuteNullifySimultaneous: unavailablePreview,
+    onLoadAfflictionAttackOptions: unavailablePreview,
+    onExecuteAfflictionAttack: unavailablePreview,
+    onLoadWeakenAttackOptions: unavailablePreview,
+    onExecuteWeakenAttack: unavailablePreview,
+    onLoadTeamDamageAttackOptions: unavailablePreview,
+    onExecuteTeamDamageAttack: unavailablePreview,
+    onLoadTeamAfflictionAttackOptions: unavailablePreview,
+    onExecuteTeamAfflictionAttack: unavailablePreview,
+    onLoadTeamWeakenAttackOptions: unavailablePreview,
+    onExecuteTeamWeakenAttack: unavailablePreview,
+  };
+  return <EncounterLiveConsole {...props} />;
+}
+createRoot(document.getElementById("root")!).render(<Fixture />);

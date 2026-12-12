@@ -1,0 +1,137 @@
+import admin from "firebase-admin";
+import { deleteApp, initializeApp, type FirebaseApp } from "firebase/app";
+import { connectAuthEmulator, getAuth, inMemoryPersistence, setPersistence, signInWithEmailAndPassword } from "firebase/auth";
+import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, onSnapshot, type Firestore } from "firebase/firestore";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { updateDragProjection, type DragProjection } from "@/lib/tabletop-drag";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { createEncounterDocument } from "@/services/repository/encounter-repo";
+import { POST as preview } from "./[encounterId]/drag-preview/route";
+import { POST as event } from "./[encounterId]/events/route";
+
+const projectId = "demo-midnight-browser-549";
+const authHost = "127.0.0.1:19949";
+const databaseHost = "127.0.0.1:18949";
+const run = randomUUID();
+const tableId = "synthetic-browser-table-" + run;
+const password = "synthetic-browser-549";
+const gm = "fictional-gm-" + run;
+const player = "fictional-player-" + run;
+const outsider = "fictional-outsider-" + run;
+const lead = "fictional-token";
+const tablePath = "encounters/" + tableId;
+const initial = { x: 0, y: 0 };
+const destination = { x: 5, y: 0 };
+const safe = () => process.env.FIREBASE_PROJECT_ID === projectId &&
+  process.env.FIREBASE_AUTH_EMULATOR_HOST === authHost && process.env.FIRESTORE_EMULATOR_HOST === databaseHost;
+const apps: FirebaseApp[] = [];
+let server: admin.app.App | undefined;
+
+async function signIn(uid: string, label = uid) {
+  const app = initializeApp({ apiKey: "fixture", projectId }, label);
+  apps.push(app);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, "http://" + authHost, { disableWarnings: true });
+  await setPersistence(auth, inMemoryPersistence);
+  const { user } = await signInWithEmailAndPassword(auth, uid + "@fixture.invalid", password);
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, "127.0.0.1", 18949);
+  return { db, token: await user.getIdToken() };
+}
+type Route = (request: Request, context: { params: Promise<{ encounterId: string }> }) => Promise<Response>;
+
+function send(handler: Route, token: string, payload: object) {
+  return handler(new Request("http://localhost/fixture", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }), { params: Promise.resolve({ encounterId: tableId }) });
+}
+async function expectStatus(response: Response, expected: number) {
+  expect(response.status, await response.clone().text()).toBe(expected);
+}
+
+describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas backend with isolated Auth and Firestore", () => {
+  beforeAll(async () => {
+    if (!safe()) throw new Error("Run only against the dedicated loopback demo project.");
+    server = admin.initializeApp({ projectId });
+    const auth = getAdminAuth();
+    const db = getAdminDb();
+    db.settings({ ignoreUndefinedProperties: true });
+    for (const uid of [gm, player, outsider]) {
+      await auth.createUser({ uid, email: uid + "@fixture.invalid", password });
+      if (uid === gm) await auth.setCustomUserClaims(uid, { admin: true });
+      await db.doc("users/" + uid).set({ displayName: uid });
+    }
+    const table = createEncounterDocument({ title: "Local synthetic board", tabletop: true, participants: [
+      { participantId: lead, characterId: "fictional-sheet", userId: gm, label: "Lead", initiative: 10 },
+      { participantId: "fictional-peer", characterId: "fictional-peer-sheet", userId: player, label: "Peer", initiative: 5 },
+    ] }, tableId, gm);
+    const state = applyEncounterEvent(table.state, { type: "set-position", participantId: lead, position: initial }).state;
+    await db.doc(tablePath).set({ ...table, state });
+  }, 30_000);
+
+  afterAll(async () => {
+    await Promise.all(apps.map((app) => deleteApp(app)));
+    await server?.delete();
+  });
+
+  it("streams distinct live accounts, denies unauthorized access, and reloads after a delayed projection", async () => {
+    const [host, member, denied] = await Promise.all([signIn(gm), signIn(player), signIn(outsider)]);
+    const errors: unknown[] = [];
+    const board = new Map<Firestore, { version: number; position: unknown }>();
+    const drags = new Map<Firestore, DragProjection>();
+    const stops = [host, member].flatMap(({ db }) => [
+      onSnapshot(doc(db, tablePath), { includeMetadataChanges: true }, (snapshot) => {
+        if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+        const data = snapshot.data();
+        board.set(db, { version: data?.version, position: data?.state.participants[lead].position });
+      }, (error) => errors.push(error)),
+      onSnapshot(doc(db, tablePath, "mapArt", "drag"), { includeMetadataChanges: true }, (snapshot) => {
+        if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+        const data = snapshot.data();
+        if (data) drags.set(db, data as DragProjection);
+      }, (error) => errors.push(error)),
+    ]);
+    const both = (test: (db: Firestore) => void) => vi.waitFor(() => {
+      expect(errors).toEqual([]);
+      for (const { db } of [host, member]) test(db);
+    }, { timeout: 8_000 });
+    try {
+      await both((db) => expect(board.get(db)).toEqual({ version: 1, position: initial }));
+      await expect(getDocFromServer(doc(denied.db, tablePath))).rejects.toMatchObject({ code: "permission-denied" });
+      const message = { type: "move", gesture: randomUUID(), sequence: 0,
+        target: { kind: "participant", id: lead, revision: 1 }, position: destination };
+      await expectStatus(await send(preview, member.token, message), 403);
+      await expectStatus(await send(preview, host.token, message), 200);
+      await both((db) => expect(drags.get(db)?.head).toMatchObject({ phase: "move", position: destination }));
+      await expect(getDocFromServer(doc(denied.db, tablePath, "mapArt", "drag"))).rejects.toMatchObject({ code: "permission-denied" });
+
+      await expectStatus(await send(preview, host.token, { ...message, type: "drop", sequence: 1 }), 200);
+      await both((db) => {
+        expect(drags.get(db)?.head).toMatchObject({ phase: "drop", position: destination });
+        expect(board.get(db)).toEqual({ version: 1, position: initial });
+      });
+      const lateDrop = drags.get(member.db)!;
+      const move = { type: "set-position", expectedVersion: 1, participantId: lead, position: destination };
+      await expectStatus(await send(event, host.token, { event: move }), 200);
+      await expectStatus(await send(event, host.token, { event: move }), 409);
+      await expectStatus(await send(preview, host.token, { ...message, type: "confirm", sequence: 2 }), 200);
+      await both((db) => {
+        expect(board.get(db)).toEqual({ version: 2, position: destination });
+        expect(drags.get(db)?.settling[0]).toMatchObject({ confirmedRevision: 2, position: destination });
+      });
+      // Firestore delivery is not forced out of order. Replay its captured older
+      // document after confirmation to cover ordering across consumer queues.
+      const confirmed = drags.get(member.db)!;
+      const replay = updateDragProjection(confirmed, lateDrop, Date.now());
+      expect(replay.version).toBe(confirmed.version);
+      expect(replay.head).toBeUndefined();
+
+      const fresh = await signIn(player, "fresh-member");
+      const row = await getDocFromServer(doc(fresh.db, tablePath));
+      expect(row.data()).toMatchObject({ version: 2, state: { participants: { [lead]: { position: destination } } } });
+    } finally { stops.forEach((stop) => stop()); }
+  }, 30_000);
+});
