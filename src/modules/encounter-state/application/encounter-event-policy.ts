@@ -314,7 +314,8 @@ export function getGmActiveSheetActorId(event: EncounterEventCommand): string | 
   if (event.type === "feint" || event.type === "grab-maneuver" ||
       (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
   if (event.type === "stand-up" || event.type === "drop-prone" || event.type === "spend-action" ||
-      event.type === "use-extra-effort-action") return event.participantId;
+      event.type === "use-extra-effort-action" || event.type === "maintain-object-effect" ||
+      event.type === "recreate-object") return event.participantId;
   if (event.type === "disarm-unarmed" || event.type === "disarm-weapon") return event.participantId;
   if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack")
     return event.participantId;

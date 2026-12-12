@@ -6,6 +6,7 @@ import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterCureOptions, EncounterDamageAttackOptions, EncounterDocument, ExecuteEncounterCureInput, ExecuteEncounterDamageInput } from "@/services/repository/encounter-repo";
 import type { EncounterCureSummary, EncounterDamageSummary } from "@/modules/encounter-session-state";
 import { EncounterLinkedOffense } from "./encounter-linked-offense";
+import { EncounterObjectPowers } from "./encounter-object-powers";
 import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
 import { EncounterExtraAction } from "./encounter-extra-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
@@ -133,6 +134,8 @@ export function EncounterCrossAccountTurnActions({
         <span className="break-words">Só GM · {active.label}</span>
       </p>
       {renderPosture?.(eligibleId)}
+      <EncounterObjectPowers key={`${scope}:maintain-objects`} encounter={table} userId={currentUserId}
+        isAdmin={false} scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
       <EncounterDrawWeaponAction encounter={table} currentUserId={currentUserId} isAdministrator={isGm}
         scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
       {canUseEncounterExtraAction(state, table.session, eligibleId) &&
