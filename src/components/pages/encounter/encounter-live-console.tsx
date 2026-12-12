@@ -1348,6 +1348,7 @@ export function EncounterLiveConsole({
       isCounteringDeclarationCurrent(encounter.state, row)) : undefined;
   const hasReactionWindow = encounter.status === "active" && Boolean(
     scopedReaction("takedown-attack") || scopedReaction("redirect-attack") || scopedReaction("weapon-defense-reaction") ||
+    scopedReaction("counter-disarm") ||
     hasInterposeReaction || hasWeaponReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
     (redirectAttackWindow && canPlayParticipant(redirectAttackWindow.tricksterId))
   );
@@ -1857,12 +1858,12 @@ export function EncounterLiveConsole({
                   onApplyEvent={onApplyEventWithResult}
                 />
               )}
-              {disarmReactionAvailable && (
+              {(disarmReactionAvailable || scopedReaction("counter-disarm")) && (
                 <EncounterDisarmAction
                   encounter={encounter}
                   isApplying={isApplying}
                   onApplyEvent={onApplyEvent}
-                  canPlayParticipant={canPlayParticipant}
+                  canPlayParticipant={(id) => canPlayParticipant(id) || scopedReaction("counter-disarm") === id}
                   reactionOnly
                 />
               )}

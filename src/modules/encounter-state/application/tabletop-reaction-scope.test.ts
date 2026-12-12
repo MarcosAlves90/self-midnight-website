@@ -31,6 +31,15 @@ describe("tabletop reaction offering scope", () => {
     expect(getTabletopReactionWindowActors(state, 8)).toEqual({});
     expect(getTabletopReactionWindowActors({ ...state, activeParticipantId: "defender" }, 7)).toEqual({});
   });
+  it("offers counter-Disarm only for the recorded defender while the triggering weapon is held", () => {
+    const state: EncounterState = { ...turn(), pendingDisarmCounter: {
+      attackerId: "actor", defenderId: "defender", weaponAssetId: "real-weapon", weaponObjectId: "asset",
+      round: 2, allowedVersion: 7,
+    } };
+    expect(getTabletopReactionWindowActors(state, 7)).toEqual({ "counter-disarm": "defender" });
+    expect(getTabletopReactionWindowActors(state, 8)).toEqual({});
+    expect(getTabletopReactionWindowActors({ ...state, activeParticipantId: "defender" }, 7)).toEqual({});
+  });
   it("offers the weapon response only to the guarding defender while the attacker holds the item", () => {
     const state: EncounterState = { ...turn(), defendedWeaponWindow: {
       attackerId: "actor", defenderId: "defender", objectId: "asset", round: 2, allowedVersion: 7, options: ["bind"],

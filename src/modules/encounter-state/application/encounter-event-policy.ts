@@ -311,6 +311,7 @@ export function getGmActiveSheetActorId(event: EncounterEventCommand): string | 
   if (isGmActiveSheetAction(event)) return event.participantId;
   if (event.type === "feint" || event.type === "grab-maneuver" ||
       (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
+  if (event.type === "disarm-unarmed" || event.type === "disarm-weapon") return event.participantId;
   if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack")
     return event.participantId;
   return undefined;
@@ -348,7 +349,8 @@ export function assertTabletopEncounterActorAuthorized({
 
   const reactionActorId = event.type === "takedown-attack" ? event.actorId
     : event.type === "redirect-attack" ? event.tricksterId
-    : event.type === "weapon-defense-reaction" ? event.defenderId : undefined;
+    : event.type === "weapon-defense-reaction" ? event.defenderId
+    : event.type === "counter-disarm" ? event.participantId : undefined;
   if (reactionActorId && context.isAdministrator && context.gmReactionSheetParticipantId === reactionActorId) return;
 
   let participantId: string;

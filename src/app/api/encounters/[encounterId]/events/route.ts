@@ -309,7 +309,8 @@ export async function POST(
       const windowActors = canReferee && current.tabletop ? getTabletopReactionWindowActors(current.state, current.version) : {};
       const reactionActorId = event.type === "takedown-attack" && windowActors[event.type] === event.actorId ? event.actorId
         : event.type === "redirect-attack" && windowActors[event.type] === event.tricksterId ? event.tricksterId
-        : event.type === "weapon-defense-reaction" && windowActors[event.type] === event.defenderId ? event.defenderId : undefined;
+        : event.type === "weapon-defense-reaction" && windowActors[event.type] === event.defenderId ? event.defenderId
+        : event.type === "counter-disarm" && windowActors[event.type] === event.participantId ? event.participantId : undefined;
       const gmReaction = reactionActorId && current.state.participants[reactionActorId]?.userId !== user.uid &&
         "expectedVersion" in event && current.version === event.expectedVersion
         ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, reactionActorId)
@@ -677,11 +678,13 @@ export async function POST(
       }
 
       if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
+        const delegatedDisarm = gmActiveSheetParticipantId === event.participantId ||
+          gmReactionSheetParticipantId === event.participantId;
         try {
           assertEncounterEventAuthorized({
             tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds,
-            state: current.state, event,
+            state: current.state, event, gmActiveSheetParticipantId, gmReactionSheetParticipantId,
           });
         } catch (cause) {
           throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Desarme não autorizado.");
@@ -702,16 +705,14 @@ export async function POST(
               const ownerId = getEncounterParticipantUserId(participant);
               if (!ownerId || !participant.characterId)
                 throw new Error("Ficha vinculada inválida.");
-              const sheet = await transaction.get(
-                db
-                  .collection("users")
-                  .doc(ownerId)
-                  .collection("characters")
-                  .doc(participant.characterId),
-              );
-              if (!sheet.exists)
+              const sheet = delegatedDisarm
+                ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+                : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+              if (!sheet?.exists) {
+                if (delegatedDisarm) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
                 throw new Error("Ficha vinculada não encontrada.");
-              return mapFirestoreToCharacter(sheet.id, sheet.data()!);
+              }
+              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
             }),
           );
           let index = 0;
@@ -747,6 +748,7 @@ export async function POST(
           transaction.update(reference, data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(
             409,
             cause instanceof Error ? cause.message : "Desarme indisponível.",

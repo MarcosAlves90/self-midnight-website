@@ -446,7 +446,7 @@ describe("tabletop owner's ordinary combat maneuvers", () => {
       expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1]).toMatchObject({
         version: 4, state: { actionsByParticipant: { actor: { standard: 0 } } },
       });
-      if (event.type !== "disarm-unarmed") {
+      {
         const ownerResult = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
         adminFirestore.transactionUpdate.mockClear();
         dice.mockClear();
