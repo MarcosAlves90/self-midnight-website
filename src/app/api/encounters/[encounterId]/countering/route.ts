@@ -2,7 +2,10 @@ import {
   authorizeGmActiveTurnSheet, readGmTabletopParticipantSheet, readGmTurnVersion,
   readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE,
 } from "@/lib/tabletop-gm-active-sheet";
-import { counteringDeclarationAuthority, readCounteringDeclarationAuthority } from "../../hosted-countering-authority";
+import {
+  counteringDeclarationAuthority, readCounteringDeclarationAuthority,
+  counteringInterruptAuthority, readCounteringInterruptAuthority,
+} from "../../hosted-countering-authority";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { hasLinkedOffensiveModifier } from "@/modules/powers/domain/linked-offensive-profile";
@@ -285,6 +288,27 @@ async function canReadCounteringSubject(
   return results.every(Boolean);
 }
 
+async function authorizeScopedCounteringActor(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: ReturnType<typeof requireEncounter>,
+  user: Awaited<ReturnType<typeof requireUser>>,
+  version: number,
+  participantId?: string,
+  declarationId?: string,
+) {
+  if (!participantId || participantId === encounter.state.activeParticipantId)
+    return authorizeGmActiveTurnSheet(db, tx, encounter, user, version, fail);
+  if (!user.isAdministrator || !encounter.tabletop) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+  if (encounter.version !== version) throw fail(409, "A mesa mudou. Selecione a ficha novamente.");
+  const live = (encounter.session.counteringDeclarations ?? []).find((row) =>
+    row.id === declarationId && row.subjectId === participantId && isCounteringDeclarationCurrent(encounter.state, row));
+  const scope = live ? await readGmTabletopParticipantSheet(db, tx, encounter, user.uid, participantId) : null;
+  if (!live || !scope || !await canReadCounteringSubject(db, tx, encounter, user.uid, live.incoming.participantId, live.subjectId))
+    throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+  return scope;
+}
+
 async function loadSheet(
   db: FirebaseFirestore.Firestore,
   encounter: EncounterDocument,
@@ -410,11 +434,13 @@ export async function GET(request: Request, { params }: Context) {
       }));
       return NextResponse.json({ ids: ids.filter((id) => id !== null) }, noStore);
     }
+    const query = new URL(request.url).searchParams;
+    const reactingParticipantId = query.get("reactingParticipantId");
     const scope = version !== undefined && tx
-      ? await authorizeGmActiveTurnSheet(db, tx, encounter, user, version, fail) : undefined;
-    const reactingParticipantId = new URL(request.url).searchParams.get(
-      "reactingParticipantId",
-    );
+      ? await authorizeScopedCounteringActor(db, tx, encounter, user, version,
+        reactingParticipantId ? readId(reactingParticipantId) : undefined,
+        query.get("declarationId") ?? undefined)
+      : undefined;
     if (reactingParticipantId) {
       const id = readId(reactingParticipantId);
       if (scope ? scope.participantId !== id : participantOwner(encounter, id)?.userId !== uid)
@@ -587,7 +613,7 @@ export async function POST(request: Request, { params }: Context) {
       await request.json().catch(() => null),
     );
     if (version !== undefined && command.action !== "propose" &&
-        command.action !== "declare-damage" && command.action !== "withdraw-damage")
+        command.action !== "declare-damage" && command.action !== "withdraw-damage" && command.action !== "propose-interrupt")
       throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
     const { encounterId } = await params;
     const db = getAdminDb();
@@ -666,12 +692,14 @@ export async function POST(request: Request, { params }: Context) {
         const canCancelDelegation = bound.kind !== "owner" && user.isAdministrator &&
           (uid === encounter.adminId || uid === bound.requestedBy);
         if (declaration.ownerId !== uid && !canCancelDelegation) throw fail(404, "Anúncio não encontrado.");
+        const retiredInterrupts: string[] = [];
         if (bound.kind === "revoked" && declaration.status === "announced") {
           for (const row of session.counteringInterrupts ?? []) {
             if (row.declarationId === declaration.id && (row.status === "approved" || row.status === "pending")) {
               ({ encounter: state, session } = adjudicateCounteringInterrupt({
                 encounter: state, session, id: row.id, approve: false, masterId: uid,
               }));
+              retiredInterrupts.push(row.id);
             }
           }
         }
@@ -697,20 +725,28 @@ export async function POST(request: Request, { params }: Context) {
         if (result !== declaration) {
           session = replaceCounteringDeclaration(session, result);
           if (bound.kind !== "owner") transaction.delete(bound.authority);
+          for (const id of retiredInterrupts) transaction.delete(counteringInterruptAuthority(ref, id));
         }
       } else if (command.action === "propose-interrupt") {
         const input = command.input;
-        if (
-          participantOwner(encounter, input.counter.participantId)?.userId !==
-          uid
-        )
+        const scope = version === undefined ? undefined : await authorizeScopedCounteringActor(
+          db, transaction, encounter, user, version, input.counter.participantId, input.declarationId,
+        );
+        if (scope && (scope.participantId !== input.counter.participantId ||
+            (input.method === "ready" && encounter.state.activeParticipantId !== scope.participantId) ||
+            !await canReadCounteringSubject(db, transaction, encounter, uid, input.incoming.participantId, input.subjectId)))
+          throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        if (!scope && participantOwner(encounter, input.counter.participantId)?.userId !== uid)
           throw new HttpError(
             403,
             "Só o titular pode escolher a reação da própria ficha.",
           );
-        const known = session.counteringInterrupts?.some(
-          ({ id }) => id === input.id,
-        );
+        const known = session.counteringInterrupts?.find(({ id }) => id === input.id);
+        if (scope && known) {
+          const bound = await readCounteringInterruptAuthority(db, transaction, ref, table.data(), encounter, known);
+          if (bound.kind === "revoked" || (bound.kind === "delegated" && bound.requestedBy !== uid))
+            throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        }
         if (!known) {
           const declaration = requireCounteringDeclaration(state, session, {
             id: input.declarationId!,
@@ -732,7 +768,12 @@ export async function POST(request: Request, { params }: Context) {
           encounter: state,
           session,
           receipt: result,
-        } = proposeCounteringInterrupt(state, session, input, uid, power));
+        } = proposeCounteringInterrupt(state, session, input, scope?.ownerId ?? uid, power));
+        if (scope && !known && scope.ownerId !== uid) {
+          transaction.set(counteringInterruptAuthority(ref, input.id), {
+            ownerId: scope.ownerId, sheetId: scope.sheet.id, actorId: scope.participantId, requestedBy: uid,
+          });
+        }
       } else if (
         command.action === "approve-interrupt" ||
         command.action === "reject-interrupt"
@@ -745,6 +786,10 @@ export async function POST(request: Request, { params }: Context) {
         if (!pending)
           throw new HttpError(404, "Pedido reativo não encontrado.");
         let approve = command.action === "approve-interrupt";
+        const authority = (pending.status === "pending" || pending.status === "approved")
+          ? await readCounteringInterruptAuthority(db, transaction, ref, table.data(), encounter, pending)
+          : undefined;
+        if (authority?.kind === "revoked") approve = false;
         const declaration = approve && pending.status === "pending" ? requireCounteringDeclaration(state, session, {
           id: pending.declarationId!,
           incoming: pending.incoming,
@@ -803,6 +848,7 @@ export async function POST(request: Request, { params }: Context) {
           masterId: uid,
           powers,
         }));
+        if (!approve && authority && authority.kind !== "owner") transaction.delete(authority.authority);
       } else if (command.action === "propose") {
         const scope = version === undefined ? undefined
           : await authorizeGmActiveTurnSheet(db, transaction, encounter, user, version, fail);

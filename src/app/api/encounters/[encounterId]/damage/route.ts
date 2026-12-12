@@ -1,6 +1,7 @@
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
-import { readCounteringDeclarationAuthority } from "../../hosted-countering-authority";
+import { adjudicateCounteringInterrupt } from "@/modules/encounter-countering/countering-interrupt-ledger";
+import { readCounteringDeclarationAuthority, readCounteringInterruptAuthority } from "../../hosted-countering-authority";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
@@ -1282,6 +1283,7 @@ export async function POST(
       const scoped = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
       const declaredOwnerId = scoped?.ownerId ?? user.uid;
       let announcementAuthority: Awaited<ReturnType<typeof readCounteringDeclarationAuthority>> | undefined;
+      const retiredInterruptAuthorities: FirebaseFirestore.DocumentReference[] = [];
       const ricochet = "ricochet" in input ? input.ricochet : undefined;
       if ("minionRoutineVersion" in input && input.minionRoutineVersion !== undefined &&
           current.version !== input.minionRoutineVersion)
@@ -1895,11 +1897,25 @@ export async function POST(
               )) throw new EncounterDamageHttpError(409, "Execute o ataque pelo anúncio aberto ou retire o anúncio primeiro.");
           const approved = declaration && findApprovedCounteringInterrupt(current.state, current.session, sourceRef,
             input.targetId, declaration.id);
-          if (declaration && !approved && current.session.counteringInterrupts?.some(
-            (row) => row.declarationId === declaration.id && isPendingCounteringInterruptLive(current.state, row),
-          )) throw new EncounterDamageHttpError(409, "O mestre ainda precisa julgar a contraposição antes do ataque.");
+          if (declaration && !approved) {
+            for (const row of current.session.counteringInterrupts ?? []) {
+              if (row.declarationId !== declaration.id || !isPendingCounteringInterruptLive(current.state, row)) continue;
+              const binding = await readCounteringInterruptAuthority(db, transaction, encounterReference, encounterSnapshot.data(), current, row);
+              if (binding.kind !== "revoked") throw damageFailure(409, "O mestre ainda precisa julgar a contraposição antes do ataque.");
+              const rejected = adjudicateCounteringInterrupt({
+                encounter: current.state, session: current.session, id: row.id, approve: false, masterId: user.uid,
+              });
+              current.state = rejected.encounter;
+              current.session = rejected.session;
+              retiredInterruptAuthorities.push(binding.authority);
+            }
+          }
+          const approvalScope = approved
+            ? await readCounteringInterruptAuthority(db, transaction, encounterReference, encounterSnapshot.data(), current, approved)
+            : undefined;
+          if (approvalScope && approvalScope.kind !== "owner") retiredInterruptAuthorities.push(approvalScope.authority);
           let defenderPower: Power | undefined;
-          if (approved) {
+          if (approved && approvalScope?.kind !== "revoked") {
             const member = current.state.participants[approved.counter.participantId];
             if (member?.characterId) {
               const owner = getEncounterParticipantUserId(member);
@@ -1936,12 +1952,12 @@ export async function POST(
                 }
               }
               // A stale/unavailable defense may not block the source's legal turn.
-              const receipt = { ...approved, status: "rejected" as const };
-              return { encounter, cancelIncoming: false, receipt,
-                session: { ...session, counteringInterrupts: session.counteringInterrupts?.map(
-                  (row) => row.id === approved.id ? receipt : row,
-                ) ?? [] },
-              };
+              const rejected = adjudicateCounteringInterrupt({
+                encounter, session, id: approved.id, approve: false, masterId: user.uid,
+              });
+              return { encounter: rejected.encounter, session: rejected.session,
+                cancelIncoming: false, receipt: rejected.receipt };
+
             },
           } : undefined;
           result = executeCharacterDamageAttack(
@@ -2012,6 +2028,7 @@ export async function POST(
         });
       }
       if (announcementAuthority?.kind === "delegated") transaction.delete(announcementAuthority.authority);
+      for (const authority of retiredInterruptAuthorities) transaction.delete(authority);
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,

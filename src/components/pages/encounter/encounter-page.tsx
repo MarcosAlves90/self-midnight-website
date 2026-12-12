@@ -62,6 +62,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { EncounterCounteringReaction } from "./encounter-countering-reaction";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterDevicePanel } from "./encounter-device-panel";
@@ -1154,6 +1155,12 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
             </div>
           ) : undefined
         }
+        renderScopedCounteringReaction={!isLocalMode && canReferee && activeEncounter.tabletop ? (offer) => (
+          <EncounterCounteringReaction
+            key={`${activeEncounter.id}:${activeEncounter.version}:${offer.participantId}:${offer.declarationId}`}
+            encounter={activeEncounter} currentUserId={user.uid} scopedReaction={offer} getToken={() => user.getIdToken()}
+          />
+        ) : undefined}
         scopedCounteringPanel={!isLocalMode && canReferee && activeEncounter.tabletop && (
           <EncounterCounteringAction key={`${activeEncounter.id}:${activeEncounter.version}:scoped-countering`}
             encounter={activeEncounter} currentUserId={user.uid} scopedGmTurn getToken={() => user.getIdToken()} />

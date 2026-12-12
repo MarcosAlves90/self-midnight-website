@@ -351,6 +351,73 @@ describe("Countering HTTP authority", () => {
     } finally { dice.mockRestore(); }
   });
 
+  it.each([false, true])("revalidates the delegated target before applying an approved interruption (revoked: %s)", async (revoked) => {
+    let state = createEncounterState("arena");
+    let session = createSessionState();
+    for (const [id, userId, characterId, initiative, x] of [
+      ["enemy", "enemy-owner", "enemy-sheet", 20, 0],
+      ["hero", "player", "hero-sheet", 10, 1],
+    ] as const) {
+      state = applyEncounterEvent(state, { type: "add-participant",
+        participant: { id, userId, characterId, label: id, initiative, position: { x, y: 0 } },
+      }).state;
+      session = applySessionEvent(session, { type: "register-participant", participantId: id, kind: "character" }).state;
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const power = (id: string): Power => ({
+      id, name: id, rank: 5, descriptors: [id], modifiers: [],
+      effects: [{ id: "dano", name: "Dano", action: "padrao", range: "distancia",
+        baseCost: 1, category: "ataque", description: "", duration: "instantaneo" }],
+    });
+    mock.sheets.set("users/player/characters/hero-sheet", {
+      ...resistanceCharacter(), id: "hero-sheet", userId: "player", powers: [power("water")],
+    });
+    mock.sheets.set("users/enemy-owner/characters/enemy-sheet", {
+      ...resistanceCharacter(), id: "enemy-sheet", userId: "enemy-owner", powers: [power("fire")],
+    });
+    mock.data = { ...mock.data, tabletop: true, participantUserIds: ["enemy-owner"], state, session };
+    const announcement = { id: "gm-reaction-attack", incoming: { ...input.source, effectId: "dano" }, subjectId: "hero" };
+    expect((await post("enemy-owner", { action: "declare-damage", input: announcement })).status).toBe(200);
+    const proposal = { action: "propose-interrupt", input: {
+      id: "gm-reaction-1", declarationId: announcement.id, method: "hero-point",
+      counter: input.counter, incoming: announcement.incoming, subjectId: "hero",
+    } };
+    const gm = (url: string, body?: unknown) => new Request("https://midnight.invalid/api/encounters/arena/countering" + url, {
+      method: body ? "POST" : "GET", headers: { Authorization: "Bearer gm",
+        "x-midnight-gm-turn-version": String(mock.data.version) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const unavailable = await GET(gm("?reactingParticipantId=hero"), context);
+    expect(unavailable.status).toBe(403);
+    const options = await GET(gm("?reactingParticipantId=hero&declarationId=" + announcement.id), context);
+    expect(options.status).toBe(200);
+    expect(await options.json()).toMatchObject({ options: [{ powerId: "water" }] });
+    const duplicateSubject = { ...proposal, input: { ...proposal.input, subjectId: "enemy" } };
+    expect((await POST(gm("", duplicateSubject), context)).status).toBe(409);
+    const response = await POST(gm("", proposal), context);
+    expect(response.status).toBe(200);
+    expect((await response.json()).record).toMatchObject({ counterOwnerId: "player", status: "pending" });
+    expect(mock.authority.size).toBe(1);
+    expect((await post("gm", { action: "approve-interrupt", id: proposal.input.id })).status).toBe(200);
+    if (revoked) {
+      const key = "users/player/characters/hero-sheet";
+      mock.sheets.set(key, { ...mock.sheets.get(key)!, adminHidden: true } as CharacterDocument);
+    }
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(revoked ? 0 : 0.99).mockReturnValue(0);
+    try {
+      const outcome = await postDamage(new Request("https://midnight.invalid/api/encounters/arena/damage", {
+        method: "POST", headers: { Authorization: "Bearer enemy-owner" },
+        body: JSON.stringify({ powerId: "fire", effectId: "dano", targetId: "hero", counteringDeclarationId: announcement.id }),
+      }), context);
+      const body = await outcome.json();
+      expect(outcome.status, body.message).toBe(200);
+      expect((mock.data.session as typeof session).counteringInterrupts?.[0]?.status).toBe(revoked ? "rejected" : "resolved");
+      expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(revoked ? 1 : 0);
+      expect(dice).toHaveBeenCalledTimes(revoked ? 1 : 2);
+      expect(mock.authority.size).toBe(0);
+    } finally { dice.mockRestore(); }
+  });
+
   it("uses only the active array member at GET, proposal and approval, while retaining the incoming Affliction snapshot", async () => {
     let state = createEncounterState("arena");
     let session = createSessionState();

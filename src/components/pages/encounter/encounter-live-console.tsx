@@ -1,5 +1,6 @@
 "use client";
 
+import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import styles from "./encounter-tabletop.module.css";
 import { EncounterDockPanel } from "./encounter-dock-panel";
 
@@ -207,6 +208,7 @@ export interface EncounterLiveConsoleProps {
   sensoryPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
   scopedCounteringPanel?: import("react").ReactNode;
+  renderScopedCounteringReaction?: (offer: { participantId: string; declarationId: string }) => import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -786,6 +788,7 @@ export function EncounterLiveConsole({
   sensoryPanel,
   counteringPanel,
   scopedCounteringPanel,
+  renderScopedCounteringReaction,
   error,
   isAdministrator,
   isApplying = false,
@@ -1321,6 +1324,9 @@ export function EncounterLiveConsole({
   const weaponDefenderId = encounter.state.defendedWeaponWindow?.defenderId;
   const hasWeaponReaction = encounter.tabletop && weaponDefenderId && canPlayParticipant(weaponDefenderId) &&
     getDefendedWeaponWindow(encounter.state, weaponDefenderId, encounter.version);
+  const scopedCounteringOffer = encounter.tabletop && isEncounterGm && selectedParticipantId && !canPlayParticipant(selectedParticipantId)
+    ? encounter.session?.counteringDeclarations?.find((row) => row.subjectId === selectedParticipantId &&
+      isCounteringDeclarationCurrent(encounter.state, row)) : undefined;
   const hasReactionWindow = encounter.status === "active" && Boolean(
     hasInterposeReaction || hasWeaponReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
     (redirectAttackWindow && canPlayParticipant(redirectAttackWindow.tricksterId))
@@ -1849,6 +1855,9 @@ export function EncounterLiveConsole({
                   canPlayParticipant={canPlayParticipant}
                 />
               )}
+              {scopedCounteringOffer && renderScopedCounteringReaction?.({
+                participantId: scopedCounteringOffer.subjectId, declarationId: scopedCounteringOffer.id,
+              })}
               <EncounterAidReceipt encounter={encounter} />
               {sensoryPanel}
               {onInterpose && (hasInterposeReaction || needsInterposeRuling) && (
