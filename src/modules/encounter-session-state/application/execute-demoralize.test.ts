@@ -491,3 +491,10 @@ describe("Demoralize (Handbook pp. 114, 122, 140, 249)", () => {
     }
   });
 });
+
+it("does not expose the target's resistance die through the acting character's observer", () => {
+  const { encounter, session } = setup();
+  const observed = vi.fn();
+  executeDemoralize(encounter, session, standard, sheet("actor"), sheet("target"), "gm", roller(16, 4), observed);
+  expect(observed.mock.calls).toEqual([[16]]);
+});

@@ -1,3 +1,4 @@
+import { projectOwnSingleCheckDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { publishInitiativeDice } from "../../initiative-dice";
 import type { ResolvedInitiativeDice } from "@/modules/encounter-state/domain/initiative";
 import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
@@ -378,6 +379,19 @@ export async function POST(
       const observeRoll = <Args extends unknown[]>(draw: (...args: Args) => number) =>
         audit ? (...args: Args) => noteDie(draw(...args)) : draw;
       const initiativeDice: ResolvedInitiativeDice[] = [];
+      let ownCheck: { subjectId: string; faces: number[] } | undefined;
+      const recordOwnCheck = (face: number, subjectId: string) => {
+        if (current.tabletop) {
+          ownCheck ??= { subjectId, faces: [] };
+          // Two values are sufficient to detect that the command no longer has
+          // a single well-defined die. Never forward a partial result.
+          if (ownCheck.faces.length < 2) ownCheck.faces.push(face);
+        }
+      };
+      const observeOwnCheck = (face: number, subjectId: string) => {
+        recordOwnCheck(face, subjectId);
+        return noteDie(face);
+      };
       const applyCommand = async () => {
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
           current.state.activeParticipantId &&
@@ -505,7 +519,11 @@ export async function POST(
             if (character.exists) sheet = mapFirestoreToCharacter(character.id, character.data() ?? {});
           }
           const result = executeEncounterRecover(current.state, current.session, current.version, event,
-            sheet, () => noteDie(recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1));
+            sheet, () => {
+              const face = recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1;
+              return event.choice === "resistance" && participant && getEncounterParticipantUserId(participant) === user.uid
+                ? observeOwnCheck(face, event.participantId) : noteDie(face);
+            });
           const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
@@ -529,7 +547,9 @@ export async function POST(
         let result;
         try {
           result = rollWakeHearing(current.state, current.session, event, mapFirestoreToCharacter(row.id, row.data() ?? {}),
-            () => noteDie(wakeHearingRoll ??= randomInt(1, 21)));
+            // The adjudicating GM alone may see this raw face; the table receives
+            // only the ordinary wake result, not the private presentation.
+            () => observeOwnCheck(wakeHearingRoll ??= randomInt(1, 21), event.participantId));
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Teste de audição indisponível.");
         }
@@ -957,13 +977,16 @@ export async function POST(
           let dieIndex = 0;
           const roll = () => {
             const index = dieIndex++;
-            return noteDie(tripDice[index] ??= Math.floor(Math.random() * 20) + 1);
+            const face = tripDice[index] ??= Math.floor(Math.random() * 20) + 1;
+            // Aid itself is a single supporting check, not an opposed sequence.
+            return event.type === "aid-maneuver" ? observeOwnCheck(face, event.participantId) : noteDie(face);
           };
           resolved = event.type === "aid-maneuver"
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
             : event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
-              { automaticDefense: current.tabletop && (!canReferee || !!delegatedManeuver) })
+              { automaticDefense: current.tabletop && (!canReferee || !!delegatedManeuver),
+                observeOwnAttackFace: (face) => recordOwnCheck(face, event.participantId) })
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
@@ -1190,6 +1213,7 @@ export async function POST(
             if (!target) throw new Error("Ficha do alvo não encontrada.");
             const resolved = executeFeint(
               current.state, session, event, actor, target, roll,
+              (face) => recordOwnCheck(face, event.actorId),
             );
             return { state: { ...resolved.encounter, lastFeint: resolved.summary }, session };
           })();
@@ -1255,7 +1279,11 @@ export async function POST(
             current.session,
             event,
             mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}),
-            () => noteDie(extraEffortResistanceRoll ??= Math.floor(Math.random() * 20) + 1),
+            () => {
+              const face = extraEffortResistanceRoll ??= Math.floor(Math.random() * 20) + 1;
+              return getEncounterParticipantUserId(participant) === user.uid
+                ? observeOwnCheck(face, event.participantId) : noteDie(face);
+            },
           );
         } catch (error) {
           throw new EncounterHttpError(
@@ -2078,9 +2106,12 @@ export async function POST(
         diceCount > 0 ? { faces, count: diceCount } : undefined);
       const mayPublish = isPublishedDiceEvent(event) &&
         projectPublishedEventDice(event, committed.document, current.version) !== undefined;
-      return { ...committed, mayPublish, initiativeDice, rollActor: { uid: user.uid, isAdministrator: canReferee } };
+      const presentation = ownCheck && committed.document.version === current.version + 1
+        ? projectOwnSingleCheckDice(ownCheck.faces, ownCheck.subjectId) : undefined;
+      return { ...committed, mayPublish, initiativeDice, presentation, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });
 
+    scheduleOwnDice(reference, execution.rollActor, execution.document, execution.presentation);
     if (execution.mayPublish && isPublishedDiceEvent(event)) {
       try {
         after(async () => {

@@ -216,6 +216,7 @@ export function executeFeint(
   actorSheet: CharacterDocument,
   targetSheet: CharacterDocument,
   roll: D20Roller,
+  observeOwnCheck?: (face: number) => void,
 ): {
   encounter: EncounterState;
   summary: NonNullable<EncounterState["lastFeint"]>;
@@ -447,6 +448,7 @@ export function executeFeint(
     },
     roll,
   );
+  if (!result.first.request.rollSource) observeOwnCheck?.(result.first.request.d20);
   const totals = {
     ...base,
     opposeWith: resistance.id,

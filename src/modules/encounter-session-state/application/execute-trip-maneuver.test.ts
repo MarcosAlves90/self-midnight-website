@@ -142,3 +142,15 @@ it("retries the approved failed Trip defense once before applying movement or co
   expect(opposed.encounter.participants.target.position).toEqual({ x: 5, y: 0 });
   expect(roll).toHaveBeenCalledTimes(4);
 });
+
+it("presents the actor die after Defender consumes an earlier die", () => {
+  const { encounter, session } = fixture();
+  const defending = { ...encounter, participants: { ...encounter.participants,
+    target: { ...encounter.participants.target, defending: true } } };
+  const observed = vi.fn();
+  const roll = dice(2, 20, 16, 2);
+  executeTripManeuver(defending, session, defaultRequest, sheet("owner"), sheet("defender"), roll,
+    { observeOwnAttackFace: observed });
+  expect(roll).toHaveBeenCalledTimes(4);
+  expect(observed.mock.calls).toEqual([[20]]);
+});

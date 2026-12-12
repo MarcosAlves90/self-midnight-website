@@ -108,6 +108,7 @@ export function executeDemoralize(
   target: CharacterDocument,
   adjudicatorId: string,
   roll: D20Roller,
+  observeOwnCheck?: (face: number) => void,
 ) {
   const { actorId, targetId } = input;
   if (
@@ -245,6 +246,7 @@ export function executeDemoralize(
     },
     roll,
   );
+  if (!result.first.request.rollSource) observeOwnCheck?.(result.first.request.d20);
   const degree = result.winner === "first" ? result.first.degree : 0;
   const outcome = degree >= 4 ? "disabled" : degree > 0 ? "impaired" : "failed";
   const withCheck: DemoralizeOccurrence = {

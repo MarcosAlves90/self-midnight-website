@@ -1,3 +1,4 @@
+import { tabletopDiceAvailable } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -404,7 +405,8 @@ export async function POST(request: Request, { params }: Context) {
         tx.create(rollRef, opened);
         tx.update(bindingRef, { currentRollId: command.id });
         audit.record({}, true);
-        return { roll: luckClientRoll(opened, pool, rank) };
+        return { roll: luckClientRoll(opened, pool, rank),
+          ...(encounter.tabletop && tabletopDiceAvailable() ? { presentationD20: opened.initialD20 } : {}) };
       }
       if (!previous) throw new HttpError(404, "Teste não encontrado.");
       if (previous.ownerId !== uid)
@@ -466,7 +468,9 @@ export async function POST(request: Request, { params }: Context) {
       if (result.pool !== pool) tx.set(poolRef, result.pool);
       tx.set(rollRef, result.roll);
       audit.record({}, true);
-      return { roll: luckClientRoll(result.roll, result.pool, rank) };
+      return { roll: luckClientRoll(result.roll, result.pool, rank),
+        ...(encounter.tabletop && tabletopDiceAvailable() && command.action === "luck" &&
+          result.roll.rerolledD20 !== undefined ? { presentationD20: result.roll.rerolledD20 } : {}) };
     });
     return NextResponse.json(response);
   } catch (cause) {

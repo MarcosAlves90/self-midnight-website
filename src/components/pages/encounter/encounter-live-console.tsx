@@ -207,7 +207,7 @@ export interface EncounterLiveConsoleProps {
   onChangeTabletopCombatMembership?: (command: TabletopCombatMembershipCommand) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
-  luckPanel?: import("react").ReactNode;
+  luckPanel?: import("react").ReactNode | ((present: (faces: readonly number[]) => void) => import("react").ReactNode);
   fortunePanel?: import("react").ReactNode;
   sensoryPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
@@ -1492,7 +1492,7 @@ export function EncounterLiveConsole({
                     </EncounterToolGroup>
                   )}
                   <EncounterToolGroup title="Regras e ajustes da sessão">
-                      {luckPanel}
+                      {typeof luckPanel === "function" ? luckPanel(dice.presentAuthorizedOwnRoll) : luckPanel}
                       {fortunePanel}
                       {counteringPanel}
                       <EncounterConcentrationControls

@@ -1149,13 +1149,15 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
           />
         }
         luckPanel={
-          !isLocalMode ? (
+          !isLocalMode ? (presentDice) => (
             <div key={activeEncounter.id}>
-              <EncounterStandaloneAdventure encounter={activeEncounter} userId={user.uid} getToken={() => user.getIdToken()} />
+              <EncounterStandaloneAdventure encounter={activeEncounter} userId={user.uid}
+                getToken={() => user.getIdToken()} presentDice={presentDice} />
               {!activeEncounter.state.standaloneAdventure && <EncounterLuck
                 encounter={activeEncounter}
                 userId={user.uid}
                 getToken={() => user.getIdToken()}
+                presentDice={presentDice}
               />}
             </div>
           ) : undefined

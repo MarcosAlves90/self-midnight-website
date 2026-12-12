@@ -1,4 +1,4 @@
-import { projectOwnAttackDice, publishOwnAttackDice } from "../../actor-attack-dice";
+import { projectOwnAttackDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
@@ -39,7 +39,7 @@ import {
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { canUseOwnLinkedAction, hasLinkedActionAccess } from "@/lib/own-linked-action-access";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -2078,17 +2078,7 @@ export async function POST(
           presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
     });
 
-    if ("presentation" in execution && execution.presentation) {
-      const { encounter, presentation } = execution;
-      try {
-        after(async () => {
-          try { await publishOwnAttackDice(encounterReference, user, encounter.version, encounter.updatedAt, presentation); }
-          catch (error) { console.warn("[TabletopDice] Optional attack publication failed", error); }
-        });
-      } catch (error) {
-        console.warn("[TabletopDice] Optional attack publication was not scheduled", error);
-      }
-    }
+    if ("presentation" in execution) scheduleOwnDice(encounterReference, user, execution.encounter, execution.presentation);
     return NextResponse.json({
       encounter: serializeEncounter(execution.encounter),
       summary: execution.summary,

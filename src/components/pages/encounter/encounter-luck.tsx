@@ -24,10 +24,12 @@ export function EncounterLuck({
   encounter,
   userId,
   getToken,
+  presentDice,
 }: {
   encounter: EncounterDocument;
   userId: string;
   getToken: () => Promise<string>;
+  presentDice?: (faces: readonly number[]) => void;
 }) {
   const [view, setView] = useState<View>();
   const [campaignId, setCampaignId] = useState("");
@@ -76,14 +78,16 @@ export function EncounterLuck({
     setError("");
     try {
       if (action) {
+        let result: { presentationD20?: number };
         if (needsId) {
           const body = JSON.stringify(action);
           if (operation.current?.body !== body)
             operation.current = { body, id: crypto.randomUUID() };
-          await request({ ...action, id: operation.current.id });
+          result = await request<{ presentationD20?: number }>({ ...action, id: operation.current.id });
           operation.current = undefined;
           if (action.action === "start") setAcknowledged(false);
-        } else await request(action);
+        } else result = await request<{ presentationD20?: number }>(action);
+        if (typeof result.presentationD20 === "number") presentDice?.([result.presentationD20]);
       }
       await refresh();
     } catch (cause) {

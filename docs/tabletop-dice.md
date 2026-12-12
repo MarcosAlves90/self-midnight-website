@@ -34,7 +34,14 @@ or combat state.
 | Damage attacks, including direct, split, multiattack, vehicle and object variants that produce an attack check | Each actual attack die in the resolved attack. Never a fixed/routine/automatic result or a defender's die | Only the requesting attacker; no private resistance or counter data |
 | Vehicle maneuver and opposed pursuit | Exact published die faces already in the committed table state; pursuit includes actual opposed draws and any rolled tiebreak | Existing authorized table viewers, subject access, and independent GM broadcast |
 | Initiative | Actual initial dice and real tiebreaks only for visible subjects with already-published initiative profiles and totals; skip fixed initiative and automatic Seize Initiative | Existing authorized table viewers and the starting GM’s broadcast choice |
-| Wake hearing, resistance or countering not already in a classified result | No presentation yet: outcomes/totals don't establish permission to show raw dice | Not published |
+| Linked attacks, Affliction, Weaken and Nullify attack checks | The actual attack faces; no automatic/routine outcome or target/opposed saves | Only the requesting attacker |
+| Healing, including its actual touch check at distance | Exact consumed healer dice; modes without a check have no presentation | Only the requesting healer |
+| Active resistance via Recover or Extra Effort | The single raw face consumed by the server, if the requester owns the resisting sheet | Only the requester |
+| Wake Hearing | The single face consumed by the authoritative check, when one was needed | Only the adjudicating GM |
+| Luck and standalone adventure checks | Exact newly drawn initial or raw reroll (not its adjusted result); no replay or refresh animation | Only the requesting viewer |
+| GM approval of a pending Countering check | Exact first and second draws and any real tiebreak, only on a fresh decision | Only the approving GM with access to the subjects |
+| Aid, first Trip attack, Feint and Demoralize | Only the supporting, attacking or acting character's classified d20; no automatic outcomes, defender dice or opposed tiebreaks | Only the requesting actor |
+| Other opposed checks, resistance or countering not yet explicitly classified | Outcomes or totals alone do not establish permission to show raw dice | Not published |
 
 Presentation delivery is optional and intentionally separate from ordinary
 roll resolution and audit. Published receipts are written post-response only

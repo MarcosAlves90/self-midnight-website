@@ -1,3 +1,4 @@
+import { tabletopDiceAvailable } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { randomInt } from "node:crypto";
@@ -274,7 +275,8 @@ export async function POST(request: Request, { params }: Context) {
           tx.set(checkRef, recorded);
           tx.set(adventureRef, next);
           audit.record({}, true);
-          return { ...view(next, encounterId, user.uid), check: checkView(next, recorded, user.uid) };
+          return { ...view(next, encounterId, user.uid), check: checkView(next, recorded, user.uid),
+            ...(map.tabletop && tabletopDiceAvailable() ? { presentationD20: roll.initialD20 } : {}) };
         }
         if ((command.action !== "keep" && command.action !== "luck") || !existing.roll)
           throw new EncounterRouteHttpError(409, "Role o teste primeiro.");
@@ -288,7 +290,9 @@ export async function POST(request: Request, { params }: Context) {
         tx.set(checkRef, finalized);
         tx.set(adventureRef, next);
         audit.record({}, true);
-        return { ...view(next, encounterId, user.uid), check: checkView(next, finalized, user.uid) };
+        return { ...view(next, encounterId, user.uid), check: checkView(next, finalized, user.uid),
+          ...(map.tabletop && tabletopDiceAvailable() && command.action === "luck" &&
+            decided.roll.rerolledD20 !== undefined ? { presentationD20: decided.roll.rerolledD20 } : {}) };
       }
       if (map.version !== command.expectedVersion || data.session.revision !== command.revision || data.openRollId !== undefined)
         throw new EncounterRouteHttpError(409, "A aventura mudou ou ainda tem um teste pendente.");

@@ -1,3 +1,4 @@
+import { projectAdjudicatedCounteringDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import {
   authorizeGmActiveTurnSheet, readGmTabletopParticipantSheet, readGmTurnVersion,
@@ -633,6 +634,8 @@ export async function POST(request: Request, { params }: Context) {
       let state = encounter.state;
       let session = encounter.session;
       let result;
+      let ownDice: OwnDice | undefined;
+      let writtenVersion: { version: number; updatedAt: Date } | undefined;
       if (command.action === "declare-damage") {
         const input = command.input;
         const scope = version === undefined ? undefined
@@ -930,11 +933,7 @@ export async function POST(request: Request, { params }: Context) {
             ? await resolvePowers(db, transaction, encounter, pending)
             : null;
         let draw = 0;
-        ({
-          state,
-          session,
-          record: result,
-        } = decideCountering(
+        const adjudication = decideCountering(
           state,
           session,
           command.id,
@@ -944,7 +943,11 @@ export async function POST(request: Request, { params }: Context) {
             const index = draw++;
             return (rolls[index] ??= randomInt(1, 21));
           }),
-        ));
+        );
+        ({ state, session, record: result } = adjudication);
+        if (encounter.tabletop && approve && user.isAdministrator) {
+          ownDice = projectAdjudicatedCounteringDice(adjudication.record, draw);
+        }
         if (authority?.exists) transaction.delete(authorityRef);
       }
       if (state !== encounter.state || session !== encounter.session) {
@@ -956,10 +959,12 @@ export async function POST(request: Request, { params }: Context) {
         };
         audit.record(persisted);
         transaction.update(ref, persisted);
+        writtenVersion = { version: persisted.version, updatedAt: persisted.updatedAt };
       }
-      return result;
+      return { record: result, ownDice, writtenVersion };
     });
-    return NextResponse.json({ record: result }, noStore);
+    if (result.writtenVersion) scheduleOwnDice(ref, user, result.writtenVersion, result.ownDice);
+    return NextResponse.json({ record: result.record }, noStore);
   } catch (cause) {
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });
