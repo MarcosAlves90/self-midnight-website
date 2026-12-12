@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { createContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { groupMemberKey, maxTabletopGroupMembers, projectTabletopGroups, type GroupMemberStamp, type GroupOffset, type TabletopGroupCommand } from "@/lib/tabletop-groups";
 import { listGroupableCanvasMembers, type CanvasGroupBoard } from "@/lib/tabletop-group-members";
 import { useTabletopGroups } from "./use-tabletop-groups";
@@ -9,6 +9,20 @@ type GroupPreview = { table: string; version: number; id: string; members: reado
 type Engaged = { base: GroupPreview; pointerId: number; x: number; y: number; cellSize: number; target: HTMLButtonElement };
 type ArtworkShift = { revision: number; offset: GroupOffset };
 const emptyArtwork: ReadonlyMap<string, ArtworkShift> = new Map();
+
+const primaryCoarse = "(pointer: coarse)";
+const anyCoarse = "(any-pointer: coarse)";
+function subscribeToPointerCapabilities(notify: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const queries = [window.matchMedia(primaryCoarse), window.matchMedia(anyCoarse)];
+  queries.forEach((query) => query.addEventListener("change", notify));
+  return () => queries.forEach((query) => query.removeEventListener("change", notify));
+}
+function pointerCapabilities() {
+  if (typeof window.matchMedia !== "function") return 0;
+  return (window.matchMedia(primaryCoarse).matches ? 2 : 0) | (window.matchMedia(anyCoarse).matches ? 1 : 0);
+}
+const serverPointerCapabilities = () => 0;
 export const TabletopGroupOffsetContext = createContext(emptyArtwork);
 
 const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
@@ -44,8 +58,19 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   const gesture = useRef<Engaged | undefined>(undefined);
   const request = useRef(false);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const capabilities = useSyncExternalStore(subscribeToPointerCapabilities, pointerCapabilities, serverPointerCapabilities);
+  const [lastPointer, setLastPointer] = useState<{ table: string; kind: "touch" | "mouse" }>();
+  const lastKind = lastPointer?.table === table ? lastPointer.kind : undefined;
+  // Touch-first devices start with the toggle. A hybrid led by mouse exposes
+  // it after a deliberate touch; keyboard input leaves that choice alone.
+  const touchToggle = canEdit && (lastKind === "touch" ? capabilities !== 0 : lastKind === undefined && !!(capabilities & 2));
   const local = selection?.table === table ? selection : undefined;
-  const multi = canEdit && local?.multi === true;
+  const multi = touchToggle && local?.multi === true;
+
+  useEffect(() => {
+    if (!touchToggle) setSelection((previous) => previous?.table === table && previous.multi
+      ? { ...previous, multi: false } : previous);
+  }, [table, touchToggle]);
   const keys = canEdit ? (local?.keys ?? []).filter((key) => inventory.has(key) && !byMember.has(key)) : [];
   const selected = groups.find(({ id }) => id === local?.group);
   const locked = selected?.members.some((member) => inventory.get(groupMemberKey(member))?.locked) === true;
@@ -98,20 +123,28 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     setSelection({ table, multi: false, keys: [], group: id });
   }
 
-  function shouldPick(key: string | undefined, shifted: boolean) {
-    return editable && !!key && inventory.has(key) && (multi || shifted || byMember.has(key));
+  function shouldPick(key: string | undefined, shifted: boolean, armed: boolean) {
+    return editable && !!key && inventory.has(key) && (armed || shifted || byMember.has(key));
   }
 
   function pointerCapture(event: PointerEvent<HTMLDivElement>) {
-    if (event.isPrimary === false || event.button !== 0 || !shouldPick(memberKey(event.target), event.shiftKey)) return;
+    if (event.isPrimary === false || event.button !== 0 || !(event.target instanceof Node) ||
+        !event.currentTarget.contains(event.target)) return;
+    const kind = event.pointerType;
+    if (canEdit && capabilities && (kind === "mouse" || kind === "touch") && lastKind !== kind) setLastPointer({ table, kind });
+    const armed = multi && kind !== "mouse";
+    if (!shouldPick(memberKey(event.target), event.shiftKey, armed)) return;
     // Select on click, not pointerdown; never start an individual piece drag.
     event.stopPropagation();
   }
 
   function clickCapture(event: MouseEvent<HTMLDivElement>) {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     const key = memberKey(event.target);
-    if (!key || !shouldPick(key, event.shiftKey)) {
-      if (!multi && keys.length && key) setSelection({ table, multi: false, keys: [] });
+    const fromMouse = "pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "mouse";
+    const armed = multi && !fromMouse;
+    if (!key || !shouldPick(key, event.shiftKey, armed)) {
+      if (!armed && keys.length && key) setSelection({ table, multi: false, keys: [] });
       return;
     }
     event.preventDefault();
@@ -120,7 +153,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     if (group) { select(group); return; }
     clearSingleSelection();
     const next = keys.includes(key) ? keys.filter((value) => value !== key) : [...keys, key].slice(0, maxTabletopGroupMembers);
-    setSelection({ table, multi, keys: next });
+    setSelection({ table, multi: armed, keys: next });
   }
 
   function clearChoices() {
@@ -129,6 +162,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   }
 
   function toggleMulti() {
+    if (!touchToggle) return;
     clearSingleSelection();
     setSelection({ table, multi: !multi, keys: multi ? [] : keys });
   }
@@ -223,7 +257,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     if (base) void commit({ type: "move-group", id, members: base.members, expectedVersion: base.version, offset }, { ...base, offset });
   }
 
-  return { groups, keys, selected, locked, multi, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
+  return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
     inventory, artOffsets, canEdit: canEdit && loaded, preview: activeShift, select, clearChoices, toggleMulti, pointerCapture, clickCapture,
     create, remove, start, track, finish, cancel, nudge };
 }

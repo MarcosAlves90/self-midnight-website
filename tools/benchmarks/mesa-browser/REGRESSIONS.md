@@ -37,15 +37,20 @@ observations, not evidence from a physical touchscreen or from production.
 An expected failure can be demonstrated by setting `"invert":true` (demands two
 writes and must exit nonzero with “one canonical write for a successful drop”).
 The runner verifies #531 by default: empty click/tap clears all selected
-pieces, hides Group, and writes nothing. Set `"strictClear":false` only to
-characterize an earlier revision that does not have the fix. A two-finger
-touch gesture must keep the current selection. The
-existing ownership/lock badge interaction on tiny tokens remains out of scope.
+pieces, hides Group, and writes nothing. Set `"strictClear":false` only when
+characterizing selection on a compatible older build. A two-finger touch gesture must keep the current selection. The grouping matrix also
+checks #532: Shift works without a desktop toggle, the mobile toggle is
+keyboard-operable, group and ungroup each send one simulated command, and
+touch-to-mouse and capability changes do not leave the mode armed. Layout
+checks compare the group controls against the existing docks. Use
+`"groupingOnly":true` to run only the grouping, overlay and hybrid scenarios.
+The existing ownership/lock badge interaction on tiny tokens remains out of scope.
 
 Add new cases to `regression-ego.mjs`; use the gate/pending helpers and real DOM
-observations rather than sleeps. Fixture art/group records are read-only until a
-case explicitly needs a bounded mutation adapter. Do not use this fixture as a
-permission, performance, or browser support claim.
+observations rather than sleeps. The narrow group adapter handles group/ungroup
+for the fixture; it does not implement move-group, authorize accounts, or persist anything. Fixture art is
+read-only. Do not use this fixture as a permission, performance, or browser
+support claim.
 
 ## Real local Auth + Firestore (separate Node SDKs)
 

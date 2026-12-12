@@ -4,7 +4,7 @@ import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-liv
 import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "@/modules/encounter-state";
 import { changeDragLease, parseDragMessage, type DragLease, type DragProjection } from "@/lib/tabletop-drag";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
-import type { TabletopGroupSnapshot } from "@/lib/tabletop-groups";
+import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
 import { publishDrag, tableId } from "./regression-map-art";
 import { syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
@@ -27,7 +27,7 @@ for (const [id, label, userId, x, y, initiative] of [
 state = { ...state, tabletopAssets: { library: [], markers: [
   { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
 ] } };
-const groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
+let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
 ] }] };
 let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserIds: [guest],
@@ -47,6 +47,7 @@ let requestedDice = 0;
 const trace = {
   writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
   previews: [] as string[],
+  groupWrites: [] as string[],
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
@@ -106,6 +107,33 @@ window.fetch = async (input, init) => {
   if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected synthetic encounter route");
   const path = url.pathname.slice(prefix.length);
   if (path === "canvas-groups" && init?.method === "GET") return Response.json(groups);
+  if (path === "canvas-groups" && init?.method === "POST" && typeof init.body === "string" && !player) {
+    const command = parseTabletopGroupCommand(JSON.parse(init.body));
+    if (!command || command.type === "move-group") return new Response(null, { status: 400 });
+    trace.groupWrites.push(command.type);
+    if (command.expectedVersion !== canonical.version) return new Response(null, { status: 409 });
+    let createdId: string | undefined;
+    let next = groups.groups;
+    if (command.type === "group") {
+      const occupied = new Set(next.flatMap(({ members }) => members.map(groupMemberKey)));
+      const available = new Set(["participant:lead", "participant:group-a", "participant:group-b",
+        "image:parchment", "stroke:ink", "text:caption", "marker:note"]);
+      if (command.members.some((member) => {
+        const key = groupMemberKey(member);
+        return !available.has(key) || occupied.has(key);
+      })) return new Response(null, { status: 409 });
+      createdId = "fixture-group-" + (canonical.version + 1);
+      next = [...next, { id: createdId, members: command.members.map(({ kind, id }) => ({ kind, id })) }];
+    } else {
+      next = next.filter(({ id }) => id !== command.id);
+      if (next.length === groups.groups.length) return new Response(null, { status: 404 });
+    }
+    canonical = { ...canonical, version: canonical.version + 1 };
+    trace.canonicalVersion = canonical.version;
+    groups = { version: canonical.version, groups: next };
+    broadcast({ encounter: canonical });
+    return Response.json({ ...groups, createdId });
+  }
   if (path === "dice-settings") return Response.json({ viewerEnabled: true, ownSharing: true });
   if (path === "dice-receipts") {
     const after = String(requestedDice);

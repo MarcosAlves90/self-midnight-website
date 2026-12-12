@@ -1,5 +1,5 @@
 "use client";
-import { Boxes, Move, Unlink2 } from "lucide-react";
+import { Boxes, ListChecks, Move, Unlink2 } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { GroupOffset, TabletopGroup } from "@/lib/tabletop-groups";
@@ -7,10 +7,10 @@ import type { GroupOffset, TabletopGroup } from "@/lib/tabletop-groups";
 export type CanvasGroupFrame = { x: number; y: number; width: number; height: number };
 const frameStyle = (frame: CanvasGroupFrame): CSSProperties => ({ left: frame.x, top: frame.y, width: frame.width, height: frame.height });
 
-export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, multi, count, busy, locked,
+export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, touchToggle, multi, count, busy, locked,
   toggleMulti, create, remove, select, start, track, finish, cancel, nudge, width }: {
   groups: readonly { group: TabletopGroup; frame: CanvasGroupFrame }[]; selected?: string;
-  choiceFrames: readonly CanvasGroupFrame[]; canEdit: boolean; multi: boolean; count: number; busy: boolean; locked: boolean;
+  choiceFrames: readonly CanvasGroupFrame[]; canEdit: boolean; touchToggle: boolean; multi: boolean; count: number; busy: boolean; locked: boolean;
   toggleMulti: () => void; create: () => void; remove: () => void; select: (id: string) => void;
   start: (id: string, event: PointerEvent<HTMLButtonElement>) => void;
   track: (event: PointerEvent<HTMLButtonElement>) => void;
@@ -48,10 +48,13 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
         </Button>
       </div>;
     })}
-    {canEdit && <div data-map-control="true"
-      className="pointer-events-auto absolute left-1/2 top-16 z-[29] flex w-max max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border bg-background/95 p-1 shadow-md">
-      <Button type="button" size="sm" className="min-h-11" variant={multi ? "default" : "ghost"}
-        aria-pressed={multi} onClick={toggleMulti} disabled={busy}>Selecionar várias</Button>
+    {canEdit && (touchToggle || count > 0 || !!selected) && <div data-map-control="true" data-tabletop-group-controls=""
+      role="group" aria-label="Seleção de peças"
+      className="pointer-events-auto absolute left-1/2 top-16 z-[29] flex w-max max-w-[calc(100%-9.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border bg-background/95 p-1 shadow-md">
+      {touchToggle && <Button type="button" size="sm" className="min-h-11" variant={multi ? "default" : "ghost"}
+        aria-pressed={multi} onClick={toggleMulti} disabled={busy}>
+        <ListChecks aria-hidden="true" />Selecionar várias
+      </Button>}
       {count > 0 && <span role="status" className="px-1 text-xs">{count} {count === 1 ? "peça selecionada" : "peças selecionadas"}</span>}
       {count >= 2 && <Button type="button" size="sm" className="min-h-11" onClick={create} disabled={busy}>Agrupar</Button>}
       {selected && <Button type="button" size="sm" variant="secondary" className="min-h-11"

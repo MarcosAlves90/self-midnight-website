@@ -2,7 +2,7 @@
 const { strict: assert } = await import("node:assert");
 const { mkdir } = await import("node:fs/promises");
 // The caller provides regressionOptions before loading this module.
-const { space, port = 19649, evidence, strictClear = true, invert = false } = regressionOptions;
+const { space, port = 19649, evidence, strictClear = true, invert = false, groupingOnly = false } = regressionOptions;
 assert(Number.isInteger(port) && port > 1024 && port <= 65535);
 assert(Number.isInteger(space));
 const task = await taskSpace(space);
@@ -43,7 +43,7 @@ async function move(p, point, mobile) {
   await p.mouse.move(point.x, point.y, { label: "Drag toward adjacent cell" });
 }
 
-for (const [w, h, mobile] of widths) {
+if (!groupingOnly) for (const [w, h, mobile] of widths) {
   const label = w + "x" + h;
   const room = crypto.randomUUID();
   const query = "?room=" + room;
@@ -145,6 +145,8 @@ for (const [w, h, mobile] of widths) {
   if (invert) assert.equal(writes.length, 2, "intentional failure: one canonical write for a successful drop");
   assert.deepEqual(writes[0], { type: "set-position", version: 1, position: { x: 15, y: 10 } });
   assert(Math.abs((await frame(peer, lead)).x - q0.x - p0.cell) < 3, "peer renders committed target cell");
+  await page.cdp("Page.bringToFront", {});
+  await wait(page, () => document.visibilityState === "visible");
   await page.evaluate(() => window.mesaRegression.rollDice());
   await wait(page, () => !!document.querySelector("[data-dice-live]"));
   const dice = await page.evaluate(() => document.querySelector("[data-dice-live]").getBoundingClientRect().toJSON());
@@ -162,7 +164,7 @@ for (const [w, h, mobile] of widths) {
 
 // Characterize the known fast-release path independently from the held preview
 // above. The intentionally rejected write must not mutate canonical state.
-for (const rejected of [false, true]) {
+if (!groupingOnly) for (const rejected of [false, true]) {
   await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
   await page.goto(path);
@@ -202,43 +204,53 @@ for (const rejected of [false, true]) {
     outcome: rejected ? "rejected; original cell retained" : "committed; final cell rendered", ...outcome }));
 }
 
-for (const mobile of [false, true]) {
-  const width = mobile ? 390 : 1440;
-  const height = mobile ? 844 : 900;
+for (const [width, height, mobile] of widths) {
   await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
   await page.goto(path);
   await ready(page);
   await page.waitForSelector('[data-canvas-group="synthetic-group"]');
-  const points = await page.evaluate(() => {
-    const read = (selector) => {
-      const r = document.querySelector(selector).getBoundingClientRect();
-      for (let y = r.top + 2; y < r.bottom; y += 4) {
-        for (let x = r.left + 2; x < r.right; x += 4)
-          if (document.elementFromPoint(x, y)?.closest(selector)) return { x, y };
+  const pointFor = (selector) => page.evaluate((selector) => {
+    const r = document.querySelector(selector).getBoundingClientRect();
+    const hits = (x, y) => document.elementFromPoint(x, y)?.closest(selector);
+    const center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    // Chrome can retarget a touch near a neighboring control. Find an
+    // exposed interior rather than using the first point on the edge.
+    for (const radius of [12, 5]) {
+      let best;
+      for (let y = Math.max(radius, r.top + radius); y < Math.min(innerHeight, r.bottom); y += 5) {
+        for (let x = Math.max(radius, r.left + radius); x < Math.min(innerWidth, r.right); x += 5) {
+          const distance = Math.hypot(x - center.x, y - center.y);
+          if ((!best || distance < best.distance) && [[x, y], [x-radius, y], [x+radius, y], [x, y-radius], [x, y+radius]]
+            .every(([a, b]) => hits(a, b))) best = { x, y, distance };
+        }
       }
-      throw new Error("No hit target for " + selector);
-    };
-    return {
-      token: read('[data-encounter-participant-id="lead"]'),
-      image: read('[data-art-select-key="image:parchment"]'),
-    };
-  });
-  if (mobile) {
-    const toggle = await page.evaluate(() => {
-      const r = [...document.querySelectorAll("button")].find(b => b.textContent === "Selecionar várias").getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    });
-    await press(page, toggle, true);
-    await release(page, true);
-  } else await page.keyboard.down("Shift");
-  try {
-    for (const p of [points.token, points.image]) {
-      await press(page, p, mobile);
-      await release(page, mobile);
+      if (best) return { x: best.x, y: best.y };
     }
-  } finally { if (!mobile) await page.keyboard.up("Shift"); }
-  await wait(page, () => document.querySelectorAll("[data-group-member-selected]").length === 2);
+    throw new Error("No exposed interior hit target for " + selector);
+  }, selector);
+  const toggle = 'role:button[name="Selecionar várias"]';
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Selecionar várias")), mobile);
+  if (mobile) {
+    // Activate the touch affordance with a keyboard, as on a phone with a
+    // hardware keyboard. Physical touch continues to select map objects.
+    await page.focus(toggle);
+    await page.keyboard.press("Enter");
+    await wait(page, () => [...document.querySelectorAll("button")].some(b =>
+      b.textContent.trim() === "Selecionar várias" && b.getAttribute("aria-pressed") === "true"));
+  }
+  async function chooseTwo() {
+    if (!mobile) await page.keyboard.down("Shift");
+    try {
+      for (const selector of [lead, '[data-art-select-key="image:parchment"]']) {
+        const p = await pointFor(selector);
+        await press(page, p, mobile);
+        await release(page, mobile);
+      }
+    } finally { if (!mobile) await page.keyboard.up("Shift"); }
+    await wait(page, () => document.querySelectorAll("[data-group-member-selected]").length === 2);
+  }
+  await chooseTwo();
   const groupActionVisible = () => page.evaluate(() =>
     [...document.querySelectorAll("button")].some(b => b.textContent === "Agrupar" && !b.disabled));
   assert(await groupActionVisible(), "Group must be available when two pieces are selected");
@@ -271,6 +283,86 @@ for (const mobile of [false, true]) {
   }
   if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-cleared.png" });
   assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
-  console.log(JSON.stringify({ input: mobile ? "CDP touch multi-select" : "Shift + mouse", viewport: width + "x" + height,
+  console.log(JSON.stringify({ input: mobile ? "CDP touch and keyboard toggle" : "Shift + mouse", viewport: width + "x" + height,
     baseline: { selectedBeforeOutsideClick: 2, selectedAfterOutsideClick: remaining }, persistence: "no writes" }));
+
+  if (remaining !== 0) continue; // Historical characterization before the selection fix.
+  if (mobile) {
+    await page.focus(toggle);
+    await page.keyboard.press("Enter");
+    await wait(page, () => [...document.querySelectorAll("button")].some(b =>
+      b.textContent.trim() === "Selecionar várias" && b.getAttribute("aria-pressed") === "false"));
+    await page.keyboard.press("Enter");
+  }
+  await chooseTwo();
+  const geometry = await page.evaluate(() => {
+    const panel = document.querySelector('[data-tabletop-group-controls]');
+    const bounds = panel.getBoundingClientRect();
+    const areas = [...document.querySelectorAll('[data-tabletop-zone="tools"], [data-tabletop-zone="play"], [data-tabletop-zone="pieces"]')];
+    return { inside: bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight,
+      overlaps: areas.flatMap(e => {
+        const b = e.getBoundingClientRect();
+        return bounds.left < b.right && bounds.right > b.left && bounds.top < b.bottom && bounds.bottom > b.top ? [e.dataset.tabletopZone] : [];
+      }) };
+  });
+  assert(geometry.inside);
+  assert.deepEqual(geometry.overlaps, [], "group actions should not overlap other tabletop docks");
+  await hitAction(page, "Agrupar", mobile);
+  await wait(page, () => window.mesaRegression.groupWrites.join(",") === "group" &&
+    !!document.querySelector('[data-canvas-group="fixture-group-2"]'));
+  await hitAction(page, "Desagrupar", mobile);
+  await wait(page, () => window.mesaRegression.groupWrites.join(",") === "group,ungroup" &&
+    !document.querySelector('[data-canvas-group="fixture-group-2"]'));
+  assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
+  console.log(JSON.stringify({ viewport: width + "x" + height, grouping: ["group", "ungroup"],
+    renderedToolbar: geometry, input: mobile ? "touch emulation with hardware-key events" : "Shift + mouse" }));
 }
+
+async function hitAction(p, name, mobile) {
+  await wait(p, label => [...document.querySelectorAll("button")].some(b => b.textContent.trim() === label && !b.disabled), name);
+  const at = await p.evaluate((label) => {
+    const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === label);
+    if (!button || button.disabled) throw new Error("Missing enabled action: " + label);
+    const r = button.getBoundingClientRect();
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (!button.contains(document.elementFromPoint(x, y))) throw new Error("Covered action: " + label);
+    return { x, y };
+  }, name);
+  await press(p, at, mobile);
+  await release(p, mobile);
+}
+
+const isToggle = (pressed) => [...document.querySelectorAll("button")].some(b =>
+  b.textContent.trim() === "Selecionar várias" && (pressed == null || b.getAttribute("aria-pressed") === pressed));
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 760, deviceScaleFactor: 1, mobile: true });
+await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
+await page.goto(path);
+await ready(page);
+await wait(page, isToggle, null);
+await hitAction(page, "Selecionar várias", true);
+await wait(page, isToggle, "true");
+if (evidence) await page.screenshot({ path: evidence + "/1100x760-hybrid-touch.png" });
+const hybridEmpty = await page.evaluate(() => {
+  for (let x = 100; x < innerWidth - 100; x += 24)
+    if (document.elementFromPoint(x, 225)?.matches("[data-map-grid]")) return { x, y: 225 };
+  throw new Error("No hybrid empty hit");
+});
+await press(page, hybridEmpty, false);
+await release(page, false);
+await wait(page, () => ![...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Selecionar várias"));
+if (evidence) await page.screenshot({ path: evidence + "/1100x760-hybrid-mouse.png" });
+await press(page, hybridEmpty, true);
+await release(page, true);
+await wait(page, isToggle, "false");
+await hitAction(page, "Selecionar várias", true);
+await wait(page, isToggle, "true");
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+await wait(page, isToggle, "true");
+await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await wait(page, () => ![...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Selecionar várias"));
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
+await wait(page, isToggle, "false");
+console.log(JSON.stringify({ input: "hybrid CDP touch then native mouse, with viewport and capability changes",
+  touchToggle: ["armed on touch", "hidden for mouse", "reachable and disarmed on touch return", "keeps mode across rotation", "resets on touch capability loss"] }));

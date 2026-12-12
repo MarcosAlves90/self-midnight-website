@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 import { applyEncounterEvent } from "@/modules/encounter-state";
@@ -19,7 +19,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mountBoard() {
+async function mountBoard(input: "desktop" | "touch" | "hybrid" = "desktop") {
+  let primary = input === "touch", any = input !== "desktop";
+  const listeners = new Map<string, Set<() => void>>();
+  const matchMedia = vi.fn((media: string) => {
+    const callbacks = listeners.get(media) ?? new Set<() => void>();
+    listeners.set(media, callbacks);
+    return {
+      media,
+      get matches() { return media === "(pointer: coarse)" ? primary : media === "(any-pointer: coarse)" ? any : false; },
+      addEventListener: (_: string, fn: () => void) => { callbacks.add(fn); },
+      removeEventListener: (_: string, fn: () => void) => { callbacks.delete(fn); },
+    };
+  });
+  function changeInput(nextPrimary: boolean, nextAny: boolean) {
+    act(() => {
+      primary = nextPrimary;
+      any = nextAny;
+      for (const callbacks of listeners.values()) callbacks.forEach((fn) => fn());
+    });
+  }
+  vi.stubGlobal("matchMedia", matchMedia);
   const encounter = createEncounterDocument({ title: "Fixture", tabletop: true, participants: [] }, "board", "gm");
   const state = applyEncounterEvent(encounter.state, { type: "add-participant",
     participant: { id: "token", label: "Test token", initiative: 1, position: { x: 0, y: 0 } },
@@ -44,24 +64,24 @@ async function mountBoard() {
   const grid = viewport.querySelector("[data-map-grid]")!;
   const token = viewport.querySelector('[data-encounter-participant-id="token"]')!;
   const note = viewport.querySelector("[data-scene-marker-surface]")!;
-  const choose = await screen.findByRole("button", { name: "Selecionar várias" });
+  const choose = () => screen.queryByRole("button", { name: "Selecionar várias" });
   await waitFor(() => expect(fetch).toHaveBeenCalled());
   // JSDOM does not provide pointer capture or a layout hit-test.
   Object.assign(viewport, { setPointerCapture: vi.fn(), hasPointerCapture: () => true, releasePointerCapture: vi.fn() });
   const elementFromPoint = vi.fn<() => Element | null>(() => grid);
   const previous = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
   Object.defineProperty(document, "elementFromPoint", { value: elementFromPoint, configurable: true, writable: true });
-  const pointer = (target: Element, type: string, x = 100, id = 1, primary = true) => fireEvent(target,
+  const pointer = (target: Element, type: string, x = 100, id = 1, primary = true, pointerType = "touch") => fireEvent(target,
     Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 100 }),
-      { pointerId: id, isPrimary: primary, pointerType: "touch" }));
+      { pointerId: id, isPrimary: primary, pointerType }));
   function picks(mobile: boolean) {
-    if (mobile) fireEvent.click(choose);
+    if (mobile) fireEvent.click(choose()!);
     fireEvent.click(token, { shiftKey: !mobile });
     fireEvent.click(note, { shiftKey: !mobile });
     expect(view.container.querySelectorAll("[data-group-member-selected]")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Agrupar" })).toBeTruthy();
   }
-  return { ...view, viewport, grid, token, choose, pointer, picks, elementFromPoint, apply,
+  return { ...view, viewport, grid, token, choose, pointer, picks, elementFromPoint, apply, changeInput,
     writes: () => fetch.mock.calls.filter(([, init]) => init.method === "POST"),
     restore: () => {
       if (previous) Object.defineProperty(document, "elementFromPoint", previous);
@@ -71,21 +91,21 @@ async function mountBoard() {
 }
 
 it.each([false, true])("clears the mixed choice and not the selection-mode setting on background tap (mobile=%s)", async (mobile) => {
-  const board = await mountBoard();
+  const board = await mountBoard(mobile ? "touch" : "desktop");
   try {
     board.picks(mobile);
     board.pointer(board.grid, "pointerdown");
     board.pointer(board.viewport, "pointerup");
     expect(board.container.querySelectorAll("[data-group-member-selected]")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Agrupar" })).toBeNull();
-    expect(board.choose.getAttribute("aria-pressed")).toBe(String(mobile));
+    if (mobile) expect(board.choose()?.getAttribute("aria-pressed")).toBe("true");
     expect(board.writes()).toEqual([]);
     expect(board.apply).not.toHaveBeenCalled();
   } finally { board.restore(); }
 });
 
 it("leaves choices armed after pans, a second touch, cancellation, and a control at the release point", async () => {
-  const board = await mountBoard();
+  const board = await mountBoard("touch");
   try {
     board.picks(true);
     const outlines = () => board.container.querySelectorAll("[data-group-member-selected]");
@@ -143,5 +163,43 @@ it("lets Group commit exactly once and keeps a saved group when clicking empty s
     fireEvent.click(board.token);
     expect(screen.getByRole("button", { name: "Desagrupar" })).toBeTruthy();
     expect(board.writes()).toHaveLength(1);
+  } finally { board.restore(); }
+});
+
+it("uses Shift and shows Group on desktop without a permanent touch toggle", async () => {
+  const board = await mountBoard();
+  try {
+    expect(board.choose()).toBeNull();
+    board.picks(false);
+    expect(board.choose()).toBeNull();
+    expect(screen.getByRole("button", { name: "Agrupar" })).toBeTruthy();
+  } finally { board.restore(); }
+});
+
+it("gives a mouse-led hybrid a reachable touch toggle and never restores a hidden armed mode", async () => {
+  const board = await mountBoard("hybrid");
+  try {
+    const tapBackground = (input: "touch" | "mouse") => {
+      board.pointer(board.grid, "pointerdown", 100, 1, true, input);
+      board.pointer(board.viewport, "pointerup", 100, 1, true, input);
+    };
+    expect(board.choose()).toBeNull();
+    tapBackground("touch");
+    expect(board.choose()?.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(board.choose()!);
+    expect(board.choose()?.getAttribute("aria-pressed")).toBe("true");
+
+    tapBackground("mouse");
+    expect(board.choose()).toBeNull();
+    tapBackground("touch");
+    expect(board.choose()?.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(board.choose()!);
+    expect(board.choose()?.getAttribute("aria-pressed")).toBe("true");
+    board.changeInput(false, false);
+    expect(board.choose()).toBeNull();
+    board.changeInput(false, true);
+    expect(board.choose()?.getAttribute("aria-pressed")).toBe("false");
+    expect(board.writes()).toEqual([]);
+    expect(board.apply).not.toHaveBeenCalled();
   } finally { board.restore(); }
 });
