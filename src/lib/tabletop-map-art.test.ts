@@ -32,3 +32,15 @@ it("requires an explicit boolean and a versioned art target for position locks",
   expect(parseMapArtCommand({ ...command, target: { ...target, revision: -1 } })).toBeNull();
   expect(parseMapArtCommand({ ...command, target: { ...target, kind: "token" } })).toBeNull();
 });
+
+it("normalizes valid brush fields and rejects invalid colors and widths", () => {
+  const stroke = { id: "styled", points: [{ x: 0, y: 0 }, { x: 2, y: 3 }] };
+  const command = (brush: unknown) => parseMapArtCommand({ type: "stroke", stroke: { ...stroke, brush } });
+  expect(command({ color: "#F87171", width: 12, other: "ignore" })).toEqual({
+    type: "stroke", stroke: { ...stroke, brush: { color: "#f87171", width: 12 } },
+  });
+  expect(command({ width: 2 })).toEqual({ type: "stroke", stroke: { ...stroke, brush: { width: 2 } } });
+  for (const brush of [null, {}, {width: 0}, {width: 17}, {width: 1.5}, {width: Infinity}, {width: "4"}, {width: 4, color: "#123"}, {width: 4, color: "url(test)"}]) {
+    expect(command(brush)).toBeNull();
+  }
+});

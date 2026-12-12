@@ -34,6 +34,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { defaultMapArtBrush, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { TabletopMapArtControls, type MapArtTool } from "./tabletop-map-art-controls";
 import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import { type Skill } from "@/lib/types/character";
@@ -824,6 +825,9 @@ export function EncounterLiveConsole({
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
   const mapArtControlsRef = useRef<HTMLDivElement>(null);
+  const [brushSettings, setBrushSettings] = useState<{ tableId: string; brush: MapArtBrush }>();
+  const mapArtBrush = brushSettings?.tableId === encounter.id ? brushSettings.brush : defaultMapArtBrush;
+  const setMapArtBrush = (brush: MapArtBrush) => setBrushSettings({ tableId: encounter.id, brush });
   const [mapArtMode, setMapArtMode] = useState<{ tableId: string; tool: MapArtTool }>();
   const mapArtTool = mapArtMode?.tableId === encounter.id ? mapArtMode.tool : null;
   const setMapArtTool = (tool: MapArtTool) => setMapArtMode({ tableId: encounter.id, tool });
@@ -2149,7 +2153,8 @@ export function EncounterLiveConsole({
         </aside>
         {encounter.tabletop && isEncounterGm && (
           <div ref={mapArtControlsRef} className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
-            <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool} />
+            <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool}
+              brush={mapArtBrush} setBrush={setMapArtBrush} />
           </div>
         )}
         <div ref={setPanelDock} className={styles.panelDock} data-position="camera" />
@@ -2162,7 +2167,7 @@ export function EncounterLiveConsole({
         >
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
-            mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, stopTool: () => {
+            mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: () => {
               const label = mapArtTool === "draw" ? "Lápis" : mapArtTool === "pointer" ? "Ponteiro" : "Cursor";
               setMapArtTool(null);
               mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();

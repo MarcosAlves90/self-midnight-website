@@ -224,3 +224,33 @@ it.each(["pointercancel", "lostpointercapture", "blur", "Escape", "tool-change",
     expect(mocks.request).toHaveBeenCalledWith("board", { type: "pointer", point: { x: 3.6, y: 2.2 } }, expect.any(AbortSignal));
   },
 );
+
+it("keeps authored and legacy styles apart and snapshots brush settings for the gesture", async () => {
+  let finish: () => void = () => undefined;
+  mocks.request.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const points = [{ x: 0, y: 0 }, { x: 1, y: 1 }];
+  const snapshot = { data: { strokes: [
+    { id: "legacy", points },
+    { id: "new", points, brush: { color: "#60a5fa", width: 2 } },
+  ] } };
+  const panel = (color: string, width: number) => <MapArtMarks tableId="board" view={view}
+    tool="draw" stopTool={vi.fn()} snapshot={snapshot} brush={{ color, width }} />;
+  const { container, rerender } = render(panel("#f87171", 12));
+  const surface = screen.getByRole("group");
+  configureSurface(surface);
+  const count = (color: string, width: number) => container.querySelectorAll('polyline[stroke="' + color + '"][stroke-width="' + width + '"]').length;
+  expect(count("#60a5fa", 2)).toBe(1);
+  expect(container.querySelector("polyline.stroke-primary")?.getAttribute("stroke-width")).toBe("4");
+  artGesture(surface, "pointerdown", 55, 85);
+  artGesture(surface, "pointermove", 110, 125);
+  rerender(panel("#4ade80", 6));
+  expect(count("#f87171", 12)).toBe(1);
+  expect(count("#4ade80", 6)).toBe(0);
+  artGesture(surface, "pointerup", 110, 125);
+  expect(mocks.request).toHaveBeenCalledWith("board", {
+    type: "stroke", stroke: expect.objectContaining({ brush: { color: "#f87171", width: 12 } }),
+  }, expect.any(AbortSignal));
+  expect(count("#f87171", 12)).toBe(1);
+  await act(async () => finish());
+  expect(count("#60a5fa", 2)).toBe(1);
+});

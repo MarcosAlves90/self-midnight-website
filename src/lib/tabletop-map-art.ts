@@ -8,7 +8,12 @@ export const minMapPointerInterval = 600;
 export type MapArtPoint = { x: number; y: number };
 export type MapArtFrame = MapArtPoint & { width: number; height: number };
 export type MapArtPlacement = MapArtPoint & { width: number };
-export type MapArtStroke = { id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
+export const defaultMapArtBrushWidth = 4;
+export const minMapArtBrushWidth = 1;
+export const maxMapArtBrushWidth = 16;
+export type MapArtBrush = { color?: string; width: number };
+export const defaultMapArtBrush: MapArtBrush = { width: defaultMapArtBrushWidth };
+export type MapArtStroke = { brush?: MapArtBrush; id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
 export type MapArtTarget = { kind: "stroke" | "image"; id: string; revision: number };
 export type MapArtPointer = MapArtPoint & { expiresAt: number };
 export type MapArtImage = { id: string; width: number; height: number; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
@@ -80,6 +85,15 @@ export function parseMapArtPoint(value: unknown): MapArtPoint | null {
   return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
 }
 
+export function parseMapArtBrush(value: unknown): MapArtBrush | null {
+  if (!value || typeof value !== "object") return null;
+  const { color, width } = value as Partial<MapArtBrush>;
+  if (typeof width !== "number" || !Number.isInteger(width) || width < minMapArtBrushWidth || width > maxMapArtBrushWidth) return null;
+  if (color === undefined) return { width };
+  if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+  return { color: color.toLowerCase(), width };
+}
+
 function parseTarget(value: unknown): MapArtTarget | null {
   if (!value || typeof value !== "object") return null;
   const { kind, id, revision } = value as Partial<MapArtTarget>;
@@ -99,9 +113,11 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
     const stroke = command.stroke as Partial<MapArtStroke> | undefined;
     if (!stroke || typeof stroke.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(stroke.id) ||
         !Array.isArray(stroke.points) || stroke.points.length < 2 || stroke.points.length > maxMapStrokePoints) return null;
+    const brush = stroke.brush === undefined ? undefined : parseMapArtBrush(stroke.brush);
+    if (brush === null) return null;
     const points = stroke.points.map(parseMapArtPoint);
     return points.every((point): point is MapArtPoint => point !== null)
-      ? { type: "stroke", stroke: { id: stroke.id, points } } : null;
+      ? { type: "stroke", stroke: { id: stroke.id, points, ...(brush ? { brush } : {}) } } : null;
   }
   if (command.type === "set-object-position-lock") {
     const target = parseTarget(command.target);
