@@ -366,7 +366,7 @@ export async function POST(
       if (audit?.duplicate) throw new EncounterHttpError(409, "Este comando já foi registrado.");
       // Read consent inside the authoritative transaction, before token/turn
       // changes. A delayed presentation cannot grant consent retroactively.
-      const sharingAtRoll = current.tabletop && canReferee &&
+      const sharingAtRoll = current.tabletop === true && canReferee === true &&
         (event.type === "start-encounter" || isPublishedDiceEvent(event)) &&
         await captureDiceSharingAtRoll(transaction, reference, user.uid);
       const writeEncounter = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
