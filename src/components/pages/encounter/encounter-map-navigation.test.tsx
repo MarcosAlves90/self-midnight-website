@@ -36,12 +36,14 @@ vi.hoisted(() => {
   });
 });
 const crossAccountProbe = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+const perspectiveProbe = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
 vi.mock("@/lib/runtime-mode", async (original) => ({
   ...await original<typeof import("@/lib/runtime-mode")>(), isLocalMode: false,
 }));
 vi.mock("@/lib/tabletop-account-client", async (original) => ({
   ...await original<typeof import("@/lib/tabletop-account-client")>(),
   resolveTabletopGmActiveSheet: crossAccountProbe,
+  resolveTabletopGmSheetPerspective: perspectiveProbe,
 }));
 afterEach(cleanup);
 
@@ -669,6 +671,51 @@ it("selects the placed nonmember character and exposes only scoped actions in th
   fireEvent.click(actions.getByRole("button", { name: "Começar a defender" }));
   expect(apply).toHaveBeenCalledWith({ type: "begin-defend", participantId: guest.id, expectedVersion: tabletop.version });
   expect(screen.queryByRole("button", { name: "Gastar ação padrão" })).toBeNull();
+});
+
+it("removes already offered Defend when the chosen sheet is revoked without a table version change", async () => {
+  const guest = { id: "guest-actor", userId: "player", label: "Oráculo", initiative: 12,
+    characterId: "sheet", position: { x: 5, y: 5 } };
+  const target = { id: "map-target", userId: "gm", label: "Sentinela", initiative: 8,
+    characterId: "own-sheet", position: { x: 10, y: 5 } };
+  let session = createSessionState();
+  for (const row of [guest, target]) {
+    session = applySessionEvent(session, {
+      type: "register-participant", participantId: row.id, kind: "character",
+    }).state;
+  }
+  const apply = vi.fn(async () => {});
+  const tabletop: EncounterDocument = {
+    ...encounter, tabletop: true, session,
+    state: {
+      ...encounter.state, started: true, round: 1, initiativeOrder: [guest.id, target.id],
+      participants: { [guest.id]: guest, [target.id]: target }, activeParticipantId: guest.id,
+      actionsByParticipant: { [guest.id]: { standard: 1, move: 1, free: 1 } },
+    },
+  };
+  perspectiveProbe.mockResolvedValueOnce(guest.id).mockResolvedValueOnce(guest.id).mockResolvedValueOnce(null);
+  crossAccountProbe.mockResolvedValueOnce(guest.id);
+  render(<EncounterLiveConsole {...consoleProps()} encounter={tabletop} onApplyEvent={apply} />);
+  const actorToken = document.querySelector<HTMLElement>('[data-encounter-participant-id="guest-actor"]')!;
+  const otherToken = document.querySelector<HTMLElement>('[data-encounter-participant-id="map-target"]')!;
+  fireEvent.contextMenu(actorToken);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
+  await waitFor(() => expect(actorToken.getAttribute("aria-label")).toContain("ficha em uso"));
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+  const actions = within(await screen.findByRole("region", { name: "Ações da ficha para o mestre" }));
+  fireEvent.click(otherToken);
+  expect(actorToken.getAttribute("aria-label")).toContain("ficha em uso");
+  fireEvent.click(actions.getByRole("button", { name: "Começar a defender" }));
+  expect(apply).toHaveBeenCalledWith({ type: "begin-defend", participantId: guest.id, expectedVersion: tabletop.version });
+
+  // Leave the inspection target on the same actor to exercise the old stale fallback.
+  fireEvent.click(actorToken);
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(actorToken.getAttribute("aria-label")).not.toContain("ficha em uso"));
+  expect(screen.getByText("Esta ficha não está disponível.")).toBeDefined();
+  expect(screen.queryByRole("region", { name: "Ações da ficha para o mestre" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Começar a defender" })).toBeNull();
+  expect(apply).toHaveBeenCalledTimes(1);
 });
 
 it("keeps GM-only setup and offers standard maneuvers to the guest who owns the sheet", async () => {

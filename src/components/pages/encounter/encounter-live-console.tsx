@@ -922,12 +922,13 @@ export function EncounterLiveConsole({
   }
   const mapSectionRef = useRef<HTMLElement>(null);
   const actionReturnRef = useRef<HTMLElement | null>(null);
-  const [gmSheetPerspective, setGmSheetPerspective] = useState<{ table: string; user: string; version: number; id: string }>();
-  const onGmSheetPerspectiveChange = useCallback((id: string | undefined) =>
-    setGmSheetPerspective(id ? { table: encounter.id, user: currentUserId, version: encounter.version, id } : undefined),
+  const [sheetPerspective, setSheetPerspective] = useState<{ table: string; user: string; version: number; id: string | null }>();
+  const onSheetPerspectiveChange = useCallback((id: string | null | undefined) =>
+    setSheetPerspective(id === undefined ? undefined : { table: encounter.id, user: currentUserId, version: encounter.version, id }),
   [encounter.id, currentUserId, encounter.version]);
-  const gmSheetPerspectiveId = gmSheetPerspective?.table === encounter.id && gmSheetPerspective.user === currentUserId &&
-    gmSheetPerspective.version === encounter.version ? gmSheetPerspective.id : undefined;
+  const actionPerspective = sheetPerspective?.table === encounter.id && sheetPerspective.user === currentUserId
+    ? sheetPerspective.version === encounter.version ? sheetPerspective.id : null
+    : undefined;
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
@@ -2038,7 +2039,7 @@ export function EncounterLiveConsole({
             <EncounterCrossAccountTurnActions
               table={encounter}
               currentUserId={currentUserId}
-              selectedParticipantId={gmSheetPerspectiveId ?? selectedParticipantId}
+              selectedParticipantId={actionPerspective === undefined ? selectedParticipantId : actionPerspective}
               isGm={isEncounterGm}
               disabled={isApplying}
               apply={onApplyEvent}
@@ -2316,7 +2317,7 @@ export function EncounterLiveConsole({
             onApplyEvent={onApplyEvent}
             onConfirmCanvasPosition={onApplyEventWithResult}
             onSelectParticipant={setSelectedParticipantId}
-            onGmSheetPerspectiveChange={onGmSheetPerspectiveChange}
+            onSheetPerspectiveChange={onSheetPerspectiveChange}
             isLocalMode={isLocalMode}
             allowDemoralize={!!onExecuteDemoralize}
             conditionAttackOptions={conditionAttackOptions}

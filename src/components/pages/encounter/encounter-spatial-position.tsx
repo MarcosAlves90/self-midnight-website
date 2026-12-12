@@ -165,7 +165,7 @@ export interface EncounterSpatialPositionProps {
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onConfirmCanvasPosition?: (event: Extract<EncounterEventCommand, { type: "set-position" | "set-vehicle-position" }>) => Promise<EncounterDocument | undefined>;
   onSelectParticipant?: (participantId: string) => void;
-  onGmSheetPerspectiveChange?: (participantId: string | undefined) => void;
+  onSheetPerspectiveChange?: (participantId: string | null | undefined) => void;
   isLocalMode?: boolean;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string, attackKey?: string) => void;
   allowDemoralize?: boolean;
@@ -716,7 +716,7 @@ export function EncounterSpatialPosition({
   onApplyEvent,
   onConfirmCanvasPosition,
   onSelectParticipant,
-  onGmSheetPerspectiveChange,
+  onSheetPerspectiveChange,
   isLocalMode = false,
   ordinaryCureTargetIds,
   conditionAttackOptions,
@@ -738,7 +738,7 @@ export function EncounterSpatialPosition({
     ?? participantIds[0]
     ?? null;
   const [perspectiveChoice, setPerspectiveChoice] = useState<{
-    table: string; userId: string; participantId: string; crossAccount?: true;
+    table: string; userId: string; participantId: string; crossAccount?: true; revoked?: true;
   }>();
   const [perspectiveNotice, setPerspectiveNotice] = useState<{ scope: string; text: string }>();
   const [menuSubject, setMenuSubject] = useState<{ table: string; user: string; id: string }>();
@@ -762,15 +762,15 @@ export function EncounterSpatialPosition({
   });
   const choice = perspectiveChoice?.table === encounter.id && perspectiveChoice.userId === currentUserId
     ? perspectiveChoice : undefined;
-  const chosenCrossId = choice?.crossAccount && crossAccountCandidate(participants[choice.participantId])
+  const chosenCrossId = choice?.crossAccount && !choice.revoked && crossAccountCandidate(participants[choice.participantId])
     ? choice.participantId : undefined;
   const menuId = menuSubject?.table === encounter.id && menuSubject.user === currentUserId &&
     crossAccountCandidate(participants[menuSubject.id]) ? menuSubject.id : undefined;
   const menuKey = menuId ? JSON.stringify([scope, menuId]) : undefined;
   const choiceKey = chosenCrossId ? JSON.stringify([scope, chosenCrossId]) : undefined;
   useEffect(() => {
-    if (!choice?.crossAccount || chosenCrossId) return;
-    setPerspectiveChoice(undefined);
+    if (!choice?.crossAccount || choice.revoked || chosenCrossId) return;
+    setPerspectiveChoice({ ...choice, revoked: true });
     setPerspectiveNotice({ scope, text: "Esta ficha não está disponível." });
   }, [choice, chosenCrossId, scope]);
   const allowCross = choiceKey && confirmed?.key === choiceKey && confirmed.allowed ? chosenCrossId : undefined;
@@ -798,7 +798,7 @@ export function EncounterSpatialPosition({
         setConfirmed({ key: choiceKey, allowed });
         if (allowed) return;
         setPerspectiveChoice((previous) => previous?.crossAccount && previous.participantId === chosenCrossId &&
-          previous.table === tableId && previous.userId === currentUserId ? undefined : previous);
+          previous.table === tableId && previous.userId === currentUserId ? { ...previous, revoked: true } : previous);
         setPerspectiveNotice({ scope, text: "Esta ficha não está disponível." });
       };
       void resolveTabletopGmSheetPerspective(tableId, chosenCrossId, tableVersion, controller.signal)
@@ -819,7 +819,11 @@ export function EncounterSpatialPosition({
     };
   }, [tableId, tableVersion, chosenCrossId, choiceKey, confirmed?.key, currentUserId, scope]);
 
-  useEffect(() => { onGmSheetPerspectiveChange?.(allowCross); }, [allowCross, onGmSheetPerspectiveChange]);
+  // Undefined retains the legacy target-driven offer before any explicit choice;
+  // null fences it while an explicit perspective is stale or revoked.
+  const actionPerspective = !choice ? undefined : choice.crossAccount
+    ? allowCross ?? null : controlledSheets.includes(choice.participantId) ? choice.participantId : null;
+  useEffect(() => { onSheetPerspectiveChange?.(actionPerspective); }, [actionPerspective, onSheetPerspectiveChange]);
 
   const eligibleTurnActor = getEncounterActorParticipantId(encounter.state, currentUserId);
   const chosenId = choice?.participantId;

@@ -283,7 +283,7 @@ it("offers the one placed cross-account sheet outside combat and rechecks before
   const write = vi.fn();
   perspectiveProbe.mockResolvedValue("holder");
   render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
-    onApplyEvent={write} onGmSheetPerspectiveChange={choose} />);
+    onApplyEvent={write} onSheetPerspectiveChange={choose} />);
   expect(perspectiveProbe).not.toHaveBeenCalled();
   fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
@@ -310,14 +310,14 @@ it("clears a chosen cross-account perspective when the sheet is no longer visibl
   perspectiveProbe.mockResolvedValueOnce("holder").mockResolvedValueOnce("holder").mockResolvedValue(null);
   const onPerspective = vi.fn();
   render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
-    onApplyEvent={vi.fn()} onGmSheetPerspectiveChange={onPerspective} />);
+    onApplyEvent={vi.fn()} onSheetPerspectiveChange={onPerspective} />);
   fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
   await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ });
   fireEvent(window, new Event("focus"));
   expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
   expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
-  expect(onPerspective).toHaveBeenLastCalledWith(undefined);
+  expect(onPerspective).toHaveBeenLastCalledWith(null);
 });
 
 it("does not offer Atacar from a context click while another action is applying", async () => {
