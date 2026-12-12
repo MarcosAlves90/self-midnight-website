@@ -1,6 +1,6 @@
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
-import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
+import { readOptionalGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
@@ -27,7 +27,7 @@ import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand, isGmActiveSheetAction } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, getGmActiveSheetActorId, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -298,9 +298,10 @@ export async function POST(
         assertEncounterMutationAllowed(current.state);
       }
 
-      const gmActiveSheetParticipantId = canReferee && isGmActiveSheetAction(event)
+      const gmSheetActor = getGmActiveSheetActorId(event);
+      const gmActiveSheetParticipantId = canReferee && gmSheetActor && "expectedVersion" in event
         ? await resolveTabletopGmActiveSheet(
-          db, transaction, current, user.uid, event.participantId, event.expectedVersion,
+          db, transaction, current, user.uid, gmSheetActor, event.expectedVersion,
         ) ?? undefined
         : undefined;
       try {
@@ -1026,32 +1027,27 @@ export async function POST(
             event.type === "feint"
               ? event.targetId
               : getGrabCommandTargetId(current.state, event);
-          const [actor, target] = await Promise.all(
-            [event.actorId, targetId].map(async (id) => {
-              if (id === undefined) return undefined;
-              const participant = Object.hasOwn(current.state.participants, id)
-                ? current.state.participants[id]
-                : undefined;
-              const ownerId =
-                participant && getEncounterParticipantUserId(participant);
-              if (
-                !ownerId ||
-                !participant?.characterId ||
-                participant.kind === "object"
-              )
-                throw new Error("Ficha vinculada inválida.");
-              const sheet = await transaction.get(
-                db
-                  .collection("users")
-                  .doc(ownerId)
-                  .collection("characters")
-                  .doc(participant.characterId),
-              );
-              if (!sheet.exists)
-                throw new Error("Ficha vinculada não encontrada.");
-              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
-            }),
-          );
+          const loadManeuverSheet = async (id: string | undefined) => {
+            if (id === undefined) return undefined;
+            const participant = Object.hasOwn(current.state.participants, id)
+              ? current.state.participants[id] : undefined;
+            const ownerId = participant && getEncounterParticipantUserId(participant);
+            if (!ownerId || !participant?.characterId || participant.kind === "object") {
+              if (gmActiveSheetParticipantId) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+              throw new Error("Ficha vinculada inválida.");
+            }
+            const sheet = gmActiveSheetParticipantId
+              ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+              : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+            if (!sheet?.exists) {
+              if (gmActiveSheetParticipantId) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+              throw new Error("Ficha vinculada não encontrada.");
+            }
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          };
+          const [actor, target] = await Promise.all([loadManeuverSheet(event.actorId), loadManeuverSheet(targetId)]);
+          if (gmActiveSheetParticipantId && event.type === "feint" && event.setUpAllyIds)
+            await Promise.all(event.setUpAllyIds.map(loadManeuverSheet));
           let diceIndex = 0;
           if (!actor) throw new Error("Ficha do autor não encontrada.");
           const roll = () => {
@@ -1087,6 +1083,7 @@ export async function POST(
           transaction.update(reference, data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(
             409,
             cause instanceof Error ? cause.message : "Manobra indisponível.",

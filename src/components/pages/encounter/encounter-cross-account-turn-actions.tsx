@@ -18,6 +18,8 @@ import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
 import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
 import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
+import { EncounterFeintAction } from "./encounter-feint-action";
+import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterConcentrationControls } from "./encounter-concentration-controls";
 import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
@@ -140,6 +142,14 @@ export function EncounterCrossAccountTurnActions({
         onLoad={loadPersonalPowers} onApply={apply} />}
       <EncounterConcentrationControls encounter={table} userId={currentUserId} isAdministrator={false}
         scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
+      <SheetActionDetails key={`${scope}:feint`} title="Fintar com a ficha">
+        {() => <EncounterFeintAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
+          isAdministrator isApplying={disabled} onApply={apply} />}
+      </SheetActionDetails>
+      <SheetActionDetails key={`${scope}:grab`} title="Agarrar com a ficha">
+        {() => <EncounterGrabAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
+          isAdministrator isApplying={disabled} onApply={apply} onLoadPowers={loadPersonalPowers} />}
+      </SheetActionDetails>
       <EncounterConflictManeuvers encounter={table} userId={currentUserId} isAdministrator={false}
         scopedParticipantId={eligibleId} disabled={disabled} apply={apply} />
       <EncounterMovementEffectControls encounter={table} userId={currentUserId} isAdmin={false}

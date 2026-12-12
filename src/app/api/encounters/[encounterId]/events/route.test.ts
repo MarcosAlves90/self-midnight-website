@@ -182,6 +182,40 @@ describe("tabletop hosted turn ownership", () => {
     });
   });
 
+  it("requires both actor and target eligibility before a scoped Feint consumes a turn action", async () => {
+    const actorId = createCharacterEncounterParticipantId("guest-1", "their-sheet");
+    const targetId = createCharacterEncounterParticipantId("guest-2", "defender-sheet");
+    const table = createEncounterDocument({ title: "Feint", tabletop: true, participants: [
+      { participantId: actorId, userId: "guest-1", characterId: "their-sheet", label: "Guest", initiative: 20 },
+      { participantId: targetId, userId: "guest-2", characterId: "defender-sheet", label: "Opponent", initiative: 10 },
+    ] }, "encounter-1", "table-host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    adminFirestore.setStoredDocument({ ...table, participantUserIds: [], state });
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    const send = () => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-tabletop", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "feint", actorId, targetId, method: "deception", expectedVersion: table.version } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    expect((await send()).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    resolveGmDefend.mockResolvedValue(actorId);
+    damageEligibility.account.mockResolvedValue({});
+    const sheet = (id: string, uid: string) => ({ id, exists: true,
+      data: () => ({ ...resistanceCharacter(), id, userId: uid }) });
+    const reads = (hide: boolean) => damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, id) => {
+      if (hide && uid === "guest-2") throw new TabletopError(404, "Ficha não encontrada.");
+      return sheet(id, uid);
+    });
+    reads(true);
+    expect((await send()).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    reads(false);
+    const response = await send();
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.lastFeint).toMatchObject({ actorId, targetId });
+    expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.actionsByParticipant[actorId].standard).toBe(0);
+  });
+
   it("accepts scoped active-sheet maneuvers only with the transaction's scoped approval for the active nonmember sheet", async () => {
     const participantId = createCharacterEncounterParticipantId("owner-1", "their-sheet");
     const table = createEncounterDocument({ title: "Shared table", tabletop: true, participants: [

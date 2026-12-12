@@ -306,6 +306,12 @@ export function isGmActiveSheetAction(
     event.type === "slam-attack" || event.type === "finishing-attack";
 }
 
+export function getGmActiveSheetActorId(event: EncounterEventCommand): string | undefined {
+  if (isGmActiveSheetAction(event)) return event.participantId;
+  if (event.type === "feint" || event.type === "grab-maneuver") return event.actorId;
+  return undefined;
+}
+
 type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
 
 /**
@@ -322,11 +328,12 @@ export function assertTabletopEncounterActorAuthorized({
 }: TabletopActorContext & Pick<EncounterEventAuthorizationInput, "event">): void {
   if (!context.tabletop) return;
 
-  if (isGmActiveSheetAction(event) && context.isAdministrator && context.actorId &&
-      context.gmActiveSheetParticipantId === event.participantId &&
-      context.state.activeParticipantId === event.participantId &&
-      Object.hasOwn(context.state.participants, event.participantId) &&
-      context.state.participants[event.participantId].kind !== "object") return;
+  const gmSheetActor = getGmActiveSheetActorId(event);
+  if (gmSheetActor && context.isAdministrator && context.actorId &&
+      context.gmActiveSheetParticipantId === gmSheetActor &&
+      context.state.activeParticipantId === gmSheetActor &&
+      Object.hasOwn(context.state.participants, gmSheetActor) &&
+      context.state.participants[gmSheetActor].kind !== "object") return;
 
   if (event.type === "spend-team-attack") {
     for (const id of event.participantIds) {
