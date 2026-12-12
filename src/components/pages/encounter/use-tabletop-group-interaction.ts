@@ -127,11 +127,17 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     return editable && !!key && inventory.has(key) && (armed || shifted || byMember.has(key));
   }
 
+  function observePointer(kind: unknown) {
+    if (canEdit && capabilities && (kind === "mouse" || kind === "touch") && lastKind !== kind) {
+      setLastPointer({ table, kind });
+    }
+  }
+
   function pointerCapture(event: PointerEvent<HTMLDivElement>) {
     if (event.isPrimary === false || event.button !== 0 || !(event.target instanceof Node) ||
         !event.currentTarget.contains(event.target)) return;
     const kind = event.pointerType;
-    if (canEdit && capabilities && (kind === "mouse" || kind === "touch") && lastKind !== kind) setLastPointer({ table, kind });
+    observePointer(kind);
     const armed = multi && kind !== "mouse";
     if (!shouldPick(memberKey(event.target), event.shiftKey, armed)) return;
     // Select on click, not pointerdown; never start an individual piece drag.
@@ -141,8 +147,11 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   function clickCapture(event: MouseEvent<HTMLDivElement>) {
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     const key = memberKey(event.target);
-    const fromMouse = "pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "mouse";
-    const armed = multi && !fromMouse;
+    const kind = "pointerType" in event.nativeEvent ? event.nativeEvent.pointerType : undefined;
+    // Some browsers deliver the activation click without a matching
+    // pointerdown when switching input. Keyboard clicks have no pointer type.
+    observePointer(kind);
+    const armed = multi && kind !== "mouse";
     if (!key || !shouldPick(key, event.shiftKey, armed)) {
       if (!armed && keys.length && key) setSelection({ table, multi: false, keys: [] });
       return;

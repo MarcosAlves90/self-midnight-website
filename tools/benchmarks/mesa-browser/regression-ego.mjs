@@ -368,16 +368,16 @@ await ready(page);
 await wait(page, isToggle, null);
 await hitAction(page, "Selecionar várias", true);
 await wait(page, isToggle, "true");
-if (evidence) await page.screenshot({ path: evidence + "/1100x760-hybrid-touch.png" });
 const hybridEmpty = await page.evaluate(() => {
-  for (let x = 100; x < innerWidth - 100; x += 24)
+  for (let x = 185; x < innerWidth - 100; x += 24)
     if (document.elementFromPoint(x, 225)?.matches("[data-map-grid]")) return { x, y: 225 };
   throw new Error("No hybrid empty hit");
 });
 await press(page, hybridEmpty, false);
 await release(page, false);
 await wait(page, () => ![...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Selecionar várias"));
-if (evidence) await page.screenshot({ path: evidence + "/1100x760-hybrid-mouse.png" });
+await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
+await wait(page, () => matchMedia("(any-pointer: coarse)").matches || matchMedia("(pointer: coarse)").matches);
 await press(page, hybridEmpty, true);
 await release(page, true);
 await wait(page, isToggle, "false");
@@ -393,3 +393,19 @@ await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
 await wait(page, isToggle, "false");
 console.log(JSON.stringify({ input: "hybrid CDP touch then native mouse, with viewport and capability changes",
   touchToggle: ["armed on touch", "hidden for mouse", "reachable and disarmed on touch return", "keeps mode across rotation", "resets on touch capability loss"] }));
+
+if (evidence) {
+  // Capture the appearance in a separate exercise so screenshots cannot
+  // interfere with the input-switch and rotation assertions above.
+  await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 760, deviceScaleFactor: 1, mobile: true });
+  await page.goto(path);
+  await ready(page);
+  await wait(page, isToggle, "false");
+  await hitAction(page, "Selecionar várias", true);
+  await wait(page, isToggle, "true");
+  await page.screenshot({ path: evidence + "/1100x760-hybrid-touch.png" });
+  await press(page, hybridEmpty, false);
+  await release(page, false);
+  await wait(page, () => ![...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Selecionar várias"));
+  await page.screenshot({ path: evidence + "/1100x760-hybrid-mouse.png" });
+}

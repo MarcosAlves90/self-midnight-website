@@ -191,7 +191,8 @@ it("gives a mouse-led hybrid a reachable touch toggle and never restores a hidde
 
     tapBackground("mouse");
     expect(board.choose()).toBeNull();
-    tapBackground("touch");
+    // A browser can deliver the touch activation without a matching pointerdown.
+    fireEvent(board.grid, Object.assign(new MouseEvent("click", { bubbles: true }), { pointerType: "touch" }));
     expect(board.choose()?.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(board.choose()!);
     expect(board.choose()?.getAttribute("aria-pressed")).toBe("true");
