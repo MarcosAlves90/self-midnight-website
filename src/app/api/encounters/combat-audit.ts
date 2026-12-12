@@ -8,6 +8,7 @@ export async function prepareCombatAudit(
   tx: Transaction, ref: DocumentReference, before: EncounterDocument, raw: FirebaseFirestore.DocumentData,
   user: { uid: string; isAdministrator: boolean },
   kind: string, request: Request, input: unknown, fail: (status: number, message: string) => Error,
+  options?: { privateRecord?: true },
 ) {
   let audit: Awaited<ReturnType<typeof prepareTabletopCommitAudit>>;
   if (before.tabletop && tabletopAuditEnabled()) {
@@ -31,7 +32,7 @@ export async function prepareCombatAudit(
     collect(input);
     audit = await prepareTabletopCommitAudit(tx, ref, { ...before }, raw,
       { id: user.uid, role: user.isAdministrator ? "gm" : "player" },
-      { type: kind, subjectIds: [...subjectIds] }, request.headers.get("x-midnight-command-id"));
+      { type: kind, subjectIds: [...subjectIds], ...(options?.privateRecord ? { privateRecord: true as const } : {}) }, request.headers.get("x-midnight-command-id"));
     if (audit?.invalidRequestId) throw fail(400, "Identificador de comando inválido.");
     if (audit?.duplicate) throw fail(409, "Este comando já foi registrado.");
   }
@@ -48,11 +49,12 @@ export async function prepareCombatAudit(
         return face;
       };
     },
-    record(fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) {
+    record(fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>, secondary = false) {
       if (!audit) return;
       if (recorded) throw new Error("Combat audit must record only once per accepted command");
       recorded = true;
       audit.capture(fields);
+      if (secondary) audit.markSecondaryWrite();
       audit.finish(undefined, count === 0 ? undefined : { faces, count });
     },
   };

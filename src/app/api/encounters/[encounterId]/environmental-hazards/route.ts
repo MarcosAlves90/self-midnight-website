@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
@@ -184,6 +185,9 @@ export async function POST(request: Request, { params }: Context) {
           if (sheet.exists) holder = mapFirestoreToCharacter(sheet.id, sheet.data()!);
         }
       }
+      const audit = isRepeat ? undefined : await prepareCombatAudit(tx, reference.encounter, current, encounterSnapshot.data()!,
+        actor, "environmental-" + command.action, request, { ...command, targetId },
+        (status, message) => new EncounterRouteHttpError(status, message));
       let position = 0;
       if (!isRepeat && current.session) current.session = await settleHostedEnhancedTraitSession(db, tx, current, current.session);
       const roll = () => {
@@ -193,17 +197,19 @@ export async function POST(request: Request, { params }: Context) {
       let outcome;
       try {
         outcome = executeEnvironmentHazard({ encounter: current.state, session: current.session,
-          version: current.version, stored: ledger, command, source, target, holder, roll });
+          version: current.version, stored: ledger, command, source, target, holder, roll: audit?.roll(roll) ?? roll });
       } catch (error) {
         throw new EncounterRouteHttpError(409, (error as Error).message);
       }
       if (!outcome.repeated) {
         const settled = await settleHostedImmortality(db, tx, current, outcome.encounter ?? current.state, outcome.session);
         tx.set(reference.ledger, outcome.hazards);
-        tx.update(reference.encounter, {
+        const patch = {
           ...(settled.encounter === current.state ? {} : { state: settled.encounter }),
           session: settled.session, version: current.version + 1, updatedAt: new Date(),
-        });
+        };
+        audit?.record(patch, true);
+        tx.update(reference.encounter, patch);
       }
       return { receipt: outcome.receipt, repeated: outcome.repeated,
         version: current.version + (outcome.repeated ? 0 : 1) };

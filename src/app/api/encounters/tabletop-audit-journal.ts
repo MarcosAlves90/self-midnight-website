@@ -31,6 +31,8 @@ export type AuditEntry = {
   tableId: string;
   actor: Actor;
   subjectIds: string[];
+  objects?: ReadonlyArray<{ kind: string; id: string }>;
+  privateRecord?: true;
   round: number;
   activeParticipantId: string | null;
   expectedTableVersion: number;
@@ -115,7 +117,8 @@ export function isPositionChange({ path }: RecordedChange, participantId: string
 
 export async function prepareTabletopCommitAudit(
   tx: Transaction, table: DocumentReference, before: EncounterDocument, raw: FirebaseFirestore.DocumentData,
-  actor: Actor, command: { type: string; participantId?: string; subjectIds?: readonly string[] },
+  actor: Actor, command: { type: string; participantId?: string; subjectIds?: readonly string[];
+    objects?: ReadonlyArray<{ kind: string; id: string }>; privateRecord?: true },
   requestId?: string | null,
 ) {
   if (!tabletopAuditEnabled() || before.tabletop !== true || before.status !== "active") return undefined;
@@ -182,6 +185,8 @@ export async function prepareTabletopCommitAudit(
     const gap = head.sequence > 0 && head.tableVersion !== before.version;
     stageAuditAppend(tx, journal, head, {
       operation: "action", kind: command.type, tableId: table.id, actor, subjectIds: [...subjects],
+      ...(command.objects?.length ? { objects: command.objects } : {}),
+      ...(command.privateRecord ? { privateRecord: true as const } : {}),
       round: before.state.round, activeParticipantId: before.state.activeParticipantId ?? null,
       expectedTableVersion: before.version, committedTableVersion: committedVersion,
       occurredAt: committed.updatedAt instanceof Date ? committed.updatedAt : new Date(),

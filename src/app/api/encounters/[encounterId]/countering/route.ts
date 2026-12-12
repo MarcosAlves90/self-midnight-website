@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import {
   authorizeGmActiveTurnSheet, readGmTabletopParticipantSheet, readGmTurnVersion,
   readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE,
@@ -627,6 +628,8 @@ export async function POST(request: Request, { params }: Context) {
         () => fail(404, "Encontro não encontrado."), table.data()?.adminId === uid);
       const encounter = requireEncounter(encounterId, table, uid, version !== undefined && user.isAdministrator);
       assertEncounterMutationAllowed(encounter.state);
+      const audit = await prepareCombatAudit(transaction, ref, encounter, table.data() ?? {}, user,
+        "countering-" + command.action, request, command, fail);
       let state = encounter.state;
       let session = encounter.session;
       let result;
@@ -937,20 +940,22 @@ export async function POST(request: Request, { params }: Context) {
           command.id,
           approve,
           powers,
-          () => {
+          audit.roll(() => {
             const index = draw++;
             return (rolls[index] ??= randomInt(1, 21));
-          },
+          }),
         ));
         if (authority?.exists) transaction.delete(authorityRef);
       }
       if (state !== encounter.state || session !== encounter.session) {
-        transaction.update(ref, {
+        const persisted = {
           state,
           session,
           version: encounter.version + 1,
           updatedAt: new Date(),
-        });
+        };
+        audit.record(persisted);
+        transaction.update(ref, persisted);
       }
       return result;
     });

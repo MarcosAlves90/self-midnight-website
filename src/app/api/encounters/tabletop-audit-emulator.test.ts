@@ -4,6 +4,9 @@ import { EFFECTS } from "@/lib/powers/effects";
 import { disarmCharacter } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { POST as mapArt } from "./[encounterId]/map-art/route";
+import { GET as listLayers, POST as layerOrder } from "./[encounterId]/layer-order/route";
+import { POST as canvasGroups } from "./[encounterId]/canvas-groups/route";
 import { POST as damage } from "./[encounterId]/damage/route";
 import { POST as event } from "./[encounterId]/events/route";
 import { GET as readAudit, POST as reverseAudit } from "./[encounterId]/audit/route";
@@ -329,5 +332,42 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
       await measure("true");
     } finally { process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED = "true"; }
   }, 180_000);
+
+
+  it("journals material canvas actions but not pointer previews or repeated text", async () => {
+    const db = getAdminDb();
+    const table = "audit-521-canvas";
+    const ref = db.doc("encounters/" + table);
+    const initial = createEncounterDocument({ title: "Synthetic canvas", tabletop: true, participants: [] }, table, "gm");
+    await ref.set({ ...initial, participantUserIds: ["player"] });
+    const command = (id: string, x: number) => ({ type: "create-text", id, text: "Synthetic annotation", anchor: { x, y: 0 } });
+    const status = async (response: Response, expected: number) => {
+      expect(response.status, await response.clone().text()).toBe(expected);
+      return response;
+    };
+    await status(await send(mapArt, "player", table, command("text-a", 0)), 403);
+    for (const id of ["text-a", "text-a", "text-b"]) await status(await send(mapArt, "gm", table, command(id, id === "text-a" ? 0 : 2)), 200);
+    await status(await send(mapArt, "gm", table, { type: "pointer", point: { x: 2, y: 2 } }), 200);
+    await status(await send(mapArt, "gm", table, { type: "edit-text", target: { kind: "text", id: "text-a", revision: 0 },
+      text: "Synthetic annotation" }), 200);
+    const layers = await (await status(await listLayers(new Request("http://localhost/fixture", {
+      headers: { Authorization: "Bearer " + tokens.gm },
+    }), { params: Promise.resolve({ encounterId: table }) }), 200)).json();
+    await status(await send(layerOrder, "gm", table, {
+      target: layers.order[0], expected: layers.expected, command: "forward",
+    }), 200);
+    const group = await (await status(await send(canvasGroups, "gm", table, {
+      type: "group", expectedVersion: initial.version + 1,
+      members: ["text-a", "text-b"].map((id) => ({ kind: "text", id, revision: 0 })),
+    }), 200)).json();
+    const journal = ref.collection(TABLETOP_AUDIT_COLLECTION);
+    const ordered = (await journal.orderBy("entrySequence").get()).docs.map((row) => row.data());
+    expect(ordered.map((row) => row.kind)).toEqual([
+      "canvas-create-text", "canvas-create-text", "canvas-layer-order", "canvas-group",
+    ]);
+    expect(ordered.every((row) => row.barrier && row.patch === undefined)).toBe(true);
+    expect(ordered.at(-1)?.objects).toContainEqual({ kind: "group", id: group.createdId });
+    expect(JSON.stringify(ordered)).not.toContain("Synthetic annotation");
+  }, 30_000);
 
 });

@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { isEncounterReferee } from "../encounter-route-support";
@@ -125,6 +126,8 @@ export async function POST(request: Request, { params }: Route) {
       if (current.version !== command.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Confira a ação sensorial novamente.");
 
+      const audit = await prepareCombatAudit(tx, encounter, current, snap.data() ?? {}, user,
+        "sensory", request, command, (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true });
       const actor = sheetLink(current, command.actorId);
       const recipient = "targetId" in command ? sheetLink(current, command.targetId) : undefined;
       const owners = new Set([user.uid, actor.ownerId, ...(recipient ? [recipient.ownerId] : [])]);
@@ -158,10 +161,10 @@ export async function POST(request: Request, { params }: Route) {
         contest?.kind === "observe-illusion" && contest.informedById ? readPrior(contest.informedById) : undefined,
       ]);
       let rolls = 0;
-      const challenge = contest && { prior, informant, roll: () => {
+      const challenge = contest && { prior, informant, roll: audit.roll(() => {
         const index = rolls++;
         return dice[index] ??= randomInt(1, 21);
-      } };
+      }) };
       let result;
       try { result = executeSensoryAction(current, command, actorSheet, recipientSheet, effects, challenge); }
       catch (error) {
@@ -185,7 +188,9 @@ export async function POST(request: Request, { params }: Route) {
       tx.create(db.collection(PRIVATE_RECEIPTS).doc(idFor(encounterId, version)), result.receipt);
       // Shared state contains no receipt, subject, payload, result or action kind.
       const patch = result.state === current.state ? { version } : { state: result.state, version };
-      tx.update(encounter, { ...patch, ...(result.session && result.session !== storedSession ? { session: result.session } : {}), updatedAt: new Date() });
+      const persisted = { ...patch, ...(result.session && result.session !== storedSession ? { session: result.session } : {}), updatedAt: new Date() };
+      audit.record(persisted, true);
+      tx.update(encounter, persisted);
       return { view };
     });
     return json(action);

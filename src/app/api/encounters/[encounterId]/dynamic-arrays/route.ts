@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
@@ -158,6 +159,8 @@ export async function POST(request: Request, context: Context) {
         );
       }
       if (state === doc.state) return serializeEncounter(doc);
+      const audit = await prepareCombatAudit(tx, ref, doc, stored.data() ?? {}, user,
+        "mode" in input ? "select-static-array" : "allocate-dynamic-array", request, { ...input, actorId: actor.id }, failure);
       const session = reconcileArrayMaintenance(doc.state, state, actor.session, actor.id, character, input.arrayId);
       const patch = { state, ...(session === actor.session ? {} : { session }),
         version: doc.version + 1, updatedAt: new Date() };
@@ -170,6 +173,7 @@ export async function POST(request: Request, context: Context) {
         uid,
         "mode" in input ? "select-static-array" : "allocate-dynamic-array",
       );
+      audit.record(patch);
       tx.update(ref, patch);
       return serializeEncounter(next);
     });

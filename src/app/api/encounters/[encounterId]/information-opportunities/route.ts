@@ -1,3 +1,5 @@
+import { prepareCombatAudit } from "../../combat-audit";
+import { isDeepStrictEqual } from "node:util";
 import { assertTableAccess } from "../../private-table-access";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -112,13 +114,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
           stored.gmId !== scopedGm || stored.ownerId !== actor.ownerId ||
           stored.targetOwnerId !== target?.ownerId))
         throw new EncounterRouteHttpError(409, "A oportunidade não corresponde ao contexto.");
+      const audit = await prepareCombatAudit(tx, encounter, current, snap.data() ?? {}, user,
+        "information-opportunity", request, command, (status, message) => new EncounterRouteHttpError(status, message),
+        { privateRecord: true });
       let cursor = 0;
       let resolved;
       try {
         resolved = resolveInformationOpportunity({
           character, session: current.session, participantId: command.participantId, encounterId,
           round: current.state.round, prior: stored?.ledger, request: command.opportunity,
-          roll: () => { const index = cursor++; return (dice[index] ??= randomInt(1, 21)); },
+          roll: audit.roll(() => { const index = cursor++; return (dice[index] ??= randomInt(1, 21)); }),
         });
       } catch (error) {
         throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Oportunidade indisponível.");
@@ -131,7 +136,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       // Do not store results, lore, subject names, or any private narrative in shared encounters or archives.
       tx.set(ref, record);
       const encounterVersion = current.version + 1;
-      tx.update(encounter, { version: encounterVersion, updatedAt: new Date() });
+      const patch = { version: encounterVersion, updatedAt: new Date() };
+      audit.record(patch, !isDeepStrictEqual(stored?.ledger, resolved.ledger));
+      tx.update(encounter, patch);
       return { result: resolved.result, encounterVersion };
     });
     return json(response);

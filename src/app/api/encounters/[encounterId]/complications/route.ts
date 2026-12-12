@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import {
   assertEncounterMutationAllowed,
@@ -306,6 +307,8 @@ export async function POST(
           );
         }
 
+        const audit = await prepareCombatAudit(transaction, encounterReference, current, snapshot.data() ?? {}, user,
+          "complication", request, input, (status, message) => new EncounterRouteHttpError(status, message));
         const result = recordEncounterComplication(current.session, {
           sceneId: encounterId,
           occurrenceId: input.occurrenceId,
@@ -334,11 +337,13 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return {
           encounter: updated,
           occurrence: award.occurrence,

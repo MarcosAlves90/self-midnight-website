@@ -137,12 +137,12 @@ export async function GET(request: Request, { params }: Context) {
       const page = await tx.get(table.journal.orderBy("entrySequence", "desc").startAfter(before).limit(limit + 1));
       const rows = page.docs.slice(0, limit).map(parseRow);
       const entries = await Promise.all(rows.map(async (row) => {
-        if (!(await Promise.all(row.subjectIds.map(canRead))).every(Boolean)) return null;
+        if (row.privateRecord || !(await Promise.all(row.subjectIds.map(canRead))).every(Boolean)) return null;
         const activeParticipantId = row.activeParticipantId && await canRead(row.activeParticipantId)
           ? row.activeParticipantId : null;
         return { id: row.id, sequence: row.sequence, kind: row.kind, operation: row.operation, actor: row.actor,
           round: row.round, activeParticipantId, occurredAt: row.occurredAt.toDate().toISOString(),
-          subjectIds: row.subjectIds, reversible: row.reversible, lineage: row.lineage, ...(row.roll ? { roll: row.roll } : {}) };
+          subjectIds: row.subjectIds, reversible: row.reversible, lineage: row.lineage, ...(row.roll ? { roll: row.roll } : {}), ...(row.objects?.length ? { objects: row.objects } : {}) };
       }));
       return { version: table.current.version, entries: entries.filter((row) => row !== null),
         before: page.size > limit ? rows.at(-1)?.sequence ?? null : null };

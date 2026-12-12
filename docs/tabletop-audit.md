@@ -53,7 +53,13 @@ not persisted as audit payloads.
 - [ ] Remaining authoritative roll routes and roll outcomes (including
   countering, maneuvers with separate routes, and other subsystem rolls).
 - [x] Shared tabletop commands: structure, membership, scene and offers.
-- [ ] Separate canvas, artwork and layer writes.
+- [x] Separate canvas artwork, text, layer order, and group writes: record
+  material changes and object identifiers, not image bytes or annotation text.
+  Temporary pointer/drag previews remain excluded.
+- [x] Dynamic arrays, devices, Fortune, complications, Countering, sensory,
+  environmental hazards, information opportunities and hero point commands.
+  Sensory and information opportunity metadata are private to their existing
+  game flows and excluded from the generic history endpoint.
 - [ ] Companion command families with secondary documents (offers,
   scene items, campaign/encounter resources and archive effects).
 - [ ] Long-session retention/pagination and write/latency measurement.

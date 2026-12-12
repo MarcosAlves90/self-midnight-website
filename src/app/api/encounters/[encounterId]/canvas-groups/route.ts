@@ -1,3 +1,4 @@
+import { prepareCanvasAudit } from "../../canvas-audit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -86,6 +87,10 @@ async function dispatch(request: Request, { params }: Context, write: boolean) {
       if (!command) return { groups, version: encounter.version };
       if (encounter.version !== command.expectedVersion) throw conflict();
       assertEncounterMutationAllowed(encounter.state);
+      const associated = command.type === "ungroup" ? groups.find(({ id }) => id === command.id)?.members ?? [] : command.members;
+      const groupId = "id" in command ? command.id : newId;
+      const audit = await prepareCanvasAudit(transaction, table, raw, actor.uid, "canvas-" + command.type,
+        [...associated, ...(groupId ? [{ kind: "group", id: groupId }] : [])], request);
       let next = board;
       if (command.type === "group" && newId) {
         const members = resolveGroupMembers(board, command.members).map(({ id, kind }) => ({ id, kind }));
@@ -106,11 +111,16 @@ async function dispatch(request: Request, { params }: Context, write: boolean) {
       } else throw conflict();
 
       const version = encounter.version + 1;
-      transaction.update(table, { version, updatedAt: new Date(), ...(next.encounter.state === encounter.state ? {} : { state: next.encounter.state }) });
+      const patch = { version, updatedAt: new Date(), ...(next.encounter.state === encounter.state ? {} : { state: next.encounter.state }) };
+      audit?.capture(patch);
+      if (command.type !== "move-group" || next.images !== board.images || next.strokes !== board.strokes || next.texts !== board.texts)
+        audit?.markSecondaryWrite();
+      transaction.update(table, patch);
       transaction.set(groupDoc, { groups });
       if (next.images !== board.images) transaction.set(imageDoc, { images: next.images });
       if (next.strokes !== board.strokes) transaction.set(drawingDoc, { strokes: next.strokes });
       if (next.texts !== board.texts) transaction.set(textDoc, { texts: next.texts });
+      audit?.finish();
       return { groups, version, ...(newId ? { createdId: newId } : {}) };
     }, write ? undefined : { readOnly: true });
     return NextResponse.json(snapshot, { headers });
