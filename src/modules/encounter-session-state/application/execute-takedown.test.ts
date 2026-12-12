@@ -56,9 +56,11 @@ describe("Takedown (Deluxe p. 140)", () => {
     expect(() => executeTakedown(initial.encounter, initial.session, {
       actorId: "actor", targetId: "distant", expectedVersion: 4,
     }, actor, disarmCharacter("distant", 0, 0), roll())).toThrow(/elegível/);
+    const observeOwnAttackFace = vi.fn();
     const extra = executeTakedown(initial.encounter, initial.session, {
       actorId: "actor", targetId: "second", expectedVersion: 4,
-    }, actor, disarmCharacter("second", 0, 0), roll(15, 19));
+    }, actor, disarmCharacter("second", 0, 0), roll(15, 19), undefined, observeOwnAttackFace);
+    expect(observeOwnAttackFace.mock.calls).toEqual([[15]]);
     expect(extra.encounter.lastTakedown).toMatchObject({ targetId: "second", incapacitated: true });
     expect(extra.encounter.takedownWindow).toBeUndefined();
     expect(extra.encounter.actionsByParticipant).toEqual(initial.encounter.actionsByParticipant);

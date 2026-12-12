@@ -4,6 +4,7 @@ import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/c
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
 import styles from "./encounter-tabletop.module.css";
+import { TabletopDiceOptions, useTabletopDice } from "./tabletop-dice-presentation";
 import { EncounterDockPanel } from "./encounter-dock-panel";
 
 import type { TabletopCombatMembershipCommand } from "@/services/repository/encounter-repo";
@@ -196,6 +197,7 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
+  tabletopDiceToken?: () => Promise<string>;
   tabletopSceneControls?: React.ReactNode;
   onRemoveTabletopPiece?: (participantId: string, expectedVersion: number) => Promise<void>;
   tabletopPieces?: import("./table-piece-tray").TablePieceSource;
@@ -205,7 +207,7 @@ export interface EncounterLiveConsoleProps {
   onChangeTabletopCombatMembership?: (command: TabletopCombatMembershipCommand) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
-  luckPanel?: import("react").ReactNode;
+  luckPanel?: import("react").ReactNode | ((present: (faces: readonly number[]) => void) => import("react").ReactNode);
   fortunePanel?: import("react").ReactNode;
   sensoryPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
@@ -240,7 +242,7 @@ export interface EncounterLiveConsoleProps {
   assessmentPanel?: React.ReactNode;
   informationPanel?: React.ReactNode;
   linkedOffensePanel?: React.ReactNode;
-  inventionPanel?: React.ReactNode;
+  inventionPanel?: React.ReactNode | ((present: (faces: readonly number[]) => void) => React.ReactNode);
   complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
@@ -785,6 +787,7 @@ export function EncounterLiveConsole({
   onRemoveTabletopPiece,
   tabletopPieces,
   tabletopInventory,
+  tabletopDiceToken,
   onEndTabletopCombat,
   onChangeTabletopCombatMembership,
   onScopedEncounterUpdate,
@@ -840,6 +843,14 @@ export function EncounterLiveConsole({
   onViewTableList,
 }: EncounterLiveConsoleProps) {
   const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
+  const dice = useTabletopDice({ tableId: encounter.id, version: encounter.version, getToken: tabletopDiceToken,
+    settingsOpen: dockPanel === "session", mayManage: isAdministrator });
+  const applyWithDice = async (event: EncounterEventCommand) => {
+    const updated = await onApplyEventWithResult(event);
+    const face = updated?.standUpCheck?.d20;
+    if (event.type === "stand-up" && typeof face === "number") dice.presentAuthorizedOwnRoll([face]);
+    return updated;
+  };
   const [playRailCollapsed, setPlayRailCollapsed] = useState(true);
   const playRailFocusHintRef = useRef<HTMLSpanElement>(null);
   const playControlsId = useId();
@@ -1473,6 +1484,7 @@ export function EncounterLiveConsole({
                   </div>
                 )}
                 <div className="space-y-4 px-4 pb-6">
+                  {tabletopDiceToken && <TabletopDiceOptions {...dice} />}
                   {tabletopSceneControls}
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos" restrictedTo="Admin">
@@ -1480,7 +1492,7 @@ export function EncounterLiveConsole({
                     </EncounterToolGroup>
                   )}
                   <EncounterToolGroup title="Regras e ajustes da sessão">
-                      {luckPanel}
+                      {typeof luckPanel === "function" ? luckPanel(dice.presentAuthorizedOwnRoll) : luckPanel}
                       {fortunePanel}
                       {counteringPanel}
                       <EncounterConcentrationControls
@@ -1774,7 +1786,7 @@ export function EncounterLiveConsole({
                   {(assessmentPanel || linkedOffensePanel || inventionPanel || complicationProposals) && (
                     <EncounterToolGroup title="Planos e complicações">
                       {assessmentPanel}
-                      {inventionPanel}
+                      {typeof inventionPanel === "function" ? inventionPanel(dice.presentAuthorizedOwnRoll) : inventionPanel}
                       {linkedOffensePanel}
                       {complicationProposals}
                     </EncounterToolGroup>
@@ -2027,7 +2039,7 @@ export function EncounterLiveConsole({
               renderPosture={(participantId) => <>
                 <EncounterStandUpAction key={participantId}
                   encounter={encounter} currentUserId={currentUserId} isAdministrator={isEncounterGm}
-                  scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={onApplyEventWithResult} />
+                  scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={applyWithDice} />
                 <EncounterMoveByAction key={`${participantId}:move-by`} encounter={encounter}
                   currentUserId={currentUserId} isAdministrator={isEncounterGm} scopedParticipantId={participantId}
                   isApplying={isApplying} onApply={onApplyEventWithResult} />
@@ -2217,7 +2229,7 @@ export function EncounterLiveConsole({
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}
                 isApplying={isApplying}
-                onApplyEvent={onApplyEventWithResult}
+                onApplyEvent={applyWithDice}
               />
             </>
           }
@@ -2270,6 +2282,11 @@ export function EncounterLiveConsole({
           className={styles.canvas + " relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-950 text-slate-100"}
           data-encounter-canvas="true"
         >
+          {dice.shown && (
+            <div className="pointer-events-none absolute bottom-20 left-3 z-10 sm:left-5">
+              <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />
+            </div>
+          )}
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
             mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: () => {

@@ -1,3 +1,4 @@
+import { projectOwnAttackDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
@@ -1494,7 +1495,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
       }
       if ("mode" in input && input.mode === "vehicle") {
         const targetId = input.targetId.trim();
@@ -1591,7 +1593,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
       }
 
       const targetIds =
@@ -2071,9 +2074,11 @@ export async function POST(
       };
       audit.record(persisted);
       transaction.update(encounterReference, persisted);
-      return { encounter: updated, summary: result.summary };
+      return { encounter: updated, summary: result.summary,
+          presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
     });
 
+    if ("presentation" in execution) scheduleOwnDice(encounterReference, user, execution.encounter, execution.presentation);
     return NextResponse.json({
       encounter: serializeEncounter(execution.encounter),
       summary: execution.summary,

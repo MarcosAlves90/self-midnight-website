@@ -160,6 +160,7 @@ export function executeUnarmedDisarm(
   holderCharacter: CharacterDocument,
   rollD20: D20Roller,
   isWeaponBind = false,
+  observeOwnFace?: (face: number) => void,
 ) {
   if (isWeaponBind) {
     const verified = getDefendedWeaponWindow(encounter, event.participantId, event.expectedVersion);
@@ -246,6 +247,7 @@ export function executeUnarmedDisarm(
       actorCharacter,
       holderCharacter,
       rollD20,
+      observeOwnFace,
     );
   }
   if (
@@ -375,6 +377,8 @@ export function executeUnarmedDisarm(
     },
     rollD20,
   );
+  if (!attack.request.attackRollSource && !attack.check.request.rollSource)
+    observeOwnFace?.(attack.check.request.d20);
   const initialOpposition =
     attack.outcome === "hit"
       ? resolveOpposedCheck(
@@ -410,6 +414,8 @@ export function executeUnarmedDisarm(
         )
       : undefined;
 
+  if (initialOpposition && !initialOpposition.first.request.rollSource)
+    observeOwnFace?.(initialOpposition.first.request.d20);
   const opposition = initialOpposition && retryOpposedDefense(
     initialOpposition,
     allowsEncounterSecondChance(encounter, holder.id, holderCharacter, { kind: "maneuver", maneuver: "disarm" }),
@@ -524,6 +530,7 @@ function resolveCounterDisarm(
   actorCharacter: CharacterDocument,
   holderCharacter: CharacterDocument,
   roll: D20Roller,
+  observeOwnFace?: (face: number) => void,
 ): {
   encounter: EncounterState;
   session: SessionState;
@@ -568,6 +575,7 @@ function resolveCounterDisarm(
     },
     roll,
   );
+  if (!initial.first.request.rollSource) observeOwnFace?.(initial.first.request.d20);
   const opposed = retryOpposedDefense(
     initial,
     allowsEncounterSecondChance(encounter, holder.id, holderCharacter, { kind: "maneuver", maneuver: "disarm" }),

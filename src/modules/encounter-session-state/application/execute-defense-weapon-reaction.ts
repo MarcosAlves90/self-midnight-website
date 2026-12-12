@@ -38,6 +38,7 @@ export function executeDefenseWeaponReaction(
   defenderSheet: CharacterDocument,
   attackerSheet: CharacterDocument,
   roll: D20Roller,
+  observeOwnFace?: (face: number) => void,
 ): { encounter: EncounterState; session: SessionState } {
   const { defenderId, expectedVersion, kind } = request;
   const pending = getDefendedWeaponWindow(encounter, defenderId, expectedVersion);
@@ -79,7 +80,7 @@ export function executeDefenseWeaponReaction(
         : { ...common, type: "disarm-weapon", weaponAssetId: request.weaponAssetId,
           ...(request.weaponObjectId === undefined ? {} : { weaponObjectId: request.weaponObjectId }),
         },
-      defenderSheet, attackerSheet, roll, true,
+      defenderSheet, attackerSheet, roll, true, observeOwnFace,
     );
     return finish(result.encounter, result.session, result.summary.outcome);
   }
@@ -122,6 +123,8 @@ export function executeDefenseWeaponReaction(
       ...aid.modifiers,
     ], targetDefense,
   }, roll);
+  if (!attack.request.attackRollSource && !attack.check.request.rollSource)
+    observeOwnFace?.(attack.check.request.d20);
   if (attack.outcome === "miss") return finish(encounter, aid.state, "miss");
   const critical = attack.check.request.d20 === 20;
   const check = resolveSavingThrow({

@@ -34,6 +34,7 @@ type Props = {
   version: number;
   participants: readonly { id: string; ownerId: string; label: string }[];
   request?: typeof requestEncounterInvention;
+  presentDice?: (faces: readonly number[]) => void;
 };
 const methodLabels: Record<InventionMethod, string> = {
   inventor: "Inventor",
@@ -460,7 +461,7 @@ function ProjectControls({
 }
 
 function ForActor({ props, actorId }: { props: Props; actorId: string }) {
-  const { canReview, encounterId, request = requestEncounterInvention } = props;
+  const { canReview, encounterId, presentDice, request = requestEncounterInvention } = props;
   const [state, setState] = useState<InventionResponse | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -480,7 +481,10 @@ function ForActor({ props, actorId }: { props: Props; actorId: string }) {
         );
         if (count === seq.count && canReview && command?.action === "discard")
           next = await request(encounterId, { actorId, includeOptions: true });
-        if (count === seq.count) setState(next);
+        if (count === seq.count) {
+          if (command?.action === "complete" && typeof next.presentationD20 === "number") presentDice?.([next.presentationD20]);
+          setState(next);
+        }
       } catch (error) {
         if (count === seq.count)
           setError(
@@ -495,7 +499,7 @@ function ForActor({ props, actorId }: { props: Props; actorId: string }) {
         }
       }
     },
-    [actorId, canReview, encounterId, request],
+    [actorId, canReview, encounterId, presentDice, request],
   );
   useEffect(() => {
     const seq = sequence.current;

@@ -1,3 +1,5 @@
+import { DICE_RECEIPTS } from "../../tabletop-dice-receipts";
+import { diceTablePreference, TABLE_DICE_SETTINGS } from "@/lib/tabletop-dice-storage";
 import { prepareTabletopAuditRemoval, prepareTabletopCommitAudit } from "../../tabletop-audit-journal";
 import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertTableAccess } from "../../private-table-access";
@@ -251,6 +253,7 @@ export async function POST(request: Request, { params }: Context) {
         updated = revokeTabletopAccess(current, command.userId);
         const offers = await transaction.get(ref.collection("sheetOffers").where("userId", "==", command.userId));
         for (const offer of offers.docs) transaction.delete(offer.ref);
+        transaction.delete(diceTablePreference(ref, command.userId));
         writeTable({
           participantUserIds: updated.participantUserIds,
           verifiedPlayerMemberIds: provenTabletopPlayerIds(snapshot.data()!).filter((uid) => uid !== command.userId),
@@ -265,7 +268,11 @@ export async function POST(request: Request, { params }: Context) {
       } else if (command.type === "remove-table") {
         updated = removeTabletop(current, command);
         const removeAudit = await prepareTabletopAuditRemoval(transaction, ref);
+        const [diceSettings, diceReceipts] = await Promise.all([
+          transaction.get(ref.collection(TABLE_DICE_SETTINGS)), transaction.get(ref.collection(DICE_RECEIPTS)),
+        ]);
         removeAudit?.();
+        for (const item of [...diceSettings.docs, ...diceReceipts.docs]) transaction.delete(item.ref);
         writeTable({ status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "remove-piece") {
         const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);

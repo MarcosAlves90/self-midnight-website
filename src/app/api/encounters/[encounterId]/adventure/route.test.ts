@@ -251,10 +251,19 @@ it.each(["keep", "luck"] as const)("prepares and resolves %s for the canonical l
   mocks.random.mockReset().mockReturnValueOnce(3).mockReturnValueOnce(7);
   const rolled = await post("a", { ...request, action: "roll-check", revision: 2 }, "actor");
   expect(rolled.status).toBe(200);
-  expect((await rolled.json()).adventure.check).toMatchObject({ participantId, roll: { canSpend: true } });
+  expect((await rolled.json()).adventure).toMatchObject({ presentationD20: 3, check: { participantId, roll: { canSpend: true } } });
+  const replayOpen = await post("a", { ...request, action: "roll-check", revision: 3 }, "actor");
+  expect(replayOpen.status).toBe(200);
+  expect((await replayOpen.json()).adventure).not.toHaveProperty("presentationD20");
   const result = await post("a", { ...request, action: decision, revision: 3 }, "actor");
   expect(result.status).toBe(200);
-  expect((await result.json()).adventure.check.roll).toMatchObject({ decision, finalD20: decision === "luck" ? 17 : 3 });
+  const resolved = (await result.json()).adventure;
+  expect(resolved.check.roll).toMatchObject({ decision, finalD20: decision === "luck" ? 17 : 3 });
+  if (decision === "luck") expect(resolved.presentationD20).toBe(7);
+  else expect(resolved).not.toHaveProperty("presentationD20");
+  const replayDecision = await post("a", { ...request, action: decision, revision: 3 }, "actor");
+  expect(replayDecision.status).toBe(200);
+  expect((await replayDecision.json()).adventure).not.toHaveProperty("presentationD20");
   expect(mocks.random).toHaveBeenCalledTimes(decision === "luck" ? 2 : 1);
 });
 

@@ -8,6 +8,7 @@ import type {
 export type InventionResponse = {
   invention: InventionView | null;
   options?: InventionOptions;
+  presentationD20?: number;
 };
 type Request = { actorId: string; includeOptions: boolean } | InventionCommand;
 

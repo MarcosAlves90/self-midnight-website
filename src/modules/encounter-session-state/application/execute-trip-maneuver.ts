@@ -131,7 +131,7 @@ export function executeTripManeuver(
   attackerSheet: CharacterDocument,
   defenderSheet: CharacterDocument,
   rollD20: D20Roller,
-  options?: { automaticDefense?: boolean },
+  options?: { automaticDefense?: boolean; observeOwnAttackFace?: (face: number) => void },
 ) {
   const { participantId, targetId, landing, counterLanding, defenderSkill } = request;
   const actor = Object.hasOwn(encounter.participants, participantId) ? encounter.participants[participantId] : undefined;
@@ -216,6 +216,9 @@ export function executeTripManeuver(
       ...aid.modifiers,
     ],
   }, rollD20);
+  // Defender may consume the first RNG draw. Use the attacker's resolved check, not call order.
+  if (!attack.request.attackRollSource && !attack.check.request.rollSource)
+    options?.observeOwnAttackFace?.(attack.check.request.d20);
   const baseline = { encounter: spent, session: aid.state };
   const finish = (
     change: typeof baseline,

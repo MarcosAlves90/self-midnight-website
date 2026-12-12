@@ -101,6 +101,10 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
   identity: ReturnType<typeof useAuth>;
 }) {
   const { user, isAdmin, loading: authLoading } = identity;
+  const getDiceToken = useCallback(async () => {
+    if (!user) throw new Error("Sessão indisponível.");
+    return user.getIdToken();
+  }, [user]);
   const [encounters, setEncounters] = useState<EncounterDocument[]>([]);
   const [subscriptionStatus, setSubscriptionStatus] = useState<
     "loading" | "ready" | "error"
@@ -1052,6 +1056,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
+        tabletopDiceToken={activeEncounter.tabletop && !isLocalMode ? getDiceToken : undefined}
         onScopedEncounterUpdate={(updated) => setEncounters((current) => acceptTabletopCommit(current, updated))}
         onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
@@ -1144,13 +1149,15 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
           />
         }
         luckPanel={
-          !isLocalMode ? (
+          !isLocalMode ? (presentDice) => (
             <div key={activeEncounter.id}>
-              <EncounterStandaloneAdventure encounter={activeEncounter} userId={user.uid} getToken={() => user.getIdToken()} />
+              <EncounterStandaloneAdventure encounter={activeEncounter} userId={user.uid}
+                getToken={() => user.getIdToken()} presentDice={presentDice} />
               {!activeEncounter.state.standaloneAdventure && <EncounterLuck
                 encounter={activeEncounter}
                 userId={user.uid}
                 getToken={() => user.getIdToken()}
+                presentDice={presentDice}
               />}
             </div>
           ) : undefined
@@ -1264,7 +1271,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
           )
         }
         inventionPanel={
-          !isLocalMode && activeEncounter.session && (
+          !isLocalMode && activeEncounter.session && ((presentDice) => (
             <EncounterInvention
               key={`${activeEncounter.id}:${user.uid}:${activeEncounter.adminId}`}
               encounterId={activeEncounter.id}
@@ -1275,8 +1282,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
               round={activeEncounter.state.round}
               version={activeEncounter.version}
               participants={linkedParticipants}
+              presentDice={presentDice}
             />
-          )
+          ))
         }
         complicationProposals={
           activeEncounter.session && (

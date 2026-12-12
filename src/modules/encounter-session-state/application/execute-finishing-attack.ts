@@ -33,6 +33,7 @@ export interface FinishingAttackReceipt {
 export function executeFinishingAttack(
   state: EncounterState, session: SessionState, version: number, event: FinishingAttackCommand,
   attacker: CharacterDocument, target: CharacterDocument, roll: D20Roller,
+  observeAttack?: (attack: Extract<ReturnType<typeof executeCharacterDamageAttack>, { engine: unknown }>["engine"]["attack"]["execution"], recoil?: number) => void,
 ) {
   assertEncounterMutationAllowed(state);
   const { participantId, targetId, resolution } = event;
@@ -74,5 +75,6 @@ export function executeFinishingAttack(
   } }).state : result.session;
   const receipt: FinishingAttackReceipt = { attackerId: participantId, targetId, round: state.round, resolution,
     outcome: result.summary.outcome, critical: result.summary.criticalHit, defeated };
+  observeAttack?.(result.engine.attack.execution);
   return { encounter: { ...result.encounter, lastFinishingAttack: receipt }, session: final, receipt };
 }

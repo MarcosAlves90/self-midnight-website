@@ -1,3 +1,4 @@
+import { projectOwnAttackDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
@@ -717,9 +718,11 @@ export async function POST(
       };
       audit.record(persisted);
       transaction.update(encounterReference, persisted);
-      return { encounter: updated, summary: result.summary };
+      return { encounter: updated, summary: result.summary,
+        presentation: updated.tabletop ? (projectOwnAttackDice("use" in result.engine ? result.engine.use : result.engine, actorId)) : undefined };
     });
 
+    if ("presentation" in execution) scheduleOwnDice(encounterReference, user, execution.encounter, execution.presentation);
     return NextResponse.json({
       encounter: serializeEncounter(execution.encounter),
       summary: execution.summary,

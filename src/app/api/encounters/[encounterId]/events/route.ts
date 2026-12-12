@@ -1,3 +1,8 @@
+import { projectPrivateAdjudicationDice, projectOwnDisarmDice, projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
+import { publishInitiativeDice } from "../../initiative-dice";
+import { captureDiceSharingAtRoll } from "../../tabletop-dice-receipts";
+import type { ResolvedInitiativeDice } from "@/modules/encounter-state/domain/initiative";
+import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
 import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop-audit-journal";
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
@@ -58,7 +63,7 @@ import {
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
@@ -359,6 +364,11 @@ export async function POST(
       const audit = await prepareAudit();
       if (audit?.invalidRequestId) throw new EncounterHttpError(400, "Identificador de comando inválido.");
       if (audit?.duplicate) throw new EncounterHttpError(409, "Este comando já foi registrado.");
+      // Read consent inside the authoritative transaction, before token/turn
+      // changes. A delayed presentation cannot grant consent retroactively.
+      const sharingAtRoll = current.tabletop === true && canReferee === true &&
+        (event.type === "start-encounter" || isPublishedDiceEvent(event)) &&
+        await captureDiceSharingAtRoll(transaction, reference, user.uid);
       const writeEncounter = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
         audit?.capture(fields);
         transaction.update(reference, fields);
@@ -374,6 +384,21 @@ export async function POST(
       };
       const observeRoll = <Args extends unknown[]>(draw: (...args: Args) => number) =>
         audit ? (...args: Args) => noteDie(draw(...args)) : draw;
+      const initiativeDice: ResolvedInitiativeDice[] = [];
+      let attackPresentation: OwnDice | undefined;
+      let ownCheck: { subjectId: string; faces: number[] } | undefined;
+      const recordOwnCheck = (face: number, subjectId: string) => {
+        if (current.tabletop) {
+          ownCheck ??= { subjectId, faces: [] };
+          // Keep one overflow marker, so a future unclassified path is
+          // rejected instead of accidentally publishing a partial result.
+          if (ownCheck.faces.length < 3) ownCheck.faces.push(face);
+        }
+      };
+      const observeOwnCheck = (face: number, subjectId: string) => {
+        recordOwnCheck(face, subjectId);
+        return noteDie(face);
+      };
       const applyCommand = async () => {
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
           current.state.activeParticipantId &&
@@ -468,9 +493,12 @@ export async function POST(
             const slot = index++;
             return noteDie(slamRolls[slot] ??= Math.floor(Math.random() * 20) + 1);
           };
+          const observeAttack: NonNullable<Parameters<typeof executeSlamAttack>[7]> = (attack, recoil) => {
+            if (current.tabletop) attackPresentation = projectOwnAttackWithRecoilDice(attack, event.participantId, recoil);
+          };
           const result = event.type === "slam-attack"
-            ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
-            : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll);
+            ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll, observeAttack)
+            : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll, observeAttack);
           const resolved = reconcileSustainedEncounterEffects(result.encounter, result.session);
           const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session);
           const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
@@ -501,7 +529,11 @@ export async function POST(
             if (character.exists) sheet = mapFirestoreToCharacter(character.id, character.data() ?? {});
           }
           const result = executeEncounterRecover(current.state, current.session, current.version, event,
-            sheet, () => noteDie(recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1));
+            sheet, () => {
+              const face = recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1;
+              return event.choice === "resistance" && participant && getEncounterParticipantUserId(participant) === user.uid
+                ? observeOwnCheck(face, event.participantId) : noteDie(face);
+            });
           const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
@@ -525,7 +557,9 @@ export async function POST(
         let result;
         try {
           result = rollWakeHearing(current.state, current.session, event, mapFirestoreToCharacter(row.id, row.data() ?? {}),
-            () => noteDie(wakeHearingRoll ??= randomInt(1, 21)));
+            // The adjudicating GM alone may see this raw face; the table receives
+            // only the ordinary wake result, not the private presentation.
+            () => observeOwnCheck(wakeHearingRoll ??= randomInt(1, 21), event.participantId));
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Teste de audição indisponível.");
         }
@@ -674,9 +708,16 @@ export async function POST(
             return mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           };
           let index = 0;
+          const mayAnimate = current.tabletop && (
+            event.type === "daze" || event.type === "social-interaction" ||
+            event.type === "connected-favor" || event.type === "fascinate"
+          );
+          const animationFaces: number[] = [];
           const roll = () => {
             const dieIndex = index++;
-            return noteDie(contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
+            const face = contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1;
+            if (mayAnimate && animationFaces.length <= 128) animationFaces.push(face);
+            return noteDie(face);
           };
           const relatedIds = getContextualAdvantageRelatedParticipants(event, current.state, current.session);
           const [actor, ...relatedSheets] = await Promise.all([load(event.participantId), ...relatedIds.map(load)]);
@@ -684,6 +725,8 @@ export async function POST(
           const resolved = executeContextualAdvantage({
             encounter: current.state, session: current.session, event, actor, related, gmId: user.uid, roll,
           });
+          if (mayAnimate)
+            attackPresentation = projectPrivateAdjudicationDice(animationFaces, [event.participantId, ...relatedIds]);
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
@@ -710,8 +753,14 @@ export async function POST(
           );
           if (!snapshot.exists) throw new Error("Ficha do personagem não encontrada.");
           const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
-          const resolved = executeTreatmentRevive(current.state, current.session, event, sheet,
-            () => noteDie(treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1));
+          const animationFaces: number[] = [];
+          const resolved = executeTreatmentRevive(current.state, current.session, event, sheet, () => {
+            const face = treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1;
+            if (current.tabletop && animationFaces.length < 2) animationFaces.push(face);
+            return noteDie(face);
+          });
+          if (animationFaces.length === 1)
+            attackPresentation = projectPrivateAdjudicationDice(animationFaces, [event.participantId, event.targetId]);
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
@@ -771,6 +820,8 @@ export async function POST(
               const slot = index++;
               return noteDie(disarmDice[slot] ??= Math.floor(Math.random() * 20) + 1);
             },
+            false,
+            (face) => recordOwnCheck(face, event.participantId),
           );
           const data = {
             state: resolved.encounter,
@@ -953,24 +1004,31 @@ export async function POST(
           let dieIndex = 0;
           const roll = () => {
             const index = dieIndex++;
-            return noteDie(tripDice[index] ??= Math.floor(Math.random() * 20) + 1);
+            const face = tripDice[index] ??= Math.floor(Math.random() * 20) + 1;
+            // Aid itself is a single supporting check, not an opposed sequence.
+            return event.type === "aid-maneuver" ? observeOwnCheck(face, event.participantId) : noteDie(face);
           };
           resolved = event.type === "aid-maneuver"
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
             : event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
-              { automaticDefense: current.tabletop && (!canReferee || !!delegatedManeuver) })
+              { automaticDefense: current.tabletop && (!canReferee || !!delegatedManeuver),
+                observeOwnAttackFace: (face) => recordOwnCheck(face, event.participantId) })
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
-                ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll)
+                ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll,
+                  (face) => recordOwnCheck(face, event.defenderId))
                 : event.type === "redirect-attack"
                 ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
-                : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
+                : executeTakedown(current.state, current.session, event, actor, target, roll, interpose,
+                  (face) => recordOwnCheck(face, event.actorId));
         } catch (cause) {
           if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
+        if (current.tabletop && event.type === "scene-object-attack" && "engine" in resolved)
+          attackPresentation = projectOwnAttackDice(resolved.engine, event.participantId);
         const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session,
           undefined, delegatedActor ? user.uid : undefined);
         const patch = {
@@ -1181,11 +1239,13 @@ export async function POST(
             if (event.type === "grab-maneuver") {
               return resolveGrabCommandState(
                 current.state, session, event, actor, target, roll,
+                (face) => recordOwnCheck(face, event.actorId),
               );
             }
             if (!target) throw new Error("Ficha do alvo não encontrada.");
             const resolved = executeFeint(
               current.state, session, event, actor, target, roll,
+              (face) => recordOwnCheck(face, event.actorId),
             );
             return { state: { ...resolved.encounter, lastFeint: resolved.summary }, session };
           })();
@@ -1251,7 +1311,11 @@ export async function POST(
             current.session,
             event,
             mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}),
-            () => noteDie(extraEffortResistanceRoll ??= Math.floor(Math.random() * 20) + 1),
+            () => {
+              const face = extraEffortResistanceRoll ??= Math.floor(Math.random() * 20) + 1;
+              return getEncounterParticipantUserId(participant) === user.uid
+                ? observeOwnCheck(face, event.participantId) : noteDie(face);
+            },
           );
         } catch (error) {
           throw new EncounterHttpError(
@@ -1654,6 +1718,8 @@ export async function POST(
             },
           );
           if (updated !== current) {
+            if (current.tabletop && canReferee)
+              attackPresentation = projectPrivateAdjudicationDice(collisionRolls.slice(0, index), [event.vehicleId, event.targetId]);
             const capture = await prepareEncounterArchiveCapture(
               db,
               transaction,
@@ -1929,6 +1995,7 @@ export async function POST(
               observeRoll(createEncounterInitiativeRoller(initiativeRollSeed)),
               event.awareness,
               event.combatantIds,
+              current.tabletop ? (roll) => { initiativeDice.push(roll); } : undefined,
             )
           : undefined;
       if (started?.changed === false) return { document: current, cloudAreaResolutions: [] };
@@ -2071,9 +2138,37 @@ export async function POST(
       }
       audit?.finish(roll?.d20 === undefined ? undefined : { d20: roll.d20, outcome: roll.outcome },
         diceCount > 0 ? { faces, count: diceCount } : undefined);
-      return committed;
+      const mayPublish = isPublishedDiceEvent(event) &&
+        projectPublishedEventDice(event, committed.document, current.version) !== undefined;
+      const isDisarmCheck = event.type === "disarm-unarmed" || event.type === "disarm-weapon" ||
+        event.type === "counter-disarm" || event.type === "weapon-defense-reaction";
+      const presentation = committed.document.version === current.version + 1
+        ? attackPresentation ?? (ownCheck && (isDisarmCheck ? projectOwnDisarmDice : projectOwnSingleCheckDice)(ownCheck.faces, ownCheck.subjectId))
+        : undefined;
+      return { ...committed, mayPublish, initiativeDice, presentation, sharingAtRoll, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });
 
+    scheduleOwnDice(reference, execution.rollActor, execution.document, execution.presentation);
+    if (execution.mayPublish && isPublishedDiceEvent(event)) {
+      try {
+        after(async () => {
+          try { await publishVehicleDice(reference, execution.rollActor, event, execution.document.version, execution.sharingAtRoll); }
+          catch (error) { console.warn("[TabletopDice] Optional roll publication failed", error); }
+        });
+      } catch (error) {
+        console.warn("[TabletopDice] Optional roll publication was not scheduled", error);
+      }
+    }
+    if (event.type === "start-encounter" && execution.initiativeDice.length) {
+      try {
+        after(async () => {
+          try { await publishInitiativeDice(reference, execution.rollActor, execution.document.version, execution.initiativeDice, execution.sharingAtRoll); }
+          catch (error) { console.warn("[TabletopDice] Optional initiative publication failed", error); }
+        });
+      } catch (error) {
+        console.warn("[TabletopDice] Optional initiative publication was not scheduled", error);
+      }
+    }
     const standUpCheck =
       "standUpCheck" in execution ? execution.standUpCheck : undefined;
     return NextResponse.json({

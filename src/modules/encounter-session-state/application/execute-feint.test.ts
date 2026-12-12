@@ -466,3 +466,10 @@ describe("Feint (Deluxe Hero's Handbook, pp. 119 and 249)", () => {
     expect(() => parseFeintInput({ ...action, bonus: 5 })).toThrow();
   });
 });
+
+it("offers only the feinting character's actual die to presentation", () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const observed = vi.fn();
+  executeFeint(encounter, session, action, actor, holder, roll(18, 6), observed);
+  expect(observed.mock.calls).toEqual([[18]]);
+});

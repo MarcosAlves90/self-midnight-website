@@ -14,8 +14,9 @@ interface AdventureView {
   check?: { id: string; skillId: string; skillLabel?: string; participantId: string; canRoll: boolean; canDecide: boolean; cancelled: boolean; roll: LuckClientRoll | null } | null;
 }
 
-export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
+export function EncounterStandaloneAdventure({ encounter, userId, getToken, presentDice }: {
   encounter: EncounterDocument; userId: string; getToken: () => Promise<string>;
+  presentDice?: (faces: readonly number[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<AdventureView>();
@@ -73,6 +74,8 @@ export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? "Não foi possível atualizar a aventura.");
+      const face = data.adventure?.presentationD20;
+      if (typeof face === "number") presentDice?.([face]);
       if (action === "end") setConfirmEnd(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível atualizar a aventura.");

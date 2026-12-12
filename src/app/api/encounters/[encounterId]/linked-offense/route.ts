@@ -1,3 +1,4 @@
+import { projectOwnAttackExecutionDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
@@ -207,6 +208,8 @@ export async function POST(request: Request, { params }: Context) {
       tx.update(ref, patch);
       return {
         encounter: serializeEncounter(next),
+        presentation: next.tabletop ? projectOwnAttackExecutionDice(resolved.attack, actorId) : undefined,
+        presentationVersion: { updatedAt: next.updatedAt, version: next.version },
         summary: {
           outcome: resolved.attack.resolution.outcome,
           critical: resolved.attack.criticalHit,
@@ -218,6 +221,11 @@ export async function POST(request: Request, { params }: Context) {
         },
       };
     });
+    if ("presentationVersion" in response && response.presentationVersion) {
+      const { presentation, presentationVersion, ...payload } = response;
+      scheduleOwnDice(ref, auth, presentationVersion, presentation);
+      return json(payload);
+    }
     return json(response);
   } catch (error) { return failure(error); }
 }

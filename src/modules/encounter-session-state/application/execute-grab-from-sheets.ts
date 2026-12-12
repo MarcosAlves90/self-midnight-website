@@ -48,6 +48,7 @@ export function executeGrabFromSheets(
   actorSheet: CharacterDocument,
   targetSheet: CharacterDocument | undefined,
   roll: D20Roller,
+  observeOwnFace?: (face: number) => void,
 ) {
   assertEncounterMutationAllowed(encounter);
   const { actorId, kind } = command;
@@ -154,7 +155,11 @@ export function executeGrabFromSheets(
           0,
         ),
       },
-      roll,
+      () => {
+        const face = roll();
+        observeOwnFace?.(face);
+        return face;
+      },
     );
   }
 
@@ -330,7 +335,10 @@ export function executeGrabFromSheets(
           },
           roll,
         );
-        const hit = attack.resolution.outcome === "hit";
+        const resolution = attack.resolution;
+        if (!resolution.request.attackRollSource && !resolution.check.request.rollSource)
+          observeOwnFace?.(resolution.check.request.d20);
+        const hit = resolution.outcome === "hit";
         if (hit && fast)
           damage = applyGrabStrengthDamage(
             encounter,

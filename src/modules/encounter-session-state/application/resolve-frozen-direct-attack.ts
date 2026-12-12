@@ -28,6 +28,7 @@ export function resolveFrozenDirectAttack(input: {
   roller: D20Roller;
   interpose?: DirectAttackInterposeContext;
   takedown?: TakedownContinuation;
+  observeOwnAttackFace?: (face: number) => void;
 }) {
   const { encounter, session, attack, attackerId, targetId, target, roller } = input;
   const close = attack.range.range === "close";
@@ -43,7 +44,9 @@ export function resolveFrozenDirectAttack(input: {
     ...(defense.defenseless ? { defenselessMode: "normal" as const } : {}),
     ...(close ? { checkTrait: "fighting" as const } : {}),
   }, roller);
-  const { check, outcome } = resolved.resolution;
+  const { check, outcome, request } = resolved.resolution;
+  if (!request.attackRollSource && !check.request.rollSource)
+    input.observeOwnAttackFace?.(check.request.d20);
   const criticalHit = canScoreEncounterCritical(encounter, attackerId, targetId) && outcome === "hit" && (resolved.criticalHit ||
     (check.request.d20 >= attack.criticalThreatMinimum && check.total >= check.request.target.value));
   const afterAttempt = consumeEncounterFeint(encounter, attackerId, targetId, true);

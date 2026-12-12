@@ -38,6 +38,8 @@ export interface InitiativeStartParticipant extends InitiativeOrderedParticipant
   initiativeCheckSkipped?: boolean;
 }
 
+export type ResolvedInitiativeDice = { participantId: string; faces: readonly number[] };
+
 export interface InitiativeStartResolution {
   participants: InitiativeStartParticipant[];
   initiativeOrder: string[];
@@ -321,6 +323,7 @@ export function resolveInitiativeTies(
 export function startEncounterWithInitiative(
   participants: readonly InitiativeStartParticipant[],
   roller: InitiativeRoller,
+  observeRolls?: (roll: ResolvedInitiativeDice) => void,
 ): InitiativeStartResolution {
   if (!Array.isArray(participants)) {
     throw new Error("initiative participants must be a list");
@@ -386,6 +389,7 @@ export function startEncounterWithInitiative(
     });
     for (const resolved of resolveInitiativeTies(checked, roller)) {
       resolvedById.set(resolved.id, resolved);
+      observeRolls?.({ participantId: resolved.id, faces: [resolved.roll, ...resolved.initiativeTieBreak.rolls] });
     }
   }
 

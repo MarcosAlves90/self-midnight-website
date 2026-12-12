@@ -1,3 +1,4 @@
+import { projectOwnSingleCheckDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
@@ -149,6 +150,7 @@ export async function POST(
       ]);
 
       let resolution;
+      const actorFaces: number[] = [];
       try {
         let rollIndex = 0;
         resolution = executeDemoralize(
@@ -162,6 +164,7 @@ export async function POST(
             const index = rollIndex++;
             return (rolls[index] ??= Math.floor(Math.random() * 20) + 1);
           }),
+          (face) => { if (current.tabletop && actorFaces.length < 2) actorFaces.push(face); },
         );
       } catch (error) {
         throw new EncounterRouteHttpError(
@@ -193,9 +196,10 @@ export async function POST(
       );
       audit.record(persisted);
       transaction.update(reference, persisted);
-      return next;
+      return { encounter: next, presentation: projectOwnSingleCheckDice(actorFaces, input.actorId) };
     });
-    return NextResponse.json({ encounter: serializeEncounter(updated) });
+    scheduleOwnDice(reference, user, updated.encounter, updated.presentation);
+    return NextResponse.json({ encounter: serializeEncounter(updated.encounter) });
   } catch (error) {
     if (error instanceof InterposePendingError) {
       return NextResponse.json({ message: error.message }, { status: 409 });

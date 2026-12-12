@@ -1,3 +1,5 @@
+import { scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
+import { validD20Faces } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { isTabletopAccountDocumentId } from "@/lib/tabletop-account-access";
@@ -109,7 +111,7 @@ export async function POST(
         audit.record(patch);
         transaction.update(ref, patch);
         transaction.delete(authority);
-        return serializeEncounter({ ...current, ...patch });
+        return { encounter: serializeEncounter({ ...current, ...patch }) };
       };
       const activeDelegation = pending && delegated?.windowId === pending.id ? delegated : undefined;
       const originalGm: unknown = activeDelegation?.gmId;
@@ -145,6 +147,7 @@ export async function POST(
       }
       current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       let resolved;
+      let presentation: OwnDice | undefined;
       let captureArchive;
       try {
         if (command.command === "configure") {
@@ -186,13 +189,23 @@ export async function POST(
             user.uid,
             "damage",
           );
+          const faces: number[] = [];
+          const canonical = audit.roll(rollForAttempt());
           const outcome = finishInterposeWindow(
             current.state,
             current.session,
             command,
             character,
-            audit.roll(rollForAttempt()),
+            () => {
+              const face = canonical();
+              if (faces.length < 129) faces.push(face);
+              return face;
+            },
           );
+          // Finishing an attack is not permission to see the recipient's
+          // private resistance. Only that sheet's owner or its adjudicating GM.
+          if (current.tabletop && (owner === user.uid || gm) && validD20Faces(faces))
+            presentation = { faces, subjectIds: [outcome.targetId] };
           resolved = { state: outcome.encounter, session: outcome.session };
         }
       } catch (cause) {
@@ -213,9 +226,11 @@ export async function POST(
       audit.record(patch);
       transaction.update(ref, patch);
       if (delegated) transaction.delete(authority);
-      return encounter;
+      return { encounter, presentation, version: { version: patch.version, updatedAt: patch.updatedAt }, gm };
     });
-    return NextResponse.json({ encounter: result });
+    if ("version" in result && result.version && result.presentation)
+      scheduleOwnDice(ref, { uid: user.uid, isAdministrator: result.gm === true }, result.version, result.presentation);
+    return NextResponse.json({ encounter: result.encounter });
   } catch (cause) {
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });

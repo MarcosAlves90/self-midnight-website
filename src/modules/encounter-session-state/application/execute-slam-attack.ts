@@ -43,6 +43,7 @@ export { getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
 export function executeSlamAttack(
   state: EncounterState, session: SessionState, version: number, command: SlamAttackCommand,
   actorSheet: CharacterDocument, targetSheet: CharacterDocument, roll: D20Roller,
+  observeAttack?: (attack: Extract<ReturnType<typeof executeCharacterDamageAttack>, { engine: unknown }>["engine"]["attack"]["execution"], recoil?: number) => void,
 ) {
   assertEncounterMutationAllowed(state);
   const { participantId, targetId, destination, movementMode, seriesCap } = command;
@@ -86,6 +87,7 @@ export function executeSlamAttack(
   const selfImpactRank = Math.floor(appliedRank / 2);
   let resulting = hit.session;
   let recoil: SlamAttackReceipt["recoil"];
+  let recoilFace: number | undefined;
   if (hit.summary.outcome === "hit") {
     if (hasVerifiedImmunity({ encounter: hit.encounter, session: resulting, targetId: participantId,
       targetPowers: actorSheet.powers, cause: "own-slam" })) recoil = { outcome: "immune" };
@@ -98,6 +100,7 @@ export function executeSlamAttack(
           character: actorSheet, participantId, session: resulting, save: "resistencia",
         }), ...temporary.modifiers],
       }, roll);
+      if (!resistance.check.request.rollSource) recoilFace = resistance.check.request.d20;
       resulting = applyDamageResistanceConsequences(temporary.state, resistance, participantId,
         { effectSource: "slam-recoil", targetIsMinion: isEncounterMinion(hit.encounter, participantId) }).state;
       recoil = { outcome: resistance.outcome, difficulty: resistance.request.difficulty.value, total: resistance.check.total };
@@ -105,5 +108,6 @@ export function executeSlamAttack(
   }
   const receipt: SlamAttackReceipt = { ...ranks, rank: appliedRank, selfImpactRank, actorId: participantId, targetId, round: state.round,
     outcome: hit.summary.outcome, attackTotal: hit.summary.attackTotal, priorFullMove, ...(recoil ? { recoil } : {}) };
+  observeAttack?.(hit.engine.attack.execution, recoilFace);
   return { encounter: { ...hit.encounter, lastSlam: receipt }, session: resulting, receipt };
 }

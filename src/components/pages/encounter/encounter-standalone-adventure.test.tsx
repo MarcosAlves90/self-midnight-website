@@ -35,17 +35,22 @@ it("shows the sheet owner's provisional test, then sends a versioned Luck decisi
   const { encounter, adventure } = fixture();
   const get = { adventure, check: { id: "check", skillId: "ACRO", participantId: "actor", canRoll: false, canDecide: true,
     roll: { id: "check", total: 8, remaining: 2, canSpend: true } } };
-  const fetch = vi.fn(async () => ({ ok: true, json: async () => get }));
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => ({
+    ok: true, json: async () => init.method === "POST" ? { adventure: { presentationD20: 7 } } : get,
+  }));
+  const presentDice = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  render(<EncounterStandaloneAdventure encounter={encounter} userId="actor" getToken={async () => "fixture"} />);
+  render(<EncounterStandaloneAdventure encounter={encounter} userId="actor" getToken={async () => "fixture"} presentDice={presentDice} />);
   openPanel();
   expect(await screen.findByText("Total provisório: 8")).toBeTruthy();
+  expect(presentDice).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Usar Sorte (2)" }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/adventure$/), expect.objectContaining({
     method: "POST", body: JSON.stringify({
       action: "luck", adventureId: "session", revision: 6, expectedVersion: 8, id: "check",
     }),
   })));
+  await waitFor(() => expect(presentDice).toHaveBeenCalledWith([7]));
 });
 
 it("shows the GM the authorized map-switch action without any player roll controls", async () => {

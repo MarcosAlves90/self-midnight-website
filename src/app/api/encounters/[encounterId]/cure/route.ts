@@ -1,3 +1,4 @@
+import { projectOwnCureDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
@@ -724,6 +725,15 @@ export async function POST(
         throw new EncounterCureHttpError(409, "A mesa mudou. Abra o menu do alvo novamente.");
       }
       const actorId = scope?.participantId ?? getRequiredActorParticipantId(current, user.uid);
+      const ownDice: number[] = [];
+      const observedCureRoll = () => {
+        const canonical = audit.roll(checkRolls());
+        return () => {
+          const face = canonical();
+          if (current.tabletop && ownDice.length < 3) ownDice.push(face);
+          return face;
+        };
+      };
       if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
 
@@ -856,7 +866,7 @@ export async function POST(
               targetCharacter,
               afflictionSourceCharacter,
             },
-            audit.roll(checkRolls()),
+            observedCureRoll(),
           );
         } catch (cause) {
           throw new EncounterCureHttpError(
@@ -881,7 +891,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: projectOwnCureDice(ownDice, input.mode, actorId) };
       }
 
       if (input.mode === "area") {
@@ -999,7 +1010,7 @@ export async function POST(
               actorCharacter,
               targetCharacters,
             },
-            audit.roll(checkRolls()),
+            observedCureRoll(),
           );
         } catch (cause) {
           throw new EncounterCureHttpError(
@@ -1024,7 +1035,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: projectOwnCureDice(ownDice, input.mode, actorId) };
       }
 
       if (input.mode === "disease-poison-area") {
@@ -1166,7 +1178,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: projectOwnCureDice(ownDice, input.mode, actorId) };
       }
 
       if (input.mode === "stabilize-area") {
@@ -1318,7 +1331,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: projectOwnCureDice(ownDice, input.mode, actorId) };
       }
 
       const target = current.state.participants[input.targetId];
@@ -1418,7 +1432,7 @@ export async function POST(
                   actorCharacter,
                   targetCharacter,
                 },
-                audit.roll(checkRolls()),
+                observedCureRoll(),
               )
             : input.mode === "disease-poison"
               ? executeCharacterCureDiseasePoison(
@@ -1445,7 +1459,7 @@ export async function POST(
                       actorCharacter,
                       targetCharacter,
                     },
-                    audit.roll(checkRolls()),
+                    observedCureRoll(),
                   )
                 : input.mode === "empathetic"
                   ? executeCharacterCureEmpathetic(
@@ -1459,7 +1473,7 @@ export async function POST(
                         actorCharacter,
                         targetCharacter,
                       },
-                      audit.roll(checkRolls()),
+                      observedCureRoll(),
                     )
                   : input.mode === "at-distance"
                     ? executeCharacterCureAtDistance(
@@ -1473,7 +1487,7 @@ export async function POST(
                           actorCharacter,
                           targetCharacter,
                         },
-                        audit.roll(checkRolls()),
+                        observedCureRoll(),
                       )
                     : input.mode === "at-perception"
                       ? executeCharacterCureAtPerception(
@@ -1487,7 +1501,7 @@ export async function POST(
                             actorCharacter,
                             targetCharacter,
                           },
-                          audit.roll(checkRolls()),
+                          observedCureRoll(),
                         )
                       : input.mode === "stabilize"
                         ? executeCharacterCureStabilize(
@@ -1537,7 +1551,7 @@ export async function POST(
                                   effectId: input.effectId,
                                   actorCharacter,
                                 },
-                                audit.roll(checkRolls()),
+                                observedCureRoll(),
                               );
       } catch (cause) {
         throw new EncounterCureHttpError(
@@ -1562,9 +1576,11 @@ export async function POST(
       };
       audit.record(persisted);
       transaction.update(encounterReference, persisted);
-      return { encounter: updated, summary: result.summary };
+      return { encounter: updated, summary: result.summary,
+          presentation: projectOwnCureDice(ownDice, input.mode, actorId) };
     });
 
+    scheduleOwnDice(encounterReference, user, execution.encounter, execution.presentation);
     return NextResponse.json({
       encounter: serializeEncounter(execution.encounter),
       summary: execution.summary,

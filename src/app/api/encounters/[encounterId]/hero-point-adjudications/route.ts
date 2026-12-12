@@ -1,3 +1,5 @@
+import { scheduleOwnDice } from "../../actor-attack-dice";
+import { validD20Faces } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
@@ -101,7 +103,7 @@ export async function POST(
       input.action === "decide" && input.approved
         ? [randomInt(1, 21), randomInt(1, 21), randomInt(1, 21)]
         : [];
-    await db.runTransaction(async (transaction) => {
+    const rollToPresent = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -213,8 +215,8 @@ export async function POST(
       }
 
       let next;
+      let rollIndex = 0;
       try {
-        let rollIndex = 0;
         next =
           input.action === "request"
             ? requestHeroPointUse(session, {
@@ -256,8 +258,18 @@ export async function POST(
         };
         audit.record(patch);
         transaction.update(reference, patch);
+        const counter = input.action === "decide" && !stored?.decision
+          ? next.heroPointAdjudications?.find(({ id }) => id === input.id)?.decision?.counter : undefined;
+        if (current.tabletop && counter) {
+          const faces = [counter.counterD20, counter.incomingD20,
+            ...(counter.tieBreakD20 === undefined ? [] : [counter.tieBreakD20])];
+          if (rollIndex === faces.length && validD20Faces(faces)) {
+            return { patch, dice: { faces, subjectIds: [participantId] } };
+          }
+        }
       }
     });
+    if (rollToPresent) scheduleOwnDice(reference, user, rollToPresent.patch, rollToPresent.dice);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof InterposePendingError) {

@@ -1,3 +1,5 @@
+import { scheduleOwnDice } from "../../actor-attack-dice";
+import { validD20Faces } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
@@ -201,6 +203,7 @@ export async function POST(request: Request, { params }: Context) {
       } catch (error) {
         throw new EncounterRouteHttpError(409, (error as Error).message);
       }
+      let presentationVersion: { version: number; updatedAt: Date } | undefined;
       if (!outcome.repeated) {
         const settled = await settleHostedImmortality(db, tx, current, outcome.encounter ?? current.state, outcome.session);
         tx.set(reference.ledger, outcome.hazards);
@@ -210,11 +213,20 @@ export async function POST(request: Request, { params }: Context) {
         };
         audit?.record(patch, true);
         tx.update(reference.encounter, patch);
+        presentationVersion = { version: patch.version, updatedAt: patch.updatedAt };
       }
-      return { receipt: outcome.receipt, repeated: outcome.repeated,
-        version: current.version + (outcome.repeated ? 0 : 1) };
+      const faces = dice.slice(0, position);
+      // A resolve command consumes checks only for the affected participant.
+      // The GM adjudicates the exposure; no participant or source details are shared.
+      const presentation = current.tabletop && !outcome.repeated && command.action === "resolve" &&
+        targetId && position === faces.length && validD20Faces(faces)
+        ? { faces, subjectIds: [targetId] } : undefined;
+      return { presentationVersion, presentation, payload: {
+        receipt: outcome.receipt, repeated: outcome.repeated, version: current.version + (outcome.repeated ? 0 : 1),
+      } };
     });
-    return NextResponse.json(response);
+    if (response.presentationVersion) scheduleOwnDice(reference.encounter, actor, response.presentationVersion, response.presentation);
+    return NextResponse.json(response.payload);
   } catch (error) {
     return errorResponse(error);
   }

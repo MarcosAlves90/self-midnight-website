@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { d20Frame, isD20Face } from "@/modules/tabletop-dice/d20-mesh";
+
+const TILE = 56;
+const MAX_ANIMATED_DICE = 6;
+const ANIMATION_MS = 680;
+
+function drawDice(ctx: CanvasRenderingContext2D, faces: readonly number[], progress: number, columns: number) {
+  const rows = Math.ceil(faces.length / columns);
+  ctx.clearRect(0, 0, columns * TILE, rows * TILE);
+  for (const [index, face] of faces.entries()) {
+    const x = (index % columns) * TILE + TILE / 2;
+    const y = Math.floor(index / columns) * TILE + TILE / 2;
+    const radius = 23;
+    const hop = Math.sin(Math.PI * progress) * (3 + index % 3);
+    ctx.beginPath();
+    ctx.ellipse(x, y + 20, 21, 5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0, 0, 0, .34)";
+    ctx.fill();
+    const polygons = d20Frame(face, progress, index);
+    for (const polygon of polygons) {
+      ctx.beginPath();
+      for (const [pointIndex, [px, py]] of polygon.points.entries()) {
+        if (pointIndex === 0) ctx.moveTo(x + px * radius, y - py * radius - hop);
+        else ctx.lineTo(x + px * radius, y - py * radius - hop);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `hsl(${221 - polygon.facing * 8} 39% ${18 + polygon.facing * 24}%)`;
+      ctx.strokeStyle = "rgba(255, 217, 149, .77)";
+      ctx.lineWidth = 0.75;
+      ctx.fill();
+      ctx.stroke();
+      if (progress < 0.88 && polygon.facing > 0.68) {
+        ctx.fillStyle = "#fff2d0";
+        ctx.font = `700 ${8 + polygon.facing * 5}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(polygon.face), x + polygon.center[0] * radius, y - polygon.center[1] * radius - hop);
+      }
+    }
+    // Once the die is facing the viewer, keep the final value legible instead
+    // of squeezing labels for neighboring faces into the same small tile.
+    if (progress >= 0.88) {
+      ctx.fillStyle = "#fff2d0";
+      ctx.font = "800 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(face), x, y - hop);
+    }
+  }
+}
+
+/** The presentation owns no game state and allocates no WebGL context, media
+ * assets, network calls, or randomness. Failure leaves the regular result alone. */
+export default function TabletopDiceStage({ faces }: { faces: readonly number[] }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const first = faces.slice(0, MAX_ANIMATED_DICE);
+  const key = first.join(",");
+  const valid = faces.length > 0 && faces.every(isD20Face);
+  const columns = Math.min(3, first.length || 1);
+  const rows = Math.ceil(first.length / columns);
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element || !valid) return;
+    let ctx: CanvasRenderingContext2D | null;
+    try { ctx = element.getContext("2d"); } catch { return; }
+    if (!ctx) return;
+    const values = key.split(",").map(Number);
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    element.width = columns * TILE * scale;
+    element.height = rows * TILE * scale;
+    ctx.scale(scale, scale);
+
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    if (media.matches) return;
+    const panel = element.parentElement;
+    panel?.setAttribute("data-dice-live", "true");
+    const start = performance.now();
+    const draw = (now: number) => {
+      if (media.matches) {
+        ctx.clearRect(0, 0, columns * TILE, rows * TILE);
+        panel?.removeAttribute("data-dice-live");
+        return;
+      }
+      const progress = Math.min(1, Math.max(0, (now - start) / ANIMATION_MS));
+      drawDice(ctx, values, progress, columns);
+      if (progress < 1) frame = window.requestAnimationFrame(draw);
+    };
+    frame = window.requestAnimationFrame(draw);
+    return () => { window.cancelAnimationFrame(frame); panel?.removeAttribute("data-dice-live"); };
+  }, [columns, key, rows, valid]);
+  if (!valid) return null;
+
+  return (
+    <div aria-hidden="true" className="pointer-events-none invisible flex max-w-full flex-col data-[dice-live=true]:visible items-center rounded-xl border border-amber-200/25 bg-slate-950/85 p-1 shadow-md motion-reduce:hidden">
+      <canvas ref={canvas} width={columns * TILE} height={rows * TILE}
+        style={{ width: columns * TILE, height: rows * TILE, maxWidth: "100%", objectFit: "contain" }} />
+      {faces.length > MAX_ANIMATED_DICE ? (
+        <div data-static-dice className="flex max-w-[min(18rem,calc(100vw_-_5rem))] flex-wrap justify-center gap-0.5 px-1 pt-1">
+          {faces.slice(MAX_ANIMATED_DICE).map((face, index) => (
+            <span key={index} data-die-face={face}
+              className="grid h-4 w-4 shrink-0 place-items-center rounded-sm border border-amber-200/30 bg-slate-800 text-[10px] font-semibold leading-none tabular-nums text-amber-50">
+              {face}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
