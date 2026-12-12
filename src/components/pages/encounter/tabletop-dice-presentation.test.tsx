@@ -23,6 +23,7 @@ function Fixture({ version = 1, mayManage = false }: { version?: number; mayMana
   const dice = useTabletopDice({ tableId: "table", getToken, version, mayManage, settingsOpen: true });
   return <>
     <TabletopDiceOptions {...dice} />
+    <button type="button" onClick={() => dice.presentAuthorizedOwnRoll([17])}>Receber resultado privado</button>
     {dice.shown && <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />}
   </>;
 }
@@ -89,6 +90,22 @@ describe("tabletop dice presentation client", () => {
     fireEvent.click(screen.getByLabelText("Mostrar animações para mim"));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === "PATCH")).toBe(true));
     expect(screen.queryByLabelText("Faces")).toBeNull();
+  });
+
+  it("presents a source-authorized local check without a version change or sending its face", async () => {
+    let eligible = false;
+    fetchMock.mockImplementation(async (input) => String(input).endsWith("/dice-settings")
+      ? json({ ...prefs, viewerEnabled: true }) : json({ after: "100.000000000", eligible, receipts: [] }));
+    render(<Fixture version={8} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText("Receber resultado privado"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(screen.queryByLabelText("Faces")).toBeNull();
+    eligible = true;
+    fireEvent.click(screen.getByText("Receber resultado privado"));
+    expect((await screen.findByLabelText("Faces")).textContent).toBe("17");
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/encounters/table/dice-receipts");
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.body).toBeUndefined();
   });
 
   it("requests an admin-only participant list only when permitted and writes eligibility separately", async () => {

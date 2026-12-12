@@ -19,6 +19,10 @@ export function useTabletopDice({
   const [shown, setShown] = useState<{ receipt: Receipt; Stage: DiceStage }>();
   const [reduced, setReduced] = useState(true);
   const pullRef = useRef<() => void>(null);
+  const ownRollRef = useRef<((faces: readonly number[]) => void) | null>(null);
+  const presentAuthorizedOwnRoll = useCallback((faces: readonly number[]) => {
+    ownRollRef.current?.(faces);
+  }, []);
   const activeWrite = useRef<AbortController>(null);
   const viewerEnabled = settings?.viewerEnabled === true;
 
@@ -102,13 +106,46 @@ export function useTabletopDice({
     let inFlight: AbortController | undefined;
     let pending = false;
     let hide: number | undefined;
+    let visibleGeneration = 0;
+    let nextLocal = 0;
+    let ownRead: AbortController | undefined;
     const seen = new Set<string>();
     const reset = () => {
       inFlight?.abort();
+      ownRead?.abort();
+      visibleGeneration++;
       after = undefined;
       pending = false;
       window.clearTimeout(hide);
       setShown(undefined);
+    };
+    const visible = () => current && document.visibilityState === "visible" && navigator.onLine !== false;
+    const show = async (receipt: Receipt, signal: AbortSignal) => {
+      const generation = ++visibleGeneration;
+      const receivedAt = performance.now();
+      const { default: Stage } = await import("./tabletop-dice-stage");
+      if (!visible() || signal.aborted || generation !== visibleGeneration ||
+          performance.now() - receivedAt > 2_000) return;
+      window.clearTimeout(hide);
+      setShown({ receipt, Stage });
+      hide = window.setTimeout(() => setShown(undefined), DISPLAY_MS);
+    };
+    // Use only a face explicitly returned to this caller by an ordinary action.
+    // Check live presentation eligibility without uploading that private face.
+    ownRollRef.current = (faces) => {
+      if (!visible() || faces.length === 0 || faces.length > 128 ||
+          !faces.every((value) => Number.isInteger(value) && value >= 1 && value <= 20)) return;
+      ownRead?.abort();
+      const controller = new AbortController();
+      ownRead = controller;
+      const receipt = { id: "own-" + ++nextLocal, faces: [...faces] };
+      void (async () => {
+        try {
+          const response = await request("dice-receipts", controller.signal);
+          const check = await response.json() as Packet;
+          if (check.eligible && visible() && !controller.signal.aborted) await show(receipt, controller.signal);
+        } catch { /* Presentation is optional and must never affect the action. */ }
+      })();
     };
     const pull = async (): Promise<void> => {
       if (!current || document.visibilityState === "hidden" || navigator.onLine === false) return;
@@ -132,13 +169,7 @@ export function useTabletopDice({
         while (seen.size > 48) seen.delete(seen.values().next().value!);
         const receipt = fresh.at(-1);
         if (!receipt) return;
-        const receivedAt = performance.now();
-        const { default: Stage } = await import("./tabletop-dice-stage");
-        if (!current || controller.signal.aborted || document.visibilityState !== "visible" ||
-            performance.now() - receivedAt > 2_000) return;
-        window.clearTimeout(hide);
-        setShown({ receipt, Stage });
-        hide = window.setTimeout(() => setShown(undefined), DISPLAY_MS);
+        await show(receipt, controller.signal);
       } catch {
         if (current && !controller.signal.aborted) reset();
       } finally {
@@ -157,6 +188,8 @@ export function useTabletopDice({
       current = false;
       setShown(undefined);
       pullRef.current = null;
+      ownRollRef.current = null;
+      ownRead?.abort();
       inFlight?.abort();
       window.clearInterval(timer);
       window.clearTimeout(hide);
@@ -168,7 +201,7 @@ export function useTabletopDice({
 
   useEffect(() => { pullRef.current?.(); }, [version]);
 
-  return { settings, busy, status, save, shown: viewerEnabled && !reduced && !busy ? shown : undefined };
+  return { settings, busy, status, save, presentAuthorizedOwnRoll, shown: viewerEnabled && !reduced && !busy ? shown : undefined };
 }
 
 export function TabletopDiceOptions({ settings, busy, status, save }: ReturnType<typeof useTabletopDice>) {

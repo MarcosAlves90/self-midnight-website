@@ -845,6 +845,12 @@ export function EncounterLiveConsole({
   const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
   const dice = useTabletopDice({ tableId: encounter.id, version: encounter.version, getToken: tabletopDiceToken,
     settingsOpen: dockPanel === "session", mayManage: isAdministrator });
+  const applyWithDice = async (event: EncounterEventCommand) => {
+    const updated = await onApplyEventWithResult(event);
+    const face = updated?.standUpCheck?.d20;
+    if (event.type === "stand-up" && typeof face === "number") dice.presentAuthorizedOwnRoll([face]);
+    return updated;
+  };
   const [playRailCollapsed, setPlayRailCollapsed] = useState(true);
   const playRailFocusHintRef = useRef<HTMLSpanElement>(null);
   const playControlsId = useId();
@@ -2033,7 +2039,7 @@ export function EncounterLiveConsole({
               renderPosture={(participantId) => <>
                 <EncounterStandUpAction key={participantId}
                   encounter={encounter} currentUserId={currentUserId} isAdministrator={isEncounterGm}
-                  scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={onApplyEventWithResult} />
+                  scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={applyWithDice} />
                 <EncounterMoveByAction key={`${participantId}:move-by`} encounter={encounter}
                   currentUserId={currentUserId} isAdministrator={isEncounterGm} scopedParticipantId={participantId}
                   isApplying={isApplying} onApply={onApplyEventWithResult} />
@@ -2223,7 +2229,7 @@ export function EncounterLiveConsole({
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}
                 isApplying={isApplying}
-                onApplyEvent={onApplyEventWithResult}
+                onApplyEvent={applyWithDice}
               />
             </>
           }
