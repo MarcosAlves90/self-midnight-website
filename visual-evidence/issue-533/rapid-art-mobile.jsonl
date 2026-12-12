@@ -1,0 +1,1 @@
+{"kind":"image","elapsedMs":49.099999994039536,"transport":"synthetic local, two contexts","input":"CDP touch emulation, Ego 390x844","localDelta":61.84299999999999,"peerDelta":61.84299999999999,"writes":[{"target":"image:parchment","x":1.11,"y":0.31}],"paintedPositions":[167.143,229.143,228.986],"reload":"observer read committed placement from isolated fixture storage"}
