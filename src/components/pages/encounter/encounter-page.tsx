@@ -101,6 +101,10 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
   identity: ReturnType<typeof useAuth>;
 }) {
   const { user, isAdmin, loading: authLoading } = identity;
+  const getDiceToken = useCallback(async () => {
+    if (!user) throw new Error("Sessão indisponível.");
+    return user.getIdToken();
+  }, [user]);
   const [encounters, setEncounters] = useState<EncounterDocument[]>([]);
   const [subscriptionStatus, setSubscriptionStatus] = useState<
     "loading" | "ready" | "error"
@@ -1052,6 +1056,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
+        tabletopDiceToken={activeEncounter.tabletop && !isLocalMode ? getDiceToken : undefined}
         onScopedEncounterUpdate={(updated) => setEncounters((current) => acceptTabletopCommit(current, updated))}
         onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });

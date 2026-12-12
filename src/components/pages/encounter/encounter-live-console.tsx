@@ -4,6 +4,7 @@ import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/c
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
 import styles from "./encounter-tabletop.module.css";
+import { TabletopDiceOptions, useTabletopDice } from "./tabletop-dice-presentation";
 import { EncounterDockPanel } from "./encounter-dock-panel";
 
 import type { TabletopCombatMembershipCommand } from "@/services/repository/encounter-repo";
@@ -196,6 +197,7 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
+  tabletopDiceToken?: () => Promise<string>;
   tabletopSceneControls?: React.ReactNode;
   onRemoveTabletopPiece?: (participantId: string, expectedVersion: number) => Promise<void>;
   tabletopPieces?: import("./table-piece-tray").TablePieceSource;
@@ -785,6 +787,7 @@ export function EncounterLiveConsole({
   onRemoveTabletopPiece,
   tabletopPieces,
   tabletopInventory,
+  tabletopDiceToken,
   onEndTabletopCombat,
   onChangeTabletopCombatMembership,
   onScopedEncounterUpdate,
@@ -840,6 +843,8 @@ export function EncounterLiveConsole({
   onViewTableList,
 }: EncounterLiveConsoleProps) {
   const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
+  const dice = useTabletopDice({ tableId: encounter.id, version: encounter.version, getToken: tabletopDiceToken,
+    settingsOpen: dockPanel === "session", mayManage: isAdministrator });
   const [playRailCollapsed, setPlayRailCollapsed] = useState(true);
   const playRailFocusHintRef = useRef<HTMLSpanElement>(null);
   const playControlsId = useId();
@@ -1473,6 +1478,7 @@ export function EncounterLiveConsole({
                   </div>
                 )}
                 <div className="space-y-4 px-4 pb-6">
+                  {tabletopDiceToken && <TabletopDiceOptions {...dice} />}
                   {tabletopSceneControls}
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos" restrictedTo="Admin">
@@ -2270,6 +2276,11 @@ export function EncounterLiveConsole({
           className={styles.canvas + " relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-950 text-slate-100"}
           data-encounter-canvas="true"
         >
+          {dice.shown && (
+            <div className="pointer-events-none absolute bottom-4 left-3 z-10 sm:bottom-5 sm:left-5">
+              <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />
+            </div>
+          )}
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
             mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: () => {
