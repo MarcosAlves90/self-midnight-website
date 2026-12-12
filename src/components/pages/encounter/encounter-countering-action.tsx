@@ -1,5 +1,6 @@
 "use client";
 
+import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { EncounterCounteringReaction } from "./encounter-countering-reaction";
@@ -32,10 +33,12 @@ export function EncounterCounteringAction({
   encounter,
   currentUserId,
   getToken,
+  scopedGmTurn = false,
 }: Readonly<{
   encounter: EncounterDocument;
   currentUserId: string;
   getToken: () => Promise<string>;
+  scopedGmTurn?: boolean;
 }>) {
   const [options, setOptions] = useState<Options | null>(null);
   const [counterIndex, setCounterIndex] = useState("");
@@ -67,12 +70,14 @@ export function EncounterCounteringAction({
   const selectStyle =
     "h-8 w-full rounded border border-slate-600 bg-slate-950 px-2 text-sm";
 
-  async function request<T>(body?: unknown): Promise<T> {
+  async function request<T>(body?: { action: string; [key: string]: unknown }): Promise<T> {
     const token = await getToken();
     const response = await fetch(endpoint, {
       method: body ? "POST" : "GET",
       headers: {
         Authorization: `Bearer ${token}`,
+        ...(scopedGmTurn && (!body || body.action === "propose")
+          ? { [tabletopGmTurnVersionHeader]: String(encounter.version) } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -155,11 +160,11 @@ export function EncounterCounteringAction({
         Contrapor um efeito
       </summary>
       <div className="mt-2 space-y-2 text-xs">
-        <EncounterCounteringReaction
+        {!scopedGmTurn && <EncounterCounteringReaction
           encounter={encounter}
           currentUserId={currentUserId}
           getToken={getToken}
-        />
+        />}
         <h3 className="font-medium">Contrapor um efeito em andamento</h3>
         <p>
           O mestre verifica descritores e alcance. Você pode escolher uma

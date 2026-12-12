@@ -43,7 +43,7 @@ function SheetActionDetails({ title, children }: { title: string; children: () =
 
 /** Options are scoped to the selected active sheet and table version. */
 export function EncounterCrossAccountTurnActions({
-  table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
+  table, currentUserId, selectedParticipantId, isGm, disabled, apply, counteringPanel, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
   loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify,
   loadTeamWeaken, executeTeamWeaken,
   loadTeamAffliction, executeTeamAffliction,
@@ -55,6 +55,7 @@ export function EncounterCrossAccountTurnActions({
   selectedParticipantId: string | null;
   isGm: boolean;
   disabled: boolean;
+  counteringPanel?: ReactNode;
   apply: (action: EncounterEventCommand) => Promise<void>;
   loadPersonalPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
@@ -203,6 +204,7 @@ export function EncounterCrossAccountTurnActions({
             isExecuting={disabled} onLoadOptions={() => loadTeamWeaken(version)}
             onExecute={(input) => executeTeamWeaken(input, version)} />}
         </SheetActionDetails>}
+      {counteringPanel}
       {loadNullify && executeNullify && <SheetActionDetails key={`${scope}:nullify`} title="Nulificar com a ficha">
         {() => <EncounterNullifyAction encounter={table} currentUserId={currentUserId}
           scopedParticipantId={eligibleId} isExecuting={disabled}

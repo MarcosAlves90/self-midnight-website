@@ -1154,6 +1154,10 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
             </div>
           ) : undefined
         }
+        scopedCounteringPanel={!isLocalMode && canReferee && activeEncounter.tabletop && (
+          <EncounterCounteringAction key={`${activeEncounter.id}:${activeEncounter.version}:scoped-countering`}
+            encounter={activeEncounter} currentUserId={user.uid} scopedGmTurn getToken={() => user.getIdToken()} />
+        )}
         counteringPanel={
           !isLocalMode && activeEncounter.state.started ? (
             <EncounterCounteringAction

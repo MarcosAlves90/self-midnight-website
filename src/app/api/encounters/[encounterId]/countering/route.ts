@@ -1,4 +1,8 @@
-import { assertTableAccess } from "../../private-table-access";
+import {
+  authorizeGmActiveTurnSheet, readGmTabletopParticipantSheet, readGmTurnVersion,
+  readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE,
+} from "@/lib/tabletop-gm-active-sheet";
+import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { hasLinkedOffensiveModifier } from "@/modules/powers/domain/linked-offensive-profile";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -215,13 +219,16 @@ function parseCounteringCommand(
   throw new HttpError(400, "Operação de contraposição inválida.");
 }
 
-async function requireUser(request: Request): Promise<string> {
+const fail = (status: number, message: string) => new HttpError(status, message);
+const noStore = { headers: { "Cache-Control": "private, no-store" } };
+async function requireUser(request: Request) {
   const token = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
   if (token) {
     try {
-      return (await verifyIdToken(token)).uid;
+      const decoded = await verifyIdToken(token);
+      return { uid: decoded.uid, isAdministrator: decoded.admin === true };
     } catch {
       /* invalid token */
     }
@@ -233,11 +240,12 @@ function requireEncounter(
   id: string,
   snapshot: FirebaseFirestore.DocumentSnapshot,
   uid: string,
+  mayActAsGm = false,
 ) {
   if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
   const encounter = mapStoredEncounter(id, snapshot.data()!);
   if (
-    encounter.adminId !== uid &&
+    !mayActAsGm && encounter.adminId !== uid &&
     !encounter.participantUserIds.includes(uid)
   ) {
     throw new HttpError(
@@ -256,6 +264,23 @@ function participantOwner(encounter: EncounterDocument, id: string) {
     : undefined;
   const userId = participant && getEncounterParticipantUserId(participant);
   return userId ? { userId, characterId: participant?.characterId } : null;
+}
+
+async function canReadCounteringSubject(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: EncounterDocument,
+  uid: string,
+  sourceId: string,
+  subjectId: string,
+) {
+  const results = await Promise.all([...new Set([sourceId, subjectId])].map(async (id) => {
+    const owner = participantOwner(encounter, id);
+    return owner?.characterId
+      ? await readOptionalGmTabletopSheet(db, tx, uid, owner.userId, owner.characterId)
+      : null;
+  }));
+  return results.every(Boolean);
 }
 
 async function loadSheet(
@@ -360,16 +385,24 @@ function failure(cause: unknown) {
 
 export async function GET(request: Request, { params }: Context) {
   try {
-    const uid = await requireUser(request);
+    const user = await requireUser(request);
+    const { uid } = user;
+    const version = readGmTurnVersion(request, fail);
     const { encounterId } = await params;
     const db = getAdminDb();
-    const table = await db.collection("encounters").doc(encounterId).get();
-    await assertTableAccess(db, undefined, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
-    const encounter = requireEncounter(encounterId, table, uid);
+    const ref = db.collection("encounters").doc(encounterId);
+    const loadOptions = async (tx?: FirebaseFirestore.Transaction) => {
+    const table = tx ? await tx.get(ref) : await ref.get();
+    await assertTableAccess(db, tx, table.data(), version === undefined ? { uid } : user,
+      () => fail(404, "Encontro não encontrado."), table.data()?.adminId === uid);
+    const encounter = requireEncounter(encounterId, table, uid, version !== undefined && user.isAdministrator);
+    const scope = version !== undefined && tx
+      ? await authorizeGmActiveTurnSheet(db, tx, encounter, user, version, fail) : undefined;
     const reactingParticipantId = new URL(request.url).searchParams.get(
       "reactingParticipantId",
     );
     if (reactingParticipantId) {
+      if (scope) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
       const id = readId(reactingParticipantId);
       if (participantOwner(encounter, id)?.userId !== uid)
         throw new HttpError(
@@ -427,10 +460,10 @@ export async function GET(request: Request, { params }: Context) {
       });
     }
     const { activeParticipantId: actorId } = encounter.state;
-    if (!actorId || participantOwner(encounter, actorId)?.userId !== uid) {
+    if (!actorId || (!scope && participantOwner(encounter, actorId)?.userId !== uid)) {
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
     }
-    const actorSheet = await loadSheet(db, encounter, actorId);
+    const actorSheet = await loadSheet(db, encounter, actorId, tx);
     if (!actorSheet)
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
     const counters = projectEncounterPowerOptions(
@@ -498,6 +531,10 @@ export async function GET(request: Request, { params }: Context) {
         },
       ];
     });
+    const offered = [...targets, ...persistentTargets];
+    const allowed = scope && tx ? (await Promise.all(offered.map(async (target) =>
+      await canReadCounteringSubject(db, tx, encounter, uid, target.source.participantId, target.subjectId) ? target : null,
+    ))).filter((target) => target !== null) : offered;
     return NextResponse.json({
       actorId,
       counters: listCounteringPowers(
@@ -511,8 +548,10 @@ export async function GET(request: Request, { params }: Context) {
         ),
         "counter",
       ),
-      targets: [...targets, ...persistentTargets],
-    });
+      targets: allowed,
+    }, noStore);
+    };
+    return version === undefined ? await loadOptions() : await db.runTransaction(loadOptions, { readOnly: true });
   } catch (cause) {
     return failure(cause);
   }
@@ -520,10 +559,13 @@ export async function GET(request: Request, { params }: Context) {
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    const uid = await requireUser(request);
+    const user = await requireUser(request);
+    const { uid } = user;
+    const version = readGmTurnVersion(request, fail);
     const command = parseCounteringCommand(
       await request.json().catch(() => null),
     );
+    if (version !== undefined && command.action !== "propose") throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
@@ -532,8 +574,9 @@ export async function POST(request: Request, { params }: Context) {
     const result = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, uid, transaction);
       const table = await transaction.get(ref);
-      await assertTableAccess(db, transaction, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
-      const encounter = requireEncounter(encounterId, table, uid);
+      await assertTableAccess(db, transaction, table.data(), version === undefined ? { uid } : user,
+        () => fail(404, "Encontro não encontrado."), table.data()?.adminId === uid);
+      const encounter = requireEncounter(encounterId, table, uid, version !== undefined && user.isAdministrator);
       assertEncounterMutationAllowed(encounter.state);
       let state = encounter.state;
       let session = encounter.session;
@@ -704,8 +747,13 @@ export async function POST(request: Request, { params }: Context) {
           powers,
         }));
       } else if (command.action === "propose") {
+        const scope = version === undefined ? undefined
+          : await authorizeGmActiveTurnSheet(db, transaction, encounter, user, version, fail);
+        if (scope && (scope.participantId !== command.input.counter.participantId ||
+          !await canReadCounteringSubject(db, transaction, encounter, uid, command.input.source.participantId, command.input.subjectId)))
+          throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
         if (
-          participantOwner(encounter, command.input.counter.participantId)
+          !scope && participantOwner(encounter, command.input.counter.participantId)
             ?.userId !== uid
         ) {
           throw new HttpError(
@@ -727,6 +775,11 @@ export async function POST(request: Request, { params }: Context) {
           powers?.counter,
           powers?.source,
         ));
+        if (scope && !known) {
+          transaction.set(ref.collection("actionAuthority").doc(`countering:${command.input.id}`), {
+            ownerId: scope.ownerId, sheetId: scope.sheet.id, actorId: scope.participantId, requestedBy: uid,
+          });
+        }
       } else {
         if (encounter.adminId !== uid)
           throw new HttpError(
@@ -737,7 +790,25 @@ export async function POST(request: Request, { params }: Context) {
           (entry) => entry.id === command.id,
         );
         if (!pending) throw new HttpError(404, "Pedido não encontrado.");
-        if (command.action === "approve" && pending.status === "pending") {
+        const authorityRef = ref.collection("actionAuthority").doc(`countering:${command.id}`);
+        const authority = pending.status === "pending" ? await transaction.get(authorityRef) : undefined;
+        let approve = command.action === "approve";
+        if (approve && pending.status === "pending") {
+          const bound = authority?.data();
+          const currentOwner = participantOwner(encounter, pending.counter.participantId);
+          if (bound || currentOwner?.userId !== pending.submittedBy) {
+            // Only an authorization written with this exact pending operation
+            // may delegate. A changed role, sheet, or target ends it without rolling.
+            const scope = bound && bound.requestedBy === pending.submittedBy &&
+              await allowsTableAccess(db, transaction, table.data(), { uid: pending.submittedBy, isAdministrator: true })
+              ? await readGmTabletopParticipantSheet(db, transaction, encounter, pending.submittedBy, pending.counter.participantId)
+              : null;
+            approve = Boolean(scope && bound && scope.ownerId === bound.ownerId &&
+              scope.sheet.id === bound.sheetId && scope.participantId === bound.actorId &&
+              await canReadCounteringSubject(db, transaction, encounter, pending.submittedBy, pending.source.participantId, pending.subjectId));
+          }
+        }
+        if (approve && pending.status === "pending") {
           const owners = [
             pending.counter.participantId,
             pending.source.participantId,
@@ -749,7 +820,7 @@ export async function POST(request: Request, { params }: Context) {
           await assertAccountsNotUnderErasure(db, owners, transaction);
         }
         const powers =
-          command.action === "approve" && pending.status === "pending"
+          approve && pending.status === "pending"
             ? await resolvePowers(db, transaction, encounter, pending)
             : null;
         let draw = 0;
@@ -761,13 +832,14 @@ export async function POST(request: Request, { params }: Context) {
           state,
           session,
           command.id,
-          command.action === "approve",
+          approve,
           powers,
           () => {
             const index = draw++;
             return (rolls[index] ??= randomInt(1, 21));
           },
         ));
+        if (authority?.exists) transaction.delete(authorityRef);
       }
       if (state !== encounter.state || session !== encounter.session) {
         transaction.update(ref, {
@@ -779,7 +851,7 @@ export async function POST(request: Request, { params }: Context) {
       }
       return result;
     });
-    return NextResponse.json({ record: result });
+    return NextResponse.json({ record: result }, noStore);
   } catch (cause) {
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });

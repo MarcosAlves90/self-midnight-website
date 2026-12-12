@@ -206,6 +206,7 @@ export interface EncounterLiveConsoleProps {
   fortunePanel?: import("react").ReactNode;
   sensoryPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
+  scopedCounteringPanel?: import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -784,6 +785,7 @@ export function EncounterLiveConsole({
   fortunePanel,
   sensoryPanel,
   counteringPanel,
+  scopedCounteringPanel,
   error,
   isAdministrator,
   isApplying = false,
@@ -1966,6 +1968,7 @@ export function EncounterLiveConsole({
               disabled={isApplying}
               apply={onApplyEvent}
               onEncounterUpdate={onScopedEncounterUpdate}
+              counteringPanel={scopedCounteringPanel}
               loadPersonalPowers={onLoadPersonalPowerOptions}
               dynamicArrayHandlers={dynamicArrayHandlers}
               loadDamage={onLoadDamageAttackOptions}

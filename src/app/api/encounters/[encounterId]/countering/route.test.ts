@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
   sheets: new Map<string, CharacterDocument>(),
+  authority: new Map<string, Record<string, unknown>>(),
   tokenToUser: vi.fn(),
   write: vi.fn(),
   roll: vi.fn(() => 20),
@@ -19,9 +20,9 @@ function makeRef(path: string) {
       doc: (id: string): MockRef => makeRef(path + "/" + name + "/" + id),
     }),
     get: async () => {
-      const data = path.startsWith("privateAccountErasureLocks/") ? undefined : path.startsWith("encounters/")
-        ? mock.data
-        : mock.sheets.get(path);
+      const data = path.startsWith("privateAccountErasureLocks/") ? undefined
+        : path === "encounters/arena" ? mock.data
+        : mock.authority.get(path) ?? mock.sheets.get(path);
       return {
         id: path.split("/").at(-1),
         exists: data !== undefined,
@@ -32,6 +33,7 @@ function makeRef(path: string) {
 }
 vi.mock("@/lib/firebaseAdmin", () => ({
   verifyIdToken: mock.tokenToUser,
+  getAdminAuth: () => ({ getUser: async (uid: string) => ({ uid, customClaims: { admin: uid === "gm" } }) }),
   getAdminDb: () => ({
     collection: (name: string) => ({
       doc: (id: string) => makeRef(name + "/" + id),
@@ -39,6 +41,9 @@ vi.mock("@/lib/firebaseAdmin", () => ({
     runTransaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         get: async (ref: MockRef) => ref.get(),
+        getAll: (...refs: MockRef[]) => Promise.all(refs.map((ref) => ref.get())),
+        set: (ref: MockRef, data: Record<string, unknown>) => mock.authority.set(ref.path, data),
+        delete: (ref: MockRef) => mock.authority.delete(ref.path),
         update: mock.write,
       }),
   }),
@@ -87,6 +92,7 @@ describe("Countering HTTP authority", () => {
     }));
     mock.roll.mockClear();
     mock.sheets.clear();
+    mock.authority.clear();
     mock.write
       .mockReset()
       .mockImplementation((_ref, patch: Record<string, unknown>) => {
@@ -419,6 +425,112 @@ describe("Countering HTTP authority", () => {
       firstTotal: 23,
       secondTotal: 8,
     });
+  });
+  it.each([false, true])("revalidates an active-sheet Countering proposal before ruling (access revoked: %s)", async (revoked) => {
+    let state = createEncounterState("arena");
+    let session = createSessionState();
+    for (const [id, userId, characterId, initiative] of [
+      ["hero", "player", "hero-sheet", 20],
+      ["enemy", "enemy-owner", "enemy-sheet", 10],
+    ] as const) {
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: { id, userId, characterId, label: id, initiative },
+      }).state;
+      session = applySessionEvent(session, {
+        type: "register-participant",
+        participantId: id,
+        kind: "character",
+      }).state;
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const power = (id: string, effectId: string, rank: number): Power => ({
+      id,
+      name: id,
+      rank,
+      descriptors: [id],
+      modifiers: [],
+      effects: [
+        {
+          id: effectId,
+          name: effectId,
+          action: "padrao",
+          range: "perto",
+          baseCost: 1,
+          category: "ataque",
+          description: "",
+          duration: "instantaneo",
+        },
+      ],
+    });
+    const appliedSource = power("fire", "aflicao", 7);
+    state = applyEncounterEvent(state, {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [
+        createAfflictionRecoverySchedule({
+          power: appliedSource,
+          actorId: "enemy",
+          targetId: "hero",
+          effectId: "aflicao",
+          modifiers: [],
+          difficulty: { label: "CD", value: 17, kind: "cd" },
+        }),
+      ],
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "encounter:arena:version:1:affliction:enemy:hero:degree-1",
+        participantId: "hero",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["condition"],
+        source: "power:fire:effect:aflicao",
+      },
+    }).state;
+    const alternate = power("ice", "dano", 3);
+    const sheet = {
+      id: "hero-sheet",
+      userId: "player",
+      powers: [{ ...power("water", "dano", 5), alternatives: [alternate] }],
+    } as CharacterDocument;
+    mock.sheets.set("users/player/characters/hero-sheet", sheet);
+    // The live source no longer has the old cast; only the persisted schedule
+    // and the matched condition describe the already-applied Affliction.
+    mock.sheets.set("users/enemy-owner/characters/enemy-sheet", {
+      id: "enemy-sheet",
+      userId: "enemy-owner",
+      powers: [power("ash", "aflicao", 1)],
+    } as CharacterDocument);
+    mock.data = { ...mock.data, tabletop: true, participantUserIds: ["enemy-owner"], state, session };
+    const scoped = (token: string, version: number, body?: unknown) => new Request(
+      "https://midnight.invalid/api/encounters/arena/countering",
+      { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token,
+          "x-midnight-gm-turn-version": String(version) }, ...(body ? { body: JSON.stringify(body) } : {}) },
+    );
+    expect((await GET(scoped("gm", 2), context)).status).toBe(409);
+    expect((await GET(scoped("enemy-owner", 1), context)).status).toBe(403);
+    const key = "users/enemy-owner/characters/enemy-sheet";
+    const enemy = mock.sheets.get(key)!;
+    mock.sheets.set(key, { ...enemy, adminHidden: true } as CharacterDocument);
+    expect(await (await GET(scoped("gm", 1), context)).json()).toMatchObject({ targets: [] });
+    expect((await POST(scoped("gm", 1, { action: "propose", input }), context)).status).toBe(403);
+    mock.sheets.set(key, enemy);
+    expect(await (await GET(scoped("gm", 1), context)).json()).toMatchObject({
+      actorId: "hero", counters: [{ powerId: "water" }], targets: [{ subjectId: "hero" }],
+    });
+    const response = await POST(scoped("gm", 1, { action: "propose", input }), context);
+    expect(response.status).toBe(200);
+    expect(mock.authority.size).toBe(1);
+    expect((await response.json()).record).toMatchObject({ submittedBy: "gm", status: "pending" });
+    if (revoked) mock.sheets.set("users/player/characters/hero-sheet", { ...sheet, adminHidden: true } as CharacterDocument);
+    if (!revoked) mock.roll.mockReturnValueOnce(20).mockReturnValueOnce(1);
+    const outcome = await post("gm", { action: "approve", id: input.id });
+    expect(outcome.status).toBe(200);
+    expect((await outcome.json()).record.status).toBe(revoked ? "rejected" : "resolved");
+    expect(mock.roll).toHaveBeenCalledTimes(revoked ? 0 : 2);
+    expect(mock.authority.size).toBe(0);
+    expect(mock.data.participantUserIds).toEqual(["enemy-owner"]);
   });
   it("returns the persisted outcome when an already resolved decision is retried", async () => {
     const persisted = {
