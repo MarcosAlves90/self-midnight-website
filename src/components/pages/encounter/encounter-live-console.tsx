@@ -2283,7 +2283,7 @@ export function EncounterLiveConsole({
           data-encounter-canvas="true"
         >
           {dice.shown && (
-            <div className="pointer-events-none absolute bottom-4 left-3 z-10 sm:bottom-5 sm:left-5">
+            <div className="pointer-events-none absolute bottom-20 left-3 z-10 sm:left-5">
               <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />
             </div>
           )}
