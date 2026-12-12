@@ -1340,13 +1340,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "recover-hero-point") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "conditionInstanceId"],
+      ["expectedVersion"],
       "evento de recuperação com Hero Point contém campos inválidos",
     );
     return {
       type: "recover-hero-point",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante da recuperação",

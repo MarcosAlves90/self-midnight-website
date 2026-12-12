@@ -1109,6 +1109,7 @@ export function EncounterLiveConsole({
             encounter={encounter}
             currentUserId={currentUserId}
             participantId={targetParticipantId}
+            scoped={encounter.tabletop && isEncounterGm && !canPlayParticipant(targetParticipantId)}
             isExecuting={isApplying}
             onApplyEvent={onApplyEvent}
           />
@@ -1713,6 +1714,11 @@ export function EncounterLiveConsole({
                           <EncounterExtraEffortRecovery key={`${encounter.id}:${selectedParticipantId}:fatigue`}
                             encounter={encounter} currentUserId={currentUserId} isApplying={isApplying}
                             scopedParticipantId={selectedParticipantId} onApplyEvent={onApplyEventWithResult} />
+                        )}
+                        {encounter.tabletop && isEncounterGm && selectedParticipantId && !canPlayParticipant(selectedParticipantId) && (
+                          <EncounterHeroPointRecoveryAction key={`${encounter.id}:${selectedParticipantId}:hero-recovery`}
+                            encounter={encounter} currentUserId={currentUserId} isExecuting={isApplying}
+                            participantId={selectedParticipantId} scoped onApplyEvent={onApplyEvent} />
                         )}
                       </>
                     )}

@@ -37,6 +37,11 @@ export async function addTabletopAccount(encounterId: string, userId: string) {
   return (await request<{ added: boolean }>(encounterId, { action: "add", userId })).added;
 }
 
+export async function resolveTabletopGmHeroRecoverySheet(encounterId: string, participantId: string, expectedVersion: number, signal: AbortSignal) {
+  return (await request<{ participantId: string | null }>(encounterId,
+    { action: "gm-hero-recovery-sheet", participantId, expectedVersion }, signal)).participantId;
+}
+
 export async function resolveTabletopGmAlternateVehicleSheet(encounterId: string, participantId: string, expectedVersion: number, signal: AbortSignal) {
   return (await request<{ participantId: string | null }>(encounterId,
     { action: "gm-alternate-vehicle-sheet", participantId, expectedVersion }, signal)).participantId;

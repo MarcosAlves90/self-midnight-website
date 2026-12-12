@@ -53,6 +53,7 @@ export interface RecoverHeroPointCommand {
   type: "recover-hero-point";
   participantId: string;
   conditionInstanceId: string;
+  expectedVersion?: number;
 }
 export interface SeizeInitiativeCommand {
   type: "seize-initiative";
@@ -360,7 +361,7 @@ export function assertTabletopEncounterActorAuthorized({
     : event.type === "redirect-attack" ? event.tricksterId
     : event.type === "weapon-defense-reaction" ? event.defenderId
     : event.type === "counter-disarm" || event.type === "set-extra-effort-fatigue-recovery" ||
-      event.type === "deploy-alternate-vehicle" ? event.participantId : undefined;
+      event.type === "deploy-alternate-vehicle" || event.type === "recover-hero-point" ? event.participantId : undefined;
   if (reactionActorId && context.isAdministrator && context.gmReactionSheetParticipantId === reactionActorId) return;
 
   let participantId: string;
@@ -798,6 +799,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "recover-hero-point") {
+    if (tabletop && isReferee && gmReactionSheetParticipantId === event.participantId) return;
     if (!participantUserIds.includes(actorId)) {
       throw new Error("usuário não é participante deste encontro");
     }

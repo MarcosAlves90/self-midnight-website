@@ -903,6 +903,41 @@ describe("encounter Construct commands", () => {
 });
 
 describe("encounter event Cloud advancement", () => {
+  it("allows one in-encounter Hero Point recovery for an eligible selected sheet only", async () => {
+    const id = createCharacterEncounterParticipantId("guest-owner", "guest-sheet");
+    const table = createEncounterDocument({ title: "Recuperação", tabletop: true, participants: [
+      { participantId: id, userId: "guest-owner", characterId: "guest-sheet", label: "Convidado", initiative: 10 },
+    ] }, "encounter-1", "host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const session = applySessionEvent(table.session!, { type: "apply-condition", condition: {
+      id: "fatigue-from-test", participantId: id, conditionId: "fatigued", label: "Fatigado",
+      components: ["fatigued"],
+    } }).state;
+    adminFirestore.setStoredDocument({ ...table, state, session, participantUserIds: [] });
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, sheetId) => {
+      if (uid !== "guest-owner" || sheetId !== "guest-sheet")
+        throw new TabletopError(404, "Ficha indisponível.");
+      return { id: sheetId, exists: true, data: () => ({ userId: uid }) };
+    });
+    const action = { type: "recover-hero-point", participantId: id, conditionInstanceId: "fatigue-from-test",
+      expectedVersion: table.version };
+    const send = (event: typeof action) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    expect((await send({ ...action, expectedVersion: table.version + 1 })).status).toBe(403);
+    expect((await send({ ...action, conditionInstanceId: "another-condition" })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    const response = await send(action);
+    expect(response.status, await response.clone().text()).toBe(200);
+    const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(patch.session.participants[id].heroPoints).toBe(session.participants[id].heroPoints - 1);
+    expect(patch.session.participants[id].conditions).toEqual([]);
+    expect(patch.state.actionsByParticipant).toEqual(state.actionsByParticipant);
+    expect(patch).not.toHaveProperty("participantUserIds");
+  });
   it("scopes the out-of-turn fatigue choice to the eligible sheet with a pending in-encounter choice", async () => {
     const actorId = createCharacterEncounterParticipantId("actor-owner", "actor-sheet");
     const subjectId = createCharacterEncounterParticipantId("guest-owner", "guest-sheet");

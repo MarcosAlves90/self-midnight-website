@@ -67,6 +67,7 @@ import { executeSceneObjectAttack } from "@/modules/encounter-session-state/appl
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
+import { canOfferTabletopHeroRecovery } from "@/modules/encounter-state/application/tabletop-hero-recovery";
 import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
@@ -316,6 +317,9 @@ export async function POST(
           hasPendingTabletopFatigueChoice(current, event.participantId) ? event.participantId
         : event.type === "deploy-alternate-vehicle" && canReferee && current.tabletop &&
           current.state.started && current.session?.participants[event.participantId]?.kind === "character"
+          ? event.participantId
+        : event.type === "recover-hero-point" && canReferee &&
+          canOfferTabletopHeroRecovery(current, event.participantId, event.conditionInstanceId)
           ? event.participantId : undefined;
       const gmReaction = reactionActorId && current.state.participants[reactionActorId]?.userId !== user.uid &&
         "expectedVersion" in event && current.version === event.expectedVersion
@@ -1689,6 +1693,8 @@ export async function POST(
       const heroPointRecovery =
         event.type === "recover-hero-point"
           ? (() => {
+              if (event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+                throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
               if (current.session === undefined) {
                 throw new EncounterHttpError(
                   409,
