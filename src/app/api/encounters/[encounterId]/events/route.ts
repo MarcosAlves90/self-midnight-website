@@ -398,7 +398,7 @@ export async function POST(
             const participant = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
             const owner = participant && getEncounterParticipantUserId(participant);
             if (!participant?.characterId || !owner || participant.kind === "object" ||
-                (owner !== current.adminId && !current.participantUserIds.includes(owner)))
+                (id !== gmActiveSheetParticipantId && owner !== current.adminId && !current.participantUserIds.includes(owner)))
               throw new Error("Ficha vinculada não encontrada.");
             const sheet = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(participant.characterId));
             if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
@@ -1457,6 +1457,8 @@ export async function POST(
       }
 
       if (event.type === "manage-protection") {
+        if (event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira a Proteção novamente.");
         if (!current.session)
           throw new EncounterHttpError(
             409,

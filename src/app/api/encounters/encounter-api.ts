@@ -940,13 +940,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     const event = body.event;
     assertExactFields(
       event,
-      ["type", "participantId", "powerId", "operation", "round", "requestId"],
+      ["type", "participantId", "powerId", "operation", "round", "requestId", "expectedVersion"],
       "evento de Proteção contém campos inválidos",
     );
     const operation = event.operation;
     if (
       typeof operation !== "string" ||
       !PROTECTION_COMMANDS.includes(operation as ProtectionOperation) ||
+      (event.expectedVersion !== undefined && (typeof event.expectedVersion !== "number" ||
+        !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1)) ||
       typeof event.round !== "number" ||
       !Number.isSafeInteger(event.round) ||
       event.round < 1 ||
@@ -965,6 +967,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+      ...(typeof event.expectedVersion === "number" ? { expectedVersion: event.expectedVersion } : {}),
     };
   }
 

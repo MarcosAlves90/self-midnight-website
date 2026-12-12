@@ -23,12 +23,14 @@ export function EncounterProtectionControls({
   userId,
   isAdmin,
   isApplying,
+  scopedParticipantId,
   onApply,
 }: {
   encounter: EncounterDocument;
   userId: string;
   isAdmin: boolean;
   isApplying: boolean;
+  scopedParticipantId?: string;
   onApply: (command: ManageProtectionCommand) => Promise<unknown>;
 }) {
   const { state, session } = encounter;
@@ -39,7 +41,7 @@ export function EncounterProtectionControls({
   if (
     !participant ||
     !actor?.protectionEffects?.length ||
-    !canPlayEncounterParticipant(participant, userId, isAdmin && encounter.adminId === userId)
+    (scopedParticipantId !== actorId && !canPlayEncounterParticipant(participant, userId, isAdmin && encounter.adminId === userId))
   )
     return null;
   const disabled =
@@ -52,6 +54,7 @@ export function EncounterProtectionControls({
       operation,
       round: state.round,
       requestId: crypto.randomUUID(),
+      ...(scopedParticipantId ? { expectedVersion: encounter.version } : {}),
     }).catch(() => {
       // The encounter page renders the server's error.
     });

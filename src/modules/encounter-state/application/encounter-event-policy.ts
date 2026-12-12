@@ -293,12 +293,17 @@ export function isGmActiveSheetAction(
   event: EncounterEventCommand,
 ): event is Extract<EncounterEventCommand, { type: "begin-defend" | "begin-aim" | "maintain-aim" |
   "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "manage-scene-environment" |
-  "delay-turn" | "convert-action" | "manage-affliction-concentration" | "manage-weaken-concentration" | "manage-nullify-concentration" }> {
+  "delay-turn" | "convert-action" | "manage-affliction-concentration" | "manage-weaken-concentration" | "manage-nullify-concentration" |
+  "manage-protection" | "manage-movement-effect" | "terrain-movement" | "move-by-action" | "draw-session-weapon" |
+  "recover-in-conflict" | "slam-attack" | "finishing-attack" }> {
   return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim" ||
     event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" ||
     event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "manage-scene-environment" ||
     event.type === "delay-turn" || event.type === "convert-action" || event.type === "manage-affliction-concentration" ||
-    event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration";
+    event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration" ||
+    event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "terrain-movement" ||
+    event.type === "move-by-action" || event.type === "draw-session-weapon" || event.type === "recover-in-conflict" ||
+    event.type === "slam-attack" || event.type === "finishing-attack";
 }
 
 type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;

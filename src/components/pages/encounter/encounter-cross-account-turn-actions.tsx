@@ -15,6 +15,9 @@ import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterConcentrationControls } from "./encounter-concentration-controls";
 import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
+import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
+import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
+import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { Button } from "@/components/ui/button";
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 import { canUseOpeningMovement } from "@/modules/encounter-state/domain/surprise-round";
@@ -114,6 +117,12 @@ export function EncounterCrossAccountTurnActions({
         isAdmin={false} scopedParticipantId={eligibleId} isApplying={disabled}
         onLoad={loadPersonalPowers} onApply={apply} />}
       <EncounterConcentrationControls encounter={table} userId={currentUserId} isAdministrator={false}
+        scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
+      <EncounterConflictManeuvers encounter={table} userId={currentUserId} isAdministrator={false}
+        scopedParticipantId={eligibleId} disabled={disabled} apply={apply} />
+      <EncounterMovementEffectControls encounter={table} userId={currentUserId} isAdmin={false}
+        scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
+      <EncounterProtectionControls encounter={table} userId={currentUserId} isAdmin={false}
         scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
       {dynamicArrayHandlers && <DynamicArrayPanel key={`${scope}:arrays`} version={version} actorId={eligibleId} handlers={{
         load: () => dynamicArrayHandlers.load(version),

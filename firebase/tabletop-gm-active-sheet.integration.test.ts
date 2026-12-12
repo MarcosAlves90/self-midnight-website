@@ -484,6 +484,28 @@ integration("hosted GM control of an active tabletop sheet", () => {
     expect((await scene.sheet.get()).data()).toEqual(sheet);
   }, 45000);
 
+  it("lets the GM use Recover for the eligible active nonmember without editing the sheet", async () => {
+    const scene = await scenario("nonmember");
+    const before = (await scene.encounter.get()).data()!;
+    const session = applySessionEvent(before.session, { type: "apply-condition", condition: {
+      id: "fixture-fatigue", participantId: scene.participantId, conditionId: "fatigado",
+      label: "Fatigado", duration: { kind: "until-recovery" }, components: ["condition"],
+    } }).state;
+    await scene.encounter.update({ session });
+    const command = { type: "recover-in-conflict", participantId: scene.participantId,
+      expectedVersion: 1, choice: "fatigue" };
+    await scene.event("guest", command, 403);
+    await scene.sheet.update({ adminHidden: true });
+    await scene.event("keeper", command, 403);
+    await scene.sheet.update({ adminHidden: false });
+    const sheet = (await scene.sheet.get()).data();
+    await scene.event("keeper", command, 200);
+    const document = (await scene.encounter.get()).data()!;
+    expect(document.state.recoverUsedByParticipant[scene.participantId].choice).toBe("fatigue");
+    expect(document.participantUserIds).toEqual(["guest"]);
+    expect((await scene.sheet.get()).data()).toEqual(sheet);
+  }, 45000);
+
   it.each(["keeper", "guest"] as const)(
     "preserves the ordinary owner path for %s",
     async (owner) => {
