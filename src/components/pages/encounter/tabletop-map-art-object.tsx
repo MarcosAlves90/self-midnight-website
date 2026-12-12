@@ -14,6 +14,7 @@ import type { MapArtView } from "./tabletop-map-art-layer";
 import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { dragDropLifetimeMs, sameDragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
+import { TabletopGroupOffsetContext } from "./use-tabletop-group-interaction";
 
 export type MapArtPointerOwnership = {
   claim: (pointerId: number) => (() => void) | null;
@@ -43,6 +44,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const [preview, setPreview] = useState<Preview>();
   const [ownGesture, setOwnGesture] = useState<string>();
   const sharedDrag = useContext(TabletopArtDragContext);
+  const groupOffset = useContext(TabletopGroupOffsetContext).get(target.kind + ":" + target.id);
   const menu = useCanvasObjectMenu();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const [removal, setRemoval] = useState<MapArtTarget>();
@@ -66,7 +68,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   }, [busy, preview, target.revision]);
   const sharedPosition = positionLocked ? undefined : sharedDrag?.previews
     .find((live) => live.gesture !== ownGesture && sameDragTarget(live.target, target))?.position;
-  const display = preview?.revision === target.revision ? preview.frame : sharedPosition ? { ...frame, ...sharedPosition } : frame;
+  const display = !positionLocked && groupOffset?.revision === target.revision
+    ? { ...frame, x: frame.x + groupOffset.offset.columns, y: frame.y + groupOffset.offset.rows }
+    : preview?.revision === target.revision ? preview.frame : sharedPosition ? { ...frame, ...sharedPosition } : frame;
   const left = view.originX + display.x * view.cellSize;
   const top = view.originY + display.y * view.cellSize;
   const width = display.width * view.cellSize;

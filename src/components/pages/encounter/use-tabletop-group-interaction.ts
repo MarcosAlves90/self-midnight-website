@@ -1,0 +1,224 @@
+"use client";
+import { createContext, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { groupMemberKey, maxTabletopGroupMembers, projectTabletopGroups, type GroupMemberStamp, type GroupOffset, type TabletopGroupCommand } from "@/lib/tabletop-groups";
+import { listGroupableCanvasMembers, type CanvasGroupBoard } from "@/lib/tabletop-group-members";
+import { useTabletopGroups } from "./use-tabletop-groups";
+import type { MapArtView } from "./tabletop-map-art-layer";
+
+type GroupPreview = { table: string; version: number; id: string; members: readonly GroupMemberStamp[]; offset: GroupOffset };
+type Engaged = { base: GroupPreview; pointerId: number; x: number; y: number; cellSize: number; target: HTMLButtonElement };
+type ArtworkShift = { revision: number; offset: GroupOffset };
+const emptyArtwork: ReadonlyMap<string, ArtworkShift> = new Map();
+export const TabletopGroupOffsetContext = createContext(emptyArtwork);
+
+const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
+
+function memberKey(target: EventTarget | null): string | undefined {
+  if (!(target instanceof Element)) return;
+  const element = target.closest("[data-encounter-participant-id],[data-remote-vehicle-id],[data-scene-marker-id],[data-art-select-key]");
+  if (!element) return;
+  for (const [attribute, kind] of [["data-encounter-participant-id", "participant"], ["data-remote-vehicle-id", "remote-vehicle"],
+    ["data-scene-marker-id", "marker"]] as const) {
+    const id = element.getAttribute(attribute);
+    if (id) return kind + ":" + id;
+  }
+  return element.getAttribute("data-art-select-key") ?? undefined;
+}
+
+export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: boolean, canEdit: boolean, view: MapArtView,
+  viewport: RefObject<HTMLDivElement | null>, clearSingleSelection: () => void) {
+  const { id: table, version } = board.encounter;
+  const inventory = useMemo(() => listGroupableCanvasMembers(board), [board]);
+  // Membership changes (including art-only deletes) need a new group snapshot.
+  // Movement and non-structural edits do not change this fingerprint.
+  const inventoryKey = useMemo(() => JSON.stringify([...inventory.keys()].sort()), [inventory]);
+  const { groups: stored, loaded, current, send } = useTabletopGroups(table, version, enabled, inventoryKey);
+  const editable = canEdit && current;
+  const groups = useMemo(() => projectTabletopGroups(stored, new Set(inventory.keys())), [stored, inventory]);
+  const byMember = useMemo(() => new Map(groups.flatMap((group) => group.members.map((member) =>
+    [groupMemberKey(member), group.id] as const))), [groups]);
+  const [selection, setSelection] = useState<{ table: string; multi: boolean; keys: string[]; group?: string }>();
+  const [notice, setNotice] = useState<{ table: string; text: string }>();
+  const [busy, setBusy] = useState(false);
+  const [shift, setShift] = useState<GroupPreview>();
+  const gesture = useRef<Engaged | undefined>(undefined);
+  const request = useRef(false);
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const local = selection?.table === table ? selection : undefined;
+  const multi = canEdit && local?.multi === true;
+  const keys = canEdit ? (local?.keys ?? []).filter((key) => inventory.has(key) && !byMember.has(key)) : [];
+  const selected = groups.find(({ id }) => id === local?.group);
+  const locked = selected?.members.some((member) => inventory.get(groupMemberKey(member))?.locked) === true;
+  const validShift = enabled && canEdit && shift?.table === table && groups.some(({ id }) => id === shift.id);
+  const activeShift = useMemo(() => {
+    if (!validShift || !shift) return;
+    const members = shift.members.filter((member) => inventory.get(groupMemberKey(member))?.revision === member.revision);
+    if (members.length) return { ...shift, members };
+  }, [inventory, shift, validShift]);
+  const artOffsets = useMemo(() => activeShift ? new Map(activeShift.members.map((member) =>
+    [groupMemberKey(member), { revision: member.revision, offset: activeShift.offset }] as const)) : emptyArtwork, [activeShift]);
+
+  useEffect(() => {
+    if (!shift) return;
+    if (!activeShift) {
+      setShift(undefined);
+    } else if (activeShift.members.length !== shift.members.length) {
+      setShift((previous) => previous === shift ? activeShift : previous);
+    }
+  }, [activeShift, shift]);
+
+  useEffect(() => {
+    const abort = () => {
+      const current = gesture.current;
+      if (!current) return;
+      gesture.current = undefined;
+      if (current.target.hasPointerCapture?.(current.pointerId)) current.target.releasePointerCapture(current.pointerId);
+      setShift(undefined);
+    };
+    addEventListener("blur", abort);
+    addEventListener("offline", abort);
+    const cancelOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !gesture.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      abort();
+    };
+    addEventListener("keydown", cancelOnEscape, true);
+    return () => {
+      removeEventListener("blur", abort);
+      removeEventListener("offline", abort);
+      removeEventListener("keydown", cancelOnEscape, true);
+      clearTimeout(hold.current);
+      abort();
+    };
+  }, [table, canEdit]);
+
+  function select(id: string) {
+    clearSingleSelection();
+    setSelection({ table, multi: false, keys: [], group: id });
+  }
+
+  function shouldPick(key: string | undefined, shifted: boolean) {
+    return editable && !!key && inventory.has(key) && (multi || shifted || byMember.has(key));
+  }
+
+  function pointerCapture(event: PointerEvent<HTMLDivElement>) {
+    if (event.isPrimary === false || event.button !== 0 || !shouldPick(memberKey(event.target), event.shiftKey)) return;
+    // Select on click, not pointerdown; never start an individual piece drag.
+    event.stopPropagation();
+  }
+
+  function clickCapture(event: MouseEvent<HTMLDivElement>) {
+    const key = memberKey(event.target);
+    if (!key || !shouldPick(key, event.shiftKey)) {
+      if (!multi && keys.length && key) setSelection({ table, multi: false, keys: [] });
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const group = byMember.get(key);
+    if (group) { select(group); return; }
+    clearSingleSelection();
+    const next = keys.includes(key) ? keys.filter((value) => value !== key) : [...keys, key].slice(0, maxTabletopGroupMembers);
+    setSelection({ table, multi, keys: next });
+  }
+
+  function toggleMulti() {
+    clearSingleSelection();
+    setSelection({ table, multi: !multi, keys: multi ? [] : keys });
+  }
+
+  async function commit(command: TabletopGroupCommand, preview?: GroupPreview) {
+    if (request.current || !editable) return;
+    request.current = true;
+    setBusy(true);
+    setNotice(undefined);
+    if (preview) {
+      clearTimeout(hold.current);
+      setShift(preview);
+      hold.current = setTimeout(() => setShift((previous) => previous?.id === preview.id && previous.offset === preview.offset
+        ? undefined : previous), 10_000);
+    }
+    try {
+      const result = await send(command);
+      if (result.createdId) select(result.createdId);
+      if (command.type === "ungroup") {
+        setShift((previous) => previous?.table === table && previous.id === command.id ? undefined : previous);
+        setSelection({ table, keys: [], multi: false });
+      }
+    } catch (cause) {
+      if (preview) setShift((previous) => previous?.offset === preview.offset ? undefined : previous);
+      setNotice({ table, text: cause instanceof Error ? cause.message : "Não foi possível atualizar o grupo." });
+    } finally { request.current = false; setBusy(false); }
+  }
+
+  function create() {
+    if (keys.length < 2) return;
+    const members = keys.map((key) => stamp(inventory.get(key)!));
+    void commit({ type: "group", members, expectedVersion: version });
+  }
+
+  function remove() {
+    if (selected) void commit({ type: "ungroup", id: selected.id, expectedVersion: version });
+  }
+
+  function draft(id: string): GroupPreview | undefined {
+    if (!editable || request.current || selected?.id !== id || locked) return;
+    return { table, version, id, members: selected.members.map((member) => stamp(inventory.get(groupMemberKey(member))!)),
+      offset: { columns: 0, rows: 0 } };
+  }
+
+  function start(id: string, event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || event.isPrimary === false || gesture.current) return;
+    const base = draft(id);
+    if (!base || view.cellSize <= 0) return;
+    event.stopPropagation();
+    const target = event.currentTarget;
+    try { target.setPointerCapture(event.pointerId); }
+    catch { return; }
+    gesture.current = { base, pointerId: event.pointerId, x: event.clientX, y: event.clientY, cellSize: view.cellSize, target };
+  }
+
+  function track(event: PointerEvent<HTMLButtonElement>) {
+    const drag = gesture.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    setShift({ ...drag.base, offset: {
+      columns: Math.round((event.clientX - drag.x) / drag.cellSize),
+      rows: Math.round((event.clientY - drag.y) / drag.cellSize),
+    } });
+  }
+
+  function release(event: PointerEvent<HTMLButtonElement>) {
+    const drag = gesture.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    gesture.current = undefined;
+    if (drag.target.hasPointerCapture(event.pointerId)) drag.target.releasePointerCapture(event.pointerId);
+    return drag;
+  }
+
+  function finish(event: PointerEvent<HTMLButtonElement>) {
+    const drag = release(event);
+    if (!drag) return;
+    event.stopPropagation();
+    const bounds = viewport.current?.getBoundingClientRect();
+    const offset = { columns: Math.round((event.clientX - drag.x) / drag.cellSize), rows: Math.round((event.clientY - drag.y) / drag.cellSize) };
+    if (!bounds || event.clientX < bounds.left || event.clientX >= bounds.right || event.clientY < bounds.top || event.clientY >= bounds.bottom ||
+        (!offset.columns && !offset.rows)) { setShift(undefined); return; }
+    const preview = { ...drag.base, offset };
+    void commit({ type: "move-group", id: drag.base.id, members: drag.base.members, expectedVersion: drag.base.version, offset }, preview);
+  }
+
+  function cancel(event: PointerEvent<HTMLButtonElement>) {
+    if (release(event)) setShift(undefined);
+  }
+
+  function nudge(id: string, offset: GroupOffset) {
+    const base = draft(id);
+    if (base) void commit({ type: "move-group", id, members: base.members, expectedVersion: base.version, offset }, { ...base, offset });
+  }
+
+  return { groups, keys, selected, locked, multi, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
+    inventory, artOffsets, canEdit: canEdit && loaded, preview: activeShift, select, toggleMulti, pointerCapture, clickCapture,
+    create, remove, start, track, finish, cancel, nudge };
+}
