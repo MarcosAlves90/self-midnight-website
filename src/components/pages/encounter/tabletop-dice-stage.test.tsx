@@ -1,9 +1,24 @@
 // @vitest-environment jsdom
-import { render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Stage from "./tabletop-dice-stage";
 
-afterEach(() => vi.restoreAllMocks());
+// Match the existing component harness: Moto's Node exposes a partial
+// navigator before ReactDOM imports, while stock desktop jsdom has both.
+vi.hoisted(() => {
+  const original = globalThis.navigator;
+  if (typeof original?.userAgent !== "string") {
+    Object.defineProperty(globalThis, "navigator", {
+      value: { ...original, userAgent: "Node.js", get onLine() { return original?.onLine ?? true; } },
+      configurable: true,
+    });
+  }
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("real tabletop dice stage", () => {
   it.each([7, 25, 128])("renders all %s authorized faces without increasing animation work", (count) => {
