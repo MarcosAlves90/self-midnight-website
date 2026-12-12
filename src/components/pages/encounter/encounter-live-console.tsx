@@ -3,6 +3,7 @@
 import styles from "./encounter-tabletop.module.css";
 import { EncounterDockPanel } from "./encounter-dock-panel";
 
+import type { TabletopCombatMembershipCommand } from "@/services/repository/encounter-repo";
 import { EndTabletopCombat } from "./end-tabletop-combat";
 import { combatRoundNumber } from "@/modules/encounter-state/domain/combat-round";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -197,6 +198,7 @@ export interface EncounterLiveConsoleProps {
   tabletopPieces?: import("./table-piece-tray").TablePieceSource;
   tabletopInventory?: React.ReactNode;
   onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
+  onChangeTabletopCombatMembership?: (command: TabletopCombatMembershipCommand) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
   luckPanel?: import("react").ReactNode;
@@ -763,6 +765,7 @@ export function EncounterLiveConsole({
   tabletopPieces,
   tabletopInventory,
   onEndTabletopCombat,
+  onChangeTabletopCombatMembership,
   movementAndProtection,
   heroPointHistory,
   luckPanel,
@@ -2173,6 +2176,7 @@ export function EncounterLiveConsole({
               mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
             } } : undefined}
             onRemoveTabletopPiece={onRemoveTabletopPiece}
+            onChangeTabletopCombatMembership={onChangeTabletopCombatMembership}
             underFloatingControls
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",
               toggle: () => openDockPanel(dockPanel === "map" ? null : "map") }}

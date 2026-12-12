@@ -1064,6 +1064,10 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
         } : undefined}
+        onChangeTabletopCombatMembership={canReferee && repository ? async (command) => {
+          const updated = await repository.updateTabletop(activeEncounter.id, command);
+          setEncounters((current) => current.map((table) => table.id === updated.id && table.version < updated.version ? updated : table));
+        } : undefined}
         tabletopInventory={!isLocalMode ? (
           <TabletopNarrativeItems encounterId={activeEncounter.id} user={user} />
         ) : undefined}

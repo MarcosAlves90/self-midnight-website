@@ -52,7 +52,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import type { EncounterDocument, TabletopCombatMembershipCommand } from "@/services/repository/encounter-repo";
 import type {
   EncounterEventCommand,
   EncounterLineOfEffectBlocker,
@@ -148,6 +148,7 @@ export interface EncounterSpatialPositionProps {
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
   tabletopPieces?: TablePieceSource;
   onRemoveTabletopPiece?: (participantId: string, expectedVersion: number) => Promise<void>;
+  onChangeTabletopCombatMembership?: (command: TabletopCombatMembershipCommand) => Promise<void>;
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
@@ -427,6 +428,7 @@ function EncounterToken({
   details,
   onCureTarget,
   onWakeHearing,
+  combatMembershipAction,
   onRemovePiece,
   onMovePiece,
   onTogglePositionLock,
@@ -461,6 +463,7 @@ function EncounterToken({
   details?: { layer: HTMLDivElement; anchor: { x: number; y: number }; viewport: CanvasViewport };
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
+  combatMembershipAction?: CardAction;
   onRemovePiece?: () => void;
   onMovePiece?: () => void;
   onTogglePositionLock?: () => void;
@@ -514,9 +517,10 @@ function EncounterToken({
       id: "hero-point-recovery", label: "Recuperar com ponto heroico", icon: HeartPulse,
       onSelect: () => onOpenAction("hero-point-recovery"),
     }] : []),
-    ...(canUseGmTools || onWakeHearing || (lockedByCreate && !tray) ? [{
+    ...(canUseGmTools || onWakeHearing || (!tray && (lockedByCreate || combatMembershipAction)) ? [{
       id: "gm-tools", label: "Mestre", badge: "Só GM", icon: Shield, separatorBefore: true,
       submenu: [
+        ...(!tray && combatMembershipAction ? [combatMembershipAction] : []),
         ...(lockedByCreate && !tray ? [
           { id: "fixed-created-piece", label: "Criar: não arrasta nem remove diretamente", icon: Shield, disabled: true },
           ...(onMoveCreatedObject ? [{ id: "move-created-piece", label: "Mover com Mover Objeto", icon: Move, onSelect: onMoveCreatedObject }] : []),
@@ -684,6 +688,7 @@ export function EncounterSpatialPosition({
   mapSettingsControl,
   tabletopPieces,
   onRemoveTabletopPiece,
+  onChangeTabletopCombatMembership,
   encounter,
   currentUserId,
   isAdministrator,
@@ -748,6 +753,26 @@ export function EncounterSpatialPosition({
   const [removalError, setRemovalError] = useState("");
   const [removalBusy, setRemovalBusy] = useState(false);
   const [removalNotice, setRemovalNotice] = useState("");
+  const [combatMembershipBusy, setCombatMembershipBusy] = useState(false);
+  const [combatMembershipFeedback, setCombatMembershipFeedback] = useState<{ tableId: string; label: string; error?: boolean }>();
+  const combatMembershipPending = useRef(false);
+  async function changeCombatMembership(command: TabletopCombatMembershipCommand) {
+    if (!onChangeTabletopCombatMembership || combatMembershipPending.current) return;
+    combatMembershipPending.current = true;
+    setCombatMembershipBusy(true);
+    setCombatMembershipFeedback(undefined);
+    try {
+      await onChangeTabletopCombatMembership(command);
+      setCombatMembershipFeedback({ tableId: encounter.id,
+        label: command.type === "join-combat" ? "Personagem adicionado ao combate." : "Personagem retirado do combate. A peça continua no mapa." });
+    } catch (cause) {
+      setCombatMembershipFeedback({ tableId: encounter.id, error: true,
+        label: cause instanceof Error ? cause.message : "Não foi possível mudar a participação no combate." });
+    } finally {
+      combatMembershipPending.current = false;
+      setCombatMembershipBusy(false);
+    }
+  }
   const removalPending = useRef(false);
   const removalFocus = useRef<HTMLElement | null>(null);
   const staleRemoval = removal !== undefined && (removal.tableId !== encounter.id || removal.version !== encounter.version);
@@ -1835,6 +1860,19 @@ export function EncounterSpatialPosition({
           } });
         },
       } : {}),
+      ...(isGm && onChangeTabletopCombatMembership && encounter.tabletop && encounter.state.started &&
+          !encounter.state.standaloneAdventure?.paused && participant.position &&
+          (!participant.sceneOnly || participant.combatWithdrawn || participant.initiativeProfile) &&
+          participant.kind !== "object" && sessionParticipant?.kind === "character" ? {
+        combatMembershipAction: {
+          id: "combat-membership", badge: "Só GM", icon: Swords, disabled: combatMembershipBusy || isApplying,
+          label: participant.sceneOnly ? "Adicionar ao combate" : "Remover do combate",
+          onSelect: () => void changeCombatMembership({
+            type: participant.sceneOnly ? "join-combat" : "leave-combat",
+            participantId: participant.id, expectedVersion: encounter.version,
+          }),
+        },
+      } : {}),
       ...(isGm && onRemoveTabletopPiece && participant.position && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
         onRemovePiece: () => {
           removalFocus.current = Array.from(viewportRef.current?.querySelectorAll<HTMLElement>("[data-encounter-participant-id]") ?? [])
@@ -1912,6 +1950,10 @@ export function EncounterSpatialPosition({
       {isAdministrator && moveCanvasPiece?.table === encounter.id && <CanvasObjectMoveDialog name={moveCanvasPiece.name}
         move={moveCanvasPiece.adapter} currentVersion={encounter.version} close={() => setMoveCanvasPiece(undefined)} />}
       <p role="status" className="sr-only">{removalNotice}</p>
+      {combatMembershipFeedback?.tableId === encounter.id && <p role={combatMembershipFeedback.error ? "alert" : "status"}
+        className="absolute bottom-20 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-sm">
+        {combatMembershipFeedback.label}
+      </p>}
       {markerMoveError?.tableId === encounter.id && <p role="alert" className="absolute bottom-20 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-sm">{markerMoveError.label}</p>}
       <AlertDialog open={removal !== undefined} onOpenChange={(open) => {
         if (!open && !removalPending.current) setRemoval(undefined);

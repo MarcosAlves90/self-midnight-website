@@ -540,7 +540,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
     const { applyTabletopSceneAssetCommand } = await import("./tabletop-scene-assets");
     const { isTabletopSceneAssetCommand } = await import("@/modules/encounter-state/domain/tabletop-scene-assets");
-    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece } = await import("./tabletop-roster");
+    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, endTabletopCombat, joinTabletopCombat, leaveTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece } = await import("./tabletop-roster");
     command = parseTabletopCommand(command);
     const document = this.readEncounter(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
@@ -569,8 +569,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       emit();
       return clone(updated);
     }
-    if (command.type === "join-combat" || command.type === "end-combat") {
-      const updated = command.type === "end-combat" ? endTabletopCombat(document, command) : joinTabletopCombat(document, command, () => Math.floor(Math.random() * 20) + 1);
+    if (command.type === "join-combat" || command.type === "leave-combat" || command.type === "end-combat") {
+      const updated = command.type === "end-combat" ? endTabletopCombat(document, command) :
+        command.type === "leave-combat" ? leaveTabletopCombat(document, command) :
+          joinTabletopCombat(document, command, () => Math.floor(Math.random() * 20) + 1);
       encountersById.set(encounterId, updated);
       persist();
       emit();

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
 import { canManageEncounter, createEncounterDocument, duplicateEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, endTabletopCombat, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, endTabletopCombat, inviteToTabletop, joinTabletopCombat, leaveTabletopCombat, parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -217,6 +217,75 @@ describe("shared tabletop roster", () => {
     expect(next.activeParticipantId).toBe(newcomerId);
     expect(next.round).toBe(thisRound ? joined.state.round : joined.state.round + 1);
     expect(() => joinTabletopCombat(joined, { ...cmd, expectedVersion: joined.version }, () => result)).toThrow(/já|não esteja/);
+  });
+
+  it("withdraws a placed character without removing its token and restores the existing initiative slot", () => {
+    const hero = createCharacterEncounterParticipantId("host", "hero");
+    const rider = createCharacterEncounterParticipantId("host", "rider");
+    const profile = (id: string, agility: number) => ({ id, agility, dodge: agility, awareness: 0, improvedInitiativeRanks: 0 });
+    const one = addTabletopCharacter(empty(), { userId: "host", characterId: "hero", label: "Hero",
+      initiative: 0, initiativeProfile: profile(hero, 8) }, { x: 0, y: 0 });
+    const two = addTabletopCharacter(one, { userId: "host", characterId: "rider", label: "Rider",
+      initiative: 0, initiativeProfile: profile(rider, 0) }, { x: 10, y: 5 });
+    const state = startEncounterStateWithInitiative(two.state, () => 8).state;
+    const original = { ...two, state: { ...state, actionsByParticipant: {
+      ...state.actionsByParticipant, [rider]: { standard: 0, move: 0, free: 0 },
+    } } };
+    const command = { type: "leave-combat", participantId: rider, expectedVersion: original.version } as const;
+    expect(parseTabletopCommand(command)).toEqual(command);
+    expect(() => parseTabletopCommand({ ...command, expectedVersion: 0 })).toThrow();
+    expect(() => assertTabletopCommand(original, "guest", command)).toThrow();
+    expect(() => assertTabletopCommand(original, "host", command, true)).not.toThrow();
+    expect(() => leaveTabletopCombat(original, { ...command, expectedVersion: original.version - 1 })).toThrow(/mudou/);
+    expect(() => leaveTabletopCombat(original, { ...command, participantId: hero })).toThrow(/Encerre o turno/);
+    expect(() => leaveTabletopCombat(two, command)).toThrow(/combate ativo/);
+    const left = leaveTabletopCombat(original, command);
+    expect(left.version).toBe(original.version + 1);
+    expect(left.session).toBe(original.session);
+    expect(left.participantUserIds).toBe(original.participantUserIds);
+    expect(left.state.participants[rider]).toEqual({ ...original.state.participants[rider], sceneOnly: true, combatWithdrawn: { round: original.state.round } });
+    expect(left.state.activeParticipantId).toBe(hero);
+    expect(left.state.initiativeOrder).toEqual(original.state.initiativeOrder);
+    expect(applyEncounterEvent(left.state, { type: "advance-turn" }).state.activeParticipantId).toBe(hero);
+    expect(() => leaveTabletopCombat(left, { ...command, expectedVersion: left.version })).toThrow(/Escolha/);
+    const rejoined = joinTabletopCombat(left, { ...command, type: "join-combat", expectedVersion: left.version }, () => {
+      throw new Error("withdrawing and returning must not roll initiative again");
+    });
+    expect(rejoined.state).toEqual(original.state);
+    const ended = endTabletopCombat(left, { type: "end-combat", expectedVersion: left.version });
+    expect(ended.state.participants[rider].combatWithdrawn).toBeUndefined();
+    expect(ended.state.participants[rider].position).toEqual(original.state.participants[rider].position);
+  });
+
+  it("restores an upcoming normal turn after withdrawal across surprise and Delay", () => {
+    const first = createCharacterEncounterParticipantId("host", "one");
+    const second = createCharacterEncounterParticipantId("host", "two");
+    const profile = (id: string, agility: number) => ({ id, agility, dodge: agility, awareness: 0, improvedInitiativeRanks: 0 });
+    const one = addTabletopCharacter(empty(), { userId: "host", characterId: "one", label: "One", initiative: 0,
+      initiativeProfile: profile(first, 5) }, { x: 0, y: 0 });
+    const two = addTabletopCharacter(one, { userId: "host", characterId: "two", label: "Two", initiative: 0,
+      initiativeProfile: profile(second, 0) }, { x: 10, y: 0 });
+    const state = startEncounterStateWithInitiative(two.state, () => 10, [
+      { participantId: first, status: "ready" }, { participantId: second, status: "surprised" },
+    ]).state;
+    expect(state.surpriseRound).toBeDefined();
+    const left = leaveTabletopCombat({ ...two, state }, {
+      type: "leave-combat", participantId: second, expectedVersion: two.version,
+    });
+    const normal = applyEncounterEvent(left.state, { type: "advance-turn" }).state;
+    expect(normal.surpriseRound).toBeUndefined();
+    expect(normal.round).toBeGreaterThan(state.round);
+    expect(normal.activeParticipantId).toBe(first);
+    expect(normal.actionsByParticipant[second].standard).toBe(0);
+    const rejoined = joinTabletopCombat({ ...left, state: normal }, {
+      type: "join-combat", participantId: second, expectedVersion: left.version,
+    }, () => { throw new Error("must not reroll"); });
+    const delayed = applyEncounterEvent(rejoined.state, { type: "delay-turn", participantId: first }).state;
+    expect(delayed.activeParticipantId).toBe(second);
+    expect(delayed.round).toBe(normal.round);
+    expect(delayed.actionsByParticipant[second]).toEqual({ standard: 1, move: 1, free: 1 });
+    const spent = applyEncounterEvent(delayed, { type: "spend-action", participantId: second, actionType: "standard" }).state;
+    expect(spent.actionsByParticipant[second].standard).toBe(0);
   });
 
   it("rolls a late tie without changing existing turns or adding a surprise turn", () => {

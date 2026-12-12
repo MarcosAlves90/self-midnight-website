@@ -284,6 +284,8 @@ export interface EncounterParticipant {
   initiativeCheckSkipped?: boolean;
   /** Present on the scene, but not enrolled in the current combat. */
   sceneOnly?: true;
+  /** Previously enrolled in this combat; resume the same initiative slot without a new roll. */
+  combatWithdrawn?: { round: number };
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
   tiebreaker?: number;
 }

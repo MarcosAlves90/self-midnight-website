@@ -1,7 +1,7 @@
 import { sceneAssetWriteFixture, sceneAssetWriteLocks, sceneAssetWrites } from "@/test/fixtures/tabletop-scene-asset-write-locks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
-import { applyEncounterEvent } from "@/modules/encounter-state";
+import { applyEncounterEvent, createCharacterEncounterParticipantId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { addTabletopCharacter } from "@/services/repository/tabletop-roster";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 
@@ -115,6 +115,30 @@ describe("tabletop membership", () => {
         ? Promise.all(refs.map((ref) => ref.get()))
         : Promise.resolve(refs.map(({ id }) => ({ id, data: () => ({ displayName: id === "host" ? "Mestre" : "Guest", email: "changed@example.test" }) }))),
     );
+  });
+
+  it("persists GM-only combat withdrawal without changing placement or session", async () => {
+    document = { ...document, participantUserIds: ["guest"] };
+    const profile = (id: string, agility: number) => ({ id, agility, dodge: agility, awareness: 0, improvedInitiativeRanks: 0 });
+    document = addTabletopCharacter(document, { userId: "host", characterId: "first", label: "First", initiative: 0,
+      initiativeProfile: profile(createCharacterEncounterParticipantId("host", "first"), 5) }, { x: 0, y: 0 });
+    document = addTabletopCharacter(document, { userId: "guest", characterId: "second", label: "Second", initiative: 0,
+      initiativeProfile: profile(createCharacterEncounterParticipantId("guest", "second"), 0) }, { x: 10, y: 0 });
+    document = { ...document, state: startEncounterStateWithInitiative(document.state, () => 10).state };
+    const id = Object.values(document.state.participants).find((row) => row.label === "Second")!.id;
+    const payload = { type: "leave-combat", participantId: id, expectedVersion: document.version };
+    const oldSession = document.session;
+    expect((await POST(request("guest", payload), context)).status).toBe(403);
+    expect(state.update).not.toHaveBeenCalled();
+    expect((await POST(request("host", { ...payload, expectedVersion: document.version - 1 }), context)).status).toBe(409);
+    expect((await POST(request("host", payload), context)).status).toBe(200);
+    expect(document.state.participants[id]).toMatchObject({ sceneOnly: true, combatWithdrawn: { round: document.state.round }, position: { x: 10, y: 0 } });
+    expect(canTakeInitiativeTurn(document.state, id)).toBe(false);
+    expect(document.session).toBe(oldSession);
+    expect((await POST(request("host", { ...payload, type: "join-combat", expectedVersion: document.version }), context)).status).toBe(200);
+    expect(canTakeInitiativeTurn(document.state, id)).toBe(true);
+    expect(document.state.participants[id].position).toEqual({ x: 10, y: 0 });
+    expect(document.participantUserIds).toEqual(["guest"]);
   });
 
   it("persists table-local marker updates without adding combatants or changing access", async () => {

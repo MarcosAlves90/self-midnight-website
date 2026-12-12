@@ -583,3 +583,30 @@ it("opens passive token details outside the token stacking context and keeps the
     height.mockRestore();
   }
 });
+
+it.each([false, true])("exposes the contextual GM combat command and not the player's (outside=%s)", async (outside) => {
+  const draft = fixture();
+  const holder = draft.state.participants.holder;
+  const encounter: EncounterDocument = { ...draft, tabletop: true, state: { ...draft.state, participants: {
+    ...draft.state.participants, holder: { ...holder,
+      initiativeProfile: { id: holder.id, agility: 0, dodge: 0, awareness: 0, improvedInitiativeRanks: 0 },
+      ...(outside ? { sceneOnly: true as const } : {}),
+    },
+  } } };
+  const action = outside ? "Adicionar ao combate" : "Remover do combate";
+  const change = vi.fn().mockResolvedValue(undefined);
+  const mount = (gm: boolean) => <EncounterSpatialPosition encounter={encounter}
+    currentUserId={gm ? "gm" : "holder"} isAdministrator={gm} isApplying={false}
+    onApplyEvent={vi.fn()} onChangeTabletopCombatMembership={change} onRemoveTabletopPiece={vi.fn()} />;
+  const { rerender } = render(mount(false));
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Ver Holder no mapa/ }));
+  expect(screen.queryByRole("menuitem", { name: new RegExp(action) })).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  rerender(mount(true));
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Mover Holder pelo mapa/ }));
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre/ }), { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(action) }));
+  await waitFor(() => expect(change).toHaveBeenCalledOnce());
+  expect(change).toHaveBeenCalledWith({ type: outside ? "join-combat" : "leave-combat",
+    participantId: "holder", expectedVersion: encounter.version });
+});

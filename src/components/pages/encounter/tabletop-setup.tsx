@@ -289,12 +289,13 @@ export function TabletopSceneControls({
                       {started && participant.sceneOnly && (
                         <>
                           <span className="text-xs text-muted-foreground">Fora do combate</span>
-                          {host && participant.initiativeProfile && (
+                          {host && (participant.initiativeProfile || participant.combatWithdrawn) && (
                             <Button type="button" variant="outline" className="min-h-11" disabled={busy}
                               aria-label={`Colocar ${participant.label} no combate`}
                               onClick={() => void submit({
                                 type: "join-combat", participantId: participant.id, expectedVersion: encounter.version,
-                              }, encounter.state.surpriseRound ? "Iniciativa rolada. A ficha entra na rodada normal." : "Iniciativa rolada. A ficha entra na ordem sem interromper o turno atual.")}>
+                              }, participant.combatWithdrawn ? "A ficha voltou à sua posição na iniciativa." :
+                                encounter.state.surpriseRound ? "Iniciativa rolada. A ficha entra na rodada normal." : "Iniciativa rolada. A ficha entra na ordem sem interromper o turno atual.")}>
                               Entrar no combate
                             </Button>
                           )}
