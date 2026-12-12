@@ -2,6 +2,7 @@ import admin from "firebase-admin";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { POST as event } from "./[encounterId]/events/route";
+import { GET as readAudit, POST as reverseAudit } from "./[encounterId]/audit/route";
 import { POST as tableCommand } from "./[encounterId]/tabletop/route";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 import { addTabletopCharacter } from "@/services/repository/tabletop-roster";
@@ -12,6 +13,7 @@ const authHost = "127.0.0.1:19111";
 const databaseHost = "127.0.0.1:18111";
 const tableA = "audit-521-a";
 const tableB = "audit-521-b";
+const reversalTable = "audit-521-reverse";
 const tokens: Record<string, string> = {};
 let piece: string;
 let initialVersion: number;
@@ -51,7 +53,8 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
       if (!response.ok || typeof idToken !== "string") throw new Error("Local emulator sign-in failed");
       tokens[uid] = idToken;
     }
-    for (const id of [tableA, tableB]) {
+    await db.doc("users/player/characters/fictional").set({ userId: "player" });
+    for (const id of [tableA, tableB, reversalTable]) {
       const initial = createEncounterDocument({ title: "Synthetic audit", tabletop: true, participants: [] }, id, "gm");
       const placed = addTabletopCharacter({ ...initial, participantUserIds: ["player"] },
         { userId: "player", characterId: "fictional", label: "Fictional", initiative: 0 }, { x: 0, y: 0 });
@@ -99,4 +102,56 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     expect((await audit(tableA).get()).empty).toBe(true);
     expect((await audit(tableB).doc("entry-1").get()).exists).toBe(true);
   }, 30_000);
+
+  it("reverses exactly once, filters hidden subjects, and invalidates redo after a new move", async () => {
+    const db = getAdminDb();
+    const ref = db.doc("encounters/" + reversalTable);
+    const sheet = db.doc("users/player/characters/fictional");
+    const move = (x: number, expectedVersion: number) =>
+      send(event, "gm", reversalTable, { event: { type: "set-position", position: { x, y: 0 }, participantId: piece, expectedVersion } });
+    const audit = (op: "undo" | "redo", version: number, uid = "gm") => send(reverseAudit, uid, reversalTable, {
+      op, version, ...(op === "undo" ? { selection: { mode: "latest" } } : {}),
+    });
+    const page = (uid: string, query = "") => readAudit(new Request("http://localhost/fixture" + query, {
+      headers: { Authorization: "Bearer " + tokens[uid] },
+    }), { params: Promise.resolve({ encounterId: reversalTable }) });
+    const assertStatus = async (response: Response, status: number) => {
+      expect(response.status, await response.clone().text()).toBe(status);
+      return response;
+    };
+    const pos = async () => (await ref.get()).data()!.state.participants[piece].position.x;
+    const initial = initialVersion;
+    await assertStatus(await move(6, initial), 200);
+    expect(await pos()).toBe(6);
+
+    await assertStatus(await page("player"), 404);
+    await assertStatus(await audit("undo", initial + 1, "player"), 404);
+    await sheet.update({ adminHidden: true });
+    expect(await (await assertStatus(await page("gm"), 200)).json()).toMatchObject({ entries: [] });
+    await assertStatus(await audit("undo", initial + 1), 404);
+    expect(await pos()).toBe(6);
+    await sheet.update({ adminHidden: false });
+
+    expect(await (await assertStatus(await audit("undo", initial + 1), 200)).json())
+      .toEqual({ id: "entry-2", version: initial + 2 });
+    expect(await pos()).toBe(0);
+    await assertStatus(await audit("undo", initial + 1), 409);
+    await assertStatus(await audit("redo", initial + 2), 200);
+    expect(await pos()).toBe(6);
+    await assertStatus(await audit("undo", initial + 3), 200);
+    expect(await pos()).toBe(0);
+
+    await assertStatus(await move(10, initial + 4), 200);
+    await assertStatus(await audit("redo", initial + 5), 409);
+    expect(await pos()).toBe(10);
+    const first = await (await assertStatus(await page("gm", "?limit=2"), 200)).json();
+    const second = await (await assertStatus(await page("gm", "?limit=2&before=" + first.before), 200)).json();
+    expect(first.entries.map(({ operation }: { operation: string }) => operation)).toEqual(["action", "undo"]);
+    expect(second.entries.map(({ operation }: { operation: string }) => operation)).toEqual(["redo", "undo"]);
+    expect(first.entries[0].lineage).toBe(1);
+    expect(first.entries[0]).not.toHaveProperty("patch");
+    expect((await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-3").get()).data())
+      .toMatchObject({ operation: "redo", actionIds: ["entry-1"], undoId: "entry-2" });
+  }, 30_000);
+
 });
