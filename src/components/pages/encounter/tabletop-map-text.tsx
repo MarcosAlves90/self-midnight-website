@@ -23,14 +23,20 @@ function TextEditor({ tableId, draft, current, close }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
+  const restoreOnClose = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const text = parseMapArtText(value);
   const stale = !!draft.original && (!current || (current.revision ?? 0) !== (draft.original.revision ?? 0));
   useEffect(() => () => pending.current?.abort(), []);
 
+  function closeEditor() {
+    restoreOnClose.current = true;
+    close();
+  }
+
   async function save() {
     if (!text || stale || pending.current) return;
-    if (text === draft.original?.text) { close(); return; }
+    if (text === draft.original?.text) { closeEditor(); return; }
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
@@ -39,7 +45,7 @@ function TextEditor({ tableId, draft, current, close }: {
       await requestMapArt(tableId, draft.original ? {
         type: "edit-text", target: { kind: "text", id: draft.id, revision: draft.original.revision ?? 0 }, text,
       } : { type: "create-text", id: draft.id, anchor: draft.anchor, text }, request.signal);
-      if (!request.signal.aborted) close();
+      if (!request.signal.aborted) closeEditor();
     } catch (cause) {
       if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível salvar o texto.");
     } finally {
@@ -48,10 +54,10 @@ function TextEditor({ tableId, draft, current, close }: {
     }
   }
 
-  return <Dialog open onOpenChange={(open) => { if (!open && !pending.current) close(); }}>
+  return <Dialog open onOpenChange={(open) => { if (!open && !pending.current) closeEditor(); }}>
     <DialogContent data-map-control="true" showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       onOpenAutoFocus={(event) => { event.preventDefault(); field.current?.focus(); }}
-      onCloseAutoFocus={(event) => { event.preventDefault(); draft.restoreFocus(); }}>
+      onCloseAutoFocus={(event) => { event.preventDefault(); if (restoreOnClose.current) draft.restoreFocus(); }}>
       <DialogTitle>{draft.original ? "Editar texto no mapa" : "Adicionar texto ao mapa"}</DialogTitle>
       <DialogDescription>O texto fica visível para quem tem acesso à mesa.</DialogDescription>
       <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
@@ -63,7 +69,7 @@ function TextEditor({ tableId, draft, current, close }: {
         {stale && !busy && <p role="status" className="text-sm">O texto mudou. Feche e abra novamente para editar a versão atual.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={close}>Cancelar</Button>
+          <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={closeEditor}>Cancelar</Button>
           <Button type="submit" className="min-h-11" disabled={busy || stale || !text}>{busy ? "Salvando…" : "Salvar texto"}</Button>
         </DialogFooter>
       </form>
@@ -71,15 +77,22 @@ function TextEditor({ tableId, draft, current, close }: {
   </Dialog>;
 }
 
-export function TabletopMapText({ tableId, view, texts, placing, editing, stopTool, selected, select, pointerOwnership }: {
+type MapTextProps = {
   tableId: string; view: MapArtView; texts: readonly MapArtText[]; placing: boolean; editing: boolean; stopTool: () => void;
   selected?: string; select: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
-}) {
+};
+
+export function TabletopMapText(props: MapTextProps) {
+  // Draft lifetime belongs to the current table and authoring mode, not to a
+  // post-render effect. Switching tool/table or losing permission discards it.
+  return <MapTextMode key={props.tableId + ":" + (props.placing ? "place" : props.editing ? "edit" : "view")} {...props} />;
+}
+
+function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selected, select, pointerOwnership }: MapTextProps) {
   const overlay = useTabletopLayer()?.overlay;
   const surface = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Editor>();
   useEffect(() => { if (placing) surface.current?.focus({ preventScroll: true }); }, [placing]);
-  useEffect(() => { if (!placing && !editing) setDraft(undefined); }, [placing, editing]);
 
   function start(clientX: number, clientY: number) {
     const bounds = surface.current?.getBoundingClientRect();

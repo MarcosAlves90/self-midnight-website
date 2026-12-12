@@ -68,3 +68,22 @@ it("renders received labels literally at the projected anchor without exposing p
   const updated = screen.getByText("Revisado");
   expect([updated.style.left, updated.style.top]).toEqual(["90px", "140px"]);
 });
+
+it("discards a draft if permission or the authoring mode is lost", async () => {
+  const stopTool = vi.fn();
+  const scene = (placing: boolean, editing: boolean) => <TabletopMapText tableId="board" view={view} texts={[]}
+    placing={placing} editing={editing} stopTool={stopTool} select={vi.fn()} />;
+  const { rerender } = render(scene(true, false));
+  useBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Não compartilhar" } });
+  rerender(scene(false, false));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  rerender(scene(true, false));
+  useBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox")));
+  expect(stopTool).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
