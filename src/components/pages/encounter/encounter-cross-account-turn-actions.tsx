@@ -33,6 +33,9 @@ import { EncounterAidAction } from "./encounter-aid-action";
 import { EncounterTripAction } from "./encounter-trip-action";
 import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
 import { EncounterDemoralizeAction } from "./encounter-demoralize-action";
+import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
+import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
+import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -126,6 +129,17 @@ export function EncounterCrossAccountTurnActions({
   if (!result.approved)
     return <p role="status" className="mt-3 text-sm text-muted-foreground">As ações desta ficha não estão disponíveis.</p>;
   const budget = state.actionsByParticipant[eligibleId];
+  const hasVehicles = Object.values(state.participants).some((row) => row.vehicleProfile?.kind === "vehicle");
+  const actOnVehicle = async (action: EncounterEventCommand) => {
+    if ((action.type === "move-vehicle" || action.type === "vehicle-maneuver") && action.participantId === eligibleId) {
+      if (active.remoteCampaignVehicle) return;
+      return apply({ ...action, expectedVersion: version });
+    }
+    if (action.type === "resolve-vehicle-pursuit" && action.pursuerParticipantId === eligibleId)
+      return apply({ ...action, expectedVersion: version });
+    if ((action.type === "board-vehicle" || action.type === "leave-vehicle") && action.passengerId === eligibleId)
+      return apply({ ...action, expectedVersion: version });
+  };
 
   return (
     <section aria-label="Ações da ficha para o mestre" className="mt-3 grid min-w-0 gap-2">
@@ -190,6 +204,18 @@ export function EncounterCrossAccountTurnActions({
       <EncounterSceneObjectAction key={`${scope}:scene`} encounter={table} isApplying={disabled} onApply={apply} refereeOptions={false} />
       {executeDemoralize && <EncounterDemoralizeAction key={`${scope}:demoralize`}
         encounter={table} isApplying={disabled} onExecute={executeDemoralize} refereeOptions={false} />}
+      {hasVehicles && <SheetActionDetails key={`${scope}:vehicles`} title="Veículos da ficha">
+        {() => <>
+          {active.vehicleProfile?.kind === "vehicle" && !active.remoteCampaignVehicle &&
+            <EncounterVehicleMoveAction encounter={table} currentUserId={currentUserId} participantId={eligibleId}
+              isExecuting={disabled} onApplyEvent={actOnVehicle} />}
+          <EncounterVehiclePassengerAction encounter={table} currentUserId={currentUserId} isAdministrator
+            isExecuting={disabled} onApplyEvent={actOnVehicle} />
+          {active.vehicleProfile?.kind === "vehicle" && !active.remoteCampaignVehicle &&
+            <EncounterVehiclePursuitAction encounter={table} currentUserId={currentUserId} isAdministrator
+              isExecuting={disabled} onApplyEvent={actOnVehicle} />}
+        </>}
+      </SheetActionDetails>}
       <EncounterConflictManeuvers encounter={table} userId={currentUserId} isAdministrator={false}
         scopedParticipantId={eligibleId} disabled={disabled} apply={apply} />
       <EncounterMovementEffectControls encounter={table} userId={currentUserId} isAdmin={false}

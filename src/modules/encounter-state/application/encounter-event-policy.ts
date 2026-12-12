@@ -311,6 +311,9 @@ export function isGmActiveSheetAction(
 
 export function getGmActiveSheetActorId(event: EncounterEventCommand): string | undefined {
   if (isGmActiveSheetAction(event)) return event.participantId;
+  if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") return event.participantId;
+  if (event.type === "resolve-vehicle-pursuit") return event.pursuerParticipantId;
+  if (event.type === "board-vehicle" || event.type === "leave-vehicle") return event.passengerId;
   if (event.type === "feint" || event.type === "grab-maneuver" ||
       (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
   if (event.type === "stand-up" || event.type === "drop-prone" || event.type === "spend-action" ||

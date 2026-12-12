@@ -1705,13 +1705,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "board-vehicle") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "passengerId", "vehicleParticipantId"],
+      ["expectedVersion"],
       "evento de embarque contém campos inválidos",
     );
     return {
       type: "board-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       passengerId: requiredString(event.passengerId, "passageiro do veículo"),
       vehicleParticipantId: requiredString(
         event.vehicleParticipantId,
@@ -1722,13 +1724,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "leave-vehicle") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "passengerId"],
+      ["expectedVersion"],
       "evento de desembarque contém campos inválidos",
     );
     return {
       type: "leave-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       passengerId: requiredString(event.passengerId, "passageiro do veículo"),
     };
   }
@@ -1845,7 +1849,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     assertFieldsWithOptional(
       event,
       ["type", "participantId", "mode", "position"],
-      ["controlMode"],
+      ["controlMode", "expectedVersion"],
       "evento de movimento de veículo contém campos inválidos",
     );
     const mode = requiredString(event.mode, "modo de movimento do veículo");
@@ -1858,6 +1862,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     }
     return {
       type: "move-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante do movimento de veículo",
@@ -1875,7 +1880,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     assertFieldsWithOptional(
       event,
       ["type", "participantId", "mode", "maneuverId", "position"],
-      ["controlMode"],
+      ["controlMode", "expectedVersion"],
       "evento de manobra de veículo contém campos inválidos",
     );
     const mode = requiredString(event.mode, "modo de movimento do veículo");
@@ -1892,6 +1897,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     }
     return {
       type: "vehicle-maneuver",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante da manobra de veículo",
@@ -1907,13 +1913,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "resolve-vehicle-pursuit") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "pursuerParticipantId", "pursuedParticipantId"],
+      ["expectedVersion"],
       "evento de perseguição de veículo contém campos inválidos",
     );
     return {
       type: "resolve-vehicle-pursuit",
+      ...optionalPostureVersion(event.expectedVersion),
       pursuerParticipantId: requiredString(
         event.pursuerParticipantId,
         "participante perseguidor",

@@ -1379,6 +1379,25 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
+      if ((event.type === "move-vehicle" || event.type === "vehicle-maneuver" ||
+          event.type === "resolve-vehicle-pursuit" || event.type === "board-vehicle" || event.type === "leave-vehicle") &&
+          event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+        throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
+      if (event.type === "resolve-vehicle-pursuit" && gmActiveSheetParticipantId === event.pursuerParticipantId &&
+          current.state.participants[event.pursuerParticipantId]?.remoteCampaignVehicle)
+        throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      const scopedVehicleTargetId = event.type === "resolve-vehicle-pursuit" &&
+          gmActiveSheetParticipantId === event.pursuerParticipantId ? event.pursuedParticipantId
+        : event.type === "board-vehicle" && gmActiveSheetParticipantId === event.passengerId ? event.vehicleParticipantId
+        : undefined;
+      if (scopedVehicleTargetId) {
+        const target = Object.hasOwn(current.state.participants, scopedVehicleTargetId)
+          ? current.state.participants[scopedVehicleTargetId] : undefined;
+        if (target?.characterId && !target.npcCampaignId &&
+            !(await readGmTabletopParticipantSheet(db, transaction, current, user.uid, target.id)))
+          throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      }
+
       if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") {
         const participant = current.state.participants[event.participantId];
         if (participant?.remoteCampaignVehicle) {
