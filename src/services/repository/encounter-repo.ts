@@ -1211,24 +1211,30 @@ export interface EncounterRepository {
   ): Promise<EncounterAfflictionAttackExecution>;
   listTeamDamageAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamDamageAttackOptions>;
   executeTeamDamageAttack(
     encounterId: string,
     input: ExecuteEncounterTeamDamageInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamDamageAttackExecution>;
   listTeamWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamWeakenAttackOptions>;
   executeTeamWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterTeamWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamWeakenAttackExecution>;
   listTeamAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamAfflictionAttackOptions>;
   executeTeamAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterTeamAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamAfflictionAttackExecution>;
   listWeakenAttackOptions(
     encounterId: string,

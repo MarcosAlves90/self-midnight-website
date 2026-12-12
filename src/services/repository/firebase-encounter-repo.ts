@@ -1108,10 +1108,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listTeamDamageAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamDamageAttackOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/team-damage`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de Team Attack com Dano inválida");
@@ -1130,11 +1131,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeTeamDamageAttack(
     encounterId: string,
     input: ExecuteEncounterTeamDamageInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamDamageAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/team-damage`,
       {
         method: "POST",
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
         body: JSON.stringify(input),
       },
     );
@@ -1149,10 +1152,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listTeamWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamWeakenAttackOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/team-weaken`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de Team Attack com Enfraquecer inválida");
@@ -1171,11 +1175,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeTeamWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterTeamWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamWeakenAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/team-weaken`,
       {
         method: "POST",
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
         body: JSON.stringify(input),
       },
     );
@@ -1190,10 +1196,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listTeamAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamAfflictionAttackOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/team-affliction`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de Team Attack com Aflição inválida");
@@ -1212,11 +1219,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeTeamAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterTeamAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamAfflictionAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/team-affliction`,
       {
         method: "POST",
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
         body: JSON.stringify(input),
       },
     );

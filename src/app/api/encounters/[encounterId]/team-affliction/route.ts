@@ -1,3 +1,4 @@
+import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
@@ -41,6 +42,9 @@ class EncounterTeamAfflictionHttpError extends Error {
     super(message);
   }
 }
+
+const fail = (status: number, message: string) => new EncounterTeamAfflictionHttpError(status, message);
+const noStore = { headers: { "Cache-Control": "private, no-store" } };
 
 async function verifyRequest(request: Request) {
   const header = request.headers.get("Authorization");
@@ -278,70 +282,39 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterTeamAfflictionHttpError(
-        404,
-        "Encontro não encontrado",
-      );
-    }
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterTeamAfflictionHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getActiveEncounterParticipantIdForUser(
-      current.state,
-      user.uid,
-    );
-    if (!actorId)
-      throw new EncounterTeamAfflictionHttpError(
-        403,
-        "Participante fora do encontro",
-      );
-
-    const participantIds = current.state.initiativeOrder.filter(
-      (participantId) => {
+    const ref = db.collection("encounters").doc(encounterId);
+    const gmVersion = readGmTurnVersion(request, fail);
+    const loadOptions = async (tx?: FirebaseFirestore.Transaction) => {
+      const snap = tx ? await tx.get(ref) : await ref.get();
+      if (!snap.exists) throw fail(404, "Encontro não encontrado");
+      await assertTableAccess(db, tx, snap.data(), user, () => fail(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(snap.id, snap.data() ?? {});
+      const scope = gmVersion !== undefined && tx
+        ? await authorizeGmActiveTurnSheet(db, tx, current, user, gmVersion, fail) : undefined;
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!actorId || !current.session) throw fail(403, "Participante fora do encontro");
+      const session = current.session;
+      const rows = await Promise.all(current.state.initiativeOrder.map(async (participantId) => {
         const participant = current.state.participants[participantId];
-        return Boolean(
-          participant?.characterId &&
-          current.session.participants[participantId],
-        );
-      },
-    );
-    const snapshots = await Promise.all(
-      participantIds.map((participantId) => {
-        const participant = current.state.participants[participantId]!;
-        return characterReference(db, participantId, participant).get();
-      }),
-    );
-    const characters = Object.fromEntries(
-      participantIds.map((participantId, index) => {
-        const participant = current.state.participants[participantId]!;
-        const character = mapCharacterSnapshot(
-          snapshots[index],
-          getEncounterParticipantUserId(participant),
-          participant.characterId!,
-        );
-        return [
-          participantId,
-          projectEncounterPowerOptions(current.state, current.session, participantId, character),
-        ] as const;
-      }),
-    );
-    const options = listCharacterTeamAfflictionOptions(
-      current.state,
-      characters,
-    );
-    const response: EncounterTeamAfflictionAttackOptions = {
-      actorId,
-      ...options,
+        if (!participant?.characterId || !session.participants[participantId]) return null;
+        const ownerId = getEncounterParticipantUserId(participant);
+        const sheet = scope && tx
+          ? participantId === scope.participantId ? scope.sheet
+            : await readOptionalGmTabletopSheet(db, tx, user.uid, ownerId, participant.characterId)
+          : await characterReference(db, participantId, participant).get();
+        if (!sheet) return null;
+        const character = mapCharacterSnapshot(sheet, ownerId, participant.characterId);
+        return [participantId, projectEncounterPowerOptions(current.state, session, participantId, character)] as const;
+      }));
+      const characters = Object.fromEntries(rows.filter((row) => row !== null));
+      const response: EncounterTeamAfflictionAttackOptions = {
+        actorId, ...listCharacterTeamAfflictionOptions(current.state, characters),
+      };
+      return response;
     };
-    return NextResponse.json({ options: response });
+    const options = gmVersion === undefined ? await loadOptions() : await db.runTransaction(loadOptions, { readOnly: true });
+    return NextResponse.json({ options }, noStore);
   } catch (cause) {
     if (cause instanceof EncounterTeamAfflictionHttpError) {
       return NextResponse.json(
@@ -386,10 +359,8 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
-    const checkRolls = Array.from(
-      { length: Math.max(3, input.members.length + 1) },
-      randomD20,
-    );
+    const gmVersion = readGmTurnVersion(request, fail);
+    let checkRolls: number[] | undefined;
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -413,13 +384,12 @@ export async function POST(
         user.uid,
         "team-affliction",
       );
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scope = gmVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmVersion, fail);
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
       assertEncounterMutationAllowed(current.state);
-      const actorId = getActiveEncounterParticipantIdForUser(
-        current.state,
-        user.uid,
-      );
-      if (!actorId)
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!actorId || !current.session)
         throw new EncounterTeamAfflictionHttpError(
           403,
           "Participante fora do encontro",
@@ -479,9 +449,17 @@ export async function POST(
         ),
       );
       const [targetSnapshot, ...memberSnapshots] = await Promise.all([
-        transaction.get(targetReference),
-        ...memberReferences.map((reference) => transaction.get(reference)),
+        scope ? readOptionalGmTabletopSheet(db, transaction, user.uid, getEncounterParticipantUserId(target), target.characterId)
+          : transaction.get(targetReference),
+        ...memberReferences.map((reference, index) => {
+          if (!scope) return transaction.get(reference);
+          const participantId = input.members[index].participantId;
+          if (participantId === scope.participantId) return scope.sheet;
+          const participant = current.state.participants[participantId];
+          return readOptionalGmTabletopSheet(db, transaction, user.uid, getEncounterParticipantUserId(participant), participant.characterId!);
+        }),
       ]);
+      if (!targetSnapshot || memberSnapshots.some((snapshot) => !snapshot)) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
       const targetCharacter = mapCharacterSnapshot(
         targetSnapshot,
         getEncounterParticipantUserId(target),
@@ -495,7 +473,7 @@ export async function POST(
             current.state,
             member.participantId,
             mapCharacterSnapshot(
-              memberSnapshots[index],
+              memberSnapshots[index]!,
               getEncounterParticipantUserId(participant),
               participant.characterId!,
             ),
@@ -503,6 +481,7 @@ export async function POST(
         };
       });
 
+      checkRolls ??= Array.from({ length: Math.max(3, input.members.length + 1) }, randomD20);
       let result;
       try {
         result = executeCharacterTeamAfflictionAttack(

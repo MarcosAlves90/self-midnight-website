@@ -809,18 +809,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadTeamDamageAttackOptions = useCallback(async () => {
+  const loadTeamDamageAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Team Attack com Dano.",
       );
     }
-    return repository.listTeamDamageAttackOptions(activeEncounter.id);
+    return repository.listTeamDamageAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeTeamDamageAttack = useCallback(
     async (
       input: ExecuteEncounterTeamDamageInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterTeamDamageSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -833,12 +834,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeTeamDamageAttack(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -854,18 +852,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadTeamAfflictionAttackOptions = useCallback(async () => {
+  const loadTeamAfflictionAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Team Attack com Aflição.",
       );
     }
-    return repository.listTeamAfflictionAttackOptions(activeEncounter.id);
+    return repository.listTeamAfflictionAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeTeamAfflictionAttack = useCallback(
     async (
       input: ExecuteEncounterTeamAfflictionInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterTeamAfflictionSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -878,12 +877,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeTeamAfflictionAttack(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -899,18 +895,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadTeamWeakenAttackOptions = useCallback(async () => {
+  const loadTeamWeakenAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Team Attack com Enfraquecer.",
       );
     }
-    return repository.listTeamWeakenAttackOptions(activeEncounter.id);
+    return repository.listTeamWeakenAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeTeamWeakenAttack = useCallback(
     async (
       input: ExecuteEncounterTeamWeakenInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterTeamWeakenSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -923,12 +920,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeTeamWeakenAttack(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =

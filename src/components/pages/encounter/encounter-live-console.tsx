@@ -278,17 +278,20 @@ export interface EncounterLiveConsoleProps {
     | EncounterWeakenMultiattackSummary
     | EncounterWeakenSplitSummary
   >;
-  onLoadTeamDamageAttackOptions: () => Promise<EncounterTeamDamageAttackOptions>;
+  onLoadTeamDamageAttackOptions: (gmTurnVersion?: number) => Promise<EncounterTeamDamageAttackOptions>;
   onExecuteTeamDamageAttack: (
     input: ExecuteEncounterTeamDamageInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterTeamDamageSummary>;
-  onLoadTeamAfflictionAttackOptions: () => Promise<EncounterTeamAfflictionAttackOptions>;
+  onLoadTeamAfflictionAttackOptions: (gmTurnVersion?: number) => Promise<EncounterTeamAfflictionAttackOptions>;
   onExecuteTeamAfflictionAttack: (
     input: ExecuteEncounterTeamAfflictionInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterTeamAfflictionSummary>;
-  onLoadTeamWeakenAttackOptions: () => Promise<EncounterTeamWeakenAttackOptions>;
+  onLoadTeamWeakenAttackOptions: (gmTurnVersion?: number) => Promise<EncounterTeamWeakenAttackOptions>;
   onExecuteTeamWeakenAttack: (
     input: ExecuteEncounterTeamWeakenInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterTeamWeakenSummary>;
   mapsButtonRef?: Ref<HTMLButtonElement>;
   onViewTableList?: () => void;
@@ -1971,6 +1974,12 @@ export function EncounterLiveConsole({
               executeCure={onExecuteCure}
               loadNullify={onLoadNullifyAttackOptions}
               executeNullify={onExecuteNullifyAttack}
+              loadTeamWeaken={onLoadTeamWeakenAttackOptions}
+              executeTeamWeaken={onExecuteTeamWeakenAttack}
+              loadTeamAffliction={onLoadTeamAfflictionAttackOptions}
+              executeTeamAffliction={onExecuteTeamAfflictionAttack}
+              loadTeamDamage={onLoadTeamDamageAttackOptions}
+              executeTeamDamage={onExecuteTeamDamageAttack}
               loadNullifyArea={onLoadNullifyAreaOptions}
               executeNullifyArea={onExecuteNullifyArea}
               loadNullifySimultaneous={onLoadNullifySimultaneousOptions}

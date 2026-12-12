@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 export interface EncounterTeamAfflictionActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterTeamAfflictionAttackOptions>;
   onExecute: (
@@ -57,6 +58,7 @@ function outcomeLabel(summary: EncounterTeamAfflictionSummary): string {
 export function EncounterTeamAfflictionAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -73,7 +75,7 @@ export function EncounterTeamAfflictionAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterTeamAfflictionSummary | null>(null);
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId ?? getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -93,6 +95,7 @@ export function EncounterTeamAfflictionAction({
     setActionError(null);
     try {
       const next = await onLoadOptions();
+      if (scopedParticipantId && next.actorId !== scopedParticipantId) throw new Error("As ações desta ficha não estão disponíveis.");
       setOptions(next);
       setSelectedTargetId((current) =>
         current &&
@@ -156,7 +159,7 @@ export function EncounterTeamAfflictionAction({
     void load();
     // Encounter identity/version is the observable invalidation contract.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAttack, encounter.id, encounter.version, currentUserId]);
+  }, [canAttack, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   const selectedMembers = useMemo(() => {
     if (!options) return [];

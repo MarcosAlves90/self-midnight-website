@@ -15,6 +15,9 @@ import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
+import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
+import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
+import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterConcentrationControls } from "./encounter-concentration-controls";
 import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
@@ -42,6 +45,9 @@ function SheetActionDetails({ title, children }: { title: string; children: () =
 export function EncounterCrossAccountTurnActions({
   table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
   loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify,
+  loadTeamWeaken, executeTeamWeaken,
+  loadTeamAffliction, executeTeamAffliction,
+  loadTeamDamage, executeTeamDamage,
   loadNullifySimultaneous, executeNullifySimultaneous, loadNullifyArea, executeNullifyArea, dynamicArrayHandlers, onEncounterUpdate,
 }: {
   table: EncounterDocument;
@@ -61,6 +67,12 @@ export function EncounterCrossAccountTurnActions({
   executeNullifySimultaneous?: ScopedCommand<ComponentProps<typeof EncounterNullifySimultaneousAction>>;
   loadNullifyArea?: ScopedOptions<ComponentProps<typeof EncounterNullifyAreaAction>>;
   executeNullifyArea?: ScopedCommand<ComponentProps<typeof EncounterNullifyAreaAction>>;
+  loadTeamDamage?: ScopedOptions<ComponentProps<typeof EncounterTeamDamageAction>>;
+  executeTeamDamage?: ScopedCommand<ComponentProps<typeof EncounterTeamDamageAction>>;
+  loadTeamAffliction?: ScopedOptions<ComponentProps<typeof EncounterTeamAfflictionAction>>;
+  executeTeamAffliction?: ScopedCommand<ComponentProps<typeof EncounterTeamAfflictionAction>>;
+  loadTeamWeaken?: ScopedOptions<ComponentProps<typeof EncounterTeamWeakenAction>>;
+  executeTeamWeaken?: ScopedCommand<ComponentProps<typeof EncounterTeamWeakenAction>>;
   loadNullify?: ScopedOptions<ComponentProps<typeof EncounterNullifyAction>>;
   executeNullify?: ScopedCommand<ComponentProps<typeof EncounterNullifyAction>>;
   loadWeaken?: ScopedOptions<ComponentProps<typeof EncounterWeakenAction>>;
@@ -172,6 +184,24 @@ export function EncounterCrossAccountTurnActions({
             scopedParticipantId={eligibleId} isExecuting={disabled}
             onLoadOptions={() => loadNullifyArea(version)}
             onExecute={(input) => executeNullifyArea(input, version)} />}
+        </SheetActionDetails>}
+      {loadTeamDamage && executeTeamDamage && (budget?.standard ?? 0) > 0 &&
+        <SheetActionDetails key={`${scope}:team-damage`} title="Ataque em equipe: dano">
+          {() => <EncounterTeamDamageAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
+            isExecuting={disabled} onLoadOptions={() => loadTeamDamage(version)}
+            onExecute={(input) => executeTeamDamage(input, version)} />}
+        </SheetActionDetails>}
+      {loadTeamAffliction && executeTeamAffliction && (budget?.standard ?? 0) > 0 &&
+        <SheetActionDetails key={`${scope}:team-affliction`} title="Ataque em equipe: aflição">
+          {() => <EncounterTeamAfflictionAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
+            isExecuting={disabled} onLoadOptions={() => loadTeamAffliction(version)}
+            onExecute={(input) => executeTeamAffliction(input, version)} />}
+        </SheetActionDetails>}
+      {loadTeamWeaken && executeTeamWeaken && (budget?.standard ?? 0) > 0 &&
+        <SheetActionDetails key={`${scope}:team-weaken`} title="Ataque em equipe: enfraquecer">
+          {() => <EncounterTeamWeakenAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
+            isExecuting={disabled} onLoadOptions={() => loadTeamWeaken(version)}
+            onExecute={(input) => executeTeamWeaken(input, version)} />}
         </SheetActionDetails>}
       {loadNullify && executeNullify && <SheetActionDetails key={`${scope}:nullify`} title="Nulificar com a ficha">
         {() => <EncounterNullifyAction encounter={table} currentUserId={currentUserId}
