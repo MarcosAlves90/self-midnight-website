@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Shield } from "lucide-react";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-account-client";
@@ -10,12 +10,27 @@ import { EncounterDefendAction } from "./encounter-defend-action";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
+import { EncounterAfflictionAction } from "./encounter-affliction-action";
+import { EncounterWeakenAction } from "./encounter-weaken-action";
+import { EncounterNullifyAction } from "./encounter-nullify-action";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { canPlayEncounterParticipant } from "./encounter-ui";
+
+type ScopedOptions<T> = (version: number) => T extends { onLoadOptions: () => infer R } ? R : never;
+type ScopedCommand<T> = T extends { onExecute: (input: infer I) => infer R } ? (input: I, version: number) => R : never;
+
+function SheetActionDetails({ title, children }: { title: string; children: () => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details className="min-w-0 rounded-md border px-3 py-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer text-sm font-medium">{title}</summary>
+    {open && children()}
+  </details>;
+}
 
 /** Options are scoped to the selected active sheet and table version. */
 export function EncounterCrossAccountTurnActions({
   table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
+  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -28,6 +43,12 @@ export function EncounterCrossAccountTurnActions({
   executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
   loadCure?: (gmTurnVersion: number) => Promise<EncounterCureOptions>;
   executeCure?: (input: ExecuteEncounterCureInput, gmTurnVersion: number) => Promise<EncounterCureSummary>;
+  loadNullify?: ScopedOptions<ComponentProps<typeof EncounterNullifyAction>>;
+  executeNullify?: ScopedCommand<ComponentProps<typeof EncounterNullifyAction>>;
+  loadWeaken?: ScopedOptions<ComponentProps<typeof EncounterWeakenAction>>;
+  executeWeaken?: ScopedCommand<ComponentProps<typeof EncounterWeakenAction>>;
+  loadAffliction?: ScopedOptions<ComponentProps<typeof EncounterAfflictionAction>>;
+  executeAffliction?: ScopedCommand<ComponentProps<typeof EncounterAfflictionAction>>;
 }) {
   const { id, version, state } = table;
   const active = state.activeParticipantId ? state.participants[state.activeParticipantId] : undefined;
@@ -40,8 +61,6 @@ export function EncounterCrossAccountTurnActions({
     ? JSON.stringify([id, version, currentUserId, eligibleId, active?.userId, active?.characterId])
     : null;
   const [result, setResult] = useState<{ scope: string; approved: boolean }>();
-  const [damageScope, setDamageScope] = useState<string | null>(null);
-  const [cureScope, setCureScope] = useState<string | null>(null);
 
   useEffect(() => {
     if (!scope || !eligibleId) return;
@@ -75,20 +94,31 @@ export function EncounterCrossAccountTurnActions({
       {loadPersonalPowers && <EncounterPersonalPowers key={scope} encounter={table} userId={currentUserId}
         isAdmin={false} scopedParticipantId={eligibleId} isApplying={disabled}
         onLoad={loadPersonalPowers} onApply={apply} />}
-      {loadDamage && executeDamage && <details key={scope} className="min-w-0 rounded-md border px-3 py-2"
-        onToggle={(event) => setDamageScope(event.currentTarget.open ? scope : null)}>
-        <summary className="cursor-pointer text-sm font-medium">Ataques da ficha</summary>
-        {damageScope === scope && <EncounterDamageAction encounter={table} currentUserId={currentUserId}
+      {loadDamage && executeDamage && <SheetActionDetails key={`${scope}:damage`} title="Ataques da ficha">
+        {() => <EncounterDamageAction encounter={table} currentUserId={currentUserId}
           scopedParticipantId={eligibleId} isExecuting={disabled}
           onLoadOptions={() => loadDamage(version)} onExecute={(input) => executeDamage(input, version)} />}
-      </details>}
-      {loadCure && executeCure && <details key={`${scope}:cure`} className="min-w-0 rounded-md border px-3 py-2"
-        onToggle={(event) => setCureScope(event.currentTarget.open ? scope : null)}>
-        <summary className="cursor-pointer text-sm font-medium">Cura da ficha</summary>
-        {cureScope === scope && <EncounterCureAction encounter={table} currentUserId={currentUserId}
+      </SheetActionDetails>}
+      {loadCure && executeCure && <SheetActionDetails key={`${scope}:cure`} title="Cura da ficha">
+        {() => <EncounterCureAction encounter={table} currentUserId={currentUserId}
           scopedParticipantId={eligibleId} isExecuting={disabled}
           onLoadOptions={() => loadCure(version)} onExecute={(input) => executeCure(input, version)} />}
-      </details>}
+      </SheetActionDetails>}
+      {loadAffliction && executeAffliction && <SheetActionDetails key={`${scope}:affliction`} title="Aflição da ficha">
+        {() => <EncounterAfflictionAction encounter={table} currentUserId={currentUserId}
+          scopedParticipantId={eligibleId} isExecuting={disabled}
+          onLoadOptions={() => loadAffliction(version)} onExecute={(input) => executeAffliction(input, version)} />}
+      </SheetActionDetails>}
+      {loadWeaken && executeWeaken && <SheetActionDetails key={`${scope}:weaken`} title="Enfraquecer com a ficha">
+        {() => <EncounterWeakenAction encounter={table} currentUserId={currentUserId}
+          scopedParticipantId={eligibleId} isExecuting={disabled}
+          onLoadOptions={() => loadWeaken(version)} onExecute={(input) => executeWeaken(input, version)} />}
+      </SheetActionDetails>}
+      {loadNullify && executeNullify && <SheetActionDetails key={`${scope}:nullify`} title="Nulificar com a ficha">
+        {() => <EncounterNullifyAction encounter={table} currentUserId={currentUserId}
+          scopedParticipantId={eligibleId} isExecuting={disabled}
+          onLoadOptions={() => loadNullify(version)} onExecute={(input) => executeNullify(input, version)} />}
+      </SheetActionDetails>}
     </section>
   );
 }

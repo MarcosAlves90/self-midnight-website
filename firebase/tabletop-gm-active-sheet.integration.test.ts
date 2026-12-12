@@ -9,6 +9,9 @@ import { GET as readPersonalPowers } from "../src/app/api/encounters/[encounterI
 import { GET as readDamage, POST as attack } from "../src/app/api/encounters/[encounterId]/damage/route";
 import { POST as interpose } from "../src/app/api/encounters/[encounterId]/interpose/route";
 import { GET as readCure, POST as applyCure } from "../src/app/api/encounters/[encounterId]/cure/route";
+import { GET as readAffliction, POST as applyAffliction } from "../src/app/api/encounters/[encounterId]/affliction/route";
+import { GET as readWeaken, POST as applyWeaken } from "../src/app/api/encounters/[encounterId]/weaken/route";
+import { GET as readNullify, POST as applyNullify } from "../src/app/api/encounters/[encounterId]/nullify/route";
 import { tabletopGmTurnVersionHeader } from "../src/lib/tabletop-gm-turn-request";
 import { EFFECTS } from "../src/lib/powers/effects";
 import { applyEncounterEvent, createCharacterEncounterParticipantId } from "../src/modules/encounter-state";
@@ -35,6 +38,7 @@ const firebase = vi.hoisted(() => {
 vi.mock("@/lib/firebaseAdmin", () => firebase);
 
 const integration = process.env.FIRESTORE_EMULATOR_HOST ? describe : describe.skip;
+const effect = (id: string) => JSON.parse(JSON.stringify(EFFECTS.find((entry) => entry.id === id)));
 
 integration("hosted GM control of an active tabletop sheet", () => {
   let app: ReturnType<typeof initializeApp>;
@@ -56,6 +60,7 @@ integration("hosted GM control of an active tabletop sheet", () => {
     const participantId = createCharacterEncounterParticipantId(ownerId, characterId);
     const targetCharacterId = "target-" + randomUUID();
     const targetId = createCharacterEncounterParticipantId("guest", targetCharacterId);
+    const targetSheet = db.doc("users/guest/characters/" + targetCharacterId);
     const interposerCharacterId = "interposer-" + randomUUID();
     const interposerId = createCharacterEncounterParticipantId("placement-owner", interposerCharacterId);
     const interposerSheet = db.doc("users/placement-owner/characters/" + interposerCharacterId);
@@ -80,8 +85,10 @@ integration("hosted GM control of an active tabletop sheet", () => {
     const batch = db.batch();
     batch.set(encounter, { ...table, participantUserIds: ["guest"], state: active });
     batch.set(owner, { displayName: "Fixture account", disabled: false });
-    if (withTarget) batch.set(db.doc("users/guest/characters/" + targetCharacterId), {
+    if (withTarget) batch.set(targetSheet, {
       userId: "guest", identity: { heroName: "Synthetic target" }, status: { powerLevel: 10 },
+      powers: [{ id: "barrier", name: "Synthetic barrier", rank: 4, effects: [effect("protecao")],
+        descriptors: ["energia"], modifiers: [] }],
     });
     if (withTarget) batch.set(interposerSheet, {
       userId: "placement-owner", identity: { heroName: "Synthetic interposer" }, status: { powerLevel: 10 },
@@ -90,12 +97,17 @@ integration("hosted GM control of an active tabletop sheet", () => {
     batch.set(sheet, {
       userId: ownerId, adminHidden: hidden, identity: { heroName: "Synthetic sheet" }, status: { powerLevel: 10 },
       powers: [{ id: "growth", name: "Synthetic growth", rank: 4,
-        effects: [JSON.parse(JSON.stringify(EFFECTS.find(({ id }) => id === "crescimento")))],
+        effects: [effect("crescimento")],
         descriptors: [], modifiers: [] }, { id: "punch", name: "Synthetic hit", rank: 4,
-        effects: [JSON.parse(JSON.stringify(EFFECTS.find(({ id }) => id === "dano")))],
+        effects: [effect("dano")],
         descriptors: [], modifiers: [] }, { id: "heal", name: "Synthetic heal", rank: 4,
-        effects: [JSON.parse(JSON.stringify(EFFECTS.find(({ id }) => id === "cura")))],
-        descriptors: [], modifiers: [] }],
+        effects: [effect("cura")],
+        descriptors: [], modifiers: [] },
+      { id: "stun", name: "Synthetic stun", rank: 4, effects: [effect("aflicao")], descriptors: [], modifiers: [],
+        effectOptions: { aflicao: { aflicaoResistencia: "vontade", aflicaoGrau1: "tonto", aflicaoGrau2: "atordoado", aflicaoGrau3: "incapacitado" } } },
+      { id: "drain", name: "Synthetic drain", rank: 4, effects: [effect("enfraquecer")], descriptors: [], modifiers: [],
+        effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "forca" } } },
+      { id: "nullify", name: "Synthetic nullify", rank: 4, effects: [effect("nulificar")], descriptors: ["energia"], modifiers: [] }],
     });
     await batch.commit();
     const context = { params: Promise.resolve({ encounterId }) };
@@ -113,7 +125,7 @@ integration("hosted GM control of an active tabletop sheet", () => {
     };
 
     return {
-      characterId, participantId, encounter, owner, sheet, targetId, interposerId, interposerSheet,
+      characterId, participantId, encounter, owner, sheet, targetId, targetSheet, interposerId, interposerSheet,
       visible: () => post(readAccounts, "keeper", { action: "sheets", userId: ownerId }, 200),
       scoped: (expectedVersion = table.version) =>
         post(readAccounts, "keeper", { action: "gm-active-sheet", expectedVersion }, 200),
@@ -142,6 +154,19 @@ integration("hosted GM control of an active tabletop sheet", () => {
         const result = await (method === "GET" ? readCure : applyCure)(new Request("http://localhost/cure", {
           method, headers: { Authorization: "Bearer " + uid, [tabletopGmTurnVersionHeader]: "1" },
           ...(method === "POST" ? { body: JSON.stringify({ targetId, powerId: "heal", effectId: "cura" }) } : {}),
+        }), context);
+        const data = await result.json();
+        expect(result.status, JSON.stringify(data)).toBe(status);
+        return data;
+      },
+      effect: async (family: "affliction" | "weaken" | "nullify", uid: string, status: number, method: "GET" | "POST") => {
+        const handlers = { affliction: [readAffliction, applyAffliction], weaken: [readWeaken, applyWeaken], nullify: [readNullify, applyNullify] };
+        const commands = { affliction: { powerId: "stun", effectId: "aflicao" },
+          weaken: { powerId: "drain", effectId: "enfraquecer" },
+          nullify: { powerId: "nullify", effectId: "nulificar", targetPowerId: "barrier", targetEffectId: "protecao" } };
+        const result = await handlers[family][method === "GET" ? 0 : 1](new Request("http://localhost/" + family, {
+          method, headers: { Authorization: "Bearer " + uid, [tabletopGmTurnVersionHeader]: "1" },
+          ...(method === "POST" ? { body: JSON.stringify({ targetId, ...commands[family] }) } : {}),
         }), context);
         const data = await result.json();
         expect(result.status, JSON.stringify(data)).toBe(status);
@@ -355,6 +380,33 @@ integration("hosted GM control of an active tabletop sheet", () => {
     expect(healed.session.participants[scene.targetId].conditions).toEqual([]);
     expect(healed).toMatchObject({ version: 2, participantUserIds: ["guest"] });
   }, 45000);
+
+  it.each(["affliction", "weaken", "nullify"] as const)(
+    "offers and executes %s through the eligible sheet; hidden sources never authorize execution",
+    async (family) => {
+      const scene = await scenario("nonmember", false, true, true);
+      const powerId = { affliction: "stun", weaken: "drain", nullify: "nullify" }[family];
+      expect(await scene.effect(family, "keeper", 200, "GET")).toMatchObject({
+        options: { actorId: scene.participantId, attacks: expect.arrayContaining([expect.objectContaining({ powerId })]) },
+      });
+      await scene.effect(family, "guest", 403, "POST");
+      await scene.sheet.update({ adminHidden: true });
+      await scene.effect(family, "keeper", 403, "POST");
+      expect((await scene.encounter.get()).data()).toEqual(scene.before);
+      await scene.sheet.update({ adminHidden: false });
+      if (family === "nullify") {
+        await scene.targetSheet.update({ adminHidden: true });
+        const lists = await scene.effect(family, "keeper", 200, "GET");
+        expect(lists.options.targets.map(({ participantId }: { participantId: string }) => participantId)).not.toContain(scene.targetId);
+        await scene.effect(family, "keeper", 403, "POST");
+        await scene.targetSheet.update({ adminHidden: false });
+      }
+      const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+      try { await scene.effect(family, "keeper", 200, "POST"); }
+      finally { random.mockRestore(); }
+      expect((await scene.encounter.get()).data()).toMatchObject({ version: 2, participantUserIds: ["guest"] });
+    }, 45000,
+  );
 
   it.each(["keeper", "guest"] as const)(
     "preserves the ordinary owner path for %s",

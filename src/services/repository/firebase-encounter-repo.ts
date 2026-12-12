@@ -923,10 +923,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listNullifyAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/nullify`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de ataques de Nulificar inválida");
@@ -947,12 +948,14 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeNullifyAttack(
     encounterId: string,
     input: ExecuteEncounterNullifyInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/nullify`,
       {
         method: "POST",
         body: JSON.stringify(input),
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
       },
     );
     if (!body.summary || typeof body.summary !== "object") {
@@ -1048,10 +1051,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de ataques de Aflição inválida");
@@ -1074,12 +1078,14 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,
       {
         method: "POST",
         body: JSON.stringify(input),
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
       },
     );
     if (!body.summary || typeof body.summary !== "object") {
@@ -1217,10 +1223,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de ataques de Enfraquecer inválida");
@@ -1239,12 +1246,14 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,
       {
         method: "POST",
         body: JSON.stringify(input),
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
       },
     );
     if (!body.summary || typeof body.summary !== "object") {

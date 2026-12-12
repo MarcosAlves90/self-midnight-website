@@ -243,9 +243,10 @@ export interface EncounterLiveConsoleProps {
   onExecuteHeroPointGrant: (
     input: ExecuteEncounterHeroPointGrantInput,
   ) => Promise<EncounterHeroPointGrantExecution>;
-  onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
+  onLoadNullifyAttackOptions: (gmTurnVersion?: number) => Promise<EncounterNullifyAttackOptions>;
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterNullifySummary>;
   onLoadNullifyAreaOptions: () => Promise<EncounterNullifyAreaOptions>;
   onExecuteNullifyArea: (
@@ -255,18 +256,20 @@ export interface EncounterLiveConsoleProps {
   onExecuteNullifySimultaneous: (
     input: ExecuteEncounterNullifySimultaneousInput,
   ) => Promise<EncounterNullifySimultaneousSummary>;
-  onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
+  onLoadAfflictionAttackOptions: (gmTurnVersion?: number) => Promise<EncounterAfflictionAttackOptions>;
   onExecuteAfflictionAttack: (
     input: ExecuteEncounterAfflictionInput,
+    gmTurnVersion?: number,
   ) => Promise<
     | EncounterAfflictionAttackSummary
     | EncounterAfflictionAreaSummary
     | EncounterAfflictionMultiattackSummary
     | EncounterAfflictionSplitSummary
   >;
-  onLoadWeakenAttackOptions: () => Promise<EncounterWeakenAttackOptions>;
+  onLoadWeakenAttackOptions: (gmTurnVersion?: number) => Promise<EncounterWeakenAttackOptions>;
   onExecuteWeakenAttack: (
     input: ExecuteEncounterWeakenInput,
+    gmTurnVersion?: number,
   ) => Promise<
     | EncounterWeakenAttackSummary
     | EncounterWeakenMultiattackSummary
@@ -1960,6 +1963,12 @@ export function EncounterLiveConsole({
               executeDamage={onExecuteDamageAttack}
               loadCure={onLoadCureOptions}
               executeCure={onExecuteCure}
+              loadNullify={onLoadNullifyAttackOptions}
+              executeNullify={onExecuteNullifyAttack}
+              loadWeaken={onLoadWeakenAttackOptions}
+              executeWeaken={onExecuteWeakenAttack}
+              loadAffliction={onLoadAfflictionAttackOptions}
+              executeAffliction={onExecuteAfflictionAttack}
             />
           ) : undefined}
           surpriseMovementBlocked={Boolean(

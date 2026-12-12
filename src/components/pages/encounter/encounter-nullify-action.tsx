@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 export interface EncounterNullifyActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterNullifyAttackOptions>;
   onExecute: (
@@ -78,6 +79,7 @@ function requiresBroad(
 export function EncounterNullifyAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -94,7 +96,8 @@ export function EncounterNullifyAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterNullifySummary | null>(null);
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId && scopedParticipantId === encounter.state.activeParticipantId
+    ? scopedParticipantId : getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -168,7 +171,7 @@ export function EncounterNullifyAction({
     // `onLoadOptions` is the repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canNullify, encounter.id, encounter.version, currentUserId]);
+  }, [canNullify, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,

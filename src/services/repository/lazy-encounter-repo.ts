@@ -292,18 +292,21 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listNullifyAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackOptions> {
-    return (await this.getRepository()).listNullifyAttackOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listNullifyAttackOptions(encounterId)
+      : repository.listNullifyAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeNullifyAttack(
     encounterId: string,
     input: ExecuteEncounterNullifyInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackExecution> {
-    return (await this.getRepository()).executeNullifyAttack(
-      encounterId,
-      input,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeNullifyAttack(encounterId, input)
+      : repository.executeNullifyAttack(encounterId, input, gmTurnVersion);
   }
 
   async listNullifyAreaOptions(
@@ -339,20 +342,21 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackOptions> {
-    return (await this.getRepository()).listAfflictionAttackOptions(
-      encounterId,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listAfflictionAttackOptions(encounterId)
+      : repository.listAfflictionAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackExecution> {
-    return (await this.getRepository()).executeAfflictionAttack(
-      encounterId,
-      input,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeAfflictionAttack(encounterId, input)
+      : repository.executeAfflictionAttack(encounterId, input, gmTurnVersion);
   }
 
   async listTeamDamageAttackOptions(
@@ -411,14 +415,20 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackOptions> {
-    return (await this.getRepository()).listWeakenAttackOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listWeakenAttackOptions(encounterId)
+      : repository.listWeakenAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackExecution> {
-    return (await this.getRepository()).executeWeakenAttack(encounterId, input);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeWeakenAttack(encounterId, input)
+      : repository.executeWeakenAttack(encounterId, input, gmTurnVersion);
   }
 }

@@ -1173,10 +1173,12 @@ export interface EncounterRepository {
   ): Promise<EncounterCureExecution>;
   listNullifyAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackOptions>;
   executeNullifyAttack(
     encounterId: string,
     input: ExecuteEncounterNullifyInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackExecution>;
   listNullifySimultaneousOptions(
     encounterId: string,
@@ -1194,10 +1196,12 @@ export interface EncounterRepository {
   ): Promise<EncounterNullifyAreaExecution>;
   listAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackOptions>;
   executeAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackExecution>;
   listTeamDamageAttackOptions(
     encounterId: string,
@@ -1222,10 +1226,12 @@ export interface EncounterRepository {
   ): Promise<EncounterTeamAfflictionAttackExecution>;
   listWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackOptions>;
   executeWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackExecution>;
 }
 
