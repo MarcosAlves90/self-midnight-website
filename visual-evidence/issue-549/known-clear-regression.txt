@@ -1,0 +1,3 @@
+AssertionError [ERR_ASSERTION]: background must clear all selected pieces
+2 !== 0
+Exit code: 1
