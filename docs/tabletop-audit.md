@@ -32,15 +32,18 @@ barriers, not silently skipped. Tombstoning a table deletes its bounded journal
 in the same transaction, even if recording was disabled after earlier use.
 
 Current limits: 128 retained rows, 24 KiB per stored delta,
-16 actions per reversal, 30 rows scanned per audit page. Roles and action
-metadata are preserved on retained rows. A page may contain fewer visible
-rows because inaccessible subjects are filtered. Full table snapshots are
-not persisted as audit payloads.
+16 actions per reversal, 30 visible rows per audit page with at most 128 retained rows examined. Roles and action
+metadata are preserved on retained rows. Pages and reversal selections use opaque row identifiers. The API does not
+expose internal order numbers, branches, private rows or stale canvas IDs.
+Full table snapshots are not persisted as audit payloads.
 
 ## Coverage and exclusions
 
 - [x] Canonical explicit token and remote-vehicle positions: record final
-  committed outcomes; only simple token positions are reversible so far.
+  committed outcomes; simple token positions and their lock toggles are
+  reversible only when the existing reducers reproduce each transition exactly.
+  Cross-resource/group effects and mechanics without a proven safe inverse
+  remain explicit reversal barriers.
 - [x] Canonical table creation and duplication record the new table baseline
   (the copy does not modify the source). Deletion is atomic bounded cleanup.
 - [x] Pointer/drag previews: excluded from the journal.
@@ -73,15 +76,15 @@ not persisted as audit payloads.
   than replaying private, external, or unverified state.
 - [x] Long-session movement retention, pagination and route latency measured below.
 
-## First loopback development measurement
+## Loopback development measurement
 
 On Black Water's isolated Auth/Firestore emulators, a synthetic 16-piece table
 processed 136 alternating position commits per flag setting. After excluding the
-first 12 commands per setting, the route p50/p95 was 8.76/10.29 ms without
-recording and 10.21/10.57 ms with recording. Each steady-state append beyond
+first 12 commands per setting, the route p50/p95 was 9.43/11.36 ms without
+recording and 10.71/11.84 ms with recording. Each steady-state append beyond
 retention adds a head update, one new row and one prune to the ordinary table
-transaction. A 30-row metadata page took 18.97 ms. The retained movement row
-mean was 588 bytes measured as serialized JSON (not Firestore billed bytes).
+transaction. A 30-row metadata page took 20.05 ms. The retained movement row
+mean was 638 bytes measured as serialized JSON (not Firestore billed bytes).
 The retained history contained exactly 128 entries; the API rejected a cascade
 beyond 16 without updating the table. This is one synthetic loopback run, not
 a production or specialized-combat throughput claim.

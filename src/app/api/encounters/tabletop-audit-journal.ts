@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { CollectionReference, DocumentReference, Transaction } from "firebase-admin/firestore";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -91,16 +91,17 @@ export function stageAuditAppend(
   const sequence = head.sequence + 1;
   if (!Number.isSafeInteger(sequence)) throw new Error("Tabletop audit sequence exhausted");
   const id = entryId(sequence);
+  const publicId = randomUUID();
   const keep = (prior: number) => prior > Math.max(index.fence, sequence - TABLETOP_AUDIT_RETENTION);
   // Firestore requires all reads before writes. Call this closure only after
   // other readers finish, in the same transaction that commits the action.
   return () => {
-    tx.create(journal.doc(id), { ...entry, id, sequence, entrySequence: sequence, lineage: index.lineage });
+    tx.create(journal.doc(id), { ...entry, id, publicId, sequence, entrySequence: sequence, lineage: index.lineage });
     tx.set(journal.doc(auditControlId), { ...index, sequence, tableVersion: entry.committedTableVersion,
       inactive: index.inactive.filter(keep), redoStack: index.redoStack.filter(keep),
       receipts: index.receipts.filter((item) => item.sequence > sequence - TABLETOP_AUDIT_RETENTION) });
     if (sequence > TABLETOP_AUDIT_RETENTION) tx.delete(journal.doc(entryId(sequence - TABLETOP_AUDIT_RETENTION)));
-    return id;
+    return publicId;
   };
 }
 
@@ -113,6 +114,14 @@ export function isPositionChange({ path }: RecordedChange, participantId: string
     (path.length === 5 && ["x", "y", "z", "elevation", "height"].includes(path[4]!))) &&
     path[0] === "state" && path[1] === "participants" && path[2] === participantId &&
     (positionKey ? path[3] === positionKey : (path[3] === "position" || path[3] === "vehiclePosition"));
+}
+
+export function isReplayableTabletopChange(kind: string, change: RecordedChange, participantId: string) {
+  if (kind === "set-position") return isPositionChange(change, participantId, "position");
+  const { path } = change;
+  return kind === "set-position-lock" && path.length === 4 &&
+    path[0] === "state" && path[1] === "participants" && path[2] === participantId &&
+    (path[3] === "positionLocked" || path[3] === "vehiclePositionLocked");
 }
 
 export async function prepareTabletopCommitAudit(
@@ -153,8 +162,8 @@ export async function prepareTabletopCommitAudit(
       try {
         const changes = describeChanges(auditProjection(old.state, old.session), auditProjection(nextState, nextSession));
         material = changes.length > 0;
-        if (command.type === "set-position" && command.participantId && changes.length &&
-            changes.every((change) => isPositionChange(change, command.participantId!, "position"))) {
+        if (command.participantId && changes.length &&
+            changes.every((change) => isReplayableTabletopChange(command.type, change, command.participantId!))) {
           const serialized = JSON.stringify(changes);
           if (Buffer.byteLength(serialized) <= TABLETOP_AUDIT_PATCH_LIMIT) patch = serialized;
         }

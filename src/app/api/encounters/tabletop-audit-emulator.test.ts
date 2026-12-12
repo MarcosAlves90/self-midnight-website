@@ -13,7 +13,7 @@ import { GET as readAudit, POST as reverseAudit } from "./[encounterId]/audit/ro
 import { POST as tableCommand } from "./[encounterId]/tabletop/route";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 import { addTabletopCharacter } from "@/services/repository/tabletop-roster";
-import { TABLETOP_AUDIT_COLLECTION } from "./tabletop-audit-journal";
+import { prepareTabletopCommitAudit, TABLETOP_AUDIT_COLLECTION } from "./tabletop-audit-journal";
 
 const project = "demo-midnight-audit-521";
 const authHost = "127.0.0.1:19111";
@@ -140,8 +140,8 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     expect(await pos()).toBe(6);
     await sheet.update({ adminHidden: false });
 
-    expect(await (await assertStatus(await audit("undo", initial + 1), 200)).json())
-      .toEqual({ id: "entry-2", version: initial + 2 });
+    const compensation = await (await assertStatus(await audit("undo", initial + 1), 200)).json();
+    expect(compensation).toEqual({ id: (await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-2").get()).data()?.publicId, version: initial + 2 });
     expect(await pos()).toBe(0);
     await assertStatus(await audit("undo", initial + 1), 409);
     await assertStatus(await audit("redo", initial + 2), 200);
@@ -156,7 +156,8 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     const second = await (await assertStatus(await page("gm", "?limit=2&before=" + first.before), 200)).json();
     expect(first.entries.map(({ operation }: { operation: string }) => operation)).toEqual(["action", "undo"]);
     expect(second.entries.map(({ operation }: { operation: string }) => operation)).toEqual(["redo", "undo"]);
-    expect(first.entries[0].lineage).toBe(1);
+    expect(first.entries[0]).not.toHaveProperty("lineage");
+    expect((await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-5").get()).data()?.lineage).toBe(1);
     expect(first.entries[0]).not.toHaveProperty("patch");
     expect((await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-3").get()).data())
       .toMatchObject({ operation: "redo", actionIds: ["entry-1"], undoId: "entry-2" });
@@ -305,7 +306,7 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
         expect(rows.docs[0]?.id).toBe("entry-9");
         expect(rows.docs.at(-1)?.id).toBe("entry-136");
         const result = await send(reverseAudit, "gm", id, {
-          op: "undo", version: table.version + samples, selection: { mode: "through", actionId: "entry-9" },
+          op: "undo", version: table.version + samples, selection: { mode: "through", actionId: rows.docs[0]?.data().publicId },
         });
         expect(result.status, await result.clone().text()).toBe(409);
         expect(await result.json()).toEqual({ reason: "limit" });
@@ -318,7 +319,7 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
         expect(page.status).toBe(200);
         const listed = await page.json();
         expect(listed.entries).toHaveLength(30);
-        expect(listed.before).toBe(107);
+        expect(listed.before).toBe((await journal.doc("entry-107").get()).data()?.publicId);
         console.info("AUDIT_BENCHMARK_PAGE " + JSON.stringify({ limit: 30, ms: pageMs,
           meanEntryJsonBytes: Math.round(rows.docs.reduce((total, row) =>
             total + Buffer.byteLength(JSON.stringify(row.data())), 0) / rows.size) }));
@@ -392,7 +393,10 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     const undo = (ids: string[]) => send(reverseAudit, "gm", id, {
       op: "undo", version, selection: { mode: "selected", actionIds: ids },
     });
-    const refused = await undo(["entry-1"]);
+    const journal = map.collection(TABLETOP_AUDIT_COLLECTION);
+    const leftFirst = (await journal.doc("entry-1").get()).data()?.publicId;
+    const leftLast = (await journal.doc("entry-3").get()).data()?.publicId;
+    const refused = await undo([leftFirst]);
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ reason: "dependent-action" });
 
@@ -402,12 +406,80 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     }), { params: Promise.resolve({ encounterId: id }) });
     expect(response.status).toBe(200);
     const { entries } = await response.json();
-    expect(entries.map((row: { id: string }) => row.id)).toEqual(["entry-3", "entry-1"]);
+    expect(entries.map((row: { id: string }) => row.id)).toEqual([leftLast, leftFirst]);
     const undone = await undo(entries.map((row: { id: string }) => row.id));
     expect(undone.status, await undone.clone().text()).toBe(200);
     const participants = (await map.get()).data()!.state.participants;
     expect(participants[left!].position.x).toBe(0);
     expect(participants[right!].position.x).toBe(15);
+  }, 30_000);
+
+
+  it("paginates only visible history and never exposes private or raw ordering identifiers", async () => {
+    const db = getAdminDb();
+    const id = "audit-521-opaque";
+    const ref = db.doc("encounters/" + id);
+    const initial = createEncounterDocument({ title: "Synthetic privacy", tabletop: true, participants: [] }, id, "gm");
+    const table = addTabletopCharacter(initial,
+      { userId: "gm", characterId: "opaque-fixture", label: "Opaque", initiative: 0 }, { x: 0, y: 0 });
+    await db.doc("users/gm/characters/opaque-fixture").set({ userId: "gm" });
+    await ref.set(table);
+    const piece = Object.keys(table.state.participants)[0]!;
+    const move = (x: number, version: number) => send(event, "gm", id,
+      { event: { type: "set-position", participantId: piece, position: { x, y: 0 }, expectedVersion: version } });
+    expect((await move(5, table.version)).status).toBe(200);
+    await db.runTransaction(async (tx) => {
+      const raw = (await tx.get(ref)).data()!;
+      const audit = await prepareTabletopCommitAudit(tx, ref, { ...table, version: raw.version }, raw,
+        { id: "gm", role: "gm" }, { type: "synthetic-private-event", privateRecord: true });
+      audit!.markSecondaryWrite();
+      audit!.finish();
+    });
+    expect((await move(10, table.version + 1)).status).toBe(200);
+    const journal = ref.collection(TABLETOP_AUDIT_COLLECTION);
+    const [older, hidden, newer] = await Promise.all([1, 2, 3].map(async (sequence) =>
+      (await journal.doc("entry-" + sequence).get()).data()?.publicId));
+    const page = (suffix = "") => readAudit(new Request("http://localhost/audit?limit=1" + suffix, {
+      headers: { Authorization: "Bearer " + tokens.gm },
+    }), { params: Promise.resolve({ encounterId: id }) });
+    const first = await (await page()).json();
+    expect(first.entries.map((row: { id: string }) => row.id)).toEqual([newer]);
+    expect(first.before).toBe(newer);
+    const last = await (await page("&before=" + newer)).json();
+    expect(last.entries.map((row: { id: string }) => row.id)).toEqual([older]);
+    expect(last.before).toBeNull();
+    expect((await page("&before=" + hidden)).status).toBe(404);
+    expect((await page("&before=entry-2")).status).toBe(400);
+    const serialized = JSON.stringify([first, last]);
+    expect(serialized).not.toMatch(/synthetic-private-event|entry-[0-9]+|lineage|sequence|objects/);
+    expect(serialized).not.toContain(hidden);
+  }, 30_000);
+
+
+  it("replays a move and lock in safe order for cascaded undo and redo", async () => {
+    const db = getAdminDb();
+    const id = "audit-521-lock";
+    const map = db.doc("encounters/" + id);
+    const initial = createEncounterDocument({ title: "Synthetic position lock", tabletop: true, participants: [] }, id, "gm");
+    const table = addTabletopCharacter(initial, { userId: "gm", characterId: "lock-fixture", label: "Lock", initiative: 0 }, { x: 0, y: 0 });
+    await db.doc("users/gm/characters/lock-fixture").set({ userId: "gm" });
+    await map.set(table);
+    const participantId = Object.keys(table.state.participants)[0]!;
+    const apply = (value: object, expectedVersion: number) =>
+      send(event, "gm", id, { event: { ...value, participantId, expectedVersion } });
+    expect((await apply({ type: "set-position", position: { x: 5, y: 0 } }, table.version)).status).toBe(200);
+    expect((await apply({ type: "set-position-lock", anchor: "token", locked: true }, table.version + 1)).status).toBe(200);
+    const cursor = (await map.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-1").get()).data()?.publicId;
+    const undo = await send(reverseAudit, "gm", id, {
+      op: "undo", version: table.version + 2, selection: { mode: "through", actionId: cursor },
+    });
+    expect(undo.status, await undo.clone().text()).toBe(200);
+    const position = async () => (await map.get()).data()!.state.participants[participantId];
+    expect((await position()).position.x).toBe(0);
+    expect((await position()).positionLocked).toBeUndefined();
+    const redo = await send(reverseAudit, "gm", id, { op: "redo", version: table.version + 3 });
+    expect(redo.status, await redo.clone().text()).toBe(200);
+    expect(await position()).toMatchObject({ position: { x: 5 }, positionLocked: true });
   }, 30_000);
 
 });
