@@ -265,14 +265,6 @@ for (const [width, height, mobile] of widths) {
     throw new Error("No unobscured background target after group controls opened");
   });
   if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-selected.png" });
-  if (mobile) {
-    const twoTouches = (distance) => [{ ...blank, id: 1 }, { x: blank.x + distance, y: blank.y + 24, id: 2 }];
-    await page.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: twoTouches(22) });
-    await page.cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: twoTouches(58) });
-    await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    assert.equal(await page.evaluate(() => document.querySelectorAll("[data-group-member-selected]").length), 2,
-      "two-finger gesture must not clear the active choice");
-  }
   await press(page, blank, mobile);
   await release(page, mobile);
   if (strictClear) await wait(page, () => !document.querySelector("[data-group-member-selected]"));
@@ -316,6 +308,27 @@ for (const [width, height, mobile] of widths) {
   assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
   console.log(JSON.stringify({ viewport: width + "x" + height, grouping: ["group", "ungroup"],
     renderedToolbar: geometry, input: mobile ? "touch emulation with hardware-key events" : "Shift + mouse" }));
+  // Keep multi-contact testing at the end of this viewport. Reset the
+  // document before the next case to avoid CDP contact-history carryover.
+  if (mobile) {
+    await hitAction(page, "Selecionar várias", true);
+    await chooseTwo();
+    const pinchPoint = await page.evaluate(() => {
+      for (const y of [210, 232, 252, 282, 330]) {
+        for (let x = 105; x < innerWidth - 95; x += 20) {
+          if ([[x, y], [x + 22, y + 24], [x + 58, y + 24]].every(([a, b]) =>
+            document.elementFromPoint(a, b)?.matches("[data-map-grid]"))) return { x, y };
+        }
+      }
+      throw new Error("No unobscured point for multi-touch");
+    });
+    const twoTouches = (distance) => [{ ...pinchPoint, id: 1 }, { x: pinchPoint.x + distance, y: pinchPoint.y + 24, id: 2 }];
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: twoTouches(22) });
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: twoTouches(58) });
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    assert.equal(await page.evaluate(() => document.querySelectorAll("[data-group-member-selected]").length), 2,
+      "two-finger gesture must not clear the active choice");
+  }
 }
 
 async function hitAction(p, name, mobile) {
