@@ -48,12 +48,17 @@ it("coalesces traffic, fences competing and stale samples, and never leaves a pu
   expect(changeDragLease(initial.lease, { ...first, gesture: "next-gesture" }, "other", 4001).status).toBe("publish");
 });
 
-it("preserves an accepted terminal frame through replacement but discards an explicitly canceled head", () => {
+it("distinguishes coalesced confirmation and cancellation, without inferring acceptance from a replacement", () => {
   const drop: DragPreview = { gesture, sequence: 1, target, phase: "drop", position, expiresAt: 1000 };
   const next: DragPreview = { ...drop, gesture: "next", phase: "move", target: { ...target, id: "other" }, expiresAt: 500 };
-  expect(updateDragProjection({ head: drop, settling: [] }, undefined, 200)).toEqual({ head: undefined, settling: [] });
-  const replaced = updateDragProjection({ head: drop, settling: [] }, next, 200);
-  expect(replaced).toEqual({ head: next, settling: [drop] });
-  expect(updateDragProjection(replaced, undefined, 300)).toEqual({ head: undefined, settling: [drop] });
-  expect(updateDragProjection(replaced, undefined, 1100)).toEqual({ head: undefined, settling: [] });
+  const pending = { version: 1, head: drop, settling: [] };
+  const receipt = { ...drop, phase: "drop" as const, confirmedRevision: 8 };
+  expect(updateDragProjection(pending, { version: 2, head: next, settling: [] }, 200).settling).toEqual([]);
+  // A commits, B starts and cancels, listener coalesces directly to B's cancellation.
+  const coalesced = updateDragProjection(pending, { version: 4, settling: [receipt] }, 200);
+  expect(coalesced).toEqual({ version: 4, head: undefined, settling: [receipt] });
+  expect(updateDragProjection(coalesced, { version: 3, head: next, settling: [] }, 250)).toEqual(coalesced);
+  expect(updateDragProjection(coalesced, undefined, 300).settling).toEqual([receipt]);
+  expect(updateDragProjection(coalesced, undefined, 1100).settling).toEqual([]);
+  expect(liveDragPosition(receipt, { ...target, revision: 8 }, 300)).toBeUndefined();
 });

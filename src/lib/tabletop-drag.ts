@@ -11,6 +11,7 @@ type DragIdentity = { gesture: string; sequence: number; target: DragTarget };
 export type DragMessage = DragIdentity & (
   | { type: "move" | "drop"; position: MapArtPoint }
   | { type: "cancel" }
+  | { type: "confirm" }
 );
 export type DragPreview = DragIdentity & {
   position: MapArtPoint;
@@ -19,14 +20,16 @@ export type DragPreview = DragIdentity & {
 };
 export type DragLease = DragIdentity & {
   owner: string;
-  phase: "move" | "drop" | "cancel";
+  phase: "move" | "drop" | "cancel" | "confirm";
   expiresAt: number;
   publishedAt: number;
 };
-export type DragProjection = { head?: DragPreview; settling: readonly DragPreview[] };
+export type ConfirmedDrag = DragPreview & { phase: "drop"; confirmedRevision: number };
+export type DragProjection = { version: number; head?: DragPreview; settling: readonly ConfirmedDrag[] };
 export type DragLeaseChange =
   | { status: "publish"; lease: DragLease; preview: DragPreview }
   | { status: "clear"; lease: DragLease }
+  | { status: "confirm"; lease: DragLease }
   | { status: "conflict" }
   | { status: "throttled" };
 
@@ -63,7 +66,7 @@ export function parseDragMessage(value: unknown): DragMessage | null {
   const target = parseTarget(raw.target);
   if (typeof gesture !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(gesture) ||
       !validSequence(sequence) || !target) return null;
-  if (type === "cancel") return { type, gesture, sequence, target };
+  if (type === "cancel" || type === "confirm") return { type, gesture, sequence, target };
   if (type !== "move" && type !== "drop") return null;
   const position = parsePosition(raw.position, target);
   return position ? { type, gesture, sequence, target, position } : null;
@@ -78,17 +81,15 @@ export function liveDragPosition(preview: DragPreview | undefined, target: DragT
   return preview && preview.expiresAt > now && sameDragTarget(preview.target, target) ? preview.position : undefined;
 }
 
-/** The canonical and preview subscriptions can be delivered in different orders. */
-export function updateDragProjection(previous: DragProjection, incoming: DragPreview | undefined, now: number): DragProjection {
-  let settling = previous.settling.filter((entry) => entry.expiresAt > now && entry.gesture !== incoming?.gesture);
-  const head = previous.head;
-  // Replacement of an unexpired drop by a new lease means the server has
-  // already accepted a newer revision. It may not have reached this viewer yet.
-  if (incoming && head?.phase === "drop" && head.gesture !== incoming.gesture && head.expiresAt > now)
-    settling = [head, ...settling].slice(0, 3);
-  if (incoming && head?.gesture === incoming.gesture && head.sequence > incoming.sequence && head.expiresAt > now)
-    return { head, settling };
-  return { head: incoming && incoming.expiresAt > now ? incoming : undefined, settling };
+/** Only an explicit confirmation can outlive the active head. */
+export function updateDragProjection(previous: DragProjection, incoming: DragProjection | undefined, now: number): DragProjection {
+  const latest = incoming && incoming.version >= previous.version ? incoming : previous;
+  const head = incoming ? latest.head : undefined;
+  return {
+    version: latest.version,
+    head: head && head.expiresAt > now ? head : undefined,
+    settling: latest.settling.filter((entry) => entry.expiresAt > now && entry.confirmedRevision > entry.target.revision),
+  };
 }
 
 /** A single live lease bounds write pressure and prevents concurrent projections of the same board. */
@@ -99,16 +100,19 @@ export function changeDragLease(
   now: number,
 ): DragLeaseChange {
   const active = existing && existing.expiresAt > now ? existing : undefined;
+  const terminal = active?.phase === "cancel" || active?.phase === "confirm";
   const matches = active && active.owner === owner && active.gesture === input.gesture &&
     sameDragTarget(active.target, input.target);
-  if (active && active.phase !== "cancel" && !matches) return { status: "conflict" };
-  if (matches && (input.sequence <= active.sequence || active.phase === "cancel" ||
-      (active.phase === "drop" && input.type !== "cancel"))) return { status: "conflict" };
+  if (active && !terminal && !matches) return { status: "conflict" };
+  if (matches && (input.sequence <= active.sequence || terminal ||
+      (active.phase === "drop" && input.type !== "cancel" && input.type !== "confirm"))) return { status: "conflict" };
+  if (input.type === "confirm" && (!matches || active.phase !== "drop")) return { status: "conflict" };
   if (!matches && (input.type === "cancel" || input.sequence !== 0)) return { status: "conflict" };
   if (matches && input.type === "move" && now - active.publishedAt < dragPublishIntervalMs - 20) return { status: "throttled" };
   const identity = { gesture: input.gesture, sequence: input.sequence, target: input.target };
   const expiresAt = now + (input.type === "drop" ? dragDropLifetimeMs : dragPreviewLifetimeMs);
   const lease = { ...identity, owner, phase: input.type, expiresAt, publishedAt: now };
   if (input.type === "cancel") return { status: "clear", lease };
+  if (input.type === "confirm") return { status: "confirm", lease };
   return { status: "publish", lease, preview: { ...identity, position: input.position, phase: input.type, expiresAt } };
 }

@@ -22,7 +22,33 @@ export interface TabletopDragPublisher {
   gesture: string;
   move(position: MapArtPoint): void;
   drop(position: MapArtPoint): Promise<void>;
+  confirm(): void;
   cancel(): void;
+}
+
+export function createDropFence(publisher: TabletopDragPublisher | undefined, position: MapArtPoint) {
+  let phase: "pending" | "committing" | "canceled" = "pending";
+  return {
+    cancel(): boolean {
+      if (phase !== "pending") return false;
+      phase = "canceled";
+      publisher?.cancel();
+      return true;
+    },
+    async commit(write: () => Promise<unknown>): Promise<boolean> {
+      await publisher?.drop(position);
+      if (phase !== "pending") return false;
+      phase = "committing";
+      try {
+        await write();
+        publisher?.confirm();
+        return true;
+      } catch (error) {
+        publisher?.cancel();
+        throw error;
+      }
+    },
+  };
 }
 
 /** Each gesture serializes its own requests and sends only the most recent position. */
@@ -40,6 +66,7 @@ export function createTabletopDragPublisher(
   let running = false;
   let failed = false;
   let dropped = false;
+  let confirmed = false;
   let canceled = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => {
@@ -81,6 +108,11 @@ export function createTabletopDragPublisher(
       stop();
       await busy;
       await send("drop", position);
+    },
+    confirm() {
+      if (!dropped || canceled || failed || confirmed) return;
+      confirmed = true;
+      void transmit(tableId, { type: "confirm", gesture, target, sequence: sequence++ }).catch(() => {});
     },
     cancel() {
       if (canceled) return;

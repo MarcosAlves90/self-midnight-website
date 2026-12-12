@@ -11,7 +11,7 @@ import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, Can
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
-import { createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
+import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { dragDropLifetimeMs, sameDragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
 
@@ -49,6 +49,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const gesture = useRef<Gesture | undefined>(undefined);
+  const pendingDrop = useRef<ReturnType<typeof createDropFence> | undefined>(undefined);
   const request = useRef(false);
   const resizeGrip = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -117,7 +118,10 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     setPreview(undefined);
   }, []);
   useLayoutEffect(() => {
-    const lostFocus = () => cancel();
+    const lostFocus = () => {
+      cancel();
+      if (pendingDrop.current?.cancel()) setPreview(undefined);
+    };
     if (editing && onScreen) {
       window.addEventListener("blur", lostFocus);
       window.addEventListener("offline", lostFocus);
@@ -125,7 +129,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     return () => {
       window.removeEventListener("blur", lostFocus);
       window.removeEventListener("offline", lostFocus);
-      cancel();
+      lostFocus();
     };
   }, [cancel, editing, onScreen, selected, tableId, target.id, target.kind, target.revision, view.cellSize, view.originX, view.originY,
     view.viewport?.width, view.viewport?.height]);
@@ -137,17 +141,20 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     const focusAfterDelete = trigger.current?.closest<HTMLElement>("[data-map-viewport]");
     setBusy(true);
     setError(undefined);
+    const fence = publisher && command.type === "place-object" ? createDropFence(publisher, command.placement) : undefined;
+    pendingDrop.current = fence;
     try {
-      if (publisher && command.type === "place-object") await publisher.drop(command.placement);
-      await requestMapArt(tableId, command);
+      if (fence) {
+        if (!await fence.commit(() => requestMapArt(tableId, command))) return;
+      } else await requestMapArt(tableId, command);
       if (command.type === "delete-object") focusAfterDelete?.focus({ preventScroll: true });
       setRemoval(undefined);
     } catch (cause) {
-      publisher?.cancel();
       setPreview(undefined);
       setRemoval(undefined);
       setError(cause instanceof Error ? cause.message : "Não foi possível alterar o elemento.");
     } finally {
+      pendingDrop.current = undefined;
       request.current = false;
       setBusy(false);
     }
@@ -278,8 +285,11 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       className={"pointer-events-none absolute z-[19] " + (active && !isText ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !gesture.current) return;
+        if (event.key !== "Escape") return;
+        const beforeCommit = pendingDrop.current?.cancel();
+        if (!gesture.current && !beforeCommit) return;
         event.stopPropagation();
+        if (beforeCommit) setPreview(undefined);
         cancel();
       }}
       onContextMenu={showMenu}>

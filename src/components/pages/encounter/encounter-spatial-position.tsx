@@ -9,7 +9,7 @@ import { TabletopMapText } from "./tabletop-map-text";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
-import { createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
+import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { isCanvasArtTarget, type DragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext, useTabletopDragPreview } from "./use-tabletop-drag-preview";
 import { canOpenMapGrab } from "./encounter-grab-action";
@@ -32,6 +32,7 @@ import { indexPassengerOffsets } from "./encounter-map-passenger-offsets";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useId,
   useRef,
@@ -858,6 +859,12 @@ export function EncounterSpatialPosition({
   const [pendingGridDrop, setPendingGridDrop] = useState<TokenDragPreview | null>(null);
   const [localGesture, setLocalGesture] = useState<string>();
   const gridDropTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gridDropFence = useRef<ReturnType<typeof createDropFence> | null>(null);
+  const cancelPendingGridDrop = useCallback(() => {
+    if (!gridDropFence.current?.cancel()) return false;
+    setPendingGridDrop(null);
+    return true;
+  }, []);
   const isCurrentGridPreview = (preview: TokenDragPreview | null) => {
     const target = preview?.marker ?? preview;
     return target?.tableId === encounter.id && target.version === encounter.version;
@@ -877,11 +884,14 @@ export function EncounterSpatialPosition({
     }
     return cells;
   }, [sharedDrags, localGesture, encounter.version]);
-  useEffect(() => () => {
-    tokenDragRef.current?.publisher?.cancel();
+  useLayoutEffect(() => () => {
+    const drag = tokenDragRef.current;
     tokenDragRef.current = null;
+    drag?.publisher?.cancel();
+    if (drag?.captureTarget.hasPointerCapture(drag.pointerId)) drag.captureTarget.releasePointerCapture(drag.pointerId);
+    gridDropFence.current?.cancel();
     if (gridDropTimer.current !== null) clearTimeout(gridDropTimer.current);
-  }, [encounter.id]);
+  }, [encounter.id, encounter.version, isAdministrator]);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
@@ -1329,13 +1339,14 @@ export function EncounterSpatialPosition({
     function cancelMapDrag() {
       if (panRef.current) stopPanning(panRef.current.pointerId);
       if (tokenDragRef.current) clearTokenDrag(tokenDragRef.current.pointerId);
+      cancelPendingGridDrop();
     }
     if (activeMapTool || !isAdministrator) cancelMapDrag();
     function cancelDragOnEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || !tokenDragRef.current) return;
+      if (event.key !== "Escape" || (!tokenDragRef.current && !cancelPendingGridDrop())) return;
       event.preventDefault();
       event.stopPropagation();
-      clearTokenDrag(tokenDragRef.current.pointerId);
+      if (tokenDragRef.current) clearTokenDrag(tokenDragRef.current.pointerId);
     }
     window.addEventListener("blur", cancelMapDrag);
     window.addEventListener("offline", cancelMapDrag);
@@ -1345,7 +1356,7 @@ export function EncounterSpatialPosition({
       window.removeEventListener("offline", cancelMapDrag);
       window.removeEventListener("keydown", cancelDragOnEscape, true);
     };
-  }, [activeMapTool, clearTokenDrag, stopPanning, isAdministrator]);
+  }, [activeMapTool, cancelPendingGridDrop, clearTokenDrag, stopPanning, isAdministrator]);
 
   function confirmGridDrop(drag: ActiveTokenDrag, cell: { column: number; row: number }, commit: () => Promise<unknown>) {
     if (gridDropTimer.current !== null) clearTimeout(gridDropTimer.current);
@@ -1356,18 +1367,16 @@ export function EncounterSpatialPosition({
     setPendingGridDrop(pending);
     setMarkerMoveError(undefined);
     const tableId = drag.marker ? drag.marker.tableId : drag.tableId;
+    const fence = createDropFence(drag.publisher, { x: cell.column * MAP_CELL_FEET, y: cell.row * MAP_CELL_FEET });
+    gridDropFence.current = fence;
     const expire = () => {
       setPendingGridDrop((current) => current === pending ? null : current);
     };
-    gridDropTimer.current = setTimeout(expire, GRID_DROP_CONFIRM_TIMEOUT_MS);
-    void (async () => {
-      await drag.publisher?.drop({ x: cell.column * MAP_CELL_FEET, y: cell.row * MAP_CELL_FEET });
-      await commit();
-    })().catch((error: unknown) => {
-      drag.publisher?.cancel();
+    gridDropTimer.current = setTimeout(() => { fence.cancel(); expire(); }, GRID_DROP_CONFIRM_TIMEOUT_MS);
+    void fence.commit(commit).then((committed) => { if (!committed) expire(); }).catch((error: unknown) => {
       expire();
       setMarkerMoveError({ tableId, label: error instanceof Error ? error.message : "Não foi possível mover a peça." });
-    });
+    }).finally(() => { if (gridDropFence.current === fence) gridDropFence.current = null; });
   }
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1389,8 +1398,8 @@ export function EncounterSpatialPosition({
         if (version !== encounter.version) { tokenDrag.publisher?.cancel(); setMarkerMoveError({ tableId, label: "A cena mudou. Selecione a peça novamente." }); return; }
         const marker = sceneAssets?.markers.find((entry) => entry.id === id);
         if (!marker || marker.positionLocked || (marker.position.x === nextX && marker.position.y === nextY)) { tokenDrag.publisher?.cancel(); return; }
-        markerMovePending.current = true;
         confirmGridDrop(tokenDrag, cell, async () => {
+          markerMovePending.current = true;
           try {
             await updateSceneAssets({ type: "move-scene-marker", markerId: id, expectedVersion: version, position: { x: nextX, y: nextY } });
             setPlacementFeedback("Posição atualizada.");

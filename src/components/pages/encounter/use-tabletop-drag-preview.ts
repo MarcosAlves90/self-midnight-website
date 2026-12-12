@@ -13,8 +13,8 @@ export function useTabletopDragPreview(tableId: string, enabled: boolean): reado
     let active = true;
     let stop: (() => void) | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
-    let projection: DragProjection = { settling: [] };
-    const accept = (value?: DragPreview) => {
+    let projection: DragProjection = { version: 0, settling: [] };
+    const accept = (value?: DragProjection) => {
       if (!active) return;
       clearTimeout(expiry);
       const now = Date.now();
@@ -23,14 +23,14 @@ export function useTabletopDragPreview(tableId: string, enabled: boolean): reado
       setCurrent({ tableId, values });
       if (values.length) {
         const delay = Math.min(dragDropLifetimeMs, ...values.map((entry) => entry.expiresAt - now));
-        expiry = setTimeout(() => accept(projection.head), delay);
+        expiry = setTimeout(() => accept(projection), delay);
       }
     };
     const fail = () => {
-      projection = { settling: [] };
+      projection = { version: 0, settling: [] };
       accept(undefined);
     };
-    void watchMapArt<DragPreview>(tableId, "drag", accept, fail)
+    void watchMapArt<DragProjection>(tableId, "drag", accept, fail)
       .then((unsubscribe) => { if (active) stop = unsubscribe; else unsubscribe(); })
       .catch(fail);
     return () => { active = false; clearTimeout(expiry); stop?.(); };

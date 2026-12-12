@@ -10,7 +10,7 @@ import { POST as previewDrag } from "../src/app/api/encounters/[encounterId]/dra
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
 import { watchMapArt } from "../src/lib/tabletop-map-art-client";
 import type { MapArtTextManifest } from "../src/lib/tabletop-map-art";
-import type { DragPreview } from "../src/lib/tabletop-drag";
+import type { DragProjection } from "../src/lib/tabletop-drag";
 import { applyEncounterEvent, createEncounterState } from "../src/modules/encounter-state";
 
 const firebase = vi.hoisted(() => ({
@@ -139,14 +139,15 @@ integration("hosted map art position locks", () => {
     const state = createEncounterState(encounterId);
     const initial = { x: 0, y: 5 };
     const participant = { id: "placed", label: "Fixture", position: initial };
-    await table.update({ version: 1, state: { ...state, initiativeOrder: ["placed", "locked"],
+    const visibleState = { ...state, initiativeOrder: ["placed", "locked"],
       participants: { placed: participant, hidden: { ...participant, id: "hidden" },
-        locked: { ...participant, id: "locked", positionLocked: true } } } });
+        locked: { ...participant, id: "locked", positionLocked: true } } };
+    await table.update({ version: 1, state: visibleState });
     const guest = environment.authenticatedContext("guest").firestore();
     const outsider = environment.authenticatedContext("outsider").firestore();
     firebase.client.db = guest;
-    let current: DragPreview | undefined;
-    const stop = await watchMapArt<DragPreview>(encounterId, "drag", (data) => { current = data; }, () => undefined);
+    let current: DragProjection | undefined;
+    const stop = await watchMapArt<DragProjection>(encounterId, "drag", (data) => { current = data; }, () => undefined);
     const send = (uid: string, body: object) => previewDrag(new Request("http://localhost/drag-preview", {
       method: "POST", headers: { Authorization: "Bearer " + uid, "Content-Type": "application/json" }, body: JSON.stringify(body),
     }), routeContext);
@@ -156,9 +157,14 @@ integration("hosted map art position locks", () => {
       expect((await send("guest", start)).status).toBe(403);
       for (const id of ["locked", "hidden", "absent"])
         expect((await send("keeper", { ...start, target: { ...start.target, id } })).status).toBe(409);
+      for (const restriction of [{ standaloneAdventure: { paused: true } }, { interposeWindow: { pending: true } }]) {
+        await table.update({ state: { ...visibleState, ...restriction } });
+        expect((await send("keeper", start)).status).toBe(409);
+      }
+      await table.update({ state: visibleState });
       expect((await send("keeper", start)).status).toBe(200);
-      await vi.waitFor(() => expect(current).toMatchObject({ target: start.target, position: start.position }), { timeout: 6000 });
-      expect(current).not.toHaveProperty("owner");
+      await vi.waitFor(() => expect(current?.head).toMatchObject({ target: start.target, position: start.position }), { timeout: 6000 });
+      expect(current?.head).not.toHaveProperty("owner");
       await expect(getDocFromServer(doc(outsider, artPath + "/drag"))).rejects.toMatchObject({ code: "permission-denied" });
       await expect(getDocFromServer(doc(guest, artPath + "/dragLease"))).rejects.toMatchObject({ code: "permission-denied" });
       await expect(setDoc(doc(guest, artPath + "/drag"), start)).rejects.toMatchObject({ code: "permission-denied" });
@@ -166,13 +172,19 @@ integration("hosted map art position locks", () => {
       expect((await send("keeper", start)).status).toBe(409);
       const drop = { ...start, type: "drop", sequence: 2, position: { x: 10, y: 15 } };
       expect((await send("keeper", drop)).status).toBe(200);
-      await vi.waitFor(() => expect(current).toMatchObject({ sequence: 2, phase: "drop", position: drop.position }), { timeout: 6000 });
+      await vi.waitFor(() => expect(current?.head).toMatchObject({ sequence: 2, phase: "drop", position: drop.position }), { timeout: 6000 });
+      expect((await send("keeper", { ...drop, type: "confirm", sequence: 3 })).status).toBe(409);
+      await table.update({ version: 2 });
+      expect((await send("keeper", { ...drop, type: "confirm", sequence: 3 })).status).toBe(409);
+      expect((await send("keeper", { ...start, gesture: randomUUID(), target: { ...start.target, revision: 2 } })).status).toBe(409);
       expect((await table.get()).data()?.state.participants.placed.position).toEqual(initial);
+      await table.update({ state: { ...visibleState, standaloneAdventure: { paused: true } } });
       expect((await send("keeper", { ...start, type: "cancel", sequence: 3 })).status).toBe(200);
-      await vi.waitFor(() => expect(current).toBeUndefined(), { timeout: 6000 });
+      await vi.waitFor(() => expect(current).toMatchObject({ settling: [] }), { timeout: 6000 });
+      await vi.waitFor(() => expect(current?.head).toBeUndefined(), { timeout: 6000 });
       expect((await send("keeper", { ...start, sequence: 4 })).status).toBe(409);
 
-      await table.update({ state: applyEncounterEvent(state, { type: "add-participant", participant: { ...participant, initiative: 0 } }).state,
+      await table.update({ version: 1, state: applyEncounterEvent(state, { type: "add-participant", participant: { ...participant, initiative: 0 } }).state,
         createdAt: new Date(0), updatedAt: new Date(0) });
       const successful = { ...drop, gesture: randomUUID(), sequence: 0 };
       expect((await send("keeper", successful)).status).toBe(200);
@@ -185,10 +197,12 @@ integration("hosted map art position locks", () => {
       const freshTable = (await getDocFromServer(doc(reloaded, "encounters/" + encounterId))).data();
       expect(freshTable?.version).toBe(2);
       expect(freshTable?.state.participants.placed.position).toEqual(drop.position);
+      expect((await send("keeper", { ...successful, type: "confirm", sequence: 1 })).status).toBe(200);
+      await vi.waitFor(() => expect(current?.settling).toMatchObject([{ gesture: successful.gesture, confirmedRevision: 2 }]), { timeout: 6000 });
 
       const artwork = { ...start, gesture: randomUUID(), target: { kind: "image", id: "paper-map", revision: 0 }, position: { x: -2, y: 3 } };
       expect((await send("keeper", artwork)).status).toBe(200);
-      await vi.waitFor(() => expect(current).toMatchObject({ target: artwork.target, position: artwork.position }), { timeout: 6000 });
+      await vi.waitFor(() => expect(current?.head).toMatchObject({ target: artwork.target, position: artwork.position }), { timeout: 6000 });
       expect((await db.doc(artPath + "/image").get()).data()?.images[0].placement).toEqual({ x: 2, y: 3, width: 4 });
       expect((await send("keeper", { ...artwork, type: "drop", sequence: 1 })).status).toBe(200);
       expect((await post("keeper", { type: "place-object", target: artwork.target,
@@ -197,8 +211,12 @@ integration("hosted map art position locks", () => {
       expect((await saved.get()).data()?.images[0]).toMatchObject({ revision: 1, placement: { ...artwork.position, width: 4 } });
       const nextDrag = { ...start, gesture: randomUUID(), target: { ...start.target, revision: 2 } };
       expect((await send("keeper", nextDrag)).status).toBe(200);
-      expect((await send("keeper", { ...artwork, sequence: 2 })).status).toBe(409);
+      expect((await send("keeper", { ...artwork, sequence: 3 })).status).toBe(409);
       expect((await send("keeper", { ...nextDrag, type: "cancel", sequence: 1 })).status).toBe(200);
+      await vi.waitFor(() => {
+        expect(current?.head).toBeUndefined();
+        expect(current?.settling).toMatchObject([{ gesture: artwork.gesture }, { gesture: successful.gesture }]);
+      }, { timeout: 6000 });
       // Restore the shared synthetic fixture for the artwork lock scenarios.
       await saved.set({ images: [{ id: "paper-map", width: 100, height: 50, revision: 0, placement: { x: 2, y: 3, width: 4 } }] });
     } finally { stop(); }
