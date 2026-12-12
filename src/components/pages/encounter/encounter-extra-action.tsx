@@ -17,11 +17,13 @@ import type { EncounterEventCommand } from "@/modules/encounter-state";
 export function EncounterExtraAction({
   participantId,
   round,
+  expectedVersion,
   disabled,
   apply,
 }: {
   participantId: string;
   round: number;
+  expectedVersion?: number;
   disabled?: boolean;
   apply: (event: EncounterEventCommand) => Promise<void>;
 }) {
@@ -54,6 +56,7 @@ export function EncounterExtraAction({
                   type: "use-extra-effort-action",
                   participantId,
                   round,
+                  ...(expectedVersion === undefined ? {} : { expectedVersion }),
                 });
               }}
             >

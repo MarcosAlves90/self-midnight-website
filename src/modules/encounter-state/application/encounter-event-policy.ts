@@ -68,6 +68,7 @@ export interface ExtraEffortActionCommand {
   type: "use-extra-effort-action";
   participantId: string;
   round: number;
+  expectedVersion?: number;
 }
 export type EncounterConstructCommand =
   | {
@@ -312,7 +313,8 @@ export function getGmActiveSheetActorId(event: EncounterEventCommand): string | 
   if (isGmActiveSheetAction(event)) return event.participantId;
   if (event.type === "feint" || event.type === "grab-maneuver" ||
       (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
-  if (event.type === "stand-up" || event.type === "drop-prone" || event.type === "spend-action") return event.participantId;
+  if (event.type === "stand-up" || event.type === "drop-prone" || event.type === "spend-action" ||
+      event.type === "use-extra-effort-action") return event.participantId;
   if (event.type === "disarm-unarmed" || event.type === "disarm-weapon") return event.participantId;
   if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack")
     return event.participantId;
@@ -767,6 +769,8 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "use-extra-effort-action") {
+    if (tabletop && isReferee && gmActiveSheetParticipantId === event.participantId &&
+        state.activeParticipantId === event.participantId) return;
     if (
       !participantUserIds.includes(actorId) ||
       getActiveEncounterParticipantIdForUser(state, actorId) !==

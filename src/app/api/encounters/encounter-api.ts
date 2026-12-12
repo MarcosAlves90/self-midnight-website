@@ -1412,9 +1412,10 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   }
 
   if (eventType === "use-extra-effort-action") {
-    assertExactFields(
+    assertFieldsWithOptional(
       body.event,
       ["type", "participantId", "round"],
+      ["expectedVersion"],
       "Campos de Esforço Extra inválidos",
     );
     const round = body.event.round;
@@ -1429,6 +1430,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: eventType,
       round,
       participantId: requiredString(body.event.participantId, "personagem"),
+      ...optionalPostureVersion(body.event.expectedVersion),
     };
   }
 

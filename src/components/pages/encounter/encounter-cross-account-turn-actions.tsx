@@ -6,6 +6,9 @@ import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterCureOptions, EncounterDamageAttackOptions, EncounterDocument, ExecuteEncounterCureInput, ExecuteEncounterDamageInput } from "@/services/repository/encounter-repo";
 import type { EncounterCureSummary, EncounterDamageSummary } from "@/modules/encounter-session-state";
 import { EncounterLinkedOffense } from "./encounter-linked-offense";
+import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
+import { EncounterExtraAction } from "./encounter-extra-action";
+import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterDefendAction } from "./encounter-defend-action";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
@@ -128,6 +131,11 @@ export function EncounterCrossAccountTurnActions({
         <span className="break-words">Só GM · {active.label}</span>
       </p>
       {renderPosture?.(eligibleId)}
+      <EncounterDrawWeaponAction encounter={table} currentUserId={currentUserId} isAdministrator={isGm}
+        scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
+      {canUseEncounterExtraAction(state, table.session, eligibleId) &&
+        <EncounterExtraAction key={`${scope}:extra`} participantId={eligibleId} round={state.round}
+          expectedVersion={version} disabled={disabled} apply={apply} />}
       {budget && <div className="grid min-w-0 gap-2 sm:grid-cols-3" aria-label="Gasto de ações da ficha">
         {([
           ["standard", "Ação padrão"], ["move", "Ação de movimento"], ["free", "Ação livre"],

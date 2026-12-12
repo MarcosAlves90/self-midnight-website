@@ -963,10 +963,14 @@ export async function POST(
           const ownerId = getEncounterParticipantUserId(participant);
           if (!ownerId || !participant.characterId)
             throw new Error("Ficha vinculada inválida.");
-          const snapshot = await transaction.get(
-            db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
-          );
-          if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
+          const snapshot = gmActiveSheetParticipantId === event.participantId
+            ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+            : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+          if (!snapshot?.exists) {
+            if (gmActiveSheetParticipantId === event.participantId)
+              throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+            throw new Error("Ficha vinculada não encontrada.");
+          }
           const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           resolved = event.type === "draw-session-weapon"
             ? executeDrawSessionWeapon(current.state, current.session, event, character)
@@ -978,6 +982,7 @@ export async function POST(
                   ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
                   : { encounter: executeMoveByAction(current.state, current.session, event, character) };
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
             ? "Não foi possível sacar a arma."
             : "Não foi possível mover.");
@@ -1617,6 +1622,8 @@ export async function POST(
       }
 
       if (event.type === "use-extra-effort-action") {
+        if (event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
         let resolved: ReturnType<typeof resolveEncounterExtraAction>;
         try {
           resolved = resolveEncounterExtraAction(

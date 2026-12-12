@@ -942,7 +942,21 @@ describe("encounter event Cloud advancement", () => {
     const spent = { type: "spend-action", participantId, actionType: "standard", expectedVersion: version + 2 };
     expect((await post({ ...spent, reactionTrigger: "synthetic" })).status).toBe(400);
     expect((await post(spent)).status).toBe(200);
-    expect(adminFirestore.transactionUpdate.mock.calls[2]?.[1].state.actionsByParticipant[participantId].standard).toBe(0);
+    const afterSpend = adminFirestore.transactionUpdate.mock.calls[2]?.[1];
+    expect(afterSpend.state.actionsByParticipant[participantId].standard).toBe(0);
+    const afterSpendDocument = { ...fixture, ...stood, ...afterSpend };
+    adminFirestore.setStoredDocument(afterSpendDocument);
+    const extra = { type: "use-extra-effort-action", participantId, round: state.round,
+      expectedVersion: version + 3 };
+    expect((await post({ ...extra, expectedVersion: version + 2 })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(3);
+    const applied = await post(extra);
+    expect(applied.status, await applied.clone().text()).toBe(200);
+    const afterExtra = adminFirestore.transactionUpdate.mock.calls[3]?.[1];
+    expect(afterExtra.state.actionsByParticipant[participantId].standard).toBe(1);
+    expect(afterExtra.session.participants[participantId].extraEffort)
+      .not.toEqual(afterSpendDocument.session.participants[participantId].extraEffort);
+    expect(afterExtra).not.toHaveProperty("participantUserIds");
   });
 
   it("validates Drop Prone and persists it through reopening until the owner stands", async () => {

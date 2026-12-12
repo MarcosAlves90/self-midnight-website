@@ -10,12 +10,14 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 export function EncounterMoveByAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isAdministrator,
   isApplying,
   onApply,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isAdministrator: boolean;
   isApplying: boolean;
   onApply: (event: EncounterEventCommand) => Promise<EncounterDocument | undefined>;
@@ -31,9 +33,10 @@ export function EncounterMoveByAction({
   const actor = state.participants[participantId];
   if (
     !actor?.position || actor.kind === "object" || !actor.characterId ||
-    (!(isAdministrator && adminId === currentUserId) &&
-      (!participantUserIds.includes(currentUserId) ||
-        getEncounterParticipantUserId(actor) !== currentUserId))
+    !(scopedParticipantId !== undefined
+      ? encounter.tabletop && isAdministrator && scopedParticipantId === participantId
+      : (isAdministrator && adminId === currentUserId) ||
+        (participantUserIds.includes(currentUserId) && getEncounterParticipantUserId(actor) === currentUserId))
   ) return null;
   const sequence = getMoveBySequence(state, participantId);
   if (!sequence && session.participants[participantId]?.moveByAction !== true)

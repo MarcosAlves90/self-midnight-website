@@ -2006,9 +2006,14 @@ export function EncounterLiveConsole({
               apply={onApplyEvent}
               onEncounterUpdate={onScopedEncounterUpdate}
               counteringPanel={scopedCounteringPanel}
-              renderPosture={(participantId) => <EncounterStandUpAction key={participantId}
-                encounter={encounter} currentUserId={currentUserId} isAdministrator={isEncounterGm}
-                scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={onApplyEventWithResult} />}
+              renderPosture={(participantId) => <>
+                <EncounterStandUpAction key={participantId}
+                  encounter={encounter} currentUserId={currentUserId} isAdministrator={isEncounterGm}
+                  scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={onApplyEventWithResult} />
+                <EncounterMoveByAction key={`${participantId}:move-by`} encounter={encounter}
+                  currentUserId={currentUserId} isAdministrator={isEncounterGm} scopedParticipantId={participantId}
+                  isApplying={isApplying} onApply={onApplyEventWithResult} />
+              </>}
               loadPersonalPowers={onLoadPersonalPowerOptions}
               dynamicArrayHandlers={dynamicArrayHandlers}
               loadDamage={onLoadDamageAttackOptions}
