@@ -30,7 +30,9 @@ import { endTabletopCombat } from "@/services/repository/tabletop-roster";
 const adminFirestore = vi.hoisted(() => {
   let storedDocument: Record<string, unknown> = {};
   let identity = { uid: "owner-1", admin: false };
-  const reference = { id: "encounter-1" };
+  const reference = { id: "encounter-1", collection: (name: string) => ({
+    doc: (id: string) => ({ id, path: name + "/" + id }),
+  }) };
   const characterDocuments = new Map<string, Record<string, unknown>>();
   const erasureLocks = new Map<string, Record<string, unknown>>();
   const transactionGet = vi.fn(async (ref: { id: string; path?: string }) => {
@@ -42,9 +44,11 @@ const adminFirestore = vi.hoisted(() => {
     return { id: ref.id, exists: data !== undefined, data: () => data };
   });
   const transactionUpdate = vi.fn();
+  const transactionSet = vi.fn((doc: {path: string}, value: Record<string, unknown>) => { characterDocuments.set(doc.path, value); });
+  const transactionDelete = vi.fn((doc: {path: string}) => { characterDocuments.delete(doc.path); });
   const runTransaction = vi.fn(
     async (callback: (transaction: unknown) => unknown) =>
-      callback({ get: transactionGet, update: transactionUpdate }),
+      callback({ get: transactionGet, update: transactionUpdate, set: transactionSet, delete: transactionDelete }),
   );
   const collection = vi.fn((name: string) => ({
     doc: vi.fn((id: string) => {
@@ -97,6 +101,8 @@ const adminFirestore = vi.hoisted(() => {
     },
     transactionGet,
     transactionUpdate,
+    transactionSet,
+    transactionDelete,
     verifyIdToken,
     reset() {
       storedDocument = {};
@@ -108,6 +114,8 @@ const adminFirestore = vi.hoisted(() => {
       runTransaction.mockClear();
       transactionGet.mockClear();
       transactionUpdate.mockClear();
+      transactionSet.mockClear();
+      transactionDelete.mockClear();
       verifyIdToken.mockClear();
     },
   };
@@ -214,6 +222,44 @@ describe("tabletop hosted turn ownership", () => {
     expect(response.status, await response.clone().text()).toBe(200);
     expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.lastFeint).toMatchObject({ actorId, targetId });
     expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.actionsByParticipant[actorId].standard).toBe(0);
+  });
+
+  it("retires a delegated prepared maneuver without resolving it when its sheet loses visibility", async () => {
+    const actorId = createCharacterEncounterParticipantId("guest-1", "ready-sheet");
+    const targetId = createCharacterEncounterParticipantId("guest-2", "next-sheet");
+    const table = createEncounterDocument({ title: "Ready", tabletop: true, participants: [
+      { participantId: actorId, userId: "guest-1", characterId: "ready-sheet", label: "Guest", initiative: 20 },
+      { participantId: targetId, userId: "guest-2", characterId: "next-sheet", label: "Next", initiative: 10 },
+    ] }, "encounter-1", "table-host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    adminFirestore.setStoredDocument({ ...table, participantUserIds: [], state });
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    resolveGmDefend.mockResolvedValue(actorId);
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    damageEligibility.sheet.mockResolvedValue({ id: "ready-sheet", exists: true,
+      data: () => ({ ...resistanceCharacter(), id: "ready-sheet", userId: "guest-1" }) });
+    const send = (operation: object) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-ready", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "ready-maneuver", actorId, ...operation } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    const declared = await send({ operation: "declare", actionKind: "standard", action: "Esperar",
+      trigger: "Quando a cena mudar", expectedVersion: table.version });
+    expect(declared.status, await declared.clone().text()).toBe(200);
+    expect(adminFirestore.transactionSet).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      requestedBy: "site-gm", ownerId: "guest-1", sheetId: "ready-sheet",
+    }));
+    const prepared = adminFirestore.transactionUpdate.mock.calls[0][1];
+    const next = { ...prepared.state, activeParticipantId: targetId };
+    adminFirestore.setStoredDocument({ ...table, ...prepared, participantUserIds: [], state: next });
+    damageEligibility.sheet.mockRejectedValue(new TabletopError(403, "Ficha indisponível."));
+    const resolved = await send({ operation: "confirm-adjudicated", activeId: targetId,
+      expectedVersion: prepared.version });
+    expect(resolved.status, await resolved.clone().text()).toBe(200);
+    const after = adminFirestore.transactionUpdate.mock.calls[1][1].state;
+    expect(after.participants[actorId].readiedAction).toBeUndefined();
+    expect(after.activeParticipantId).toBe(targetId);
+    expect(after.lastReady).toBeUndefined();
+    expect(adminFirestore.transactionDelete).toHaveBeenCalledTimes(1);
   });
 
   it("accepts scoped active-sheet maneuvers only with the transaction's scoped approval for the active nonmember sheet", async () => {
@@ -1913,7 +1959,7 @@ describe("GM-authenticated grounded Leaping", () => {
     );
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(
-      { id: "encounter-1" },
+      expect.objectContaining({ id: "encounter-1" }),
       expect.objectContaining({
         version: 4,
         state: expect.objectContaining({
@@ -2030,7 +2076,7 @@ describe("GM-authenticated basic Teleport", () => {
     );
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(
-      { id: "encounter-1" },
+      expect.objectContaining({ id: "encounter-1" }),
       expect.objectContaining({
         version: 4,
         state: expect.objectContaining({

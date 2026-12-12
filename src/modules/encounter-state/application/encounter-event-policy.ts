@@ -308,7 +308,8 @@ export function isGmActiveSheetAction(
 
 export function getGmActiveSheetActorId(event: EncounterEventCommand): string | undefined {
   if (isGmActiveSheetAction(event)) return event.participantId;
-  if (event.type === "feint" || event.type === "grab-maneuver") return event.actorId;
+  if (event.type === "feint" || event.type === "grab-maneuver" ||
+      (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
   return undefined;
 }
 

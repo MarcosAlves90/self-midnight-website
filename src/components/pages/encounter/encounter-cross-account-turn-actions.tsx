@@ -20,6 +20,7 @@ import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-actio
 import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
+import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterConcentrationControls } from "./encounter-concentration-controls";
 import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
@@ -149,6 +150,10 @@ export function EncounterCrossAccountTurnActions({
       <SheetActionDetails key={`${scope}:grab`} title="Agarrar com a ficha">
         {() => <EncounterGrabAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
           isAdministrator isApplying={disabled} onApply={apply} onLoadPowers={loadPersonalPowers} />}
+      </SheetActionDetails>
+      <SheetActionDetails key={`${scope}:ready`} title="Preparar com a ficha">
+        {() => <EncounterReadyAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
+          isAdministrator={false} isApplying={disabled} onApply={apply} />}
       </SheetActionDetails>
       <EncounterConflictManeuvers encounter={table} userId={currentUserId} isAdministrator={false}
         scopedParticipantId={eligibleId} disabled={disabled} apply={apply} />

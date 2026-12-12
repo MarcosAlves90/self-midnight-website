@@ -1,6 +1,7 @@
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
-import { readOptionalGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
+import { expireEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
+import { readGmTabletopParticipantSheet, readOptionalGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
@@ -986,6 +987,32 @@ export async function POST(
       if (event.type === "ready-maneuver") {
         if (current.status !== "active" || !current.session || event.expectedVersion !== current.version)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de preparar.");
+        const authorityRef = current.tabletop
+          ? reference.collection("actionAuthority").doc(`ready:${event.actorId}`) : undefined;
+        const previousAuthority = authorityRef ? (await transaction.get(authorityRef)).data() : undefined;
+        const currentReady = current.state.participants[event.actorId]?.readiedAction;
+        const fingerprint = currentReady && JSON.stringify([
+          currentReady.actionKind, currentReady.action, currentReady.trigger, currentReady.declaredRound,
+          currentReady.destination?.x ?? null, currentReady.destination?.y ?? null,
+        ]);
+        const samePreparation = previousAuthority && fingerprint && previousAuthority.fingerprint === fingerprint;
+        const originalGm = samePreparation ? previousAuthority?.requestedBy : undefined;
+        const delegatedDeclare = event.operation === "declare" && gmActiveSheetParticipantId === event.actorId
+          ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, event.actorId) : undefined;
+        if (event.operation === "declare" && gmActiveSheetParticipantId && !delegatedDeclare)
+          throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        const previousScope = samePreparation && typeof originalGm === "string" &&
+          await allowsTableAccess(db, transaction, snapshot.data(), { uid: originalGm, isAdministrator: true })
+          ? await readGmTabletopParticipantSheet(db, transaction, current, originalGm, event.actorId) : null;
+        if (event.operation === "confirm-adjudicated" && samePreparation &&
+            (!previousScope || previousScope.ownerId !== previousAuthority?.ownerId ||
+              previousScope.sheet.id !== previousAuthority?.sheetId)) {
+          const state = expireEncounterReady(current.state, event.actorId);
+          const data = { state, version: current.version + 1, updatedAt: new Date() };
+          transaction.update(reference, data);
+          if (authorityRef) transaction.delete(authorityRef);
+          return { document: { ...current, ...data }, cloudAreaResolutions: [] };
+        }
         let state: EncounterState;
         try {
           const actor = current.state.participants[event.actorId];
@@ -994,7 +1021,7 @@ export async function POST(
               return undefined;
             const ownerId = getEncounterParticipantUserId(actor);
             if (!ownerId) throw new Error("Ficha vinculada inválida.");
-            const sheet = await transaction.get(
+            const sheet = delegatedDeclare?.sheet ?? previousScope?.sheet ?? await transaction.get(
               db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId),
             );
             if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
@@ -1007,6 +1034,14 @@ export async function POST(
         const data = { state, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...data };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        const prepared = state.participants[event.actorId]?.readiedAction;
+        if (authorityRef && prepared && delegatedDeclare) {
+          transaction.set(authorityRef, {
+            requestedBy: user.uid, ownerId: delegatedDeclare.ownerId, sheetId: delegatedDeclare.sheet.id,
+            fingerprint: JSON.stringify([prepared.actionKind, prepared.action, prepared.trigger,
+              prepared.declaredRound, prepared.destination?.x ?? null, prepared.destination?.y ?? null]),
+          });
+        } else if (authorityRef && previousAuthority) transaction.delete(authorityRef);
         transaction.update(reference, data);
         return { document, cloudAreaResolutions: [] };
       }
