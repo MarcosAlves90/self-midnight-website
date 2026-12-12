@@ -193,6 +193,7 @@ export async function POST(request: Request, { params }: Context) {
         transaction.update(ref, fields);
       };
       let updated;
+      let auditInitiative: { faces: number[]; count: number } | undefined;
       if (command.type === "set-visibility") {
         if (process.env.MIDNIGHT_PRIVATE_TABLES_ENABLED !== "true")
           throw new TabletopError(409, "Configurações de privacidade indisponíveis.");
@@ -291,6 +292,7 @@ export async function POST(request: Request, { params }: Context) {
         try {
           updated = command.type === "leave-combat" ? leaveTabletopCombat(current, command)
             : joinTabletopCombat(current, command, () => (initiativeDice[rollIndex++] ??= randomInt(1, 21)));
+          if (audit && rollIndex) auditInitiative = { faces: initiativeDice.slice(0, Math.min(rollIndex, 128)), count: rollIndex };
         } catch (error) {
           if (error instanceof EncounterMutationBlockedError) throw new TabletopError(409, error.message);
           throw error;
@@ -397,7 +399,7 @@ export async function POST(request: Request, { params }: Context) {
       } else {
         throw new TabletopError(400, "Convite inválido.");
       }
-      audit?.finish();
+      audit?.finish(undefined, auditInitiative);
       return updated;
     });
 

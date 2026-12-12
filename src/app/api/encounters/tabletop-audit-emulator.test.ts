@@ -1,8 +1,10 @@
 import admin from "firebase-admin";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { applySessionEvent } from "@/modules/session-state";
 import { EFFECTS } from "@/lib/powers/effects";
 import { disarmCharacter } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
-import { applyEncounterEvent } from "@/modules/encounter-state";
+import { applyEncounterEvent, createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { POST as mapArt } from "./[encounterId]/map-art/route";
 import { GET as listLayers, POST as layerOrder } from "./[encounterId]/layer-order/route";
@@ -470,6 +472,19 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     expect((await apply({ type: "set-position", position: { x: 5, y: 0 } }, table.version)).status).toBe(200);
     expect((await apply({ type: "set-position-lock", anchor: "token", locked: true }, table.version + 1)).status).toBe(200);
     const cursor = (await map.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-1").get()).data()?.publicId;
+    const checkBlocked = async (publicId: string, version: number) => {
+      const stored = (await map.get()).data();
+      const journal = map.collection(TABLETOP_AUDIT_COLLECTION);
+      const beforeCount = (await journal.get()).size;
+      const blocked = await send(reverseAudit, "gm", id, {
+        op: "undo", version, selection: { mode: "selected", actionIds: [publicId] },
+      });
+      expect(blocked.status).toBe(409);
+      expect(await blocked.json()).toEqual({ reason: "dependent-action" });
+      expect((await map.get()).data()).toEqual(stored);
+      expect((await journal.get()).size).toBe(beforeCount);
+    };
+    await checkBlocked(cursor, table.version + 2);
     const undo = await send(reverseAudit, "gm", id, {
       op: "undo", version: table.version + 2, selection: { mode: "through", actionId: cursor },
     });
@@ -480,6 +495,70 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     const redo = await send(reverseAudit, "gm", id, { op: "redo", version: table.version + 3 });
     expect(redo.status, await redo.clone().text()).toBe(200);
     expect(await position()).toMatchObject({ position: { x: 5 }, positionLocked: true });
+    expect((await apply({ type: "set-position-lock", anchor: "token", locked: false }, table.version + 4)).status).toBe(200);
+    expect((await apply({ type: "set-position", position: { x: 8, y: 0 } }, table.version + 5)).status).toBe(200);
+    const unlockId = (await map.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-5").get()).data()?.publicId;
+    await checkBlocked(unlockId, table.version + 6);
+    const reverted = await send(reverseAudit, "gm", id, {
+      op: "undo", version: table.version + 6, selection: { mode: "through", actionId: unlockId },
+    });
+    expect(reverted.status, await reverted.clone().text()).toBe(200);
+    expect(await position()).toMatchObject({ position: { x: 5 }, positionLocked: true });
+  }, 30_000);
+
+
+  it("records the initiative faces actually consumed by the shared combat command", async () => {
+    const db = getAdminDb();
+    const table = "audit-521-initiative";
+    const ref = db.doc("encounters/" + table);
+    const id = createCharacterEncounterParticipantId("gm", "initiative-fixture");
+    const initial = createEncounterDocument({ title: "Synthetic initiative", tabletop: true, participants: [] }, table, "gm");
+    const placed = addTabletopCharacter(initial, {
+      userId: "gm", characterId: "initiative-fixture", label: "Initiative", initiative: 0,
+      initiativeProfile: { id, agility: 2, dodge: 0, awareness: 0, improvedInitiativeRanks: 0 },
+    }, { x: 0, y: 0 });
+    await ref.set(placed);
+    const opened = await send(event, "gm", table, { event: { type: "start-encounter" } });
+    expect(opened.status, await opened.clone().text()).toBe(200);
+    const row = (await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-1").get()).data()!;
+    expect(row).toMatchObject({ kind: "start-encounter", actor: { id: "gm", role: "gm" }, dice: { count: 1 } });
+    const [die] = row.dice.faces;
+    expect(die).toBeGreaterThanOrEqual(1);
+    expect(die).toBeLessThanOrEqual(20);
+  }, 30_000);
+
+
+  it("records the consumed wake-hearing roll when the sleeper does not wake", async () => {
+    const db = getAdminDb();
+    const table = "audit-521-hearing";
+    const ref = db.doc("encounters/" + table);
+    const actorSheet = { ...disarmCharacter("player", 0, 0),
+      skills: INITIAL_SKILLS.filter(({ id }) => id === "PERCEPCAO").map((skill) => ({ ...skill, value: 1 })) };
+    await db.doc("users/player/characters/" + actorSheet.id).set(actorSheet);
+    const initial = createEncounterDocument({ title: "Synthetic hearing", tabletop: true, participants: [] }, table, "gm");
+    const placed = addTabletopCharacter(addTabletopCharacter({ ...initial, participantUserIds: ["player"] }, {
+      userId: "player", characterId: actorSheet.id, label: "Sleeper", initiative: 0,
+    }, { x: 0, y: 0 }), {
+      userId: "gm", characterId: "sound-source", label: "Source", initiative: 0,
+    }, { x: 45, y: 0 });
+    const participantId = createCharacterEncounterParticipantId("player", actorSheet.id);
+    const sourceParticipantId = createCharacterEncounterParticipantId("gm", "sound-source");
+    const session = applySessionEvent(placed.session!, {
+      type: "apply-condition", condition: {
+        id: "sleep", conditionId: "asleep", participantId, label: "asleep", components: ["condition"],
+      },
+    }).state;
+    await ref.set({ ...placed, session });
+    const heard = await send(event, "gm", table, {
+      event: { type: "roll-wake-hearing", participantId, sourceParticipantId, expectedVersion: placed.version,
+        barrier: "wall", subtle: true },
+    });
+    expect(heard.status, await heard.clone().text()).toBe(200);
+    expect(await heard.json()).toMatchObject({ encounter: { state: { lastWakeHearing: { woke: false } } } });
+    const row = (await ref.collection(TABLETOP_AUDIT_COLLECTION).doc("entry-1").get()).data()!;
+    expect(row).toMatchObject({ kind: "roll-wake-hearing", dice: { count: 1 } });
+    expect(row.dice.faces).toHaveLength(1);
+    expect((await ref.get()).data()?.session).toEqual(session);
   }, 30_000);
 
 });

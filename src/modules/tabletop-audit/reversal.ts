@@ -25,8 +25,17 @@ type ReversalFailure =
 type ReversalResult = ReversalFailure | { ok: true; value: AuditDocument; actionIds: string[] };
 
 function overlaps(left: RecordedChange, right: RecordedChange) {
-  return left.path.slice(0, Math.min(left.path.length, right.path.length))
-    .every((segment, index) => segment === right.path[index]);
+  const anchorPath = (path: string[]) => {
+    if (path[0] !== "state" || path[1] !== "participants") return path;
+    if (path[3] === "positionLocked") return [...path.slice(0, 3), "position", ...path.slice(4)];
+    if (path[3] === "vehiclePositionLocked") return [...path.slice(0, 3), "vehiclePosition", ...path.slice(4)];
+    return path;
+  };
+  // A move depends on its anchor having been unlocked, even though the lock and
+  // coordinates are persisted as sibling fields.
+  const a = anchorPath(left.path);
+  const b = anchorPath(right.path);
+  return a.slice(0, Math.min(a.length, b.length)).every((segment, index) => segment === b[index]);
 }
 
 /** Plan against the actual committed projection and still-active entries. Caller persists only

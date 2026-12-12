@@ -54,8 +54,10 @@ Full table snapshots are not persisted as audit payloads.
   Interpose, and natural damage recovery: record materially committed
   actions and dice consumed by their authoritative d20 callbacks. Combat dice
   stay in private storage; the metadata endpoint does not return their faces.
-- [ ] Remaining authoritative roll routes and roll outcomes (including
-  countering, maneuvers with separate routes, and other subsystem rolls).
+- [x] Shared combat initiative, turn/recovery, checks, resistance and maneuver
+  dice are observed at authoritative consumption, not at entropy generation.
+  Vehicle maneuver/pursuit dice are taken from the committed resolution so
+  unused tie-break candidates are not recorded.
 - [x] Shared tabletop commands: structure, membership, scene and offers.
 - [x] Separate canvas artwork, text, layer order, and group writes: record
   material changes and object identifiers, not image bytes or annotation text.

@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { readOptionalGmTabletopSheet } from "@/lib/tabletop-gm-active-sheet";
 import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import type { EncounterPosition } from "@/modules/encounter-state/domain/types";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { applyRecordedChanges, type RecordedChange } from "@/modules/tabletop-audit/changes";
@@ -264,6 +265,7 @@ export async function POST(request: Request, { params }: Context) {
           if (!result.ok) throw new Error("State changed");
           const targetState = result.value.state as unknown as typeof state;
           const target = targetState.participants[participantId];
+          const beforeTransition = state;
           if (action.kind === "set-position") {
             state = applyEncounterEvent(state, { type: "set-position", participantId,
               position: (target?.position as EncounterPosition | undefined) ?? null }, current.session).state;
@@ -273,6 +275,7 @@ export async function POST(request: Request, { params }: Context) {
               anchor: field === "positionLocked" ? "token" : "remote-vehicle", locked: target?.[field] === true,
               expectedVersion: current.version }, current.session).state;
           } else throw new Error("Unsupported action");
+          assertEncounterAnchorsUnchanged(beforeTransition, state);
           if (!isDeepStrictEqual(auditProjection(state, current.session), result.value)) throw new Error("Unexpected side effect");
         }
         if (!isDeepStrictEqual(auditProjection(state, current.session), planned.value)) throw new Error("Unexpected final state");
