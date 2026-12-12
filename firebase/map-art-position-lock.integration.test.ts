@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { doc, getDocFromServer } from "firebase/firestore";
+import { doc, getDocFromServer, setDoc } from "firebase/firestore";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST } from "../src/app/api/encounters/[encounterId]/map-art/route";
 import { watchMapArt } from "../src/lib/tabletop-map-art-client";
+import type { MapArtTextManifest } from "../src/lib/tabletop-map-art";
 
 const firebase = vi.hoisted(() => ({
   getAdminDb: vi.fn(),
@@ -95,6 +96,38 @@ integration("hosted map art position locks", () => {
     });
     return POST(request, routeContext);
   }
+
+  it("synchronizes text creation, edits, movement and removal only to admitted members", async () => {
+    const guest = environment.authenticatedContext("guest").firestore();
+    const outsider = environment.authenticatedContext("outsider").firestore();
+    const textRef = doc(guest, artPath + "/text");
+    firebase.client.db = guest;
+    let current: MapArtTextManifest | undefined;
+    const stop = await watchMapArt<MapArtTextManifest>(encounterId, "text", (data) => { current = data; }, () => undefined);
+    const anchor = { x: -1.25, y: 3 };
+    const initial = { type: "create-text", id: "hall", text: "Hall de entrada", anchor };
+    const target = (revision: number) => ({ kind: "text", id: "hall", revision });
+    const edit = { type: "edit-text", target: target(0), text: "Biblioteca" };
+    const place = { type: "place-object", target: target(1), placement: { x: 7, y: -4, width: 4 } };
+    try {
+      expect((await post("keeper", initial)).status).toBe(200);
+      await vi.waitFor(() => expect(current?.texts).toEqual([{ id: "hall", revision: 0, text: initial.text, anchor }]), { timeout: 6000 });
+      expect((await post("guest", edit)).status).toBe(403);
+      await expect(setDoc(textRef, { texts: [] })).rejects.toMatchObject({ code: "permission-denied" });
+      await expect(getDocFromServer(doc(outsider, artPath + "/text"))).rejects.toMatchObject({ code: "permission-denied" });
+      expect((await post("keeper", edit)).status).toBe(200);
+      await vi.waitFor(() => expect(current?.texts[0]).toMatchObject({ revision: 1, text: edit.text, anchor }), { timeout: 6000 });
+      expect((await post("keeper", edit)).status).toBe(409);
+      expect((await post("keeper", place)).status).toBe(200);
+      const moved = { id: "hall", revision: 2, text: edit.text, anchor: { x: 7, y: -4 } };
+      await vi.waitFor(() => expect(current?.texts).toEqual([moved]), { timeout: 6000 });
+      const reloaded = environment.authenticatedContext("guest").firestore();
+      expect((await getDocFromServer(doc(reloaded, artPath + "/text"))).data()).toEqual({ texts: [moved] });
+      expect((await post("keeper", { type: "delete-object", target: target(2) })).status).toBe(200);
+      await vi.waitFor(() => expect(current?.texts).toEqual([]), { timeout: 6000 });
+      expect((await getDocFromServer(doc(guest, artPath + "/drawing"))).data()?.strokes.some(({ id }: { id: string }) => id === "pencil-line")).toBe(true);
+    } finally { stop(); }
+  }, 30000);
 
   it.each([
     { kind: "image", id: "paper-map", layer: "image", collection: "images" },

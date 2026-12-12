@@ -5,7 +5,8 @@ import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
-import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { TabletopMapText } from "./tabletop-map-text";
+import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { canOpenMapGrab } from "./encounter-grab-action";
@@ -745,7 +746,7 @@ export function EncounterSpatialPosition({
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
   const canSelectMapArt = isGm && !placingPiece && mapArt?.tool === null;
-  const activeMapTool = !placingPiece && (mapArt?.tool === "draw" || mapArt?.tool === "pointer") ? mapArt.tool : null;
+  const activeMapTool = placingPiece ? null : mapArt?.tool ?? null;
   const [placingBusy, setPlacingBusy] = useState(false);
   const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
@@ -975,8 +976,9 @@ export function EncounterSpatialPosition({
 
   const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
   const artStrokesData = useMapArt<{ strokes: MapArtStroke[] }>(encounter.id, "drawing", !!mapArt);
+  const artTextData = useMapArt<MapArtTextManifest>(encounter.id, "text", !!mapArt);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
-    artStrokesData?.strokes ?? []), [encounter.state, artImagesData, artStrokesData]);
+    artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
 
   function canvasInventory(mounted: CanvasMountedEntry[]): CanvasListedEntry[] {
     const entries = new Map(mounted.map(({ kind, id, label }) => [kind + ":" + id, { kind, id, label } as CanvasListedEntry]));
@@ -1007,6 +1009,8 @@ export function EncounterSpatialPosition({
       const { x, y, width, height } = strokeFrame(art);
       add("stroke", art.id, "Desenho no mapa", { column: x + width / 2, row: y + height / 2 });
     }
+    for (const { id, text, anchor } of artTextData?.texts ?? [])
+      add("text", id, text, { column: anchor.x, row: anchor.y });
     return [...entries.values()];
   }
 
@@ -2026,8 +2030,12 @@ export function EncounterSpatialPosition({
         >
           {orderedLayers && backdrop}
           {orderedLayers && <TabletopLayerGrid style={gridStyle} />}
-          {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
+          {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm && activeMapTool !== "text" ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
+            select={(key) => setSelectedArt({ table: encounter.id, key })} />}
+          {mapArt && <TabletopMapText key={encounter.id} tableId={encounter.id} view={artView} texts={artTextData?.texts ?? []}
+            placing={isGm && activeMapTool === "text"} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
+            stopTool={mapArt.stopTool} selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (
             <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : knownFootprint ? "border-primary bg-primary/20" : "border-dashed border-muted-foreground bg-muted/20")}

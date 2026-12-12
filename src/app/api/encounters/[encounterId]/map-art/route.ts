@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
-import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, minMapPointerInterval, parseMapArtCommand, placeStroke, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget } from "@/lib/tabletop-map-art";
+import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, maxMapTexts, minMapPointerInterval, parseMapArtCommand, placeStroke, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
 import { readPrivateTableAccess } from "../../private-table-access";
 
@@ -102,6 +102,7 @@ export async function POST(request: Request, { params }: Context) {
     const table = db.collection("encounters").doc(encounterId);
     const art = table.collection("mapArt");
     const pointer = art.doc("pointer"), drawing = art.doc("drawing");
+    const textInfo = art.doc("text");
     const imageFile = art.doc("imageFile"), imageInfo = art.doc("image");
     const mime = request.headers.get("content-type")?.split(";")[0];
     if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp") {
@@ -141,6 +142,35 @@ export async function POST(request: Request, { params }: Context) {
       await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
         await assertAccess(db, transaction, await transaction.get(table), actor, true);
+        if (command.type === "create-text" || ("target" in command && command.target.kind === "text")) {
+          const manifest = (await transaction.get(textInfo)).data() as MapArtTextManifest | undefined;
+          const texts = manifest?.texts ?? [];
+          if (command.type === "create-text") {
+            if (texts.some(({ id }) => id === command.id)) return;
+            if (texts.length >= maxMapTexts) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de textos. Remova um antes de adicionar outro.");
+            transaction.set(textInfo, { texts: [...texts, { id: command.id, text: command.text, anchor: command.anchor, revision: 0 }] });
+            return;
+          }
+          const current = currentObject(texts, command.target);
+          if (command.type === "delete-object") {
+            transaction.set(textInfo, { texts: texts.filter((entry) => entry !== current) });
+            return;
+          }
+          let next = current;
+          if (command.type === "edit-text" && current.text !== command.text) {
+            next = { ...current, text: command.text, revision: (current.revision ?? 0) + 1 };
+          } else if (command.type === "set-object-position-lock") {
+            next = setMapArtPositionLock(current, command.locked);
+          } else if (command.type === "place-object") {
+            const { x, y } = command.placement;
+            if (!canPlaceMapArt(current, { x, y })) throw new EncounterRouteHttpError(409, "A posição deste elemento está travada.");
+            if (current.anchor.x !== x || current.anchor.y !== y) {
+              next = { ...current, anchor: { x, y }, revision: (current.revision ?? 0) + 1 };
+            }
+          }
+          if (next !== current) transaction.set(textInfo, { texts: texts.map((entry) => entry === current ? next : entry) });
+          return;
+        }
         switch (command.type) {
           case "pointer": {
             const last = (await transaction.get(pointer)).data()?.expiresAt ?? 0;

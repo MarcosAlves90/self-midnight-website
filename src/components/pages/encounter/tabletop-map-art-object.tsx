@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Maximize2, Move } from "lucide-react";
+import { Ellipsis, Maximize2, Move, Pencil } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -22,7 +22,7 @@ type Preview = { revision: number; frame: MapArtFrame };
 type ArtContextEvent = { preventDefault(): void; stopPropagation(): void };
 type ShowArtContextMenu = (event: ArtContextEvent) => void;
 
-export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, positionLocked, children }: {
+export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
   tableId: string;
   view: MapArtView;
   target: MapArtTarget;
@@ -32,6 +32,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   select: () => void;
   pointerOwnership?: MapArtPointerOwnership;
   positionLocked?: boolean;
+  onEditText?: (restoreFocus: () => void) => void;
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
 }) {
   const layers = useTabletopLayer();
@@ -49,7 +50,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const frameRef = useRef<HTMLDivElement>(null);
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
   const staleRemoval = removal && (removal.id !== target.id || removal.kind !== target.kind || removal.revision !== target.revision);
-  const label = target.kind === "stroke" ? "desenho" : "imagem";
+  const isText = target.kind === "text";
+  const label = isText ? "texto" : target.kind === "stroke" ? "desenho" : "imagem";
   useEffect(() => {
     if (!preview || busy || preview.revision !== target.revision || gesture.current) return;
     // The transaction succeeded but a disconnected snapshot can lag. Do not lock editing forever.
@@ -67,6 +69,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const clampAnchor = (coord: number, extent?: number) => extent === undefined ? coord : Math.max(22, Math.min(extent - 22, coord));
   const xAt = (coord: number) => clampAnchor(coord, view.viewport?.width) - left - 22;
   const yAt = (coord: number) => clampAnchor(coord, view.viewport?.height) - top - 22;
+  // Text stays readable while selected: put both handles next to each other
+  // outside the label, and keep them clear of the edge tool rails.
+  const sideInset = (view.viewport?.width ?? 0) >= 280 ? 78 : 22;
+  const textToolsX = view.viewport
+    ? Math.max(sideInset, Math.min(view.viewport.width - sideInset - 48, left + 22))
+    : left + 22;
+  const textToolsY = top >= 48 ? top - 26 : top + height + 26;
   useEffect(() => {
     if (!active) return;
     const viewport = frameRef.current?.closest("[data-map-viewport]");
@@ -207,9 +216,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (!pointerOwnership?.hasOwner()) select();
   }
 
-  const menuTitle = target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
+  const menuTitle = isText ? "Texto no mapa" : target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
   const layerAction = layers?.actions(target);
-  const actions = withTabletopLayerAction(editing ? canvasObjectActions([], {
+  const actions = withTabletopLayerAction(editing ? canvasObjectActions(onEditText ? [{
+    id: "edit-map-text", label: "Editar texto", icon: Pencil, disabled: busy,
+    onSelect: () => onEditText(() => trigger.current?.focus({ preventScroll: true })),
+  }] : [], {
     busy,
     move: positionLocked ? undefined : () => {
       const anchor = target;
@@ -240,8 +252,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   </>;
   const controls = <>
     {(editing || layerAction) && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
-      aria-label={label === "desenho" ? "Desenho no mapa" : "Imagem no mapa"}
-      className={"pointer-events-none absolute z-[19] " + (active ? "border border-primary bg-primary/5" : "")}
+      aria-label={menuTitle}
+      className={"pointer-events-none absolute z-[19] " + (active && !isText ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !gesture.current) return;
@@ -251,13 +263,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       onContextMenu={showMenu}>
       {editing && <button type="button" aria-label={(positionLocked ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
-        style={active ? { left: xAt(left + 22), top: yAt(top + 22) } : undefined}
+        style={active ? { left: xAt(isText ? textToolsX : left + 22), top: yAt(isText ? textToolsY : top + 22) } : undefined}
         onFocus={selectWhenIdle}
         title={positionLocked ? "Posição travada" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
         onKeyDown={(event) => { if (!positionLocked) keyboardAdjust(event, "move"); }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         {positionLocked ? <CanvasPositionLockCue /> : <Move className="mx-auto size-4" aria-hidden="true" />}
       </button>}
-      {active && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
+      {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
         title="Arraste ou use as setas para redimensionar"
@@ -270,9 +282,11 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
         menu.onOpenChange(open);
       }}>
         <DropdownMenuTrigger asChild>
-          <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary" style={active ? { left: xAt(left + width), top: yAt(top - 22) } : undefined}
+          <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary" style={active ? {
+            left: xAt(isText ? textToolsX + 48 : left + width), top: yAt(isText ? textToolsY : top - 22),
+          } : undefined}
             className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}
-            aria-label={"Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
+            aria-label={isText ? "Opções do texto" : "Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
             onPointerDown={(event) => event.stopPropagation()}>
             <Ellipsis aria-hidden />
           </Button>

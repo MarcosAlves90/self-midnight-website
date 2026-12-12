@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maxMapStrokePoints, parseMapArtCommand, parseMapArtPoint } from "./tabletop-map-art";
+import { canPlaceMapArt, mapArtTextWidth, maxMapStrokePoints, maxMapTextLength, parseMapArtCommand, parseMapArtPoint, setMapArtPositionLock } from "./tabletop-map-art";
 
 describe("table art contract", () => {
   it("stabilizes world coordinates without mapping them to rounded grid cells", () => {
@@ -43,4 +43,32 @@ it("normalizes valid brush fields and rejects invalid colors and widths", () => 
   for (const brush of [null, {}, {width: 0}, {width: 17}, {width: 1.5}, {width: Infinity}, {width: "4"}, {width: 4, color: "#123"}, {width: 4, color: "url(test)"}]) {
     expect(command(brush)).toBeNull();
   }
+});
+
+it("preserves plain text and canonical coordinates without accepting empty or unbounded labels", () => {
+  const command = { type: "create-text", id: "room-1", text: " Sala <central>\r\n Entrada ✨ ", anchor: { x: -1.255, y: 2 } };
+  expect(parseMapArtCommand(command)).toEqual({
+    ...command, anchor: { x: -1.25, y: 2 }, text: "Sala <central>\n Entrada ✨",
+  });
+  expect(parseMapArtCommand({ ...command, text: "é".repeat(maxMapTextLength) })).not.toBeNull();
+  for (const text of ["", " \t\n ", "x".repeat(maxMapTextLength + 1), "a\u0000b", { label: "Sala" }]) {
+    expect(parseMapArtCommand({ ...command, text })).toBeNull();
+  }
+  expect(parseMapArtCommand({ ...command, anchor: { x: 2049, y: 0 } })).toBeNull();
+  expect(parseMapArtCommand({ ...command, id: "not/an/id" })).toBeNull();
+});
+
+it("requires a text revision for edit and preserves the same lock semantics for text movement", () => {
+  const target = { kind: "text", id: "room-1", revision: 3 };
+  const edit = { type: "edit-text", target, text: "North Hall" };
+  expect(parseMapArtCommand(edit)).toEqual(edit);
+  expect(parseMapArtCommand({ ...edit, target: { ...target, kind: "stroke" } })).toBeNull();
+  expect(parseMapArtCommand({ ...edit, target: { ...target, revision: undefined } })).toBeNull();
+  const anchor = { x: -2, y: 3 };
+  const place = { type: "place-object", target, placement: { ...anchor, width: 99 } };
+  expect(parseMapArtCommand(place)).toEqual({ ...place, placement: { ...anchor, width: mapArtTextWidth } });
+  const locked = setMapArtPositionLock({ id: target.id, revision: target.revision, anchor, text: edit.text }, true);
+  expect(locked.revision).toBe(4);
+  expect(canPlaceMapArt(locked, { x: -2, y: 3 })).toBe(true);
+  expect(canPlaceMapArt(locked, { x: -1, y: 3 })).toBe(false);
 });
