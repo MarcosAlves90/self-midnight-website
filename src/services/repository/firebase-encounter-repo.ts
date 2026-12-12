@@ -972,10 +972,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listNullifyAreaOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/nullify-area`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de ataques de Nulificar em Área inválida");
@@ -994,11 +995,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeNullifyArea(
     encounterId: string,
     input: ExecuteEncounterNullifyAreaInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/nullify-area`,
       {
         method: "POST",
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
         body: JSON.stringify(input),
       },
     );

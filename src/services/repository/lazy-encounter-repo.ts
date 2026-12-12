@@ -314,15 +314,23 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listNullifyAreaOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaOptions> {
-    return (await this.getRepository()).listNullifyAreaOptions(encounterId);
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listNullifyAreaOptions(encounterId)
+      : repository.listNullifyAreaOptions(encounterId, gmTurnVersion);
   }
 
   async executeNullifyArea(
     encounterId: string,
     input: ExecuteEncounterNullifyAreaInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaExecution> {
-    return (await this.getRepository()).executeNullifyArea(encounterId, input);
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeNullifyArea(encounterId, input)
+      : repository.executeNullifyArea(encounterId, input, gmTurnVersion);
   }
 
   async listNullifySimultaneousOptions(

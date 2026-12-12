@@ -249,9 +249,10 @@ export interface EncounterLiveConsoleProps {
     input: ExecuteEncounterNullifyInput,
     gmTurnVersion?: number,
   ) => Promise<EncounterNullifySummary>;
-  onLoadNullifyAreaOptions: () => Promise<EncounterNullifyAreaOptions>;
+  onLoadNullifyAreaOptions: (gmTurnVersion?: number) => Promise<EncounterNullifyAreaOptions>;
   onExecuteNullifyArea: (
     input: ExecuteEncounterNullifyAreaInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterNullifyAreaSummary>;
   onLoadNullifySimultaneousOptions: (gmTurnVersion?: number) => Promise<EncounterNullifySimultaneousOptions>;
   onExecuteNullifySimultaneous: (
@@ -1970,6 +1971,8 @@ export function EncounterLiveConsole({
               executeCure={onExecuteCure}
               loadNullify={onLoadNullifyAttackOptions}
               executeNullify={onExecuteNullifyAttack}
+              loadNullifyArea={onLoadNullifyAreaOptions}
+              executeNullifyArea={onExecuteNullifyArea}
               loadNullifySimultaneous={onLoadNullifySimultaneousOptions}
               executeNullifySimultaneous={onExecuteNullifySimultaneous}
               loadWeaken={onLoadWeakenAttackOptions}

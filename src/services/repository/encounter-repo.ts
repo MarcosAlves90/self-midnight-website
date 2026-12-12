@@ -1193,10 +1193,12 @@ export interface EncounterRepository {
   ): Promise<EncounterNullifySimultaneousExecution>;
   listNullifyAreaOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaOptions>;
   executeNullifyArea(
     encounterId: string,
     input: ExecuteEncounterNullifyAreaInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaExecution>;
   listAfflictionAttackOptions(
     encounterId: string,

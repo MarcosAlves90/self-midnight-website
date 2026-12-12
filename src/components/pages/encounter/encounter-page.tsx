@@ -634,16 +634,17 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadNullifyAreaOptions = useCallback(async () => {
+  const loadNullifyAreaOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Nulificar em Área.");
     }
-    return repository.listNullifyAreaOptions(activeEncounter.id);
+    return repository.listNullifyAreaOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeNullifyArea = useCallback(
     async (
       input: ExecuteEncounterNullifyAreaInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterNullifyAreaSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -656,12 +657,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeNullifyArea(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
