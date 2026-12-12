@@ -26,9 +26,12 @@ function memberKey(target: EventTarget | null): string | undefined {
 export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: boolean, canEdit: boolean, view: MapArtView,
   viewport: RefObject<HTMLDivElement | null>, clearSingleSelection: () => void) {
   const { id: table, version } = board.encounter;
-  const { groups: stored, loaded, send } = useTabletopGroups(table, version, enabled);
-  const editable = canEdit && loaded;
   const inventory = useMemo(() => listGroupableCanvasMembers(board), [board]);
+  // Membership changes (including art-only deletes) need a new group snapshot.
+  // Movement and non-structural edits do not change this fingerprint.
+  const inventoryKey = useMemo(() => JSON.stringify([...inventory.keys()].sort()), [inventory]);
+  const { groups: stored, loaded, current, send } = useTabletopGroups(table, version, enabled, inventoryKey);
+  const editable = canEdit && current;
   const groups = useMemo(() => projectTabletopGroups(stored, new Set(inventory.keys())), [stored, inventory]);
   const byMember = useMemo(() => new Map(groups.flatMap((group) => group.members.map((member) =>
     [groupMemberKey(member), group.id] as const))), [groups]);
@@ -44,9 +47,23 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   const keys = canEdit ? (local?.keys ?? []).filter((key) => inventory.has(key) && !byMember.has(key)) : [];
   const selected = groups.find(({ id }) => id === local?.group);
   const locked = selected?.members.some((member) => inventory.get(groupMemberKey(member))?.locked) === true;
-  const activeShift = enabled && canEdit && shift?.table === table ? shift : undefined;
+  const validShift = enabled && canEdit && shift?.table === table && groups.some(({ id }) => id === shift.id);
+  const activeShift = useMemo(() => {
+    if (!validShift || !shift) return;
+    const members = shift.members.filter((member) => inventory.get(groupMemberKey(member))?.revision === member.revision);
+    if (members.length) return { ...shift, members };
+  }, [inventory, shift, validShift]);
   const artOffsets = useMemo(() => activeShift ? new Map(activeShift.members.map((member) =>
     [groupMemberKey(member), { revision: member.revision, offset: activeShift.offset }] as const)) : emptyArtwork, [activeShift]);
+
+  useEffect(() => {
+    if (!shift) return;
+    if (!activeShift) {
+      setShift(undefined);
+    } else if (activeShift.members.length !== shift.members.length) {
+      setShift((previous) => previous === shift ? activeShift : previous);
+    }
+  }, [activeShift, shift]);
 
   useEffect(() => {
     const abort = () => {
@@ -114,15 +131,21 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     request.current = true;
     setBusy(true);
     setNotice(undefined);
-    clearTimeout(hold.current);
-    if (preview) setShift(preview);
+    if (preview) {
+      clearTimeout(hold.current);
+      setShift(preview);
+      hold.current = setTimeout(() => setShift((previous) => previous?.id === preview.id && previous.offset === preview.offset
+        ? undefined : previous), 10_000);
+    }
     try {
       const result = await send(command);
       if (result.createdId) select(result.createdId);
-      if (command.type === "ungroup") setSelection({ table, keys: [], multi: false });
-      if (preview) hold.current = setTimeout(() => setShift((current) => current === preview ? undefined : current), 10_000);
+      if (command.type === "ungroup") {
+        setShift((previous) => previous?.table === table && previous.id === command.id ? undefined : previous);
+        setSelection({ table, keys: [], multi: false });
+      }
     } catch (cause) {
-      if (preview) setShift((current) => current === preview ? undefined : current);
+      if (preview) setShift((previous) => previous?.offset === preview.offset ? undefined : previous);
       setNotice({ table, text: cause instanceof Error ? cause.message : "Não foi possível atualizar o grupo." });
     } finally { request.current = false; setBusy(false); }
   }
@@ -193,7 +216,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     if (base) void commit({ type: "move-group", id, members: base.members, expectedVersion: base.version, offset }, { ...base, offset });
   }
 
-  return { groups, keys, selected, locked, multi, busy, notice: notice?.table === table ? notice.text : undefined,
-    inventory, artOffsets, canEdit: editable, preview: activeShift, select, toggleMulti, pointerCapture, clickCapture,
+  return { groups, keys, selected, locked, multi, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
+    inventory, artOffsets, canEdit: canEdit && loaded, preview: activeShift, select, toggleMulti, pointerCapture, clickCapture,
     create, remove, start, track, finish, cancel, nudge };
 }

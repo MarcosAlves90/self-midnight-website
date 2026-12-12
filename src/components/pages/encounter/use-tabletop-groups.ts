@@ -21,13 +21,25 @@ async function request(tableId: string, command?: TabletopGroupCommand, signal?:
   return response.json();
 }
 
-export function useTabletopGroups(tableId: string, version: number, enabled: boolean) {
-  const [snapshot, setSnapshot] = useState<{ tableId: string; value: Snapshot }>();
+export function useTabletopGroups(tableId: string, version: number, enabled: boolean, inventoryKey: string) {
+  const [inventory, setInventory] = useState({ tableId, key: inventoryKey, epoch: 0 });
+  const inventoryChanged = inventory.tableId !== tableId || inventory.key !== inventoryKey;
+  const epoch = inventoryChanged ? inventory.epoch + 1 : inventory.epoch;
+  if (inventoryChanged) setInventory({ tableId, key: inventoryKey, epoch });
+  const [snapshot, setSnapshot] = useState<{ tableId: string; epoch: number; value: Snapshot }>();
+  const [refresh, setRefresh] = useState(0);
   const mutation = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const retry = () => setRefresh((current) => current + 1);
+    addEventListener("online", retry);
+    return () => removeEventListener("online", retry);
+  }, [enabled]);
   const accept = useCallback((value: Snapshot) => {
-    setSnapshot((previous) => previous?.tableId === tableId && previous.value.version > value.version
-      ? previous : { tableId, value });
-  }, [tableId]);
+    setSnapshot((previous) => previous?.tableId === tableId &&
+        (previous.epoch > epoch || previous.value.version > value.version)
+      ? previous : { tableId, epoch, value });
+  }, [epoch, tableId]);
   useEffect(() => {
     if (!enabled) return;
     const abort = new AbortController();
@@ -35,7 +47,7 @@ export function useTabletopGroups(tableId: string, version: number, enabled: boo
       if (!abort.signal.aborted) accept(value);
     }).catch(() => { /* Keep an already loaded view if a refresh transiently fails. */ });
     return () => abort.abort();
-  }, [accept, enabled, tableId, version]);
+  }, [accept, enabled, refresh, tableId, version]);
   useEffect(() => () => { mutation.current?.abort(); mutation.current = null; }, [tableId, enabled]);
   const send = useCallback(async (command: TabletopGroupCommand) => {
     if (!enabled || mutation.current) throw new Error("Aguarde o grupo ser atualizado.");
@@ -43,12 +55,17 @@ export function useTabletopGroups(tableId: string, version: number, enabled: boo
     mutation.current = abort;
     try {
       const value = await request(tableId, command, abort.signal);
-      if (!abort.signal.aborted) accept(value);
+      if (!abort.signal.aborted) {
+        accept(value);
+        // Also refresh if inventory changed while the write was in flight.
+        setRefresh((current) => current + 1);
+      }
       return value;
     } finally {
       if (mutation.current === abort) mutation.current = null;
     }
   }, [accept, enabled, tableId]);
   const data = enabled && snapshot?.tableId === tableId ? snapshot.value : undefined;
-  return { groups: data?.groups ?? empty, loaded: !!data, send };
+  const current = data && snapshot?.epoch === epoch ? data : undefined;
+  return { groups: current?.groups ?? empty, loaded: !!data, current: !!current, send };
 }
