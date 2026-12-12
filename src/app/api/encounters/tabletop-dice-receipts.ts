@@ -57,6 +57,7 @@ export async function prepareDiceReceipt(
   tx: Transaction, table: DocumentReference,
   requested: Omit<DiceRollScope, "gmSharingAtRoll">,
   beforeVersion: number,
+  idempotentVersion?: number,
 ) {
   if (!tabletopDiceAvailable()) return;
   let scope: DiceRollScope = { ...requested, gmSharingAtRoll: false };
@@ -67,15 +68,21 @@ export async function prepareDiceReceipt(
     // No audience for this private/non-broadcast roll unless the roller opted in.
     if (prefs?.enabled !== true && !(requested.audience === "eligible-table" && gmSharingAtRoll)) return;
   }
+  if (idempotentVersion !== undefined) {
+    const slot = table.collection(DICE_RECEIPTS).doc(String(idempotentVersion % DICE_RECEIPT_LIMIT));
+    const occupied = (await tx.get(slot)).data()?.version;
+    if (typeof occupied === "number" && occupied >= idempotentVersion) return;
+  }
   const id = randomUUID();
   return (version: unknown, faces: number[], count: number, subjects: Iterable<string>) => {
     if (typeof version !== "number" || !Number.isSafeInteger(version) || version <= beforeVersion ||
+        (idempotentVersion !== undefined && version !== idempotentVersion) ||
         count !== faces.length || !validD20Faces(faces)) return;
     const subjectIds = [...new Set(subjects)];
     if (subjectIds.length > D20_COUNT_LIMIT || subjectIds.some((s) => !s || s.length > 256)) return;
     const slot = String(version % DICE_RECEIPT_LIMIT);
     tx.set(table.collection(DICE_RECEIPTS).doc(slot), {
-      id, ...scope, faces, subjectIds,
+      id, ...scope, version, faces, subjectIds,
       occurredAt: FieldValue.serverTimestamp(),
       // Configure TTL in production as hygiene; access expires independently.
       expiresAt: Timestamp.fromMillis(Date.now() + 60_000),

@@ -1,3 +1,4 @@
+import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
 import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop-audit-journal";
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
@@ -58,7 +59,7 @@ import {
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
@@ -2071,9 +2072,21 @@ export async function POST(
       }
       audit?.finish(roll?.d20 === undefined ? undefined : { d20: roll.d20, outcome: roll.outcome },
         diceCount > 0 ? { faces, count: diceCount } : undefined);
-      return committed;
+      const mayPublish = isPublishedDiceEvent(event) &&
+        projectPublishedEventDice(event, committed.document, current.version) !== undefined;
+      return { ...committed, mayPublish, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });
 
+    if (execution.mayPublish && isPublishedDiceEvent(event)) {
+      try {
+        after(async () => {
+          try { await publishVehicleDice(reference, execution.rollActor, event, execution.document.version); }
+          catch (error) { console.warn("[TabletopDice] Optional roll publication failed", error); }
+        });
+      } catch (error) {
+        console.warn("[TabletopDice] Optional roll publication was not scheduled", error);
+      }
+    }
     const standUpCheck =
       "standUpCheck" in execution ? execution.standUpCheck : undefined;
     return NextResponse.json({
