@@ -24,6 +24,9 @@ import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterConcentrationControls } from "./encounter-concentration-controls";
 import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
+import { EncounterAidAction } from "./encounter-aid-action";
+import { EncounterTripAction } from "./encounter-trip-action";
+import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -155,6 +158,9 @@ export function EncounterCrossAccountTurnActions({
         {() => <EncounterReadyAction encounter={table} currentUserId={currentUserId} scopedParticipantId={eligibleId}
           isAdministrator={false} isApplying={disabled} onApply={apply} />}
       </SheetActionDetails>
+      <EncounterAidAction key={`${scope}:aid`} encounter={table} isApplying={disabled} onApply={apply} />
+      <EncounterTripAction key={`${scope}:trip`} encounter={table} isApplying={disabled} onApply={apply} refereeOptions={false} />
+      <EncounterSceneObjectAction key={`${scope}:scene`} encounter={table} isApplying={disabled} onApply={apply} refereeOptions={false} />
       <EncounterConflictManeuvers encounter={table} userId={currentUserId} isAdministrator={false}
         scopedParticipantId={eligibleId} disabled={disabled} apply={apply} />
       <EncounterMovementEffectControls encounter={table} userId={currentUserId} isAdmin={false}

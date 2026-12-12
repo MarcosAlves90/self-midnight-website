@@ -311,6 +311,8 @@ export function getGmActiveSheetActorId(event: EncounterEventCommand): string | 
   if (isGmActiveSheetAction(event)) return event.participantId;
   if (event.type === "feint" || event.type === "grab-maneuver" ||
       (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
+  if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack")
+    return event.participantId;
   return undefined;
 }
 
@@ -656,11 +658,12 @@ export function assertEncounterEventAuthorized({
       if (!state.started || state.activeParticipantId !== event.participantId) {
         throw new Error("A manobra só pode ser executada no próprio turno.");
       }
-      if (!isReferee && event.type === "trip-maneuver" &&
+      const usesOwnerOptions = !isReferee || gmActiveSheetParticipantId === event.participantId;
+      if (usesOwnerOptions && event.type === "trip-maneuver" &&
           (event.defenderSkill !== undefined || event.counterLanding !== undefined)) {
         throw new Error("Somente o mestre pode registrar a defesa ou a reação escolhida em Derrubar.");
       }
-      if (!isReferee && event.type === "scene-object-attack" &&
+      if (usesOwnerOptions && event.type === "scene-object-attack" &&
           !(event.mode === "harmless-thrown" ||
             (event.mode === "improvised-close" && event.baseDamageRank === 0 && event.strengthBased === true))) {
         throw new Error("Somente o mestre pode definir o Dano e o alcance do objeto.");

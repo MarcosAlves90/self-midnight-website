@@ -446,6 +446,42 @@ describe("tabletop owner's ordinary combat maneuvers", () => {
       expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1]).toMatchObject({
         version: 4, state: { actionsByParticipant: { actor: { standard: 0 } } },
       });
+      if (event.type !== "disarm-unarmed") {
+        const ownerResult = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+        adminFirestore.transactionUpdate.mockClear();
+        dice.mockClear();
+        adminFirestore.setStoredDocument({
+          tabletop: true, state, session, adminId: "gm", version: 3, status: "active",
+          participantUserIds: ["holder", "gm"], createdAt: new Date(0), updatedAt: new Date(0),
+        });
+        adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+        damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+        const sheets = { actor: f.actor, holder: f.holder, gm: disarmCharacter("ally", 0, 0) };
+        damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, id) => {
+          const sheet = sheets[uid as keyof typeof sheets];
+          if (!sheet || (uid === "gm" ? id !== "char-ally" : sheet.id !== id))
+            throw new TabletopError(404, "Ficha indisponível.");
+          return { id, exists: true, data: () => ({ ...sheet, id }) };
+        });
+        resolveGmDefend.mockResolvedValue(null);
+        expect((await send(event)).status).toBe(403);
+        expect(dice).not.toHaveBeenCalled();
+        expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+        resolveGmDefend.mockResolvedValue("actor");
+        if (event.type === "trip-maneuver")
+          expect((await send({ ...event, defenderSkill: "acrobatics" })).status).toBe(403);
+        if (event.type === "scene-object-attack")
+          expect((await send({ ...event, baseDamageRank: 2 })).status).toBe(403);
+        expect(dice).not.toHaveBeenCalled();
+        expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+        const delegated = await send(event);
+        expect(delegated.status, await delegated.clone().text()).toBe(200);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+        const delegatedResult = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+        expect(delegatedResult.state.actionsByParticipant).toEqual(ownerResult.state.actionsByParticipant);
+        expect(delegatedResult.state.participants.actor).toEqual(ownerResult.state.participants.actor);
+      }
     } finally { dice.mockRestore(); }
   });
 });

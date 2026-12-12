@@ -855,6 +855,14 @@ export async function POST(
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
         let resolved: { encounter: EncounterState; session: typeof current.session };
         let frozenAttacker: Awaited<ReturnType<typeof readGmTabletopParticipantSheet>> = null;
+        const delegatedManeuverId = (event.type === "aid-maneuver" || event.type === "trip-maneuver" ||
+          event.type === "scene-object-attack") && gmActiveSheetParticipantId === event.participantId
+          ? event.participantId : undefined;
+        const delegatedManeuver = delegatedManeuverId
+          ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, delegatedManeuverId) : null;
+        if (delegatedManeuverId && !delegatedManeuver)
+          throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        const delegatedActor = gmReaction ?? delegatedManeuver;
         try {
           if (gmReaction && event.type === "redirect-attack") {
             const originalAttackerId = current.state.redirectAttackWindow?.attackerId;
@@ -878,7 +886,7 @@ export async function POST(
               ? current.state.participants[participantId] : undefined;
             const ownerId = participant && getEncounterParticipantUserId(participant);
             if (!ownerId || !participant.characterId) return undefined;
-            const sheet = gmReaction
+            const sheet = delegatedActor
               ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
               : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
             if (!sheet?.exists) return undefined;
@@ -891,8 +899,10 @@ export async function POST(
               ? resolveConfiguredInterposerIds(current.state, ids[1], loadLinked)
               : [],
           ]);
+          if (delegatedManeuver && event.type === "aid-maneuver" && !(await loadLinked(event.allyId)))
+            throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
           if (!actor || !target) {
-            if (gmReaction) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+            if (delegatedActor) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
             throw new Error("Ficha vinculada inválida ou indisponível.");
           }
           const interpose = { id: String(current.version + 1), eligibleIds };
@@ -905,7 +915,7 @@ export async function POST(
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
             : event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
-              { automaticDefense: current.tabletop && !canReferee })
+              { automaticDefense: current.tabletop && (!canReferee || !!delegatedManeuver) })
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
@@ -918,7 +928,7 @@ export async function POST(
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
         const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session,
-          undefined, gmReaction ? user.uid : undefined);
+          undefined, delegatedActor ? user.uid : undefined);
         const patch = {
           state: settled.encounter,
           session: settled.session,
@@ -927,11 +937,11 @@ export async function POST(
         };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        if (gmReaction && settled.encounter.interposeWindow && !current.state.interposeWindow) {
+        if (delegatedActor && settled.encounter.interposeWindow && !current.state.interposeWindow) {
           const window = settled.encounter.interposeWindow;
           transaction.set(reference.collection("actionAuthority").doc("interpose"), {
-            windowId: window.id, gmId: user.uid, participantId: gmReaction.participantId,
-            ownerId: gmReaction.ownerId, characterId: gmReaction.sheet.id, attackActorId: window.hit.actorId,
+            windowId: window.id, gmId: user.uid, participantId: delegatedActor.participantId,
+            ownerId: delegatedActor.ownerId, characterId: delegatedActor.sheet.id, attackActorId: window.hit.actorId,
             ...(frozenAttacker ? { attackActorOwnerId: frozenAttacker.ownerId, attackActorSheetId: frozenAttacker.sheet.id } : {}),
           });
         }
