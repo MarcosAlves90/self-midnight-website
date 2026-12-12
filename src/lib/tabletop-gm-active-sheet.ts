@@ -52,6 +52,32 @@ export async function readOptionalGmTabletopSheet(
   }
 }
 
+/** Perspective selection is separate from action authorization: it is allowed
+ * outside combat but does not grant a turn, command, or ownership. */
+export async function resolveGmTabletopSheetPerspective(
+  db: Firestore,
+  transaction: Transaction,
+  table: EncounterDocument,
+  gmId: string,
+  participantId: string,
+  expectedVersion: number,
+): Promise<string | null> {
+  if (table.tabletop !== true || table.status !== "active" || table.version !== expectedVersion ||
+      !Object.hasOwn(table.state.participants, participantId)) return null;
+  const participant = table.state.participants[participantId];
+  if (!participant.position || participant.kind === "object" || participant.npcCampaignId ||
+      !isTabletopAccountDocumentId(participant.userId) || !isTabletopAccountDocumentId(participant.characterId)) return null;
+  try {
+    const gm = await assertEligibleTabletopAccount(db, transaction, gmId);
+    if (!gm.administrator) return null;
+    await readEligibleGmTabletopSheet(db, transaction, gmId, participant.userId, participant.characterId);
+    return participantId;
+  } catch (error) {
+    if (error instanceof TabletopError && [400, 403, 404, 409].includes(error.status)) return null;
+    throw error;
+  }
+}
+
 /** Resolve the authoritative owner and sheet for a placed character, not an
  * identity supplied by the client. The caller must first authorize the GM's
  * access to the table and choose the actor from the turn or pending action. */

@@ -2,7 +2,7 @@ import { prepareCombatAudit } from "../../../combat-audit";
 import { canOfferTabletopHeroRecovery } from "@/modules/encounter-state/application/tabletop-hero-recovery";
 import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
-import { readGmTabletopParticipantSheet, resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
+import { readGmTabletopParticipantSheet, resolveGmTabletopSheetPerspective, resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../../private-table-access";
 import { NextResponse } from "next/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -23,6 +23,7 @@ type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
   | { action: "gm-active-sheet"; expectedVersion: number }
+  | { action: "gm-sheet-perspective"; expectedVersion: number; participantId: string }
   | { action: "gm-fatigue-sheet" | "gm-alternate-vehicle-sheet" | "gm-hero-recovery-sheet"; expectedVersion: number; participantId: string }
   | { action: "gm-reaction-sheets"; expectedVersion: number }
   | { action: "gm-interpose-sheets"; expectedVersion: number; windowId: string }
@@ -46,6 +47,9 @@ function parseInput(value: unknown): Input {
   if (input.action === "gm-active-sheet" && keys === 2 && typeof input.expectedVersion === "number" &&
       Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0)
     return { action: "gm-active-sheet", expectedVersion: input.expectedVersion };
+  if (input.action === "gm-sheet-perspective" && keys === 3 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0 && isTabletopAccountDocumentId(input.participantId))
+    return { action: "gm-sheet-perspective", expectedVersion: input.expectedVersion, participantId: input.participantId };
   if (input.action === "gm-reaction-sheets" && keys === 2 && typeof input.expectedVersion === "number" &&
       Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
     return { action: "gm-reaction-sheets", expectedVersion: input.expectedVersion };
@@ -160,6 +164,12 @@ export async function POST(request: Request, { params }: Context) {
         const allowed = await readGmTabletopParticipantSheet(db, transaction, table, actor.uid, input.participantId);
         return { participantId: allowed?.participantId ?? null };
       }
+      if (input.action === "gm-sheet-perspective") {
+        if (!canManageEncounter(table, actor.uid, actor.isAdministrator)) return { participantId: null };
+        return { participantId: await resolveGmTabletopSheetPerspective(
+          db, transaction, table, actor.uid, input.participantId, input.expectedVersion,
+        ) };
+      }
       if (input.action === "gm-active-sheet") {
         if (!canManageEncounter(table, actor.uid, actor.isAdministrator))
           return { participantId: null };
@@ -241,7 +251,7 @@ export async function POST(request: Request, { params }: Context) {
           ? [summarize(account, entry.id, data)] : [];
       }));
       return { sheets: visible.flat().sort((a, b) => a.label.localeCompare(b.label, "pt-BR") || a.characterId.localeCompare(b.characterId)) };
-    }, input.action === "piece-catalog" ? { readOnly: true } : undefined);
+    }, input.action === "piece-catalog" || input.action === "gm-sheet-perspective" ? { readOnly: true } : undefined);
     return NextResponse.json(result, { headers });
   } catch (error) {
     if (error instanceof TabletopError) return NextResponse.json({ message: error.message }, { status: error.status, headers });

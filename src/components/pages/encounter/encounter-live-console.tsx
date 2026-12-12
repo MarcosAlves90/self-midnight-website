@@ -1,5 +1,7 @@
 "use client";
 
+import { isLocalMode } from "@/lib/runtime-mode";
+
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
@@ -38,7 +40,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
 import { defaultMapArtBrush, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { TabletopMapArtControls, type MapArtTool } from "./tabletop-map-art-controls";
 import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
@@ -920,6 +922,12 @@ export function EncounterLiveConsole({
   }
   const mapSectionRef = useRef<HTMLElement>(null);
   const actionReturnRef = useRef<HTMLElement | null>(null);
+  const [gmSheetPerspective, setGmSheetPerspective] = useState<{ table: string; user: string; version: number; id: string }>();
+  const onGmSheetPerspectiveChange = useCallback((id: string | undefined) =>
+    setGmSheetPerspective(id ? { table: encounter.id, user: currentUserId, version: encounter.version, id } : undefined),
+  [encounter.id, currentUserId, encounter.version]);
+  const gmSheetPerspectiveId = gmSheetPerspective?.table === encounter.id && gmSheetPerspective.user === currentUserId &&
+    gmSheetPerspective.version === encounter.version ? gmSheetPerspective.id : undefined;
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
@@ -2030,7 +2038,7 @@ export function EncounterLiveConsole({
             <EncounterCrossAccountTurnActions
               table={encounter}
               currentUserId={currentUserId}
-              selectedParticipantId={selectedParticipantId}
+              selectedParticipantId={gmSheetPerspectiveId ?? selectedParticipantId}
               isGm={isEncounterGm}
               disabled={isApplying}
               apply={onApplyEvent}
@@ -2308,6 +2316,8 @@ export function EncounterLiveConsole({
             onApplyEvent={onApplyEvent}
             onConfirmCanvasPosition={onApplyEventWithResult}
             onSelectParticipant={setSelectedParticipantId}
+            onGmSheetPerspectiveChange={onGmSheetPerspectiveChange}
+            isLocalMode={isLocalMode}
             allowDemoralize={!!onExecuteDemoralize}
             conditionAttackOptions={conditionAttackOptions}
             ordinaryCureTargetIds={contextualCureOptions?.cures.length
