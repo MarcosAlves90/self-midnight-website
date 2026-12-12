@@ -13,6 +13,7 @@ import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
+import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterConcentrationControls } from "./encounter-concentration-controls";
 import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
@@ -39,7 +40,8 @@ function SheetActionDetails({ title, children }: { title: string; children: () =
 /** Options are scoped to the selected active sheet and table version. */
 export function EncounterCrossAccountTurnActions({
   table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
-  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify, dynamicArrayHandlers, onEncounterUpdate,
+  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify,
+  loadNullifySimultaneous, executeNullifySimultaneous, dynamicArrayHandlers, onEncounterUpdate,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -54,6 +56,8 @@ export function EncounterCrossAccountTurnActions({
   executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
   loadCure?: (gmTurnVersion: number) => Promise<EncounterCureOptions>;
   executeCure?: (input: ExecuteEncounterCureInput, gmTurnVersion: number) => Promise<EncounterCureSummary>;
+  loadNullifySimultaneous?: ScopedOptions<ComponentProps<typeof EncounterNullifySimultaneousAction>>;
+  executeNullifySimultaneous?: ScopedCommand<ComponentProps<typeof EncounterNullifySimultaneousAction>>;
   loadNullify?: ScopedOptions<ComponentProps<typeof EncounterNullifyAction>>;
   executeNullify?: ScopedCommand<ComponentProps<typeof EncounterNullifyAction>>;
   loadWeaken?: ScopedOptions<ComponentProps<typeof EncounterWeakenAction>>;
@@ -152,6 +156,13 @@ export function EncounterCrossAccountTurnActions({
       </SheetActionDetails>}
       {onEncounterUpdate && <EncounterLinkedOffense key={`${scope}:linked`} encounterId={id}
         version={version} scopedGmTurn onUpdate={onEncounterUpdate} />}
+      {loadNullifySimultaneous && executeNullifySimultaneous && (budget?.standard ?? 0) > 0 &&
+        <SheetActionDetails key={`${scope}:nullify-simultaneous`} title="Nulificar simultâneo com a ficha">
+          {() => <EncounterNullifySimultaneousAction encounter={table} currentUserId={currentUserId}
+            scopedParticipantId={eligibleId} isExecuting={disabled}
+            onLoadOptions={() => loadNullifySimultaneous(version)}
+            onExecute={(input) => executeNullifySimultaneous(input, version)} />}
+        </SheetActionDetails>}
       {loadNullify && executeNullify && <SheetActionDetails key={`${scope}:nullify`} title="Nulificar com a ficha">
         {() => <EncounterNullifyAction encounter={table} currentUserId={currentUserId}
           scopedParticipantId={eligibleId} isExecuting={disabled}

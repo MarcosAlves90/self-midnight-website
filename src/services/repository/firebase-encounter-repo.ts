@@ -1013,10 +1013,11 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listNullifySimultaneousOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifySimultaneousOptions> {
     const body = await this.request<{ options: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/nullify-simultaneous`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     if (!body.options || typeof body.options !== "object") {
       throw new Error("Resposta de ataques de Nulificar Simultâneo inválida");
@@ -1035,11 +1036,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async executeNullifySimultaneous(
     encounterId: string,
     input: ExecuteEncounterNullifySimultaneousInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifySimultaneousExecution> {
     const body = await this.request<{ encounter: unknown; summary: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/nullify-simultaneous`,
       {
         method: "POST",
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }),
         body: JSON.stringify(input),
       },
     );

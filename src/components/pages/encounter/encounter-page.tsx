@@ -677,18 +677,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadNullifySimultaneousOptions = useCallback(async () => {
+  const loadNullifySimultaneousOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Nulificar Simultâneo.",
       );
     }
-    return repository.listNullifySimultaneousOptions(activeEncounter.id);
+    return repository.listNullifySimultaneousOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeNullifySimultaneous = useCallback(
     async (
       input: ExecuteEncounterNullifySimultaneousInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterNullifySimultaneousSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -701,12 +702,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeNullifySimultaneous(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =

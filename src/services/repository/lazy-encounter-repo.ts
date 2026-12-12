@@ -327,20 +327,23 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listNullifySimultaneousOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifySimultaneousOptions> {
-    return (await this.getRepository()).listNullifySimultaneousOptions(
-      encounterId,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listNullifySimultaneousOptions(encounterId)
+      : repository.listNullifySimultaneousOptions(encounterId, gmTurnVersion);
   }
 
   async executeNullifySimultaneous(
     encounterId: string,
     input: ExecuteEncounterNullifySimultaneousInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifySimultaneousExecution> {
-    return (await this.getRepository()).executeNullifySimultaneous(
-      encounterId,
-      input,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeNullifySimultaneous(encounterId, input)
+      : repository.executeNullifySimultaneous(encounterId, input, gmTurnVersion);
   }
 
   async listAfflictionAttackOptions(
