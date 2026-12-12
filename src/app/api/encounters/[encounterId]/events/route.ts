@@ -67,6 +67,7 @@ import { executeSceneObjectAttack } from "@/modules/encounter-session-state/appl
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
+import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
 import { executeTerrainMovement } from "@/modules/encounter-session-state/application/execute-terrain-movement";
@@ -305,6 +306,15 @@ export async function POST(
           db, transaction, current, user.uid, gmSheetActor, event.expectedVersion,
         ) ?? undefined
         : undefined;
+      const windowActors = canReferee && current.tabletop ? getTabletopReactionWindowActors(current.state, current.version) : {};
+      const reactionActorId = event.type === "takedown-attack" && windowActors[event.type] === event.actorId ? event.actorId
+        : event.type === "redirect-attack" && windowActors[event.type] === event.tricksterId ? event.tricksterId
+        : event.type === "weapon-defense-reaction" && windowActors[event.type] === event.defenderId ? event.defenderId : undefined;
+      const gmReaction = reactionActorId && current.state.participants[reactionActorId]?.userId !== user.uid &&
+        "expectedVersion" in event && current.version === event.expectedVersion
+        ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, reactionActorId)
+        : null;
+      const gmReactionSheetParticipantId = gmReaction?.participantId;
       try {
         assertTabletopEncounterActorAuthorized({
           tabletop: current.tabletop,
@@ -314,7 +324,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
-          gmActiveSheetParticipantId,
+          gmActiveSheetParticipantId, gmReactionSheetParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
@@ -338,14 +348,14 @@ export async function POST(
           assertEncounterEventAuthorized({
             tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event,
-            gmActiveSheetParticipantId,
+            gmActiveSheetParticipantId, gmReactionSheetParticipantId,
           });
           canProjectBeforeAction = true;
         } catch {
           // Keep the command-specific denial or session-aware authorization below.
         }
       }
-      const scopedGmId = gmActiveSheetParticipantId ? user.uid : undefined;
+      const scopedGmId = gmActiveSheetParticipantId || gmReaction ? user.uid : undefined;
       const scopedTraits: ScopedGmTraits | undefined = scopedGmId ? { gmId: scopedGmId, deferred: new Map() } : undefined;
       if (canProjectBeforeAction && current.session)
         current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
@@ -831,7 +841,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
-          gmActiveSheetParticipantId,
+          gmActiveSheetParticipantId, gmReactionSheetParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(
@@ -844,7 +854,13 @@ export async function POST(
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
         let resolved: { encounter: EncounterState; session: typeof current.session };
+        let frozenAttacker: Awaited<ReturnType<typeof readGmTabletopParticipantSheet>> = null;
         try {
+          if (gmReaction && event.type === "redirect-attack") {
+            const originalAttackerId = current.state.redirectAttackWindow?.attackerId;
+            frozenAttacker = await readGmTabletopParticipantSheet(db, transaction, current, user.uid, originalAttackerId);
+            if (!frozenAttacker) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+          }
           const window = event.type === "weapon-defense-reaction"
             ? getDefendedWeaponWindow(current.state, event.defenderId, event.expectedVersion)
             : undefined;
@@ -862,10 +878,10 @@ export async function POST(
               ? current.state.participants[participantId] : undefined;
             const ownerId = participant && getEncounterParticipantUserId(participant);
             if (!ownerId || !participant.characterId) return undefined;
-            const sheet = await transaction.get(
-              db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
-            );
-            if (!sheet.exists) return undefined;
+            const sheet = gmReaction
+              ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+              : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+            if (!sheet?.exists) return undefined;
             return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
           };
           const [actor, target, eligibleIds] = await Promise.all([
@@ -875,7 +891,10 @@ export async function POST(
               ? resolveConfiguredInterposerIds(current.state, ids[1], loadLinked)
               : [],
           ]);
-          if (!actor || !target) throw new Error("Ficha vinculada inválida ou indisponível.");
+          if (!actor || !target) {
+            if (gmReaction) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+            throw new Error("Ficha vinculada inválida ou indisponível.");
+          }
           const interpose = { id: String(current.version + 1), eligibleIds };
           let dieIndex = 0;
           const roll = () => {
@@ -895,9 +914,11 @@ export async function POST(
                 ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
                 : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
-        const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session);
+        const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session,
+          undefined, gmReaction ? user.uid : undefined);
         const patch = {
           state: settled.encounter,
           session: settled.session,
@@ -906,6 +927,14 @@ export async function POST(
         };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        if (gmReaction && settled.encounter.interposeWindow && !current.state.interposeWindow) {
+          const window = settled.encounter.interposeWindow;
+          transaction.set(reference.collection("actionAuthority").doc("interpose"), {
+            windowId: window.id, gmId: user.uid, participantId: gmReaction.participantId,
+            ownerId: gmReaction.ownerId, characterId: gmReaction.sheet.id, attackActorId: window.hit.actorId,
+            ...(frozenAttacker ? { attackActorOwnerId: frozenAttacker.ownerId, attackActorSheetId: frozenAttacker.sheet.id } : {}),
+          });
+        }
         transaction.update(reference, patch);
         return { document, cloudAreaResolutions: [] };
       }

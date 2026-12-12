@@ -1,3 +1,4 @@
+import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { readGmTabletopParticipantSheet, resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../../private-table-access";
 import { NextResponse } from "next/server";
@@ -19,6 +20,7 @@ type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
   | { action: "gm-active-sheet"; expectedVersion: number }
+  | { action: "gm-reaction-sheets"; expectedVersion: number }
   | { action: "gm-interpose-sheets"; expectedVersion: number; windowId: string }
   | { action: "piece-catalog"; query: string; cursor?: string }
   | { action: "directory"; query: string; cursor?: string }
@@ -40,6 +42,9 @@ function parseInput(value: unknown): Input {
   if (input.action === "gm-active-sheet" && keys === 2 && typeof input.expectedVersion === "number" &&
       Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0)
     return { action: "gm-active-sheet", expectedVersion: input.expectedVersion };
+  if (input.action === "gm-reaction-sheets" && keys === 2 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
+    return { action: "gm-reaction-sheets", expectedVersion: input.expectedVersion };
   if (input.action === "gm-interpose-sheets" && keys === 3 && typeof input.expectedVersion === "number" &&
       Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0 && isTabletopAccountDocumentId(input.windowId))
     return { action: "gm-interpose-sheets", expectedVersion: input.expectedVersion, windowId: input.windowId };
@@ -146,6 +151,14 @@ export async function POST(request: Request, { params }: Context) {
           db, transaction, table, actor.uid, table.state.activeParticipantId, input.expectedVersion,
         );
         return { participantId };
+      }
+      if (input.action === "gm-reaction-sheets") {
+        const actors = input.expectedVersion === table.version ? getTabletopReactionWindowActors(table.state, table.version) : {};
+        const eligible = await Promise.all(Object.entries(actors).map(async ([type, id]) => {
+          const sheet = await readGmTabletopParticipantSheet(db, transaction, table, actor.uid, id);
+          return sheet ? [type, id] as const : null;
+        }));
+        return { actors: Object.fromEntries(eligible.filter((row) => row !== null)) };
       }
       if (input.action === "gm-interpose-sheets") {
         const window = table.state.interposeWindow;

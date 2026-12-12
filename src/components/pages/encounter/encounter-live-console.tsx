@@ -1,6 +1,8 @@
 "use client";
 
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
+import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
+import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
 import styles from "./encounter-tabletop.module.css";
 import { EncounterDockPanel } from "./encounter-dock-panel";
 
@@ -1318,6 +1320,23 @@ export function EncounterLiveConsole({
   const canPlayParticipant = (id: string | undefined) =>
     !!id && canPlayEncounterParticipant(encounter.state.participants[id], currentUserId, isEncounterGm);
   const { takedownWindow, redirectAttackWindow } = encounter.state;
+  const scopedOfferKey = JSON.stringify([encounter.id, encounter.version, selectedParticipantId]);
+  const canRequestReactionScope = encounter.tabletop && isEncounterGm && selectedParticipantId &&
+    !canPlayParticipant(selectedParticipantId) &&
+    Object.values(getTabletopReactionWindowActors(encounter.state, encounter.version)).includes(selectedParticipantId);
+  const [reactionOffer, setReactionOffer] = useState<{ key: string; actors: Awaited<ReturnType<typeof resolveTabletopGmReactionSheets>> }>();
+  useEffect(() => {
+    if (!canRequestReactionScope) return;
+    const abort = new AbortController();
+    void resolveTabletopGmReactionSheets(encounter.id, encounter.version, abort.signal).then(
+      (actors) => { if (!abort.signal.aborted) setReactionOffer({ key: scopedOfferKey, actors }); },
+      () => { if (!abort.signal.aborted) setReactionOffer(undefined); },
+    );
+    return () => abort.abort();
+  }, [canRequestReactionScope, encounter.id, encounter.version, scopedOfferKey]);
+  const scopedReaction = (kind: keyof NonNullable<typeof reactionOffer>["actors"]) =>
+    canRequestReactionScope && reactionOffer?.key === scopedOfferKey && reactionOffer.actors[kind] === selectedParticipantId
+      ? reactionOffer.actors[kind] : undefined;
   const interpose = getInterposePanelAccess(encounter, currentUserId, isAdministrator);
   const hasInterposeReaction = Boolean(onInterpose && interpose.eligible.length > 0);
   const needsInterposeRuling = Boolean(onInterpose && interpose.pending && interpose.gm);
@@ -1328,6 +1347,7 @@ export function EncounterLiveConsole({
     ? encounter.session?.counteringDeclarations?.find((row) => row.subjectId === selectedParticipantId &&
       isCounteringDeclarationCurrent(encounter.state, row)) : undefined;
   const hasReactionWindow = encounter.status === "active" && Boolean(
+    scopedReaction("takedown-attack") || scopedReaction("redirect-attack") || scopedReaction("weapon-defense-reaction") ||
     hasInterposeReaction || hasWeaponReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
     (redirectAttackWindow && canPlayParticipant(redirectAttackWindow.tricksterId))
   );
@@ -1852,7 +1872,7 @@ export function EncounterLiveConsole({
                   encounter={encounter}
                   isApplying={isApplying}
                   onApply={onApplyEvent}
-                  canPlayParticipant={canPlayParticipant}
+                  canPlayParticipant={(id) => canPlayParticipant(id) || scopedReaction("weapon-defense-reaction") === id}
                 />
               )}
               {scopedCounteringOffer && renderScopedCounteringReaction?.({
@@ -1872,12 +1892,14 @@ export function EncounterLiveConsole({
                 key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
                 encounter={encounter} currentUserId={currentUserId}
                 isAdministrator={isEncounterGm && canPlayParticipant(takedownWindow?.actorId)} isApplying={isApplying} onApply={onApplyEvent}
+                scopedParticipantId={scopedReaction("takedown-attack")}
               />
               <EncounterRedirectAction
                 key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isEncounterGm && canPlayParticipant(redirectAttackWindow?.tricksterId)}
+                scopedParticipantId={scopedReaction("redirect-attack")}
                 isApplying={isApplying}
                 onApply={onApplyEvent}
               />

@@ -98,10 +98,17 @@ export async function POST(
       const delegated = closing && current.tabletop ? (await transaction.get(authority)).data() : undefined;
       if (pending && delegated?.windowId === pending.id) {
         const originGm = delegated.gmId;
-        const source = isTabletopAccountDocumentId(originGm) && pending.hit.actorId === delegated.participantId &&
+        const frozenAttackActorId = delegated.attackActorId ?? delegated.participantId;
+        const source = isTabletopAccountDocumentId(originGm) && pending.hit.actorId === frozenAttackActorId &&
+          isTabletopAccountDocumentId(delegated.participantId) &&
           await allowsTableAccess(db, transaction, snapshot.data(), { uid: originGm, isAdministrator: true })
+          ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, delegated.participantId) : null;
+        const needsFrozenAttacker = frozenAttackActorId !== delegated.participantId;
+        const frozenAttacker = needsFrozenAttacker && source && isTabletopAccountDocumentId(originGm)
           ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, pending.hit.actorId) : null;
-        if (!source || source.ownerId !== delegated.ownerId || source.sheet.id !== delegated.characterId) {
+        if (!source || source.ownerId !== delegated.ownerId || source.sheet.id !== delegated.characterId ||
+            (needsFrozenAttacker && (!frozenAttacker || frozenAttacker.ownerId !== delegated.attackActorOwnerId ||
+              frozenAttacker.sheet.id !== delegated.attackActorSheetId))) {
           // The roll was already made. Close without resolving damage or refunding the spent action.
           const state = { ...current.state };
           delete state.interposeWindow;

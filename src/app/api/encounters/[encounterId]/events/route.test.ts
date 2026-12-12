@@ -1,7 +1,7 @@
 import { getEnhancedTraitRank, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
-import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { disarmCharacter, disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import {
   resistanceCommand,
   resistanceFixture,
@@ -260,6 +260,51 @@ describe("tabletop hosted turn ownership", () => {
     expect(after.activeParticipantId).toBe(targetId);
     expect(after.lastReady).toBeUndefined();
     expect(adminFirestore.transactionDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("authorizes only the current eligible out-of-turn Redirect sheet and target", async () => {
+    const fixture = disarmFixture();
+    const victim = disarmCharacter("third", 0, 0);
+    const state = {
+      ...fixture.encounter,
+      participants: { ...fixture.encounter.participants,
+        third: { id: "third", userId: "third", characterId: victim.id, label: "Terceiro",
+          initiative: 1, position: { x: 5, y: 5 } },
+      },
+      redirectAttackWindow: { attackerId: "actor", tricksterId: "holder", round: 1, allowedVersion: 4,
+        damageRank: 5, attackModifier: 6, criticalThreatMinimum: 20, penetratingRank: 0, incurable: false,
+        powerId: "test-damage", range: { range: "ranged", rank: 5 }, descriptors: [],
+      },
+    };
+    const defender = { ...fixture.holder, advantages: [{ id: "redirect", advantageId: "redirecionar", ranks: 1 }] };
+    const session = applySessionEvent(fixture.session, { type: "register-participant", participantId: "third", kind: "character" }).state;
+    const table = { id: "encounter-1", title: "Redirect", tabletop: true, status: "active", version: 4,
+      state, session, adminId: "host", participantUserIds: [], createdAt: new Date(0), updatedAt: new Date(0) };
+    adminFirestore.setStoredDocument(table);
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    const sheets = { actor: fixture.actor, holder: defender, third: victim };
+    const setVisibility = (hide: boolean) => damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, id) => {
+      if (hide && uid === "third") throw new TabletopError(404, "Ficha indisponível.");
+      const sheet = sheets[uid as keyof typeof sheets];
+      if (!sheet || sheet.id !== id) throw new TabletopError(404, "Ficha indisponível.");
+      return { id: sheet.id, exists: true, data: () => sheet };
+    });
+    const send = (expectedVersion: number) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-redirect", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "redirect-attack", tricksterId: "holder", targetId: "third", expectedVersion } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    setVisibility(true);
+    expect((await send(4)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    setVisibility(false);
+    expect((await send(3)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    const result = await send(4);
+    expect(result.status, await result.clone().text()).toBe(200);
+    const stored = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(stored.state.lastRedirect).toMatchObject({ attackerId: "actor", tricksterId: "holder", targetId: "third" });
+    expect(stored.state.actionsByParticipant).toEqual(state.actionsByParticipant);
   });
 
   it("accepts scoped active-sheet maneuvers only with the transaction's scoped approval for the active nonmember sheet", async () => {

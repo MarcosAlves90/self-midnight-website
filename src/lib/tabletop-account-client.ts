@@ -41,6 +41,11 @@ export async function resolveTabletopGmActiveSheet(encounterId: string, expected
   return (await request<{ participantId: string | null }>(encounterId, { action: "gm-active-sheet", expectedVersion }, signal)).participantId;
 }
 
+export async function resolveTabletopGmReactionSheets(encounterId: string, expectedVersion: number, signal: AbortSignal) {
+  type Actors = Awaited<ReturnType<typeof import("@/modules/encounter-state/application/tabletop-reaction-scope").getTabletopReactionWindowActors>>;
+  return (await request<{ actors: Actors }>(encounterId, { action: "gm-reaction-sheets", expectedVersion }, signal)).actors;
+}
+
 export async function resolveTabletopGmInterposeSheets(encounterId: string, expectedVersion: number, windowId: string, signal: AbortSignal) {
   return (await request<{ participantIds: string[] }>(encounterId, { action: "gm-interpose-sheets", expectedVersion, windowId }, signal)).participantIds;
 }

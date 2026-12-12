@@ -286,6 +286,7 @@ export interface EncounterEventAuthorizationInput {
   event: EncounterEventCommand;
   /** Server-resolved proof limited to allowlisted, versioned active-sheet actions. */
   gmActiveSheetParticipantId?: string;
+  gmReactionSheetParticipantId?: string;
 }
 
 
@@ -342,6 +343,11 @@ export function assertTabletopEncounterActorAuthorized({
     }
     return;
   }
+
+  const reactionActorId = event.type === "takedown-attack" ? event.actorId
+    : event.type === "redirect-attack" ? event.tricksterId
+    : event.type === "weapon-defense-reaction" ? event.defenderId : undefined;
+  if (reactionActorId && context.isAdministrator && context.gmReactionSheetParticipantId === reactionActorId) return;
 
   let participantId: string;
   switch (event.type) {
@@ -476,11 +482,12 @@ export function assertEncounterEventAuthorized({
   state,
   event,
   gmActiveSheetParticipantId,
+  gmReactionSheetParticipantId,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
   const isReferee = isAdministrator && (tabletop === true || actorId === adminId);
   if (tabletop) {
-    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmActiveSheetParticipantId });
+    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmActiveSheetParticipantId, gmReactionSheetParticipantId });
   }
   if (event.type === "set-position-lock") {
     if (!tabletop || !isAdministrator) throw new Error("Só o mestre pode travar posições na mesa.");
