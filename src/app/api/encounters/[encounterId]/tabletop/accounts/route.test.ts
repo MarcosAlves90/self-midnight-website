@@ -149,6 +149,37 @@ describe("GM account actions", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
+  it("resolves only a placed visible sheet for a GM outside combat, without changing table state", async () => {
+    const table = createEncounterDocument({ title: "Free scene", tabletop: true, participants: [
+      { participantId: "guest-piece", userId: "guest", characterId: "hero", label: "Hero", initiative: 0 },
+    ] }, "table", "gm");
+    table.state.participants["guest-piece"].position = { x: 0, y: 0 };
+    mocks.rows.set(tablePath, { ...table, participantUserIds: [] });
+    const path = "users/guest/characters/hero";
+    mocks.rows.set(path, { userId: "guest", privateMarker: "never return" });
+    const probe = { action: "gm-sheet-perspective", participantId: "guest-piece", expectedVersion: table.version };
+    const response = await send("gm", probe);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ participantId: "guest-piece" });
+    expect(await (await send("gm", { ...probe, expectedVersion: table.version + 1 })).json()).toEqual({ participantId: null });
+    expect(await (await send("gm", { ...probe, participantId: "unknown" })).json()).toEqual({ participantId: null });
+    expect((await send("guest", probe)).status).toBe(403);
+    expect((await send("gm", { ...probe, userId: "guest" })).status).toBe(400);
+    mocks.rows.set(path, { userId: "guest", adminHidden: true });
+    expect(await (await send("gm", probe)).json()).toEqual({ participantId: null });
+    mocks.rows.set(path, { userId: "guest", folderId: "hidden-folder" });
+    mocks.rows.set("users/guest/folders/hidden-folder", { adminHidden: true });
+    expect(await (await send("gm", probe)).json()).toEqual({ participantId: null });
+    mocks.rows.set(path, { userId: "guest" });
+    mocks.auth.set("guest", { uid: "guest", disabled: true });
+    expect(await (await send("gm", probe)).json()).toEqual({ participantId: null });
+    mocks.auth.set("guest", { uid: "guest", disabled: false });
+    table.state.participants["guest-piece"].position = undefined;
+    expect(await (await send("gm", probe)).json()).toEqual({ participantId: null });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("excludes admins, existing members and unavailable accounts only from invitations", async () => {
     mocks.auth.set("other-gm", { uid: "other-gm", disabled: false, customClaims: { admin: true } });
     mocks.auth.set("existing", { uid: "existing", disabled: false });

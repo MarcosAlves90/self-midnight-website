@@ -12,6 +12,7 @@ import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-ov
 import { TabletopGroupOffsetContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
+import { resolveTabletopGmSheetPerspective } from "@/lib/tabletop-account-client";
 import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { isCanvasArtTarget, type DragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext, useTabletopDragPreview } from "./use-tabletop-drag-preview";
@@ -164,6 +165,8 @@ export interface EncounterSpatialPositionProps {
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onConfirmCanvasPosition?: (event: Extract<EncounterEventCommand, { type: "set-position" | "set-vehicle-position" }>) => Promise<EncounterDocument | undefined>;
   onSelectParticipant?: (participantId: string) => void;
+  onSheetPerspectiveChange?: (participantId: string | null | undefined) => void;
+  isLocalMode?: boolean;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string, attackKey?: string) => void;
   allowDemoralize?: boolean;
   ordinaryCureTargetIds?: ReadonlySet<string>;
@@ -445,6 +448,8 @@ function EncounterToken({
   lockedByCreate,
   onMoveCreatedObject,
   onChoosePerspective,
+  onInspectPerspective,
+  checkingPerspective,
   perspectiveLabel,
   isPerspective,
   tray = false,
@@ -480,6 +485,8 @@ function EncounterToken({
   lockedByCreate?: boolean;
   onMoveCreatedObject?: () => void;
   onChoosePerspective?: () => void;
+  onInspectPerspective?: (open: boolean) => void;
+  checkingPerspective?: boolean;
   perspectiveLabel?: string;
   isPerspective: boolean;
   tray?: boolean;
@@ -492,6 +499,9 @@ function EncounterToken({
     ...(onChoosePerspective ? [{
       id: "choose-perspective", label: "Usar esta ficha", icon: UserRound,
       onSelect: onChoosePerspective,
+    }] : checkingPerspective ? [{
+      id: "check-perspective", label: "Verificando ficha…", icon: UserRound, disabled: true,
+      onSelect: () => {},
     }] : []),
     ...(!tray && attackChoices.length > 0 ? [
       attackChoices.length === 1 && attackChoices[0].id === "attack-damage"
@@ -575,7 +585,7 @@ function EncounterToken({
     </span>
   </>;
   return (
-    <CanvasObjectMenu title={menuTitle} actions={actions}>
+    <CanvasObjectMenu title={menuTitle} actions={actions} onOpenChange={onInspectPerspective}>
       <div
         className="group relative flex items-center justify-center rounded-lg"
         data-encounter-token="true"
@@ -655,13 +665,13 @@ function EncounterToken({
         ), details.layer)}
         {actions.length > 0 && tray && (
           <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
-            ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
+            ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} onOpenChange={onInspectPerspective} />
         )}
         {actions.length > 0 && !tray && actionDock && isSelected && createPortal((
           <div className="flex min-w-0 items-center border-l border-border/70 pl-1">
             <span className="hidden max-w-28 truncate pl-2 text-xs text-slate-100 sm:inline" title={participant.label}>{participant.label}</span>
             <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
-              ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} />
+              ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} onOpenChange={onInspectPerspective} />
           </div>
         ), actionDock)}
       </div>
@@ -706,6 +716,8 @@ export function EncounterSpatialPosition({
   onApplyEvent,
   onConfirmCanvasPosition,
   onSelectParticipant,
+  onSheetPerspectiveChange,
+  isLocalMode = false,
   ordinaryCureTargetIds,
   conditionAttackOptions,
   allowDemoralize,
@@ -725,18 +737,135 @@ export function EncounterSpatialPosition({
   const preferredParticipantId = participantIds.find((id) => isOwn(encounter.state.participants[id]))
     ?? participantIds[0]
     ?? null;
-  const [perspectiveChoice, setPerspectiveChoice] = useState<{ userId: string; participantId: string }>();
+  const [perspectiveChoice, setPerspectiveChoice] = useState<{
+    table: string; userId: string; participantId: string; crossAccount?: true; revoked?: true;
+  }>();
+  const [perspectiveNotice, setPerspectiveNotice] = useState<{ scope: string; text: string }>();
+  const [menuSubject, setMenuSubject] = useState<{ table: string; user: string; id: string }>();
+  const [menuPermission, setMenuPermission] = useState<{ key: string; allowed: boolean }>();
+  const [confirmed, setConfirmed] = useState<{ key: string; allowed: boolean }>();
+  const selectingSheet = useRef<AbortController | undefined>(undefined);
+  const scope = JSON.stringify([encounter.id, encounter.version, encounter.status, currentUserId, isGm, isLocalMode]);
+  const currentScope = useRef(scope);
+  useLayoutEffect(() => {
+    currentScope.current = scope;
+    return () => selectingSheet.current?.abort();
+  }, [scope]);
+  const mayProbe = isGm && !isLocalMode && encounter.tabletop && encounter.status === "active";
+  function crossAccountCandidate(row?: EncounterParticipant) {
+    return !!(mayProbe && row?.position && row.kind !== "object" && !row.npcCampaignId &&
+      row.userId && row.userId !== currentUserId && row.characterId);
+  }
   const controlledSheets = participantIds.filter((id) => {
     const participant = encounter.state.participants[id];
     return canPlay(participant) && !!participant?.characterId;
   });
+  const choice = perspectiveChoice?.table === encounter.id && perspectiveChoice.userId === currentUserId
+    ? perspectiveChoice : undefined;
+  const chosenCrossId = choice?.crossAccount && !choice.revoked && crossAccountCandidate(participants[choice.participantId])
+    ? choice.participantId : undefined;
+  const menuId = menuSubject?.table === encounter.id && menuSubject.user === currentUserId &&
+    crossAccountCandidate(participants[menuSubject.id]) ? menuSubject.id : undefined;
+  const menuKey = menuId ? JSON.stringify([scope, menuId]) : undefined;
+  const choiceKey = chosenCrossId ? JSON.stringify([scope, chosenCrossId]) : undefined;
+  useEffect(() => {
+    if (!choice?.crossAccount || choice.revoked || chosenCrossId) return;
+    setPerspectiveChoice({ ...choice, revoked: true });
+    setPerspectiveNotice({ scope, text: "Esta ficha não está disponível." });
+  }, [choice, chosenCrossId, scope]);
+  const allowCross = choiceKey && confirmed?.key === choiceKey && confirmed.allowed ? chosenCrossId : undefined;
+  const { id: tableId, version: tableVersion } = encounter;
+  useEffect(() => {
+    if (!menuId || !menuKey) return;
+    const controller = new AbortController();
+    void resolveTabletopGmSheetPerspective(tableId, menuId, tableVersion, controller.signal).then((id) => {
+      if (!controller.signal.aborted) setMenuPermission({ key: menuKey, allowed: id === menuId });
+    }).catch(() => {
+      if (!controller.signal.aborted) setMenuPermission({ key: menuKey, allowed: false });
+    });
+    return () => controller.abort();
+  }, [tableId, tableVersion, menuId, menuKey]);
+
+  useEffect(() => {
+    if (!chosenCrossId || !choiceKey) return;
+    let request: AbortController | undefined;
+    const verify = () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const finish = (allowed: boolean) => {
+        if (controller.signal.aborted) return;
+        setConfirmed({ key: choiceKey, allowed });
+        if (allowed) return;
+        setPerspectiveChoice((previous) => previous?.crossAccount && previous.participantId === chosenCrossId &&
+          previous.table === tableId && previous.userId === currentUserId ? { ...previous, revoked: true } : previous);
+        setPerspectiveNotice({ scope, text: "Esta ficha não está disponível." });
+      };
+      void resolveTabletopGmSheetPerspective(tableId, chosenCrossId, tableVersion, controller.signal)
+        .then((id) => finish(id === chosenCrossId)).catch(() => finish(false));
+    };
+    if (confirmed?.key !== choiceKey) verify();
+    // Sheet privacy can change without an encounter revision. Only refresh
+    // the active cross-account choice, never each token, and defer hidden tabs.
+    const verifyVisible = () => { if (document.visibilityState === "visible") verify(); };
+    const timer = window.setInterval(verifyVisible, 30_000);
+    window.addEventListener("focus", verifyVisible);
+    document.addEventListener("visibilitychange", verifyVisible);
+    return () => {
+      request?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", verifyVisible);
+      document.removeEventListener("visibilitychange", verifyVisible);
+    };
+  }, [tableId, tableVersion, chosenCrossId, choiceKey, confirmed?.key, currentUserId, scope]);
+
+  // Undefined retains the legacy target-driven offer before any explicit choice;
+  // null fences it while an explicit perspective is stale or revoked.
+  const actionPerspective = !choice ? undefined : choice.crossAccount
+    ? allowCross ?? null : controlledSheets.includes(choice.participantId) ? choice.participantId : null;
+  useEffect(() => { onSheetPerspectiveChange?.(actionPerspective); }, [actionPerspective, onSheetPerspectiveChange]);
+
   const eligibleTurnActor = getEncounterActorParticipantId(encounter.state, currentUserId);
-  const chosenId = perspectiveChoice?.userId === currentUserId ? perspectiveChoice.participantId : undefined;
+  const chosenId = choice?.participantId;
   const actingId = encounter.state.activeParticipantId;
+  // Cross-account action authorization is still supplied by the canonical scoped
+  // turn and reaction handlers, not by this local perspective.
   const maneuverTurnActor = actingId && controlledSheets.includes(actingId) ? actingId : undefined;
-  const perspectiveId = chosenId && controlledSheets.includes(chosenId)
-    ? chosenId : maneuverTurnActor ?? eligibleTurnActor ?? controlledSheets[0];
+  const perspectiveId = allowCross ?? (chosenId && controlledSheets.includes(chosenId)
+    ? chosenId : maneuverTurnActor ?? eligibleTurnActor ?? controlledSheets[0]);
   const perspective = perspectiveId ? encounter.state.participants[perspectiveId] : undefined;
+  function chooseOwnPerspective(id: string) {
+    selectingSheet.current?.abort();
+    setConfirmed(undefined);
+    setPerspectiveNotice(undefined);
+    setPerspectiveChoice({ table: tableId, userId: currentUserId, participantId: id });
+  }
+  function inspectPerspective(id: string, open: boolean) {
+    if (open) {
+      setMenuPermission(undefined);
+      setMenuSubject({ table: tableId, user: currentUserId, id });
+    } else setMenuSubject((previous) => previous?.id === id ? undefined : previous);
+  }
+  async function chooseCrossPerspective(id: string) {
+    selectingSheet.current?.abort();
+    const controller = new AbortController();
+    selectingSheet.current = controller;
+    setPerspectiveNotice(undefined);
+    try {
+      const allowed = await resolveTabletopGmSheetPerspective(tableId, id, tableVersion, controller.signal);
+      if (controller.signal.aborted || currentScope.current !== scope) return;
+      if (allowed !== id) throw new Error("Sheet unavailable");
+      setMenuSubject(undefined);
+      setConfirmed({ key: JSON.stringify([scope, id]), allowed: true });
+      setPerspectiveChoice({ table: tableId, userId: currentUserId, participantId: id, crossAccount: true });
+      selectParticipant(id);
+    } catch {
+      if (!controller.signal.aborted && currentScope.current === scope) {
+        setMenuPermission({ key: JSON.stringify([scope, id]), allowed: false });
+        setPerspectiveNotice({ scope, text: "Esta ficha não está disponível." });
+      }
+    }
+  }
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [blockerDraft, setBlockerDraft] =
@@ -1957,8 +2086,15 @@ export function EncounterSpatialPosition({
       perspectiveLabel: perspective?.label,
       socialActions,
       actionDock: remoteDockActive ? null : actionDock,
-      ...(controlledSheets.length > 1 && controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
-        onChoosePerspective: () => setPerspectiveChoice({ userId: currentUserId, participantId: participant.id }),
+      ...(controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
+        onChoosePerspective: () => chooseOwnPerspective(participant.id),
+      } : {}),
+      ...(crossAccountCandidate(participant) && perspectiveId !== participant.id ? {
+        onInspectPerspective: (open: boolean) => inspectPerspective(participant.id, open),
+        checkingPerspective: menuId !== participant.id || menuPermission?.key !== menuKey,
+        ...(menuId === participant.id && menuPermission?.key === menuKey && menuPermission?.allowed ? {
+          onChoosePerspective: () => void chooseCrossPerspective(participant.id),
+        } : {}),
       } : {}),
       canUseGmTools: Boolean(onOpenAction && isGm && participant.kind !== "object" &&
         sessionParticipant?.kind === "character"),
@@ -2155,6 +2291,7 @@ export function EncounterSpatialPosition({
         }}
         onContextMenu={(event) => event.preventDefault()}
       >
+        {perspectiveNotice?.scope === scope && <p role="status" className="pointer-events-none absolute bottom-24 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-sm">{perspectiveNotice.text}</p>}
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
 
         {!orderedLayers && backdrop}

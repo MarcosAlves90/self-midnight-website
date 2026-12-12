@@ -64,7 +64,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain(
       "onContextMenu={(event) => event.preventDefault()}",
     );
-    expect(source).toContain("<CanvasObjectMenu title={menuTitle} actions={actions}>");
+    expect(source).toMatch(/<CanvasObjectMenu title=\{menuTitle\} actions=\{actions\}(?:\s|>)/);
     expect(source).toContain("dataTransfer.types.includes(TABLE_PIECE_MIME)");
     expect(source).not.toContain("draggable={canDrag");
     expect(source).toContain("onDrop=");

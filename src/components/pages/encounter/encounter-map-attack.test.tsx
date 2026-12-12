@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   const navigator = globalThis.navigator;
   Object.defineProperty(globalThis, "navigator", {
@@ -20,6 +20,12 @@ import { listCharacterCureOptions } from "@/modules/encounter-session-state/appl
 import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
+
+const perspectiveProbe = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/tabletop-account-client", () => ({
+  resolveTabletopGmSheetPerspective: perspectiveProbe,
+}));
+beforeEach(() => { perspectiveProbe.mockReset().mockResolvedValue(null); });
 
 afterEach(cleanup);
 
@@ -263,6 +269,55 @@ it("keeps the selected owned sheet separate from target and turn", async () => {
   expect(await screen.findByRole("menuitem", { name: "Usar esta ficha" })).toBeDefined();
   expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
   expect(open).not.toHaveBeenCalled();
+});
+
+it("offers the one placed cross-account sheet outside combat and rechecks before choosing it", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  encounter.state = { ...encounter.state, started: false, activeParticipantId: null,
+    participants: { ...encounter.state.participants,
+      actor: { ...encounter.state.participants.actor, position: undefined },
+      holder: { ...encounter.state.participants.holder, position: { x: 0, y: 0 } },
+    },
+  };
+  const choose = vi.fn();
+  const write = vi.fn();
+  perspectiveProbe.mockResolvedValue("holder");
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
+    onApplyEvent={write} onSheetPerspectiveChange={choose} />);
+  expect(perspectiveProbe).not.toHaveBeenCalled();
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
+  expect(await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeDefined();
+  await waitFor(() => expect(choose).toHaveBeenLastCalledWith("holder"));
+  expect(perspectiveProbe).toHaveBeenCalledTimes(2);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it("does not adopt a cross-account sheet revoked after the menu opened", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  encounter.state.participants.holder.position = { x: 0, y: 0 };
+  perspectiveProbe.mockResolvedValueOnce("holder").mockResolvedValueOnce(null);
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator onApplyEvent={vi.fn()} />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
+  expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
+});
+
+it("clears a chosen cross-account perspective when the sheet is no longer visible on focus", async () => {
+  const encounter: EncounterDocument = { ...fixture(), tabletop: true };
+  encounter.state.participants.holder.position = { x: 0, y: 0 };
+  perspectiveProbe.mockResolvedValueOnce("holder").mockResolvedValueOnce("holder").mockResolvedValue(null);
+  const onPerspective = vi.fn();
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
+    onApplyEvent={vi.fn()} onSheetPerspectiveChange={onPerspective} />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
+  await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ });
+  fireEvent(window, new Event("focus"));
+  expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
+  await waitFor(() => expect(onPerspective).toHaveBeenLastCalledWith(null));
 });
 
 it("does not offer Atacar from a context click while another action is applying", async () => {

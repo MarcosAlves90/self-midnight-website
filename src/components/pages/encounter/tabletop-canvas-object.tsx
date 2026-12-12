@@ -123,18 +123,20 @@ export function useCanvasObjectMenu() {
   };
 }
 
-export function CanvasObjectMenu({ children, title, actions }: {
-  children: ReactNode; title: string; actions: CardAction[];
+export function CanvasObjectMenu({ children, title, actions, onOpenChange }: {
+  children: ReactNode; title: string; actions: CardAction[]; onOpenChange?: (open: boolean) => void;
 }) {
   const menu = useCanvasObjectMenu();
   const responsiveActions = useResponsiveCanvasActions(actions);
-  return <CardActionsMenu title={title} actions={responsiveActions} disabled={!responsiveActions.length} modal={false} {...menu}>{children}</CardActionsMenu>;
+  return <CardActionsMenu title={title} actions={responsiveActions} disabled={!responsiveActions.length} modal={false} {...menu}
+    onOpenChange={(open) => { menu.onOpenChange(open); onOpenChange?.(open); }}>{children}</CardActionsMenu>;
 }
 
 export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
   const menu = useCanvasObjectMenu();
   const actions = useResponsiveCanvasActions(props.actions);
-  return <CardActionsButton {...props} actions={actions} {...menu} />;
+  return <CardActionsButton {...props} actions={actions} {...menu}
+    onOpenChange={(open) => { menu.onOpenChange(open); props.onOpenChange?.(open); }} />;
 }
 
 export function CanvasObjectMenuButton({ title, actions }: { title: string; actions: CardAction[] }) {

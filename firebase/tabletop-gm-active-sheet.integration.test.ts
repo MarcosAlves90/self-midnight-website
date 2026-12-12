@@ -21,7 +21,7 @@ import { applySessionEvent } from "../src/modules/session-state";
 import { getPowerConcentrationAfflictionCommandId } from "../src/modules/power-uses/domain/concentration-affliction-ledger";
 
 const firebase = vi.hoisted(() => {
-  const identities = new Set(["keeper", "other-admin", "guest", "nonmember", "placement-owner"]);
+  const identities = new Set(["keeper", "other-admin", "guest", "nonmember", "placement-owner", "perspective-owner"]);
   const isAdmin = (uid: string) => uid === "keeper" || uid === "other-admin";
   return {
     getAdminDb: vi.fn(),
@@ -50,13 +50,14 @@ integration("hosted GM control of an active tabletop sheet", () => {
     if (!/^(localhost|127\.0\.0\.1):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) {
       throw new Error("This fixture requires a loopback Firestore emulator");
     }
-    app = initializeApp({ projectId: "demo-midnight-gm-active-sheet" }, "gm-active-" + randomUUID());
+    const runId = randomUUID().slice(0, 8);
+    app = initializeApp({ projectId: "demo-midnight-gm-" + runId }, "gm-active-" + runId);
     db = getFirestore(app);
     firebase.getAdminDb.mockReturnValue(db);
   }, 45000);
   afterAll(async () => { if (app) await deleteApp(app); });
 
-  async function scenario(ownerId: "nonmember" | "placement-owner" | "other-admin" | "keeper" | "guest", hidden = false, placed = true, withTarget = false) {
+  async function scenario(ownerId: "nonmember" | "placement-owner" | "perspective-owner" | "other-admin" | "keeper" | "guest", hidden = false, placed = true, withTarget = false) {
     const encounterId = "gm-active-sheet-" + randomUUID();
     const characterId = "sheet-" + randomUUID();
     const participantId = createCharacterEncounterParticipantId(ownerId, characterId);
@@ -131,6 +132,8 @@ integration("hosted GM control of an active tabletop sheet", () => {
       visible: () => post(readAccounts, "keeper", { action: "sheets", userId: ownerId }, 200),
       scoped: (expectedVersion = table.version) =>
         post(readAccounts, "keeper", { action: "gm-active-sheet", expectedVersion }, 200),
+      perspective: (expectedVersion: number, uid = "keeper", status = 200) =>
+        post(readAccounts, uid, { action: "gm-sheet-perspective", participantId, expectedVersion }, status),
       powers: async (uid: string, status: number) => {
         const result = await readPersonalPowers(new Request("http://localhost/personal-powers", {
           headers: { Authorization: "Bearer " + uid },
@@ -216,6 +219,28 @@ integration("hosted GM control of an active tabletop sheet", () => {
     });
     expect((await fixture.sheet.get()).data()).toEqual(sheet);
     expect((await fixture.owner.get()).data()).toEqual(owner);
+  }, 45000);
+
+  it("offers a persistent placed nonmember in a free scene, then revalidates the sheet and scopes Defend", async () => {
+    const fixture = await scenario("perspective-owner", false, false);
+    expect(await fixture.perspective(1)).toEqual({ participantId: null });
+    await fixture.place("keeper", 200);
+    const placed = (await fixture.encounter.get()).data();
+    expect(await fixture.perspective(2)).toEqual({ participantId: fixture.participantId });
+    expect(await fixture.perspective(1)).toEqual({ participantId: null });
+    await fixture.perspective(2, "guest", 403);
+    await fixture.sheet.update({ adminHidden: true });
+    expect(await fixture.perspective(2)).toEqual({ participantId: null });
+    expect((await fixture.encounter.get()).data()).toEqual(placed);
+    await fixture.sheet.update({ adminHidden: false });
+    await fixture.start();
+    expect(await fixture.perspective(3)).toEqual({ participantId: fixture.participantId });
+    expect(await fixture.scoped(3)).toEqual({ participantId: fixture.participantId });
+    await fixture.defend("keeper", 200, 3);
+    expect((await fixture.encounter.get()).data()).toMatchObject({
+      adminId: "keeper", participantUserIds: ["guest"], version: 4,
+      state: { participants: { [fixture.participantId]: { userId: "perspective-owner", defending: true } } },
+    });
   }, 45000);
 
   it("discovers and places a nonmember sheet, starts its turn, and applies scoped Defend", async () => {
