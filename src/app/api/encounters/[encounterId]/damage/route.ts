@@ -1,3 +1,4 @@
+import { projectOwnAttackDice, publishOwnAttackDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
@@ -38,7 +39,7 @@ import {
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { canUseOwnLinkedAction, hasLinkedActionAccess } from "@/lib/own-linked-action-access";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -1494,7 +1495,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
       }
       if ("mode" in input && input.mode === "vehicle") {
         const targetId = input.targetId.trim();
@@ -1591,7 +1593,8 @@ export async function POST(
         };
         audit.record(persisted);
         transaction.update(encounterReference, persisted);
-        return { encounter: updated, summary: result.summary };
+        return { encounter: updated, summary: result.summary,
+          presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
       }
 
       const targetIds =
@@ -2071,9 +2074,21 @@ export async function POST(
       };
       audit.record(persisted);
       transaction.update(encounterReference, persisted);
-      return { encounter: updated, summary: result.summary };
+      return { encounter: updated, summary: result.summary,
+          presentation: updated.tabletop && "engine" in result ? projectOwnAttackDice(result.engine, actorId) : undefined };
     });
 
+    if ("presentation" in execution && execution.presentation) {
+      const { encounter, presentation } = execution;
+      try {
+        after(async () => {
+          try { await publishOwnAttackDice(encounterReference, user, encounter.version, encounter.updatedAt, presentation); }
+          catch (error) { console.warn("[TabletopDice] Optional attack publication failed", error); }
+        });
+      } catch (error) {
+        console.warn("[TabletopDice] Optional attack publication was not scheduled", error);
+      }
+    }
     return NextResponse.json({
       encounter: serializeEncounter(execution.encounter),
       summary: execution.summary,

@@ -25,3 +25,19 @@ or combat state.
   provenance and transitive supply-chain checks are not asserted as passed.
   Prefer the in-house prototype if desktop/mobile validation confirms legibility
   and cost; don't add a dependency without a measured advantage and full review.
+
+## Roll source inventory (current wiring)
+
+| Source | What is presented | Audience |
+| --- | --- | --- |
+| Stand-up Acrobatics, including a failed check with no new map version | The actual die returned with the regular check result | Only the requesting viewer |
+| Damage attacks, including direct, split, multiattack, vehicle and object variants that produce an attack check | Each actual attack die in the resolved attack. Never a fixed/routine/automatic result or a defender's die | Only the requesting attacker; no private resistance or counter data |
+| Vehicle maneuver and opposed pursuit | Exact published die faces already in the committed table state; pursuit includes actual opposed draws and any rolled tiebreak | Existing authorized table viewers, subject access, and independent GM broadcast |
+| Wake hearing, initiative, resistance or countering not already in a classified result | No presentation yet: outcomes/totals don't establish permission to show raw dice | Not published |
+
+Presentation delivery is optional and intentionally separate from ordinary
+roll resolution and audit. Published receipts are written post-response only
+while the matching encounter version is still current. Shared publication
+requires all relevant subjects to be available to the table. A private result
+returned by the ordinary action may animate locally even without changing
+encounter state. Neither path reads a history upon first connection.
