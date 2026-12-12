@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { CounteringRecord } from "@/modules/encounter-countering/countering-types";
-import type { AttackResolution } from "@/modules/combat-resolution";
-import { projectAdjudicatedCounteringDice, projectOwnAttackDice, projectOwnAttackExecutionDice, projectOwnCureDice, projectOwnSingleCheckDice } from "./actor-attack-dice";
+import type { AttackResolution, TeamAttackResolution } from "@/modules/combat-resolution";
+import { projectAdjudicatedCounteringDice, projectOwnAttackDice, projectOwnAttackExecutionDice, projectOwnAttackWithRecoilDice, projectOwnCureDice, projectOwnSingleCheckDice, projectOwnTeamAttackDice } from "./actor-attack-dice";
 
 function attack(d20: number, { routine = false, fixed = false } = {}) {
   return {
@@ -77,4 +77,21 @@ it("shows only a fresh adjudicated Countering draw, including a genuinely rolled
   });
   expect(projectAdjudicatedCounteringDice(record, 0)).toBeUndefined();
   expect(projectAdjudicatedCounteringDice({ ...record, status: "rejected" }, 3)).toBeUndefined();
+});
+
+it("projects only the verified requesting team member, not allies or automatic checks", () => {
+  const resolution = { members: [
+    { request: { attack: { attackerId: "ally" } }, attack: attack(7) },
+    { request: { attack: { attackerId: "actor" } }, attack: attack(18) },
+    { request: { attack: { attackerId: "automatic" } }, attack: null },
+  ] } as unknown as TeamAttackResolution;
+  expect(projectOwnTeamAttackDice(resolution, "actor")).toEqual({ faces: [18], subjectIds: ["actor"] });
+  expect(projectOwnTeamAttackDice(resolution, "automatic")).toBeUndefined();
+  expect(projectOwnTeamAttackDice(resolution, "outsider")).toBeUndefined();
+});
+
+it("keeps an actual attack and the same actor's recoil, but not an unrolled finishing check", () => {
+  const resolution = attack(13) as unknown as AttackResolution;
+  expect(projectOwnAttackWithRecoilDice({ resolution }, "actor", 6)).toEqual({ faces: [13, 6], subjectIds: ["actor"] });
+  expect(projectOwnAttackWithRecoilDice({ resolution, defenseless: { mode: "routine" } }, "actor")).toBeUndefined();
 });

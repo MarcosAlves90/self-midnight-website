@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import type { DocumentReference } from "firebase-admin/firestore";
-import type { AttackResolution } from "@/modules/combat-resolution";
+import type { AttackResolution, TeamAttackResolution } from "@/modules/combat-resolution";
 import { prepareDiceReceipt, tabletopDiceAvailable, validD20Faces } from "./tabletop-dice-receipts";
 import { readDiceTableAccess } from "./tabletop-dice-settings";
 
@@ -24,6 +24,15 @@ function extractFace(resolution: AttackResolution | undefined) {
 /** A resolved actor check is eligible, not a result total or a defender's draw. */
 export function projectOwnAttackExecutionDice(execution: AttackExecution | undefined, actorId: string): OwnDice | undefined {
   const faces = execution && execution.defenseless?.mode !== "routine" ? extractFace(execution.resolution) : [];
+  return validD20Faces(faces) ? { faces, subjectIds: [actorId] } : undefined;
+}
+
+/** Recoil is the same attacker's own save, not the target's resistance. */
+export function projectOwnAttackWithRecoilDice(
+  execution: AttackExecution, actorId: string, recoilFace?: number,
+): OwnDice | undefined {
+  const faces = projectOwnAttackExecutionDice(execution, actorId)?.faces ?? [];
+  if (recoilFace !== undefined && validD20Faces([recoilFace])) faces.push(recoilFace);
   return validD20Faces(faces) ? { faces, subjectIds: [actorId] } : undefined;
 }
 
@@ -61,6 +70,14 @@ export function projectAdjudicatedCounteringDice(record: CounteringRecord, drawn
   const faces = [firstD20, secondD20, ...(tieBreakD20 === undefined ? [] : [tieBreakD20])];
   if (drawn !== faces.length || !validD20Faces(faces)) return;
   return { faces, subjectIds: [record.counter.participantId, record.source.participantId, record.subjectId] };
+}
+
+/** Preserve only the requesting participant's own attack check from a team
+ * action. Membership in that action never grants access to other faces. */
+export function projectOwnTeamAttackDice(resolution: TeamAttackResolution, actorId: string): OwnDice | undefined {
+  const own = resolution.members.filter(({ request }) => request.attack.attackerId === actorId);
+  if (own.length !== 1 || !own[0].attack) return;
+  return projectOwnAttackExecutionDice({ resolution: own[0].attack }, actorId);
 }
 
 /** Exactly the requesting attacker's actual dice, never opposed defenses,

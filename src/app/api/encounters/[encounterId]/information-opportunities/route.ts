@@ -1,3 +1,4 @@
+import { projectOwnSingleCheckDice, scheduleOwnDice } from "../../actor-attack-dice";
 import { prepareCombatAudit } from "../../combat-audit";
 import { isDeepStrictEqual } from "node:util";
 import { assertTableAccess } from "../../private-table-access";
@@ -46,7 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
     const db = getAdminDb();
     const encounter = db.collection("encounters").doc(encounterId);
     const dice: number[] = [];
-    const response = await db.runTransaction(async (tx): Promise<InformationResponse> => {
+    const response = await db.runTransaction(async (tx) => {
       const snap = await tx.get(encounter);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       await assertTableAccess(db, tx, snap.data(), user, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
@@ -139,9 +140,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       const patch = { version: encounterVersion, updatedAt: new Date() };
       audit.record(patch, !isDeepStrictEqual(stored?.ledger, resolved.ledger));
       tx.update(encounter, patch);
-      return { result: resolved.result, encounterVersion };
+      const payload: InformationResponse = { result: resolved.result, encounterVersion };
+      // Only the already-authorized adjudicating GM sees the research draw.
+      // Do not persist its subject name, lore, result, or narrative in the presentation.
+      const privateRoll = current.tabletop && cursor === 1
+        ? projectOwnSingleCheckDice([dice[0]], command.participantId) : undefined;
+      if (privateRoll && command.subject.kind === "participant") privateRoll.subjectIds.push(command.subject.participantId);
+      return { payload, privateRoll, patch };
     });
-    return json(response);
+    scheduleOwnDice(encounter, user, response.patch, response.privateRoll);
+    return json(response.payload);
   } catch (error) {
     if (error instanceof EncounterRouteHttpError) return json({ message: error.message }, error.status);
     if (error instanceof AccountErasureWriteLocked || error instanceof InterposePendingError)

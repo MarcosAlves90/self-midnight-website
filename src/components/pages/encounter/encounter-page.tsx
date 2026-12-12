@@ -1271,7 +1271,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
           )
         }
         inventionPanel={
-          !isLocalMode && activeEncounter.session && (
+          !isLocalMode && activeEncounter.session && ((presentDice) => (
             <EncounterInvention
               key={`${activeEncounter.id}:${user.uid}:${activeEncounter.adminId}`}
               encounterId={activeEncounter.id}
@@ -1282,8 +1282,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
               round={activeEncounter.state.round}
               version={activeEncounter.version}
               participants={linkedParticipants}
+              presentDice={presentDice}
             />
-          )
+          ))
         }
         complicationProposals={
           activeEncounter.session && (

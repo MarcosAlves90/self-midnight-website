@@ -242,7 +242,7 @@ export interface EncounterLiveConsoleProps {
   assessmentPanel?: React.ReactNode;
   informationPanel?: React.ReactNode;
   linkedOffensePanel?: React.ReactNode;
-  inventionPanel?: React.ReactNode;
+  inventionPanel?: React.ReactNode | ((present: (faces: readonly number[]) => void) => React.ReactNode);
   complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
@@ -1786,7 +1786,7 @@ export function EncounterLiveConsole({
                   {(assessmentPanel || linkedOffensePanel || inventionPanel || complicationProposals) && (
                     <EncounterToolGroup title="Planos e complicações">
                       {assessmentPanel}
-                      {inventionPanel}
+                      {typeof inventionPanel === "function" ? inventionPanel(dice.presentAuthorizedOwnRoll) : inventionPanel}
                       {linkedOffensePanel}
                       {complicationProposals}
                     </EncounterToolGroup>

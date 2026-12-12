@@ -146,7 +146,7 @@ it("retries the approved failed Trip defense once before applying movement or co
 it("presents the actor die after Defender consumes an earlier die", () => {
   const { encounter, session } = fixture();
   const defending = { ...encounter, participants: { ...encounter.participants,
-    target: { ...encounter.participants.target, defending: true } } };
+    target: { ...encounter.participants.target, defending: true as const } } };
   const observed = vi.fn();
   const roll = dice(2, 20, 16, 2);
   executeTripManeuver(defending, session, defaultRequest, sheet("owner"), sheet("defender"), roll,

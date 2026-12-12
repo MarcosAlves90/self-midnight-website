@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { diceTablePreference, diceViewerPreference } from "@/lib/tabletop-dice-storage";
 import { GET } from "./[encounterId]/dice-receipts/route";
+import { PATCH } from "./[encounterId]/dice-settings/route";
 import { scheduleOwnDice } from "./actor-attack-dice";
 import { DICE_RECEIPTS, prepareDiceReceipt } from "./tabletop-dice-receipts";
 
@@ -16,7 +17,7 @@ const project = "demo-midnight-dice-522";
 const authHost = "127.0.0.1:19122";
 const firestoreHost = "127.0.0.1:18122";
 const tableId = "synthetic-dice";
-const role = { gm: true, player: false, outsider: false } as const;
+const role = { gm: true, gm2: true, player: false, outsider: false } as const;
 const uidByRole = Object.keys(role) as Array<keyof typeof role>;
 const tokens = new Map<string, string>();
 
@@ -31,6 +32,13 @@ async function read(uid: string, cursor?: string) {
   if (cursor) url.searchParams.set("after", cursor);
   return GET(new Request(url, { headers: { Authorization: "Bearer " + tokens.get(uid) } }),
     { params: Promise.resolve({ encounterId: tableId }) });
+}
+
+async function settings(uid: string, command: object) {
+  return PATCH(new Request("http://localhost/api/encounters/" + tableId + "/dice-settings", {
+    method: "PATCH", headers: { Authorization: "Bearer " + tokens.get(uid), "Content-Type": "application/json" },
+    body: JSON.stringify(command),
+  }), { params: Promise.resolve({ encounterId: tableId }) });
 }
 
 describe.skipIf(process.env.MIDNIGHT_DICE_EMULATOR !== "1")("dice delivery against isolated Auth and Firestore", () => {
@@ -105,5 +113,36 @@ describe.skipIf(process.env.MIDNIGHT_DICE_EMULATOR !== "1")("dice delivery again
     expect(await (await read("player", start.after)).json()).toMatchObject({ receipts: [] });
     await diceTablePreference(table, "player").set({ eligible: false });
     expect(await (await read("player", start.after)).json()).toMatchObject({ eligible: false, receipts: [] });
+  }, 45_000);
+
+  it("keeps two GMs' broadcast settings independent and never forces a player's global opt-out", async () => {
+    const db = getAdminDb();
+    const table = db.collection("encounters").doc(tableId);
+    await table.set({
+      tabletop: true, status: "active", version: 50, adminId: "gm", participantUserIds: ["player"],
+      state: { participants: { visible: { kind: "object" } } },
+    });
+    expect((await settings("player", { type: "eligibility", userId: "player", enabled: true })).status).toBe(404);
+    expect((await settings("gm", { type: "own-sharing", enabled: false })).status).toBe(204);
+    expect((await settings("gm2", { type: "own-sharing", enabled: true })).status).toBe(204);
+    expect((await settings("gm", { type: "eligibility", userId: "player", enabled: true })).status).toBe(204);
+
+    const start = await (await read("player")).json();
+    for (const [version, uid, face] of [[51, "gm", 5], [52, "gm2", 19]] as const) {
+      await table.update({ version });
+      await db.runTransaction(async (tx) => {
+        const stage = await prepareDiceReceipt(tx, table, {
+          rollerId: uid, rollerRole: "gm", audience: "eligible-table",
+        }, version - 1, version);
+        if (!stage) throw new Error("Missing expected fixture receipt.");
+        stage(version, [face], 1, ["visible"]);
+      });
+    }
+    const received = await (await read("player", start.after)).json();
+    expect(received.receipts).toEqual([{ id: expect.any(String), faces: [19] }]);
+    expect((await settings("player", { type: "viewer", enabled: false })).status).toBe(204);
+    expect((await settings("gm", { type: "eligibility", userId: "player", enabled: false })).status).toBe(204);
+    expect((await settings("gm", { type: "eligibility", userId: "player", enabled: true })).status).toBe(204);
+    expect(await (await read("player")).json()).toMatchObject({ eligible: false, receipts: [] });
   }, 45_000);
 });

@@ -32,13 +32,22 @@ function drawDice(ctx: CanvasRenderingContext2D, faces: readonly number[], progr
       ctx.lineWidth = 0.75;
       ctx.fill();
       ctx.stroke();
-      if (polygon.facing > 0.68) {
+      if (progress < 0.88 && polygon.facing > 0.68) {
         ctx.fillStyle = "#fff2d0";
         ctx.font = `700 ${8 + polygon.facing * 5}px system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(polygon.face), x + polygon.center[0] * radius, y - polygon.center[1] * radius - hop);
       }
+    }
+    // Once the die is facing the viewer, keep the final value legible instead
+    // of squeezing labels for neighboring faces into the same small tile.
+    if (progress >= 0.88) {
+      ctx.fillStyle = "#fff2d0";
+      ctx.font = "800 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(face), x, y - hop);
     }
   }
 }

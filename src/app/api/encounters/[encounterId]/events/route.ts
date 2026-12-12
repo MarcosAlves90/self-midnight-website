@@ -1,4 +1,4 @@
-import { projectOwnSingleCheckDice, scheduleOwnDice } from "../../actor-attack-dice";
+import { projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
 import { publishInitiativeDice } from "../../initiative-dice";
 import type { ResolvedInitiativeDice } from "@/modules/encounter-state/domain/initiative";
 import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
@@ -379,6 +379,7 @@ export async function POST(
       const observeRoll = <Args extends unknown[]>(draw: (...args: Args) => number) =>
         audit ? (...args: Args) => noteDie(draw(...args)) : draw;
       const initiativeDice: ResolvedInitiativeDice[] = [];
+      let attackPresentation: OwnDice | undefined;
       let ownCheck: { subjectId: string; faces: number[] } | undefined;
       const recordOwnCheck = (face: number, subjectId: string) => {
         if (current.tabletop) {
@@ -486,9 +487,12 @@ export async function POST(
             const slot = index++;
             return noteDie(slamRolls[slot] ??= Math.floor(Math.random() * 20) + 1);
           };
+          const observeAttack: NonNullable<Parameters<typeof executeSlamAttack>[7]> = (attack, recoil) => {
+            if (current.tabletop) attackPresentation = projectOwnAttackWithRecoilDice(attack, event.participantId, recoil);
+          };
           const result = event.type === "slam-attack"
-            ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
-            : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll);
+            ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll, observeAttack)
+            : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll, observeAttack);
           const resolved = reconcileSustainedEncounterEffects(result.encounter, result.session);
           const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session);
           const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
@@ -998,6 +1002,8 @@ export async function POST(
           if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
+        if (current.tabletop && event.type === "scene-object-attack" && "engine" in resolved)
+          attackPresentation = projectOwnAttackDice(resolved.engine, event.participantId);
         const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session,
           undefined, delegatedActor ? user.uid : undefined);
         const patch = {
@@ -2106,8 +2112,9 @@ export async function POST(
         diceCount > 0 ? { faces, count: diceCount } : undefined);
       const mayPublish = isPublishedDiceEvent(event) &&
         projectPublishedEventDice(event, committed.document, current.version) !== undefined;
-      const presentation = ownCheck && committed.document.version === current.version + 1
-        ? projectOwnSingleCheckDice(ownCheck.faces, ownCheck.subjectId) : undefined;
+      const presentation = committed.document.version === current.version + 1
+        ? attackPresentation ?? (ownCheck && projectOwnSingleCheckDice(ownCheck.faces, ownCheck.subjectId))
+        : undefined;
       return { ...committed, mayPublish, initiativeDice, presentation, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });
 

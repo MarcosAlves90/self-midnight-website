@@ -1,3 +1,4 @@
+import { tabletopDiceAvailable, validD20Faces } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
@@ -351,7 +352,13 @@ export async function POST(request: Request, { params }: Context) {
           ? { session: updated.session, version: current.version + 1, updatedAt: new Date() } : undefined;
         if (patch) tx.update(encounterRef, patch);
         audit.record(patch ?? {}, updated.ledger !== ledger);
-        return { invention: view(next, user.uid, encounterId) };
+        // Completion may change only the private project ledger, without
+        // changing the table version. The owning GM is the only viewer of the
+        // private ruling, so never put this check in the shared roll stream.
+        const presentationD20 = current.tabletop && user.uid === current.adminId &&
+          command.action === "complete" && index === 1 && tabletopDiceAvailable() &&
+          validD20Faces([dice[0]]) ? dice[0] : undefined;
+        return { invention: view(next, user.uid, encounterId), ...(presentationD20 === undefined ? {} : { presentationD20 }) };
       } catch (error) {
         throw new EncounterRouteHttpError(
           409,
