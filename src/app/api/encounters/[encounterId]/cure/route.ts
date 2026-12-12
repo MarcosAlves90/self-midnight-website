@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
@@ -704,6 +705,8 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const audit = await prepareCombatAudit(transaction, encounterReference, current, encounterSnapshot.data() ?? {},
+        user, "cure", request, input, (status, message) => new EncounterCureHttpError(status, message));
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
@@ -853,7 +856,7 @@ export async function POST(
               targetCharacter,
               afflictionSourceCharacter,
             },
-            checkRolls(),
+            audit.roll(checkRolls()),
           );
         } catch (cause) {
           throw new EncounterCureHttpError(
@@ -870,12 +873,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
 
@@ -994,7 +999,7 @@ export async function POST(
               actorCharacter,
               targetCharacters,
             },
-            checkRolls(),
+            audit.roll(checkRolls()),
           );
         } catch (cause) {
           throw new EncounterCureHttpError(
@@ -1011,12 +1016,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
 
@@ -1151,12 +1158,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
 
@@ -1301,12 +1310,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
 
@@ -1407,7 +1418,7 @@ export async function POST(
                   actorCharacter,
                   targetCharacter,
                 },
-                checkRolls(),
+                audit.roll(checkRolls()),
               )
             : input.mode === "disease-poison"
               ? executeCharacterCureDiseasePoison(
@@ -1434,7 +1445,7 @@ export async function POST(
                       actorCharacter,
                       targetCharacter,
                     },
-                    checkRolls(),
+                    audit.roll(checkRolls()),
                   )
                 : input.mode === "empathetic"
                   ? executeCharacterCureEmpathetic(
@@ -1448,7 +1459,7 @@ export async function POST(
                         actorCharacter,
                         targetCharacter,
                       },
-                      checkRolls(),
+                      audit.roll(checkRolls()),
                     )
                   : input.mode === "at-distance"
                     ? executeCharacterCureAtDistance(
@@ -1462,7 +1473,7 @@ export async function POST(
                           actorCharacter,
                           targetCharacter,
                         },
-                        checkRolls(),
+                        audit.roll(checkRolls()),
                       )
                     : input.mode === "at-perception"
                       ? executeCharacterCureAtPerception(
@@ -1476,7 +1487,7 @@ export async function POST(
                             actorCharacter,
                             targetCharacter,
                           },
-                          checkRolls(),
+                          audit.roll(checkRolls()),
                         )
                       : input.mode === "stabilize"
                         ? executeCharacterCureStabilize(
@@ -1526,7 +1537,7 @@ export async function POST(
                                   effectId: input.effectId,
                                   actorCharacter,
                                 },
-                                checkRolls(),
+                                audit.roll(checkRolls()),
                               );
       } catch (cause) {
         throw new EncounterCureHttpError(
@@ -1543,12 +1554,14 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
-      transaction.update(encounterReference, {
+      const persisted = {
         state: updated.state,
         session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(encounterReference, persisted);
       return { encounter: updated, summary: result.summary };
     });
 

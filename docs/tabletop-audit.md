@@ -45,9 +45,28 @@ not persisted as audit payloads.
 - [x] Pointer/drag previews: excluded from the journal.
 - [x] Shared encounter-event commands: one record for a committed material
   encounter update and an audited stand-up roll even without a state change.
-- [ ] Other authoritative roll routes and roll outcomes from specialized commands.
+- [x] Specialized Damage, Affliction, Weaken (including team variants),
+  Nullify (direct, area, simultaneous), Cure, Demoralize, Linked Offense,
+  Interpose, and natural damage recovery: record materially committed
+  actions and dice consumed by their authoritative d20 callbacks. Combat dice
+  stay in private storage; the metadata endpoint does not return their faces.
+- [ ] Remaining authoritative roll routes and roll outcomes (including
+  countering, maneuvers with separate routes, and other subsystem rolls).
 - [x] Shared tabletop commands: structure, membership, scene and offers.
 - [ ] Separate canvas, artwork and layer writes.
 - [ ] Companion command families with secondary documents (offers,
   scene items, campaign/encounter resources and archive effects).
 - [ ] Long-session retention/pagination and write/latency measurement.
+
+## First loopback development measurement
+
+On Black Water's isolated Auth/Firestore emulators, a synthetic 16-piece table
+processed 136 alternating position commits per flag setting. After excluding the
+first 12 commands per setting, the route p50/p95 was 8.76/10.29 ms without
+recording and 10.21/10.57 ms with recording. Each steady-state append beyond
+retention adds a head update, one new row and one prune to the ordinary table
+transaction. A 30-row metadata page took 18.97 ms. The retained movement row
+mean was 588 bytes measured as serialized JSON (not Firestore billed bytes).
+The retained history contained exactly 128 entries; the API rejected a cascade
+beyond 16 without updating the table. This is one synthetic loopback run, not
+a production or specialized-combat throughput claim.

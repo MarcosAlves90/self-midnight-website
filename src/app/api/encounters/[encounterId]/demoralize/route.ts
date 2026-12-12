@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { authorizeGmActiveTurnSheet, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
@@ -84,6 +85,8 @@ export async function POST(
           "O encontro ou o turno mudou; recarregue e tente novamente.",
         );
       }
+      const audit = await prepareCombatAudit(transaction, reference, current, snapshot.data() ?? {},
+        user, "demoralize", request, input, (status, message) => new EncounterRouteHttpError(status, message));
       const active = current.state.participants[input.actorId];
       const delegated = current.tabletop && isReferee && active?.characterId && !active.npcCampaignId &&
         getEncounterParticipantUserId(active) !== user.uid
@@ -155,10 +158,10 @@ export async function POST(
           actor,
           target,
           user.uid,
-          () => {
+          audit.roll(() => {
             const index = rollIndex++;
             return (rolls[index] ??= Math.floor(Math.random() * 20) + 1);
-          },
+          }),
         );
       } catch (error) {
         throw new EncounterRouteHttpError(
@@ -188,6 +191,7 @@ export async function POST(
         user.uid,
         "demoralize",
       );
+      audit.record(persisted);
       transaction.update(reference, persisted);
       return next;
     });

@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -324,6 +325,8 @@ export async function POST(
         return { encounter: current, summary: previous };
       }
 
+      const audit = await prepareCombatAudit(transaction, reference, current, snapshot.data() ?? {},
+        user, "recover-damage", request, input, (status, message) => new NaturalDamageRecoveryHttpError(status, message));
       assertRecoverableTarget(current, input.targetId);
       const result = recoverNaturalDamage(current.session, input.targetId);
       if (result.step.kind === "ineligible") {
@@ -354,6 +357,8 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
+      audit.record({ ...(result.changed ? { session: updated.session } : {}),
+        version: updated.version, updatedAt: updated.updatedAt });
       transaction.update(reference, {
         ...(result.changed ? { session: updated.session } : {}),
         naturalDamageRecoveryLedger: updated.naturalDamageRecoveryLedger,

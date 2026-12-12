@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
@@ -344,6 +345,8 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const audit = await prepareCombatAudit(transaction, encounterReference, current, encounterSnapshot.data() ?? {},
+        user, "nullify", request, input, (status, message) => new EncounterNullifyHttpError(status, message));
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
@@ -454,7 +457,7 @@ export async function POST(
             targetCharacter,
             ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
           },
-          rollForAttempt(),
+          audit.roll(rollForAttempt()),
         );
       } catch (cause) {
         throw new EncounterNullifyHttpError(
@@ -474,12 +477,14 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
-      transaction.update(encounterReference, {
+      const persisted = {
         state: updated.state,
         session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(encounterReference, persisted);
       return { encounter: updated, summary: result.summary };
     });
 

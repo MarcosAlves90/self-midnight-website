@@ -23,7 +23,7 @@ describe("character Nullify route", () => {
     expect(source).toContain("mapCharacterSnapshot");
     expect(source).toContain("executeCharacterNullify(");
     expect(source).toContain("const rollForAttempt = createRetryStableD20();");
-    expect(source).toContain("rollForAttempt(),");
+    expect(source).toContain("audit.roll(rollForAttempt()),");
     expect(source).toContain("participant.characterId");
     expect(source).toContain('message: "Não foi possível executar Nulificar"');
   });

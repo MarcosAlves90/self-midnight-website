@@ -26,6 +26,7 @@ export type AuditEntry = {
   actionIds?: string[];
   undoId?: string;
   roll?: { d20: number; outcome: "success" | "failure" };
+  dice?: { faces: number[]; count: number };
   kind: string;
   tableId: string;
   actor: Actor;
@@ -132,8 +133,8 @@ export async function prepareTabletopCommitAudit(
     Object.assign(committed, fields);
     hasWrites = true;
   };
-  const finish = (roll?: AuditEntry["roll"]) => {
-    if (!hasWrites && !secondaryWrite && !roll) return;
+  const finish = (roll?: AuditEntry["roll"], dice?: AuditEntry["dice"]) => {
+    if (!hasWrites && !secondaryWrite && !roll && !dice) return;
     const version: unknown = committed.version ?? before.version;
     if (!Number.isSafeInteger(version) || (version as number) < before.version) throw new Error("Invalid committed audit version");
     const committedVersion = version as number;
@@ -158,7 +159,7 @@ export async function prepareTabletopCommitAudit(
         // Keep an opaque barrier for store types whose replay is not defined.
       }
     }
-    if (!material && !roll) {
+    if (!material && !roll && !dice) {
       // Version-only writes must not destroy redo or bridge a gap.
       if (head.sequence > 0 && head.tableVersion === before.version && before.version !== committedVersion)
         tx.update(control, { tableVersion: committedVersion });
@@ -185,7 +186,7 @@ export async function prepareTabletopCommitAudit(
       expectedTableVersion: before.version, committedTableVersion: committedVersion,
       occurredAt: committed.updatedAt instanceof Date ? committed.updatedAt : new Date(),
       reversible: patch !== undefined, barrier: material && patch === undefined,
-      ...(roll ? { roll } : {}), ...(patch === undefined ? {} : { patch }),
+      ...(roll ? { roll } : {}), ...(dice ? { dice } : {}), ...(patch === undefined ? {} : { patch }),
     }, {
       fence: gap ? head.sequence : head.fence,
       lineage: head.lineage + Number(gap || (material && head.redoStack.length > 0)),

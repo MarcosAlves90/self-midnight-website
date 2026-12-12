@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
@@ -498,6 +499,8 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const audit = await prepareCombatAudit(transaction, encounterReference, current, encounterSnapshot.data() ?? {},
+        user, "weaken", request, input, (status, message) => new EncounterWeakenHttpError(status, message));
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
@@ -619,8 +622,8 @@ export async function POST(
 
       const rollD20 =
         input.mode === "multiattack" || input.mode === "split"
-          ? cachedSequenceRoller(checkRolls, targetIds.length * 2)
-          : cachedDirectRoller(checkRolls);
+          ? audit.roll(cachedSequenceRoller(checkRolls, targetIds.length * 2))
+          : audit.roll(cachedDirectRoller(checkRolls));
       let result;
       try {
         if (input.mode === "multiattack") {
@@ -706,12 +709,14 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
-      transaction.update(encounterReference, {
+      const persisted = {
         state: updated.state,
         session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(encounterReference, persisted);
       return { encounter: updated, summary: result.summary };
     });
 

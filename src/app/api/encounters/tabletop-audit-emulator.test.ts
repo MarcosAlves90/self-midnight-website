@@ -1,7 +1,10 @@
 import admin from "firebase-admin";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { EFFECTS } from "@/lib/powers/effects";
+import { disarmCharacter } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { POST as damage } from "./[encounterId]/damage/route";
 import { POST as event } from "./[encounterId]/events/route";
 import { GET as readAudit, POST as reverseAudit } from "./[encounterId]/audit/route";
 import { POST as tableCommand } from "./[encounterId]/tabletop/route";
@@ -221,5 +224,110 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     expect((await journal.doc("entry-2").get()).data()).toMatchObject({ kind: "withdraw-sheet", barrier: true });
     expect((await ref.collection("sheetOffers").get()).empty).toBe(true);
   }, 30_000);
+
+
+  it("logs a committed damage action and dice, without committing a duplicate", async () => {
+    const db = getAdminDb();
+    const table = "audit-521-damage";
+    const ref = db.doc("encounters/" + table);
+    const blade = { id: "blade", name: "Synthetic blade", rank: 4,
+      effects: EFFECTS.filter(({ id }) => id === "dano"), modifiers: [], descriptors: [] };
+    const player = { ...disarmCharacter("player", 4, 6), powers: [blade] };
+    const gm = disarmCharacter("gm", 4, 6);
+    await db.doc("users/player/characters/" + player.id).set(player);
+    await db.doc("users/gm/characters/" + gm.id).set(gm);
+    const initial = createEncounterDocument({ title: "Synthetic damage", tabletop: true, participants: [] }, table, "gm");
+    const placed = addTabletopCharacter(addTabletopCharacter({ ...initial, participantUserIds: ["player"] }, {
+      userId: "player", characterId: player.id, label: "Player", initiative: 20,
+    }, { x: 0, y: 0 }), {
+      userId: "gm", characterId: gm.id, label: "Target", initiative: 1,
+    }, { x: 5, y: 0 });
+    const target = Object.values(placed.state.participants).find((member) => member.userId === "gm")!;
+    await ref.set({ ...placed, state: applyEncounterEvent(placed.state, { type: "start-encounter" }).state });
+    const action = { powerId: blade.id, effectId: "dano", targetId: target.id };
+    const commandId = "synthetic-audit-damage";
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.75);
+    try {
+      const accepted = await send(damage, "player", table, action, commandId);
+      expect(accepted.status, await accepted.clone().text()).toBe(200);
+      const committed = (await ref.get()).data();
+      const duplicate = await send(damage, "player", table, action, commandId);
+      expect(duplicate.status).toBe(409);
+      expect((await ref.get()).data()).toEqual(committed);
+    } finally {
+      dice.mockRestore();
+    }
+    const rows = ref.collection(TABLETOP_AUDIT_COLLECTION);
+    expect((await rows.get()).size).toBe(2);
+    const saved = (await rows.doc("entry-1").get()).data()!;
+    expect(saved).toMatchObject({ actor: { id: "player", role: "player" },
+      kind: "damage", barrier: true, subjectIds: expect.arrayContaining([target.id]),
+      committedTableVersion: placed.version + 1 });
+    expect(saved.dice.faces[0]).toBe(16);
+    expect(saved.dice.count).toBe(saved.dice.faces.length);
+    expect(saved.patch).toBeUndefined();
+  }, 30_000);
+
+
+  it.skipIf(process.env.MIDNIGHT_AUDIT_BENCHMARK !== "1")("measures a long session and verifies retention and reversal bounds", async () => {
+    const db = getAdminDb();
+    const samples = 136;
+    const measure = async (flag: "true" | "false") => {
+      process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED = flag;
+      const id = "audit-521-benchmark-" + flag;
+      const ref = db.doc("encounters/" + id);
+      let table = createEncounterDocument({ title: "Synthetic benchmark", tabletop: true, participants: [] }, id, "gm");
+      for (let index = 0; index < 16; index++) {
+        const characterId = "benchmark-" + index;
+        await db.doc("users/gm/characters/" + characterId).set({ userId: "gm" });
+        table = addTabletopCharacter(table, { userId: "gm", characterId, label: characterId, initiative: 0 },
+          { x: index * 5, y: 0 });
+      }
+      await ref.set(table);
+      const piece = Object.keys(table.state.participants)[0]!;
+      const timings: number[] = [];
+      for (let offset = 0; offset < samples; offset++) {
+        const version = table.version + offset;
+        const start = performance.now();
+        const result = await send(event, "gm", id, {
+          event: { type: "set-position", participantId: piece, position: { x: offset % 2 ? 5 : 10, y: 0 }, expectedVersion: version },
+        });
+        timings.push(performance.now() - start);
+        expect(result.status, await result.text()).toBe(200);
+      }
+      const journal = ref.collection(TABLETOP_AUDIT_COLLECTION);
+      const rows = await journal.orderBy("entrySequence").get();
+      expect(rows.size).toBe(flag === "true" ? 128 : 0);
+      if (flag === "true") {
+        expect(rows.docs[0]?.id).toBe("entry-9");
+        expect(rows.docs.at(-1)?.id).toBe("entry-136");
+        const result = await send(reverseAudit, "gm", id, {
+          op: "undo", version: table.version + samples, selection: { mode: "through", actionId: "entry-9" },
+        });
+        expect(result.status, await result.clone().text()).toBe(409);
+        expect(await result.json()).toEqual({ reason: "limit" });
+        expect((await ref.get()).data()?.version).toBe(table.version + samples);
+        const start = performance.now();
+        const page = await readAudit(new Request("http://localhost/audit?limit=30", {
+          headers: { Authorization: "Bearer " + tokens.gm },
+        }), { params: Promise.resolve({ encounterId: id }) });
+        const pageMs = performance.now() - start;
+        expect(page.status).toBe(200);
+        const listed = await page.json();
+        expect(listed.entries).toHaveLength(30);
+        expect(listed.before).toBe(107);
+        console.info("AUDIT_BENCHMARK_PAGE " + JSON.stringify({ limit: 30, ms: pageMs,
+          meanEntryJsonBytes: Math.round(rows.docs.reduce((total, row) =>
+            total + Buffer.byteLength(JSON.stringify(row.data())), 0) / rows.size) }));
+      }
+      const steady = timings.slice(12).sort((a, b) => a - b);
+      console.info("AUDIT_BENCHMARK_COMMAND " + JSON.stringify({ flag, samples: steady.length, entries: rows.size,
+        p50: steady[Math.floor(steady.length * 0.50)], p95: steady[Math.floor(steady.length * 0.95)] }));
+    };
+    try {
+      await measure("false");
+      await measure("true");
+    } finally { process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED = "true"; }
+  }, 180_000);
 
 });
