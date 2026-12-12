@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
@@ -687,6 +688,8 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const audit = await prepareCombatAudit(transaction, encounterReference, current, encounterSnapshot.data() ?? {},
+        user, "affliction", request, input, (status, message) => new EncounterAfflictionHttpError(status, message));
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
@@ -827,7 +830,7 @@ export async function POST(
               actorCharacter,
               targetCharacters,
             },
-            stableAreaAfflictionRoller(),
+            audit.roll(stableAreaAfflictionRoller()),
           );
         } catch (cause) {
           throw new EncounterAfflictionHttpError(
@@ -845,12 +848,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
 
@@ -965,7 +970,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            fixedRoller(checkRolls),
+            audit.roll(fixedRoller(checkRolls)),
           );
         } else if (input.mode === "split") {
           result = executeCharacterAfflictionSplit(
@@ -987,7 +992,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableMultiSplitAfflictionRoller(),
+            audit.roll(stableMultiSplitAfflictionRoller()),
           );
         } else if (input.mode === "multiattack") {
           result = executeCharacterAfflictionMultiattack(
@@ -1008,7 +1013,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableMultiSplitAfflictionRoller(),
+            audit.roll(stableMultiSplitAfflictionRoller()),
           );
         } else {
           const stance = readAttackTradeoffSubmission({
@@ -1031,7 +1036,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            stableDirectAfflictionRoller(),
+            audit.roll(stableDirectAfflictionRoller()),
           );
         }
       } catch (cause) {
@@ -1051,12 +1056,14 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
-      transaction.update(encounterReference, {
+      const persisted = {
         state: updated.state,
         session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(encounterReference, persisted);
       return { encounter: updated, summary: result.summary };
     });
 

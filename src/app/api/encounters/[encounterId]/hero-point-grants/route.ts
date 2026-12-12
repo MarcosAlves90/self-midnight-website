@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
@@ -29,6 +30,7 @@ async function executeNarrativeHeroPointGrant(
   userId: string,
   isSiteAdministrator: boolean,
   input: ExecuteEncounterHeroPointGrantInput,
+  request: Request,
 ): Promise<EncounterHeroPointGrantExecution> {
   const db = getAdminDb();
   const encounterReference = db.collection("encounters").doc(encounterId);
@@ -115,12 +117,17 @@ async function executeNarrativeHeroPointGrant(
       version: current.version + 1,
       updatedAt: new Date(),
     };
+    const audit = await prepareCombatAudit(transaction, encounterReference, current, snapshot.data() ?? {},
+      { uid: userId, isAdministrator: isSiteAdministrator }, "hero-point-grant", request, input,
+      (status, message) => new EncounterRouteHttpError(status, message));
     captureArchive(updated);
-    transaction.update(encounterReference, {
+    const patch = {
       session: updated.session,
       version: updated.version,
       updatedAt: updated.updatedAt,
-    });
+    };
+    audit.record(patch);
+    transaction.update(encounterReference, patch);
     return { encounter: updated, grant: award.occurrence, duplicate: false };
   });
 }
@@ -162,7 +169,7 @@ export async function POST(
     const execution = await executeNarrativeHeroPointGrant(
       encounterId,
       user.uid, user.isAdministrator,
-      input,
+      input, request,
     );
     return NextResponse.json({
       encounter: serializeEncounter(execution.encounter),

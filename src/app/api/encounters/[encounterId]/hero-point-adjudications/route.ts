@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -132,6 +133,9 @@ export async function POST(
           : stored?.participantId;
       if (!participantId)
         throw new EncounterRouteHttpError(404, "Pedido não encontrado.");
+      const audit = await prepareCombatAudit(transaction, reference, current, snapshot.data() ?? {}, user,
+        "hero-point-" + input.action, request, { ...input, participantId },
+        (status, message) => new EncounterRouteHttpError(status, message));
       const participant = current.state.participants[participantId];
       const ownerId = participant && getEncounterParticipantUserId(participant);
       if (
@@ -236,7 +240,7 @@ export async function POST(
                     current.state.activeParticipantId === participantId,
                   ownedAdvantageIds,
                 },
-                () => rolls[rollIndex++]!,
+                audit.roll(() => rolls[rollIndex++]!),
               );
       } catch (error) {
         throw new EncounterRouteHttpError(
@@ -245,11 +249,13 @@ export async function POST(
         );
       }
       if (next !== session) {
-        transaction.update(reference, {
+        const patch = {
           session: next,
           version: current.version + 1,
           updatedAt: now,
-        });
+        };
+        audit.record(patch);
+        transaction.update(reference, patch);
       }
     });
     return NextResponse.json({ ok: true });

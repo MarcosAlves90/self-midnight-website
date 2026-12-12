@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { adjudicateCounteringInterrupt } from "@/modules/encounter-countering/countering-interrupt-ledger";
@@ -1278,6 +1279,8 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const audit = await prepareCombatAudit(transaction, encounterReference, current, encounterSnapshot.data() ?? {},
+        user, "damage", request, input, (status, message) => new EncounterDamageHttpError(status, message));
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
       const scoped = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
@@ -1462,7 +1465,7 @@ export async function POST(
               actorCharacter,
               ...(holderCharacter === undefined ? {} : { holderCharacter }),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } catch (cause) {
           throw new EncounterDamageHttpError(
@@ -1483,12 +1486,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
       if ("mode" in input && input.mode === "vehicle") {
@@ -1557,7 +1562,7 @@ export async function POST(
               damageMode: input.damageMode,
               actorCharacter,
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } catch (cause) {
           throw new EncounterDamageHttpError(
@@ -1578,12 +1583,14 @@ export async function POST(
           updatedAt: new Date(),
         };
         captureArchive(updated);
-        transaction.update(encounterReference, {
+        const persisted = {
           state: updated.state,
           session: updated.session,
           version: updated.version,
           updatedAt: updated.updatedAt,
-        });
+        };
+        audit.record(persisted);
+        transaction.update(encounterReference, persisted);
         return { encounter: updated, summary: result.summary };
       }
 
@@ -1720,7 +1727,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isAreaPerceptionInput(input)) {
           result = executeCharacterDamagePerceptionArea(
@@ -1741,7 +1748,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isAreaCloseConeInput(input)) {
           result = executeCharacterDamageCloseConeArea(
@@ -1760,7 +1767,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isAreaCloseLineInput(input)) {
           result = executeCharacterDamageCloseLineArea(
@@ -1779,7 +1786,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isAreaRangedInput(input)) {
           result = executeCharacterDamageRangedArea(
@@ -1798,7 +1805,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isAreaRangedLineInput(input)) {
           result = executeCharacterDamageRangedLineArea(
@@ -1818,7 +1825,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isAreaInput(input)) {
           result = executeCharacterDamageArea(
@@ -1836,7 +1843,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isSecondaryInput(input)) {
           result = executeCharacterDamageSecondary(
@@ -1850,7 +1857,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isSplitInput(input)) {
           result = executeCharacterDamageSplit(
@@ -1873,7 +1880,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else if (isMultiattackInput(input)) {
           result = executeCharacterDamageMultiattack(
@@ -1895,7 +1902,7 @@ export async function POST(
                 ]),
               ),
             },
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
         } else {
           const eligibleIds = await resolveConfiguredInterposerIds(current.state, input.targetId, async (id) => {
@@ -1961,7 +1968,7 @@ export async function POST(
               }
             }
           }
-          const d20 = rollForAttempt();
+          const d20 = audit.roll(rollForAttempt());
           const countering: DirectDamageCounteringHook | undefined = declaration ? {
             occurrenceId: declaration.id,
             beforeAttack: ({ encounter, session, incoming }) => {
@@ -2056,12 +2063,14 @@ export async function POST(
       }
       if (announcementAuthority?.kind === "delegated") transaction.delete(announcementAuthority.authority);
       for (const authority of retiredInterruptAuthorities) transaction.delete(authority);
-      transaction.update(encounterReference, {
+      const persisted = {
         state: updated.state,
         session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(encounterReference, persisted);
       return { encounter: updated, summary: result.summary };
     });
 

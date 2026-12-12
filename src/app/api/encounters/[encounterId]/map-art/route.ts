@@ -1,9 +1,10 @@
+import { prepareCanvasAudit } from "../../canvas-audit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
-import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, maxMapTexts, minMapPointerInterval, parseMapArtCommand, placeStroke, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, maxMapTexts, minMapPointerInterval, parseMapArtCommand, placeStroke, strokeFrame, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
 import { readPrivateTableAccess } from "../../private-table-access";
 
@@ -121,7 +122,10 @@ export async function POST(request: Request, { params }: Context) {
       const id = randomUUID();
       await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
-        await assertAccess(db, transaction, await transaction.get(table), actor, true);
+        const snapshot = await transaction.get(table);
+        await assertAccess(db, transaction, snapshot, actor, true);
+        const audit = await prepareCanvasAudit(transaction, table, snapshot.data()!, actor.uid,
+          "canvas-upload-image", [{ kind: "image", id }], request);
         const metadata = (await transaction.get(imageInfo)).data() as MapArtImage | MapArtImageManifest | undefined;
         const images = artImages(metadata);
         if (images.length >= maxMapImages) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de imagens. Remova uma antes de adicionar outra.");
@@ -131,6 +135,8 @@ export async function POST(request: Request, { params }: Context) {
           id, width: normalized.info.width, height: normalized.info.height, revision: 0,
           placement: { x: images.length, y: images.length, width },
         }] });
+        audit?.markSecondaryWrite();
+        audit?.finish();
       });
     } else {
       if (mime !== "application/json") throw new EncounterRouteHttpError(415, "Formato de arquivo não suportado.");
@@ -141,19 +147,30 @@ export async function POST(request: Request, { params }: Context) {
       if (!command) throw new EncounterRouteHttpError(400, "Comando de mapa inválido.");
       await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
-        await assertAccess(db, transaction, await transaction.get(table), actor, true);
+        const snapshot = await transaction.get(table);
+        await assertAccess(db, transaction, snapshot, actor, true);
+        const objects = "target" in command ? [command.target]
+          : command.type === "create-text" ? [{ kind: "text", id: command.id }]
+          : command.type === "stroke" ? [{ kind: "stroke", id: command.stroke.id }] : [];
+        const audit = command.type === "pointer" ? undefined
+          : await prepareCanvasAudit(transaction, table, snapshot.data()!, actor.uid, "canvas-" + command.type, objects, request);
+        const saveArt = (ref: FirebaseFirestore.DocumentReference, data: FirebaseFirestore.DocumentData, changed = true) => {
+          transaction.set(ref, data);
+          if (changed) audit?.markSecondaryWrite();
+        };
+        const apply = async () => {
         if (command.type === "create-text" || ("target" in command && command.target.kind === "text")) {
           const manifest = (await transaction.get(textInfo)).data() as MapArtTextManifest | undefined;
           const texts = manifest?.texts ?? [];
           if (command.type === "create-text") {
             if (texts.some(({ id }) => id === command.id)) return;
             if (texts.length >= maxMapTexts) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de textos. Remova um antes de adicionar outro.");
-            transaction.set(textInfo, { texts: [...texts, { id: command.id, text: command.text, anchor: command.anchor, revision: 0 }] });
+            saveArt(textInfo, { texts: [...texts, { id: command.id, text: command.text, anchor: command.anchor, revision: 0 }] });
             return;
           }
           const current = currentObject(texts, command.target);
           if (command.type === "delete-object") {
-            transaction.set(textInfo, { texts: texts.filter((entry) => entry !== current) });
+            saveArt(textInfo, { texts: texts.filter((entry) => entry !== current) });
             return;
           }
           let next = current;
@@ -168,7 +185,7 @@ export async function POST(request: Request, { params }: Context) {
               next = { ...current, anchor: { x, y }, revision: (current.revision ?? 0) + 1 };
             }
           }
-          if (next !== current) transaction.set(textInfo, { texts: texts.map((entry) => entry === current ? next : entry) });
+          if (next !== current) saveArt(textInfo, { texts: texts.map((entry) => entry === current ? next : entry) });
           return;
         }
         switch (command.type) {
@@ -183,16 +200,21 @@ export async function POST(request: Request, { params }: Context) {
             const strokes = ((await transaction.get(drawing)).data()?.strokes ?? []) as MapArtStroke[];
             if (strokes.some(({ id }) => id === command.stroke.id)) return;
             if (strokes.length >= maxMapStrokes) throw new EncounterRouteHttpError(409, "Limpe os desenhos antes de adicionar mais traços.");
-            transaction.set(drawing, { strokes: [...strokes, command.stroke] });
+            saveArt(drawing, { strokes: [...strokes, command.stroke] });
             return;
           }
-          case "clear-drawing": transaction.delete(drawing); return;
+          case "clear-drawing": {
+            if (audit && ((await transaction.get(drawing)).data()?.strokes?.length ?? 0) > 0) audit.markSecondaryWrite();
+            transaction.delete(drawing);
+            return;
+          }
           case "remove-image": {
             // Old clients may remove their singleton but never erase the new image manifest.
             const data = (await transaction.get(imageInfo)).data();
             if (data && !("images" in data)) {
               transaction.delete(imageFile);
               transaction.delete(imageInfo);
+              audit?.markSecondaryWrite();
             }
             return;
           }
@@ -204,7 +226,7 @@ export async function POST(request: Request, { params }: Context) {
               const current = currentObject(strokes, command.target);
               if (command.type === "set-object-position-lock") {
                 const updated = setMapArtPositionLock(current, command.locked);
-                if (updated !== current) transaction.set(drawing, { strokes: strokes.map((stroke) => stroke === current ? updated : stroke) });
+                if (updated !== current) saveArt(drawing, { strokes: strokes.map((stroke) => stroke === current ? updated : stroke) });
                 return;
               }
               if (command.type === "place-object" && !canPlaceMapArt(current, command.placement)) {
@@ -212,14 +234,17 @@ export async function POST(request: Request, { params }: Context) {
               }
               const next = command.type === "place-object" ? placeStroke(current, command.placement) : null;
               if (command.type === "place-object" && !next) throw new EncounterRouteHttpError(400, "O desenho ficaria fora dos limites.");
-              transaction.set(drawing, { strokes: strokes.flatMap((stroke) => stroke === current ? next ? [next] : [] : [stroke]) });
+              const prior = strokeFrame(current);
+              const frame = next && strokeFrame(next);
+              const changed = !frame || prior.x !== frame.x || prior.y !== frame.y || prior.width !== frame.width;
+              saveArt(drawing, { strokes: strokes.flatMap((stroke) => stroke === current ? next ? [next] : [] : [stroke]) }, changed);
               return;
             }
             const images = artImages((await transaction.get(imageInfo)).data() as MapArtImage | MapArtImageManifest | undefined);
             const current = currentObject(images, command.target);
             if (command.type === "set-object-position-lock") {
               const updated = setMapArtPositionLock(current, command.locked);
-              if (updated !== current) transaction.set(imageInfo, { images: images.map((image) => image === current ? updated : image) });
+              if (updated !== current) saveArt(imageInfo, { images: images.map((image) => image === current ? updated : image) });
               return;
             }
             if (command.type === "place-object") {
@@ -231,16 +256,21 @@ export async function POST(request: Request, { params }: Context) {
               if (frame.x + frame.width > 4096 || frame.y + frame.height > 4096 || frame.height > 4096) {
                 throw new EncounterRouteHttpError(400, "A imagem ficaria fora dos limites.");
               }
-              transaction.set(imageInfo, { images: images.map((image) => image === current ? next : image) });
+              const earlier = imageFrame(current);
+              saveArt(imageInfo, { images: images.map((image) => image === current ? next : image) },
+                earlier.x !== frame.x || earlier.y !== frame.y || earlier.width !== frame.width);
             } else {
               const legacy = (await transaction.get(imageFile)).data();
               if (legacy?.id === current.id) transaction.delete(imageFile);
               transaction.delete(art.doc("imageFile-" + current.id));
-              transaction.set(imageInfo, { images: images.filter((image) => image !== current) });
+              saveArt(imageInfo, { images: images.filter((image) => image !== current) });
             }
             return;
           }
         }
+        };
+        await apply();
+        audit?.finish();
       });
     }
     return NextResponse.json({ ok: true });

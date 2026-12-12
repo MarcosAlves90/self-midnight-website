@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../../combat-audit";
 import { canOfferTabletopHeroRecovery } from "@/modules/encounter-state/application/tabletop-hero-recovery";
 import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
@@ -217,11 +218,15 @@ export async function POST(request: Request, { params }: Context) {
         assertTabletopPlayerInvitation(target);
         const updated = inviteToTabletop(table, uid);
         const added = updated !== table;
-        if (added) transaction.update(ref, {
-          participantUserIds: updated.participantUserIds,
-          verifiedPlayerMemberIds: [...provenTabletopPlayerIds(snapshot.data()!), uid],
-          version: updated.version, updatedAt: updated.updatedAt,
-        });
+        if (added) {
+          const audit = await prepareCombatAudit(transaction, ref, table, snapshot.data()!, actor,
+            "invite-account", request, {}, (status, message) => new TabletopError(status, message));
+          const patch = { participantUserIds: updated.participantUserIds,
+            verifiedPlayerMemberIds: [...provenTabletopPlayerIds(snapshot.data()!), uid],
+            version: updated.version, updatedAt: updated.updatedAt };
+          audit.record(patch);
+          transaction.update(ref, patch);
+        }
         return { added };
       }
       if (input.action === "sheet") {

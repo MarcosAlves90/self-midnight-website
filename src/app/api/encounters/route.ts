@@ -1,3 +1,4 @@
+import { recordTabletopCreation } from "./tabletop-audit-journal";
 import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
 import { TabletopError } from "@/services/repository/tabletop-roster";
@@ -702,6 +703,7 @@ export async function POST(request: Request) {
         admin: true, disabled: false, blocked: false,
       });
       transaction.create(reference, { ...created, verifiedPlayerMemberIds: participantUserIds });
+      recordTabletopCreation(transaction, reference, created, user.uid, "create-table");
       return created;
     });
 

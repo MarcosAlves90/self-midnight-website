@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { expandDeviceArrayLinks } from "@/modules/asset-uses/domain/array-device-links";
@@ -220,6 +221,8 @@ export async function POST(
           409,
           "Não há combate ativo para registrar desarme ou agarrão.",
         );
+      const audit = await prepareCombatAudit(transaction, reference, current, raw, actor,
+        "device-" + command.operation, request, command, (status, message) => new EncounterRouteHttpError(status, message));
       const characterReference = linkedCharacterReference(
         db,
         current,
@@ -276,12 +279,14 @@ export async function POST(
           "device-" + command.operation,
         )
       )(next);
-      transaction.update(reference, {
+      const persisted = {
         ...(state === current.state ? {} : { state }),
         session,
         version: next.version,
         updatedAt: next.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(reference, persisted);
       return next;
     });
     return NextResponse.json({ encounter: serializeEncounter(encounter) });

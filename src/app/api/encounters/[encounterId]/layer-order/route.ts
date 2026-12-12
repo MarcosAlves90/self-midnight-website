@@ -1,3 +1,4 @@
+import { prepareCanvasAudit } from "../../canvas-audit";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -118,8 +119,13 @@ async function transact(request: Request, { params }: Context, write: boolean) {
       if (command.expected !== expected) throw conflict();
       const result = reorderTabletopLayer(order, command.target, command.command);
       if (result.status !== "changed") throw conflict();
+      const audit = await prepareCanvasAudit(transaction, table, data!, actor.uid, "canvas-layer-order", [command.target], request);
+      const patch = { version: version + 1, updatedAt: new Date() };
       transaction.set(levels, { order: result.order });
-      transaction.update(table, { version: version + 1, updatedAt: new Date() });
+      transaction.update(table, patch);
+      audit?.capture(patch);
+      audit?.markSecondaryWrite();
+      audit?.finish();
       return { order: result.order, expected: token(result.order, version + 1), version: version + 1 };
     }, command ? undefined : { readOnly: true });
     return NextResponse.json(snapshot, { headers });

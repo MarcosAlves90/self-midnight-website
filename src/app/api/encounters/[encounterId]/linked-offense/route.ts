@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
@@ -162,6 +163,8 @@ export async function POST(request: Request, { params }: Context) {
         ? { actorId: scope.participantId, session: scope.session } : currentActor(current, auth.uid);
       if (current.version !== input.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Atualize antes de atacar.");
+      const audit = await prepareCombatAudit(tx, ref, current, snap.data() ?? {}, auth,
+        input.action === "reverse" ? "reverse-affliction" : "linked-offense", request, input, routeError);
       const actor = linkedMember(current, actorId);
       const target = linkedMember(current, input.targetId);
       await assertAccountsNotUnderErasure(db, [...new Set([...current.participantUserIds, auth.uid, actor.owner, target.owner])], tx);
@@ -182,6 +185,7 @@ export async function POST(request: Request, { params }: Context) {
         const patch = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
         const next = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, tx, current, next, auth.uid, "reverse-affliction");
+        audit.record(patch);
         tx.update(ref, patch);
         return { encounter: serializeEncounter(next), removed: resolved.removed };
       }
@@ -190,7 +194,7 @@ export async function POST(request: Request, { params }: Context) {
         resolved = executeLinkedOffensivePower(current.state, session, {
           actorId, targetId: input.targetId, powerId: input.powerId,
           resolutionId, actorCharacter, targetCharacter,
-        }, rollForAttempt());
+        }, audit.roll(rollForAttempt()));
       } catch (error) {
         if (error instanceof InterposePendingError) throw error;
         throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Ataque indisponível.");
@@ -199,6 +203,7 @@ export async function POST(request: Request, { params }: Context) {
       const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
       const next = { ...current, ...patch };
       await captureEncounterArchiveOutcome(db, tx, current, next, auth.uid, "linked-offense");
+      audit.record(patch);
       tx.update(ref, patch);
       return {
         encounter: serializeEncounter(next),

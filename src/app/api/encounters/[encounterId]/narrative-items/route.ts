@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -63,7 +64,7 @@ async function tableContext(transaction: Transaction, encounterId: string, actor
   const scope = hash(encounterId, actor.uid);
   const offers = reference.collection("narrativeOffers");
   const pointers = (uid: string) => narrativeInventoryOwner(db, uid).collection("offers");
-  return { owned, participants, participant, personal, pointers, scene: reference.collection("narrativeSceneItems"), offers, scope };
+  return { reference, document, owned, participants, participant, personal, pointers, scene: reference.collection("narrativeSceneItems"), offers, scope };
 }
 const publicParticipant = ({ id, label }: Participant) => ({ id, label });
 const failure = (error: unknown) => {
@@ -126,6 +127,12 @@ export async function POST(request: Request, { params }: Context) {
     const result = await getAdminDb().runTransaction(async (transaction) => {
       const table = await tableContext(transaction, encounterId, actor);
       await assertAccountNotUnderErasure(getAdminDb(), actor.uid, transaction);
+      const action = input.type === "respond" || input.type === "stock" || input.type === "handoff" || input.type === "offer"
+        ? input.type : "invalid";
+      const audit = await prepareCombatAudit(transaction, table.reference, table.document,
+        { state: table.document.state, session: table.document.session }, actor,
+        "narrative-item-" + action, request, input,
+        (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true });
       if (input.type === "respond") {
         if (!validHash(input.offerId) || !safeVersion(input.version) ||
             (input.decision !== "accept" && input.decision !== "decline" && input.decision !== "cancel")) throw invalid();
@@ -145,6 +152,7 @@ export async function POST(request: Request, { params }: Context) {
         if (input.decision === "decline" || input.decision === "cancel") {
           resolveNarrativeItemOffer(offer, input.version, "decline");
           clearOffer();
+          audit.record({}, true);
           return { status: input.decision === "cancel" ? "cancelled" : "declined" };
         }
         const sender = table.participant(offer.sourceId), receiver = table.participant(offer.destinationId);
@@ -158,6 +166,7 @@ export async function POST(request: Request, { params }: Context) {
         transaction.set(from, change.source);
         transaction.set(to, change.destination);
         clearOffer();
+        audit.record({}, true);
         return { status: "accepted", from: sender.label, to: receiver.label, item: offer.label, quantity: offer.quantity };
       }
       if (!isNarrativeItemQuantity(input.quantity)) throw invalid();
@@ -169,6 +178,7 @@ export async function POST(request: Request, { params }: Context) {
         const quantity = input.quantity + (before?.quantity ?? 0);
         if (!isNarrativeItemQuantity(quantity)) throw new NarrativeItemConflict("Essa pilha já está cheia.");
         transaction.set(ref, { label, quantity, version: (before?.version ?? 0) + 1 });
+        audit.record({}, true);
         return { status: "stocked" };
       }
       if (!validHash(input.stackId) || !safeVersion(input.sourceVersion)) throw invalid();
@@ -183,6 +193,7 @@ export async function POST(request: Request, { params }: Context) {
         const movement = transferNarrativeItemQuantity(readStack(source), readStack(destination), input.quantity, input.sourceVersion);
         transaction.set(from, movement.source);
         transaction.set(to, movement.destination);
+        audit.record({}, true);
         return { status: "handed-off", from: "Cenário", to: receiver.label, item: movement.source.label, quantity: input.quantity };
       }
       if (input.type !== "offer" || typeof input.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(input.nonce)) throw invalid();
@@ -212,6 +223,7 @@ export async function POST(request: Request, { params }: Context) {
       transaction.create(ref, record);
       transaction.create(table.pointers(sender.owner).doc(ref.id), { path: ref.path });
       transaction.create(table.pointers(receiver.owner).doc(ref.id), { path: ref.path });
+      audit.record({}, true);
       return { status: "offered", id: offerId, item: item.label, to: receiver.label, quantity: offer.quantity };
     });
     return response(result);

@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { isTabletopAccountDocumentId } from "@/lib/tabletop-account-access";
 import { readGmTabletopParticipantSheet, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
@@ -96,11 +97,16 @@ export async function POST(
       const pending = current.state.interposeWindow;
       const closing = command.command !== "configure" && pending?.id === command.windowId && pending.round === current.state.round;
       const delegated = closing && current.tabletop ? (await transaction.get(authority)).data() : undefined;
+      const audit = await prepareCombatAudit(transaction, ref, current, snapshot.data() ?? {},
+        { uid: user.uid, isAdministrator: gm }, "interpose-" + command.command, request,
+        { ...command, targetId: pending?.hit.targetId, actorId: pending?.hit.actorId },
+        (status, message) => new InterposeHttpError(status, message));
       const closeRevokedWindow = () => {
         // The roll was already made. Close without resolving damage or refunding the spent action.
         const state = { ...current.state };
         delete state.interposeWindow;
         const patch = { state, version: current.version + 1, updatedAt: new Date() };
+        audit.record(patch);
         transaction.update(ref, patch);
         transaction.delete(authority);
         return serializeEncounter({ ...current, ...patch });
@@ -185,7 +191,7 @@ export async function POST(
             current.session,
             command,
             character,
-            rollForAttempt(),
+            audit.roll(rollForAttempt()),
           );
           resolved = { state: outcome.encounter, session: outcome.session };
         }
@@ -204,6 +210,7 @@ export async function POST(
       const updated = { ...current, ...patch };
       const encounter = serializeEncounter(updated);
       captureArchive?.(updated);
+      audit.record(patch);
       transaction.update(ref, patch);
       if (delegated) transaction.delete(authority);
       return encounter;

@@ -1,3 +1,4 @@
+import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop-audit-journal";
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { expireEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
@@ -341,6 +342,39 @@ export async function POST(
         throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
       }
 
+      const prepareAudit = async () => {
+        if (!current.tabletop || !tabletopAuditEnabled()) return undefined;
+        const subjects = new Set<string>();
+        for (const [key, value] of Object.entries(event)) {
+          if (typeof value === "string" && key.endsWith("Id") &&
+              Object.hasOwn(current.state.participants, value)) subjects.add(value);
+          if (key.endsWith("Ids") && Array.isArray(value))
+            for (const id of value) if (typeof id === "string" && Object.hasOwn(current.state.participants, id)) subjects.add(id);
+        }
+        return prepareTabletopCommitAudit(transaction, reference, { ...current }, snapshot.data() ?? {},
+          { id: user.uid, role: canReferee ? "gm" : "player" }, { type: event.type, subjectIds: [...subjects],
+            ...("participantId" in event && typeof event.participantId === "string" ? { participantId: event.participantId } : {}),
+          }, request.headers.get("x-midnight-command-id"));
+      };
+      const audit = await prepareAudit();
+      if (audit?.invalidRequestId) throw new EncounterHttpError(400, "Identificador de comando inválido.");
+      if (audit?.duplicate) throw new EncounterHttpError(409, "Este comando já foi registrado.");
+      const writeEncounter = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
+        audit?.capture(fields);
+        transaction.update(reference, fields);
+      };
+      const faces: number[] = [];
+      let diceCount = 0;
+      const noteDie = (face: number) => {
+        if (audit) {
+          diceCount++;
+          if (faces.length < 128) faces.push(face);
+        }
+        return face;
+      };
+      const observeRoll = <Args extends unknown[]>(draw: (...args: Args) => number) =>
+        audit ? (...args: Args) => noteDie(draw(...args)) : draw;
+      const applyCommand = async () => {
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
           current.state.activeParticipantId &&
           getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
@@ -383,7 +417,7 @@ export async function POST(
           const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, patch);
+          writeEncounter(patch);
           return { document, cloudAreaResolutions: [] };
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Imortalidade indisponível.");
@@ -404,7 +438,7 @@ export async function POST(
         const patch = { state, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -432,7 +466,7 @@ export async function POST(
           let index = 0;
           const roll = () => {
             const slot = index++;
-            return (slamRolls[slot] ??= Math.floor(Math.random() * 20) + 1);
+            return noteDie(slamRolls[slot] ??= Math.floor(Math.random() * 20) + 1);
           };
           const result = event.type === "slam-attack"
             ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
@@ -442,7 +476,7 @@ export async function POST(
           const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, patch);
+          writeEncounter(patch);
           return { document, cloudAreaResolutions: [] };
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Colisão indisponível.");
@@ -467,11 +501,11 @@ export async function POST(
             if (character.exists) sheet = mapFirestoreToCharacter(character.id, character.data() ?? {});
           }
           const result = executeEncounterRecover(current.state, current.session, current.version, event,
-            sheet, () => (recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1));
+            sheet, () => noteDie(recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1));
           const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, patch);
+          writeEncounter(patch);
           return { document, cloudAreaResolutions: [] };
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Recuperar indisponível.");
@@ -491,7 +525,7 @@ export async function POST(
         let result;
         try {
           result = rollWakeHearing(current.state, current.session, event, mapFirestoreToCharacter(row.id, row.data() ?? {}),
-            () => (wakeHearingRoll ??= randomInt(1, 21)));
+            () => noteDie(wakeHearingRoll ??= randomInt(1, 21)));
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Teste de audição indisponível.");
         }
@@ -499,7 +533,7 @@ export async function POST(
           session: result.session, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -517,7 +551,7 @@ export async function POST(
         const patch = { session, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -540,7 +574,7 @@ export async function POST(
             isAdministrator: canReferee,
             roller: () => {
               const index = draw++;
-              return (concentrationDice[index] ??= randomInt(1, 21));
+              return noteDie(concentrationDice[index] ??= randomInt(1, 21));
             },
             loadTargetCharacter: async (participantId: string) => {
               const target = Object.hasOwn(
@@ -608,7 +642,7 @@ export async function POST(
               user.uid,
               event.type,
             );
-            transaction.update(reference, {
+            writeEncounter({
               ...result,
               version: document.version,
               updatedAt: document.updatedAt,
@@ -642,7 +676,7 @@ export async function POST(
           let index = 0;
           const roll = () => {
             const dieIndex = index++;
-            return (contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
+            return noteDie(contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
           };
           const relatedIds = getContextualAdvantageRelatedParticipants(event, current.state, current.session);
           const [actor, ...relatedSheets] = await Promise.all([load(event.participantId), ...relatedIds.map(load)]);
@@ -653,7 +687,7 @@ export async function POST(
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Vantagem indisponível.");
@@ -677,11 +711,11 @@ export async function POST(
           if (!snapshot.exists) throw new Error("Ficha do personagem não encontrada.");
           const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           const resolved = executeTreatmentRevive(current.state, current.session, event, sheet,
-            () => (treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1));
+            () => noteDie(treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1));
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Reviver indisponível.");
@@ -735,10 +769,7 @@ export async function POST(
             holderSheet,
             () => {
               const slot = index++;
-              return (
-                disarmDice[slot] ??
-                (disarmDice[slot] = Math.floor(Math.random() * 20) + 1)
-              );
+              return noteDie(disarmDice[slot] ??= Math.floor(Math.random() * 20) + 1);
             },
           );
           const data = {
@@ -756,7 +787,7 @@ export async function POST(
             user.uid,
             event.type,
           );
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           if (cause instanceof EncounterHttpError) throw cause;
@@ -792,7 +823,7 @@ export async function POST(
             user.uid,
             event.type,
           );
-          transaction.update(reference, updated);
+          writeEncounter(updated);
           return {
             document,
             cloudAreaResolutions: [],
@@ -922,7 +953,7 @@ export async function POST(
           let dieIndex = 0;
           const roll = () => {
             const index = dieIndex++;
-            return tripDice[index] ?? (tripDice[index] = Math.floor(Math.random() * 20) + 1);
+            return noteDie(tripDice[index] ??= Math.floor(Math.random() * 20) + 1);
           };
           resolved = event.type === "aid-maneuver"
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
@@ -958,7 +989,7 @@ export async function POST(
             ...(frozenAttacker ? { attackActorOwnerId: frozenAttacker.ownerId, attackActorSheetId: frozenAttacker.sheet.id } : {}),
           });
         }
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1008,7 +1039,7 @@ export async function POST(
         };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1026,7 +1057,7 @@ export async function POST(
         const patch = { session: result.state, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1066,7 +1097,7 @@ export async function POST(
               previousScope.sheet.id !== previousAuthority?.sheetId)) {
           const state = expireEncounterReady(current.state, event.actorId);
           const data = { state, version: current.version + 1, updatedAt: new Date() };
-          transaction.update(reference, data);
+          writeEncounter(data);
           if (authorityRef) transaction.delete(authorityRef);
           return { document: { ...current, ...data }, cloudAreaResolutions: [] };
         }
@@ -1099,7 +1130,7 @@ export async function POST(
               prepared.declaredRound, prepared.destination?.x ?? null, prepared.destination?.y ?? null]),
           });
         } else if (authorityRef && previousAuthority) transaction.delete(authorityRef);
-        transaction.update(reference, data);
+        writeEncounter(data);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1144,7 +1175,7 @@ export async function POST(
           if (!actor) throw new Error("Ficha do autor não encontrada.");
           const roll = () => {
             const slot = diceIndex++;
-            return (combatManeuverDice[slot] ??= Math.floor(Math.random() * 20) + 1);
+            return noteDie(combatManeuverDice[slot] ??= Math.floor(Math.random() * 20) + 1);
           };
           const resolvedCommand = (() => {
             if (event.type === "grab-maneuver") {
@@ -1172,7 +1203,7 @@ export async function POST(
             user.uid,
             event.type,
           );
-          transaction.update(reference, data);
+          writeEncounter(data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
           if (cause instanceof EncounterHttpError) throw cause;
@@ -1220,9 +1251,7 @@ export async function POST(
             current.session,
             event,
             mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}),
-            () =>
-              (extraEffortResistanceRoll ??=
-                Math.floor(Math.random() * 20) + 1),
+            () => noteDie(extraEffortResistanceRoll ??= Math.floor(Math.random() * 20) + 1),
           );
         } catch (error) {
           throw new EncounterHttpError(
@@ -1247,7 +1276,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1315,7 +1344,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, changes);
+        writeEncounter(changes);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1382,7 +1411,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, changes);
+        writeEncounter(changes);
         return { document, cloudAreaResolutions: [] };
       }
 
@@ -1466,7 +1495,7 @@ export async function POST(
               state: current.state, session: current.session, currentVersion: current.version, expectedVersion: event.expectedVersion,
               casterId: event.participantId, powerId: event.powerId, gmId: user.uid, caster, campaign,
               template: templateDoc.data() as NpcTemplate, templateSheet: mapFirestoreToCharacter(sheetDoc.id, sheetDoc.data() ?? {}),
-              roll: () => (summonInitiative ??= randomInt(1, 21)),
+              roll: () => noteDie(summonInitiative ??= randomInt(1, 21)),
             });
             output = { encounter: applied.state, session: applied.session };
           } else output = applyPresentOrRetiredSummonCommand(current.state, current.session, current.version, event, caster);
@@ -1478,7 +1507,7 @@ export async function POST(
         const patch = { state: output.encounter, session: output.session, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1505,7 +1534,7 @@ export async function POST(
         const patch = { state, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1543,7 +1572,7 @@ export async function POST(
         const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1560,7 +1589,7 @@ export async function POST(
         const patch = { ...result, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
-        transaction.update(reference, patch);
+        writeEncounter(patch);
         return { document: updated, cloudAreaResolutions: [] };
       }
 
@@ -1603,7 +1632,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, {
+        writeEncounter({
           session,
           version: updated.version,
           updatedAt: updated.updatedAt,
@@ -1621,7 +1650,7 @@ export async function POST(
               const value =
                 collisionRolls[index] ?? Math.floor(Math.random() * 20) + 1;
               collisionRolls[index++] = value;
-              return value;
+              return noteDie(value);
             },
           );
           if (updated !== current) {
@@ -1633,7 +1662,7 @@ export async function POST(
               "events",
             );
             capture(updated);
-            transaction.update(reference, {
+            writeEncounter({
               session: updated.session,
               vehicleCollisionLedger: updated.vehicleCollisionLedger,
               version: updated.version,
@@ -1683,7 +1712,7 @@ export async function POST(
           user.uid,
           event.type,
         );
-        transaction.update(reference, fields);
+        writeEncounter(fields);
         return {
           document,
           cloudAreaResolutions: [],
@@ -1771,7 +1800,7 @@ export async function POST(
                     participantId: event.participantId,
                     method: event.method,
                   },
-                  standUpRoll === undefined ? undefined : () => standUpRoll,
+                  standUpRoll === undefined ? undefined : () => noteDie(standUpRoll),
                 );
               } catch (cause) {
                 throw new EncounterHttpError(
@@ -1879,16 +1908,16 @@ export async function POST(
         event.type === "advance-turn" && current.session !== undefined
           ? advanceEncounterTurn(current.state, current.session, {
               rollAfflictionRecovery:
-                createEncounterRecoveryRoller(recoveryRollSeed),
+                observeRoll(createEncounterRecoveryRoller(recoveryRollSeed)),
               cloudAreaSchedule: current.state.cloudAreaSchedule,
               cloudReview: event.cloudReview,
-              rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
+              rollCloudArea: observeRoll(createEncounterCloudRoller(recoveryRollSeed)),
               rollSecondaryDamageResistance:
-                createEncounterScheduledRoller(recoveryRollSeed, "secondary-damage"),
+                observeRoll(createEncounterScheduledRoller(recoveryRollSeed, "secondary-damage")),
               rollHomingDamageResistance:
-                createEncounterScheduledRoller(recoveryRollSeed, "homing-damage"),
+                observeRoll(createEncounterScheduledRoller(recoveryRollSeed, "homing-damage")),
               rollHomingMultiTargetDamageResistance:
-                createEncounterScheduledRoller(recoveryRollSeed, "homing-multi-damage"),
+                observeRoll(createEncounterScheduledRoller(recoveryRollSeed, "homing-multi-damage")),
             })
           : undefined;
       if (event.type === "start-encounter" && (current.tabletop || event.awareness !== undefined || event.combatantIds !== undefined) && !canReferee)
@@ -1897,7 +1926,7 @@ export async function POST(
         event.type === "start-encounter"
           ? startEncounterStateWithInitiative(
               current.state,
-              createEncounterInitiativeRoller(initiativeRollSeed),
+              observeRoll(createEncounterInitiativeRoller(initiativeRollSeed)),
               event.awareness,
               event.combatantIds,
             )
@@ -1944,7 +1973,7 @@ export async function POST(
               previousSession: current.session,
               nextSession: turnSession,
               roll: (participantId) =>
-                (hashText(`${recoveryRollSeed}:moribundo:${participantId}`) % 20) + 1,
+                noteDie((hashText(`${recoveryRollSeed}:moribundo:${participantId}`) % 20) + 1),
               loadCharacter: async (participantId) => {
                 const participant = current.state.participants[participantId];
                 if (!participant?.characterId) return null;
@@ -2011,7 +2040,7 @@ export async function POST(
         user.uid,
         event.type,
       );
-      transaction.update(reference, {
+      writeEncounter({
         state: nextState,
         ...sessionUpdate,
         ...persistedSession,
@@ -2025,6 +2054,24 @@ export async function POST(
           ? {}
           : { standUpCheck: postureExecution.check }),
       };
+      };
+      const committed = await applyCommand();
+      const roll = "standUpCheck" in committed ? committed.standUpCheck : undefined;
+      if (audit && committed.document.version !== current.version) {
+        if (event.type === "vehicle-maneuver") {
+          const maneuver = committed.document.state.lastVehicleManeuver;
+          if (maneuver && "check" in maneuver && maneuver.check) noteDie(maneuver.check.request.d20);
+        }
+        if (event.type === "resolve-vehicle-pursuit") {
+          const pursuit = committed.document.state.lastVehiclePursuit;
+          if (pursuit?.pursuer.kind === "resolved") noteDie(pursuit.pursuer.d20);
+          if (pursuit?.pursued.kind === "resolved") noteDie(pursuit.pursued.d20);
+          if (pursuit?.tieBreak) noteDie(pursuit.tieBreak.d20);
+        }
+      }
+      audit?.finish(roll?.d20 === undefined ? undefined : { d20: roll.d20, outcome: roll.outcome },
+        diceCount > 0 ? { faces, count: diceCount } : undefined);
+      return committed;
     });
 
     const standUpCheck =

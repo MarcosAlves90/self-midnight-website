@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
@@ -221,6 +223,10 @@ export async function POST(request: Request, { params }: Context) {
         throw new Error("A preparação requer um encontro ativo.");
       const campaign = await readCampaign(db, read, command.campaignId);
       requireGmCampaign(campaign, uid);
+      const audit = await prepareCombatAudit(tx, db.collection("encounters").doc(encounterId), encounter,
+        { state: encounter.state, session: encounter.session }, { uid, isAdministrator: true },
+        "gm-prep-" + command.action, request, command, (status, message) => new HttpError(status, message),
+        { privateRecord: true });
       if (command.action === "save-npc") {
         if (!canUseCampaignNpcSheet(campaign, uid, uid, command.draft.sheetId))
           throw new HttpError(
@@ -229,18 +235,19 @@ export async function POST(request: Request, { params }: Context) {
           );
         const sheet = await readSheet(db, read, uid, command.draft.sheetId);
         const template = createNpcTemplate(campaign, uid, command.draft, sheet);
-        tx.set(templateRef(db, campaign.id, uid, sheet.id), template);
+        const ref = templateRef(db, campaign.id, uid, sheet.id);
+        const before = audit ? (await read(ref)).data() : undefined;
+        tx.set(ref, template);
+        if (audit && !isDeepStrictEqual(before, template)) audit.record({}, true);
         return { template };
       }
       const ref = db.collection("gmEncounterPrep").doc(encounterId);
-      const current = prepareEncounter(
-        from<EncounterPrep>(await read(ref)),
-        campaign,
-        encounter.state,
-      );
+      const prior = from<EncounterPrep>(await read(ref));
+      const current = prepareEncounter(prior, campaign, encounter.state);
       if (command.action === "save-obstacle") {
         const prep = saveObstacleToPrep(current, command.obstacle);
         tx.set(ref, prep);
+        if (!isDeepStrictEqual(prior, prep)) audit.record({}, true);
         return { prep };
       }
       const template = from<NpcTemplate>(
@@ -260,6 +267,7 @@ export async function POST(request: Request, { params }: Context) {
       if (template.sheetVersion !== sheet.version)
         throw new Error("A ficha mudou; atualize o modelo antes de vincular.");
       tx.set(ref, prep);
+      if (!isDeepStrictEqual(prior, prep)) audit.record({}, true);
       return { prep };
     });
     return NextResponse.json(result);

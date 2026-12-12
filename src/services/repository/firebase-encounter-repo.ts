@@ -301,11 +301,15 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     const token = await getAuth().currentUser?.getIdToken();
     if (!token) throw new Error("Usuário não autenticado");
 
+    const auditedCommand = init.method === "POST" &&
+      /\/(damage|affliction|weaken|team-damage|team-affliction|team-weaken|nullify|nullify-area|nullify-simultaneous|cure|demoralize|linked-offense|interpose|recover-damage|map-art|layer-order|canvas-groups|dynamic-arrays|devices|fortune|complications|countering|sensory|environmental-hazards|information-opportunities|hero-point-grants|hero-point-adjudications|assessments|complication-proposals|gm-prep|inventions|tabletop\/accounts)$/.test(path);
+    const commandId = auditedCommand ? globalThis.crypto?.randomUUID?.() : undefined;
     const response = await fetch(path, {
       ...init,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        ...(commandId ? { "x-midnight-command-id": commandId } : {}),
         ...(init.headers ?? {}),
       },
     });
@@ -329,9 +333,10 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
+    const commandId = globalThis.crypto?.randomUUID?.();
     const { encounter } = await this.request<{ encounter: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/tabletop`,
-      { method: "POST", body: JSON.stringify(command) },
+      { method: "POST", body: JSON.stringify(command), ...(commandId ? { headers: { "x-midnight-command-id": commandId } } : {}) },
     );
     return mapResponse(encounter);
   }
@@ -525,11 +530,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     encounterId: string,
     event: EncounterEventCommand,
   ): Promise<EncounterStandUpExecution> {
+    const commandId = globalThis.crypto?.randomUUID?.();
     const body = await this.request<{
       encounter: unknown;
       standUpCheck?: unknown;
     }>(`/api/encounters/${encodeURIComponent(encounterId)}/events`, {
       method: "POST",
+      ...(commandId ? { headers: { "x-midnight-command-id": commandId } } : {}),
       body: JSON.stringify({ event }),
     });
     const response: EncounterStandUpExecution = {

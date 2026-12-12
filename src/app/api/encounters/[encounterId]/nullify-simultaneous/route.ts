@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
@@ -387,6 +388,8 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const audit = await prepareCombatAudit(transaction, encounterReference, current, encounterSnapshot.data() ?? {},
+        user, "nullify-simultaneous", request, input, (status, message) => new EncounterNullifySimultaneousHttpError(status, message));
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
@@ -491,7 +494,7 @@ export async function POST(
             targetCharacter,
             targetEffectIds: input.targetEffectIds,
           },
-          fixedRoller(checkRolls),
+          audit.roll(fixedRoller(checkRolls)),
         );
       } catch (cause) {
         throw new EncounterNullifySimultaneousHttpError(
@@ -511,12 +514,14 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
-      transaction.update(encounterReference, {
+      const persisted = {
         state: updated.state,
         session: updated.session,
         version: updated.version,
         updatedAt: updated.updatedAt,
-      });
+      };
+      audit.record(persisted);
+      transaction.update(encounterReference, persisted);
       return { encounter: updated, summary: result.summary };
     });
 

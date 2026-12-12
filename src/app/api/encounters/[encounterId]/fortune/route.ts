@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { NextResponse } from "next/server";
@@ -83,6 +84,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
         throw new EncounterRouteHttpError(409, "O encontro mudou; recarregue antes de usar a vantagem.");
       assertEncounterMutationAllowed(stored.state);
       await assertAccountsNotUnderErasure(db, stored.participantUserIds, transaction);
+      const audit = await prepareCombatAudit(transaction, ref, stored, snapshot.data() ?? {}, user,
+        command.type, request, command, (status, message) => new EncounterRouteHttpError(status, message));
       const actor = command.type === "end-fortune-scene" ? undefined :
         await loadSheet(db, transaction, stored.state, command.actorId);
       let result;
@@ -94,6 +97,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       const changed = { state: result.encounter, session: result.session, version: stored.version + 1, updatedAt: new Date() };
       const next = { ...stored, ...changed };
       await captureEncounterArchiveOutcome(db, transaction, stored, next, user.uid, command.type);
+      audit.record(changed);
       transaction.update(ref, changed);
       return next;
     });
