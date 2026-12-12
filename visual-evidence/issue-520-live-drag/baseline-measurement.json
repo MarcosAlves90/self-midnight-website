@@ -1,0 +1,116 @@
+[
+  {
+    "mode": "desktop",
+    "transport": "synthetic delayed commit shared across browser pages",
+    "delayMs": 800,
+    "start": {
+      "x": 688,
+      "y": 450
+    },
+    "viewerStart": {
+      "x": 688,
+      "y": 450
+    },
+    "samples": [
+      {
+        "gm": {
+          "x": 688,
+          "y": 386
+        },
+        "viewer": {
+          "x": 688,
+          "y": 450
+        }
+      },
+      {
+        "gm": {
+          "x": 688,
+          "y": 322
+        },
+        "viewer": {
+          "x": 688,
+          "y": 450
+        }
+      },
+      {
+        "gm": {
+          "x": 688,
+          "y": 258
+        },
+        "viewer": {
+          "x": 688,
+          "y": 450
+        }
+      }
+    ],
+    "beforeCommit": {
+      "x": 688,
+      "y": 450
+    },
+    "settled": {
+      "x": 688,
+      "y": 258
+    },
+    "ackMs": 814,
+    "writes": [
+      "set-position"
+    ]
+  },
+  {
+    "mode": "mobile",
+    "transport": "synthetic delayed commit shared across browser pages",
+    "delayMs": 800,
+    "start": {
+      "x": 175.5,
+      "y": 350
+    },
+    "viewerStart": {
+      "x": 175.5,
+      "y": 350
+    },
+    "samples": [
+      {
+        "gm": {
+          "x": 175.5,
+          "y": 311
+        },
+        "viewer": {
+          "x": 175.5,
+          "y": 350
+        }
+      },
+      {
+        "gm": {
+          "x": 175.5,
+          "y": 272
+        },
+        "viewer": {
+          "x": 175.5,
+          "y": 350
+        }
+      },
+      {
+        "gm": {
+          "x": 175.5,
+          "y": 233
+        },
+        "viewer": {
+          "x": 175.5,
+          "y": 350
+        }
+      }
+    ],
+    "beforeCommit": {
+      "x": 175.5,
+      "y": 350
+    },
+    "settled": {
+      "x": 175.5,
+      "y": 233
+    },
+    "ackMs": 832,
+    "writes": [
+      "set-position"
+    ]
+  }
+]
