@@ -9,12 +9,14 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 export function EncounterDrawWeaponAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isAdministrator,
   isApplying,
   onApply,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isAdministrator: boolean;
   isApplying: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
@@ -27,9 +29,10 @@ export function EncounterDrawWeaponAction({
   if (
     !participant?.characterId ||
     participant.kind === "object" ||
-    (!(isAdministrator && adminId === currentUserId) &&
-      (!participantUserIds.includes(currentUserId) ||
-        getEncounterParticipantUserId(participant) !== currentUserId))
+    !(scopedParticipantId !== undefined
+      ? encounter.tabletop && isAdministrator && scopedParticipantId === participantId
+      : (isAdministrator && adminId === currentUserId) ||
+        (participantUserIds.includes(currentUserId) && getEncounterParticipantUserId(participant) === currentUserId))
   )
     return null;
   const weapons = listDrawableSessionWeapons(session, participantId);

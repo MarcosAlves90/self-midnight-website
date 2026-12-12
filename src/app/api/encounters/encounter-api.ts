@@ -190,6 +190,13 @@ function integer(value: unknown, field: string): number {
   return value;
 }
 
+function optionalPostureVersion(value: unknown) {
+  if (value === undefined) return {};
+  const expectedVersion = safeInteger(value, "versão");
+  if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+  return { expectedVersion };
+}
+
 function safeInteger(value: unknown, field: string): number {
   if (
     typeof value !== "number" ||
@@ -938,15 +945,18 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "manage-protection") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "powerId", "operation", "round", "requestId"],
+      ["expectedVersion"],
       "evento de Proteção contém campos inválidos",
     );
     const operation = event.operation;
     if (
       typeof operation !== "string" ||
       !PROTECTION_COMMANDS.includes(operation as ProtectionOperation) ||
+      (event.expectedVersion !== undefined && (typeof event.expectedVersion !== "number" ||
+        !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1)) ||
       typeof event.round !== "number" ||
       !Number.isSafeInteger(event.round) ||
       event.round < 1 ||
@@ -965,6 +975,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+      ...(typeof event.expectedVersion === "number" ? { expectedVersion: event.expectedVersion } : {}),
     };
   }
 
@@ -1329,13 +1340,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "recover-hero-point") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "conditionInstanceId"],
+      ["expectedVersion"],
       "evento de recuperação com Hero Point contém campos inválidos",
     );
     return {
       type: "recover-hero-point",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante da recuperação",
@@ -1402,9 +1415,10 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   }
 
   if (eventType === "use-extra-effort-action") {
-    assertExactFields(
+    assertFieldsWithOptional(
       body.event,
       ["type", "participantId", "round"],
+      ["expectedVersion"],
       "Campos de Esforço Extra inválidos",
     );
     const round = body.event.round;
@@ -1419,14 +1433,16 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: eventType,
       round,
       participantId: requiredString(body.event.participantId, "personagem"),
+      ...optionalPostureVersion(body.event.expectedVersion),
     };
   }
 
   if (eventType === "drop-prone") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId"],
+      ["expectedVersion"],
       "evento deitar-se contém campos inválidos",
     );
     return {
@@ -1435,6 +1451,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante para deitar-se",
       ),
+      ...optionalPostureVersion(event.expectedVersion),
     };
   }
 
@@ -1448,7 +1465,9 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       "mode",
     ];
     if (
-      Object.keys(input).length !== keys.length ||
+      Object.keys(input).some((key) => key !== "expectedVersion" && !keys.includes(key)) ||
+      (Object.hasOwn(input, "expectedVersion") && (typeof input.expectedVersion !== "number" ||
+        !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) ||
       keys.some((key) => !Object.hasOwn(input, key)) ||
       (input.mode !== "maintain" && input.mode !== "end" && !(input.mode === "reactivate" && eventType === "manage-nullify-concentration"))
     )
@@ -1457,6 +1476,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(input.participantId, "participante"),
       concentrationId: requiredString(input.concentrationId, "concentração"),
       turnKey: requiredString(input.turnKey, "turno"),
+      ...(typeof input.expectedVersion === "number" ? { expectedVersion: input.expectedVersion } : {}),
     };
     if (eventType === "manage-nullify-concentration" &&
         (input.mode === "maintain" || input.mode === "end" || input.mode === "reactivate"))
@@ -1587,11 +1607,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "spend-action" && body.event.expectedVersion !== undefined) {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "actionType", "expectedVersion"],
+      "A ação da ficha recebeu campos inválidos.");
+    if (event.actionType !== "standard" && event.actionType !== "move" && event.actionType !== "free")
+      throw new Error("O tipo de ação não está disponível para este controle.");
+    return { type: "spend-action", participantId: requiredString(event.participantId, "combatente"),
+      actionType: event.actionType, ...optionalPostureVersion(event.expectedVersion) };
+  }
+
   if (eventType === "stand-up") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "method"],
+      ["expectedVersion"],
       "evento para ficar de pé contém campos inválidos",
     );
     if (
@@ -1608,6 +1639,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante para ficar de pé",
       ),
       method: event.method,
+      ...optionalPostureVersion(event.expectedVersion),
     };
   }
 
@@ -1675,13 +1707,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "board-vehicle") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "passengerId", "vehicleParticipantId"],
+      ["expectedVersion"],
       "evento de embarque contém campos inválidos",
     );
     return {
       type: "board-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       passengerId: requiredString(event.passengerId, "passageiro do veículo"),
       vehicleParticipantId: requiredString(
         event.vehicleParticipantId,
@@ -1692,13 +1726,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "leave-vehicle") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "passengerId"],
+      ["expectedVersion"],
       "evento de desembarque contém campos inválidos",
     );
     return {
       type: "leave-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       passengerId: requiredString(event.passengerId, "passageiro do veículo"),
     };
   }
@@ -1815,7 +1851,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     assertFieldsWithOptional(
       event,
       ["type", "participantId", "mode", "position"],
-      ["controlMode"],
+      ["controlMode", "expectedVersion"],
       "evento de movimento de veículo contém campos inválidos",
     );
     const mode = requiredString(event.mode, "modo de movimento do veículo");
@@ -1828,6 +1864,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     }
     return {
       type: "move-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante do movimento de veículo",
@@ -1845,7 +1882,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     assertFieldsWithOptional(
       event,
       ["type", "participantId", "mode", "maneuverId", "position"],
-      ["controlMode"],
+      ["controlMode", "expectedVersion"],
       "evento de manobra de veículo contém campos inválidos",
     );
     const mode = requiredString(event.mode, "modo de movimento do veículo");
@@ -1862,6 +1899,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     }
     return {
       type: "vehicle-maneuver",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante da manobra de veículo",
@@ -1877,13 +1915,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "resolve-vehicle-pursuit") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "pursuerParticipantId", "pursuedParticipantId"],
+      ["expectedVersion"],
       "evento de perseguição de veículo contém campos inválidos",
     );
     return {
       type: "resolve-vehicle-pursuit",
+      ...optionalPostureVersion(event.expectedVersion),
       pursuerParticipantId: requiredString(
         event.pursuerParticipantId,
         "participante perseguidor",
@@ -1897,13 +1937,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "deploy-alternate-vehicle") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "assetId"],
+      ["expectedVersion"],
       "evento de veículo alternativo contém campos inválidos",
     );
     return {
       type: "deploy-alternate-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante do veículo alternativo",

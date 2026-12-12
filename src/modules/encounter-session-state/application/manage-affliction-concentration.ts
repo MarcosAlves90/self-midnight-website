@@ -22,6 +22,7 @@ export interface ConcentrationAfflictionCommand {
   participantId: string;
   concentrationId: string;
   turnKey: string;
+  expectedVersion?: number;
   mode: "maintain" | "end";
 }
 
@@ -84,6 +85,7 @@ export async function manageAfflictionConcentration(input: {
   userId: string;
   adminId: string;
   isAdministrator: boolean;
+  scopedParticipantId?: string;
   roller: D20Roller;
   loadTargetCharacter: (participantId: string) => Promise<CharacterDocument>;
   beforeRolling?: () => void;
@@ -96,7 +98,7 @@ export async function manageAfflictionConcentration(input: {
   if (
     !actor ||
     actor.kind === "object" ||
-    (getEncounterParticipantUserId(actor) !== userId &&
+    (input.scopedParticipantId !== actor.id && getEncounterParticipantUserId(actor) !== userId &&
       !(isAdministrator && userId === adminId))
   ) {
     throw new ConcentrationAfflictionError(

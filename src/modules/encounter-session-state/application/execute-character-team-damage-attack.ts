@@ -14,7 +14,7 @@ import {
   type TeamAttackDamageExecutionResult,
   type TeamAttackDamageMemberRequest,
 } from "@/modules/combat-actions";
-import type { EncounterState } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -261,7 +261,7 @@ function assertLinkedCharacter(
   }
   if (
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(
       "Team Attack Damage character is not linked to the participant",

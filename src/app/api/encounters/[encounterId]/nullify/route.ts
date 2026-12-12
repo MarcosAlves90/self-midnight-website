@@ -1,3 +1,6 @@
+import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
+import type { Transaction } from "firebase-admin/firestore";
+import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
@@ -129,6 +132,10 @@ function parseNullifyInput(value: unknown): ExecuteEncounterNullifyInput {
   };
 }
 
+function assertSession(current: EncounterDocument): asserts current is EncounterDocument & { session: SessionState } {
+  if (!current.session) throw new EncounterNullifyHttpError(409, "Este encontro legado não possui estado de combate persistido");
+}
+
 function assertActionContext(
   current: EncounterDocument,
   userId: string,
@@ -215,24 +222,6 @@ async function loadCharacter(
   return character;
 }
 
-function randomD20(): number {
-  return Math.floor(Math.random() * 20) + 1;
-}
-
-function fixedRoller(values: readonly number[]) {
-  let index = 0;
-  return () => {
-    const value = values[index];
-    index += 1;
-    if (value === undefined) {
-      throw new Error(
-        "A resolução consumiu mais rolagens do que o fluxo suporta",
-      );
-    }
-    return value;
-  };
-}
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -248,45 +237,47 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterNullifyHttpError(404, "Encontro não encontrado");
-    }
+    const failure = (status: number, message: string) => new EncounterNullifyHttpError(status, message);
+    const gmTurnVersion = readGmTurnVersion(request, failure);
+    const ref = db.collection("encounters").doc(encounterId);
+    const readSource = async (transaction?: Transaction) => {
+      const snapshot = transaction ? await transaction.get(ref) : await ref.get();
+      if (!snapshot.exists) throw failure(404, "Encontro não encontrado");
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => failure(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      if (gmTurnVersion !== undefined && transaction) {
+        const scope = await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, failure);
+        return { current: { ...current, session: scope.session }, actorId: scope.participantId,
+          sheet: mapFirestoreToCharacter(scope.sheet.id, scope.sheet.data() ?? {}) };
+      }
+      assertActionContext(current, user.uid, user.isAdministrator);
+      const actorId = getActiveEncounterParticipantIdForUser(current.state, user.uid)!;
+      const characterId = current.state.participants[actorId].characterId!;
+      return { current, actorId, sheet: await loadCharacter(db, user.uid, characterId) };
+    };
+    const { current, actorId, sheet } = gmTurnVersion === undefined ? await readSource()
+      : await db.runTransaction(readSource, { readOnly: true });
+    const actorCharacter = projectEncounterPowerOptions(current.state, current.session, actorId, sheet);
 
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterNullifyHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getActiveEncounterParticipantIdForUser(
-      current.state,
-      user.uid,
-    );
-    if (!actorId)
-      throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
-    const actor = current.state.participants[actorId];
-    const actorCharacter = projectEncounterPowerOptions(
-      current.state,
-      current.session,
-      actorId,
-      await loadCharacter(db, user.uid, actor.characterId!),
-    );
-    const targets = await Promise.all(
-      getTargetParticipants(current, actorId).map(async (target) => {
+    const readTargets = async (transaction?: Transaction) => {
+      const targets = [];
+      for (const target of getTargetParticipants(current, actorId)) {
         const participant = current.state.participants[target.participantId]!;
-        return {
-          ...target,
-          character: projectEncounterPowerOptions(
-            current.state, current.session, target.participantId,
-            await loadCharacter(db, getEncounterParticipantUserId(participant), participant.characterId!),
-          ),
-        };
-      }),
-    );
+        const owner = getEncounterParticipantUserId(participant);
+        let character;
+        if (transaction) {
+          const eligible = await readOptionalGmTabletopSheet(db, transaction, user.uid, owner, participant.characterId!);
+          if (!eligible) continue;
+          character = mapFirestoreToCharacter(eligible.id, eligible.data() ?? {});
+        } else {
+          character = await loadCharacter(db, owner, participant.characterId!);
+        }
+        targets.push({ ...target,
+          character: projectEncounterPowerOptions(current.state, current.session, target.participantId, character) });
+      }
+      return targets;
+    };
+    const targets = gmTurnVersion === undefined ? await readTargets() : await db.runTransaction(readTargets, { readOnly: true });
     const derived = listCharacterNullifyOptions(actorCharacter, targets, {
       session: current.session,
       allowBroad: current.adminId.trim() !== "",
@@ -296,7 +287,7 @@ export async function GET(
       attacks: derived.attacks,
       targets: derived.targets,
     };
-    return NextResponse.json({ options });
+    return NextResponse.json({ options }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     if (cause instanceof EncounterNullifyHttpError) {
       return NextResponse.json(
@@ -337,8 +328,10 @@ export async function POST(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
+    const failure = (status: number, message: string) => new EncounterNullifyHttpError(status, message);
+    const gmTurnVersion = readGmTurnVersion(request, failure);
     const encounterReference = db.collection("encounters").doc(encounterId);
-    const checkRolls = Array.from({ length: 3 }, randomD20);
+    const rollForAttempt = createRetryStableD20();
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -359,10 +352,14 @@ export async function POST(
         user.uid,
         "nullify",
       );
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scope = gmTurnVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, failure);
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      assertSession(current);
+      const ownerId = scope?.ownerId ?? user.uid;
       assertEncounterMutationAllowed(current.state);
 
-      const actorId = getActiveEncounterParticipantIdForUser(
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(
         current.state,
         user.uid,
       );
@@ -386,19 +383,15 @@ export async function POST(
       if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actorCharacterReference = db
         .collection("users")
-        .doc(user.uid)
+        .doc(ownerId)
         .collection("characters")
         .doc(actor.characterId!);
-      const targetCharacterReference = db
-        .collection("users")
-        .doc(getEncounterParticipantUserId(target))
-        .collection("characters")
-        .doc(target.characterId);
-      const [actorCharacterSnapshot, targetCharacterSnapshot] =
-        await Promise.all([
-          transaction.get(actorCharacterReference),
-          transaction.get(targetCharacterReference),
-        ]);
+      const targetOwner = getEncounterParticipantUserId(target);
+      const targetCharacterSnapshot = scope
+        ? await readOptionalGmTabletopSheet(db, transaction, user.uid, targetOwner, target.characterId)
+        : await transaction.get(db.collection("users").doc(targetOwner).collection("characters").doc(target.characterId));
+      if (!targetCharacterSnapshot) throw failure(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      const actorCharacterSnapshot = scope?.sheet ?? await transaction.get(actorCharacterReference);
       if (!actorCharacterSnapshot.exists || !targetCharacterSnapshot.exists) {
         throw new EncounterNullifyHttpError(
           404,
@@ -420,7 +413,7 @@ export async function POST(
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== user.uid ||
+        actorCharacter.userId !== ownerId ||
         targetCharacter.id !== target.characterId ||
         targetCharacter.userId !== getEncounterParticipantUserId(target)
       ) {
@@ -461,7 +454,7 @@ export async function POST(
             targetCharacter,
             ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
           },
-          fixedRoller(checkRolls),
+          rollForAttempt(),
         );
       } catch (cause) {
         throw new EncounterNullifyHttpError(

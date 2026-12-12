@@ -1138,6 +1138,7 @@ interface TurnActionControlsProps {
   canControlTurn: boolean;
   canDelay: boolean;
   showTurnNavigation?: boolean;
+  showSpendActions?: boolean;
   onAdvance: () => void;
   onDelay: () => void;
   onSpendAction: (actionType: SpendableAction) => void;
@@ -1151,6 +1152,7 @@ function TurnActionControls({
   onDelay,
   onSpendAction,
   showTurnNavigation = true,
+  showSpendActions = true,
 }: TurnActionControlsProps) {
   return (
     <>
@@ -1159,7 +1161,7 @@ function TurnActionControls({
         <ActionBalance label="Movimento" value={activeBudget?.move ?? 0} />
         <ActionBalance label="Livre" value={activeBudget?.free ?? 0} />
       </div>
-      <div className="space-y-2 pt-2">
+      {showSpendActions && <div className="space-y-2 pt-2">
         <Button
           type="button"
           variant="outline"
@@ -1189,7 +1191,7 @@ function TurnActionControls({
         >
           Ação livre
         </Button>
-      </div>
+      </div>}
       {showTurnNavigation && (
         <div className="space-y-2 border-t pt-3">
           <Button
@@ -1475,6 +1477,7 @@ export function EncounterTurnSidebar({
             <div className="px-4 pb-6">
               <TurnActionControls
                 showTurnNavigation={false}
+                showSpendActions={!scopedGmActions || actionsRequireReferee}
                 activeBudget={activeBudget}
                 canControlTurn={canChooseAction}
                 canDelay={canDelay}

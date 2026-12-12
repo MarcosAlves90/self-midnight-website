@@ -12,9 +12,10 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 const position = (value: string) => /^-?\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value));
 
-export function EncounterTakedownAction({ encounter, currentUserId, isAdministrator, isApplying, onApply }: {
+export function EncounterTakedownAction({ encounter, currentUserId, isAdministrator, isApplying, onApply, scopedParticipantId }: {
   encounter: EncounterDocument; currentUserId: string; isAdministrator: boolean; isApplying: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
+  scopedParticipantId?: string;
 }) {
   const [targetId, setTarget] = useState("");
   const [moves, setMoves] = useState(false);
@@ -24,7 +25,7 @@ export function EncounterTakedownAction({ encounter, currentUserId, isAdministra
   const actorId = state.activeParticipantId;
   const actor = actorId ? state.participants[actorId] : undefined;
   if (!actorId || !actor || !session || encounter.status !== "active" ||
-    (!(isAdministrator && adminId === currentUserId) &&
+    (scopedParticipantId !== actorId && !(isAdministrator && adminId === currentUserId) &&
       (!participantUserIds.includes(currentUserId) || getEncounterParticipantUserId(actor) !== currentUserId)))
     return null;
   const window = getTakedownWindow(state, actorId, version);

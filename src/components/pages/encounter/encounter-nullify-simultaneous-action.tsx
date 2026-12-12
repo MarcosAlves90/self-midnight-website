@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 export interface EncounterNullifySimultaneousActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterNullifySimultaneousOptions>;
   onExecute: (
@@ -60,6 +61,7 @@ function compatibleEffects(
 export function EncounterNullifySimultaneousAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -77,7 +79,7 @@ export function EncounterNullifySimultaneousAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterNullifySimultaneousSummary | null>(null);
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId ?? getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -97,6 +99,9 @@ export function EncounterNullifySimultaneousAction({
     setActionError(null);
     try {
       const next = await onLoadOptions();
+      if (scopedParticipantId && next.actorId !== scopedParticipantId) {
+        throw new Error("As ações desta ficha não estão disponíveis.");
+      }
       setOptions(next);
       setSelectedAttackKey((current) =>
         current &&
@@ -137,7 +142,7 @@ export function EncounterNullifySimultaneousAction({
     // `onLoadOptions` is the repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canNullifySimultaneous, encounter.id, encounter.version, currentUserId]);
+  }, [canNullifySimultaneous, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   const selectedAttack = options?.attacks.find(
     (attack) =>

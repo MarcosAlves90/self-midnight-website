@@ -1,3 +1,4 @@
+import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
@@ -40,6 +41,9 @@ class EncounterNullifySimultaneousHttpError extends Error {
     super(message);
   }
 }
+
+const fail = (status: number, message: string) => new EncounterNullifySimultaneousHttpError(status, message);
+const noStore = { headers: { "Cache-Control": "private, no-store" } };
 
 async function verifyRequest(request: Request) {
   const header = request.headers.get("Authorization");
@@ -286,61 +290,43 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterNullifySimultaneousHttpError(
-        404,
-        "Encontro não encontrado",
+    const ref = db.collection("encounters").doc(encounterId);
+    const gmVersion = readGmTurnVersion(request, fail);
+    const loadOptions = async (tx?: FirebaseFirestore.Transaction) => {
+      const encounterSnapshot = tx ? await tx.get(ref) : await ref.get();
+      if (!encounterSnapshot.exists) throw fail(404, "Encontro não encontrado");
+      await assertTableAccess(db, tx, encounterSnapshot.data(), user, () => fail(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(encounterSnapshot.id, encounterSnapshot.data() ?? {});
+      const scope = gmVersion !== undefined && tx
+        ? await authorizeGmActiveTurnSheet(db, tx, current, user, gmVersion, fail) : undefined;
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!actorId || !current.session) throw fail(403, "Participante fora do encontro");
+      const session = current.session;
+      const actor = current.state.participants[actorId];
+      const actorCharacter = projectEncounterPowerOptions(
+        current.state,
+        session,
+        actorId,
+        scope ? mapCharacterSnapshot(scope.sheet.id, scope.sheet.data()!)
+          : await loadCharacter(db, user.uid, actor.characterId!),
       );
-    }
-
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterNullifySimultaneousHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getActiveEncounterParticipantIdForUser(
-      current.state,
-      user.uid,
-    );
-    if (!actorId)
-      throw new EncounterNullifySimultaneousHttpError(
-        403,
-        "Participante fora do encontro",
-      );
-    const actor = current.state.participants[actorId];
-    const actorCharacter = projectEncounterPowerOptions(
-      current.state,
-      current.session,
-      actorId,
-      await loadCharacter(db, user.uid, actor.characterId!),
-    );
-    const targets = await Promise.all(
-      getTargetParticipants(current, actorId).map(async (target) => {
-        const participant = current.state.participants[target.participantId]!;
-        return {
-          ...target,
-          character: projectEncounterPowerOptions(
-            current.state, current.session, target.participantId,
-            await loadCharacter(db, getEncounterParticipantUserId(participant), participant.characterId!),
-          ),
-        };
-      }),
-    );
-    const derived = listCharacterNullifySimultaneousOptions(
-      actorCharacter,
-      targets,
-    );
-    const options: EncounterNullifySimultaneousOptions = {
-      actorId,
-      attacks: derived.attacks,
-      targets: derived.targets,
+      const targets = await Promise.all(getTargetParticipants({ ...current, session }, actorId).map(async (target) => {
+        const participant = current.state.participants[target.participantId];
+        const ownerId = getEncounterParticipantUserId(participant);
+        const sheet = scope && tx
+          ? await readOptionalGmTabletopSheet(db, tx, user.uid, ownerId, participant.characterId!) : undefined;
+        if (scope && !sheet) return null;
+        const character = sheet ? mapCharacterSnapshot(sheet.id, sheet.data()!)
+          : await loadCharacter(db, ownerId, participant.characterId!);
+        return { ...target, character: projectEncounterPowerOptions(current.state, session, target.participantId, character) };
+      }));
+      const derived = listCharacterNullifySimultaneousOptions(actorCharacter, targets.filter((target) => target !== null));
+      const options: EncounterNullifySimultaneousOptions = { actorId, attacks: derived.attacks, targets: derived.targets };
+      return options;
     };
-    return NextResponse.json({ options });
+    const options = gmVersion === undefined ? await loadOptions() : await db.runTransaction(loadOptions, { readOnly: true });
+    return NextResponse.json({ options }, noStore);
   } catch (cause) {
     if (cause instanceof EncounterNullifySimultaneousHttpError) {
       return NextResponse.json(
@@ -385,6 +371,7 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
+    const gmVersion = readGmTurnVersion(request, fail);
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -408,14 +395,14 @@ export async function POST(
         user.uid,
         "nullify-simultaneous",
       );
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scope = gmVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmVersion, fail);
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      const ownerId = scope?.ownerId ?? user.uid;
       assertEncounterMutationAllowed(current.state);
 
-      const actorId = getActiveEncounterParticipantIdForUser(
-        current.state,
-        user.uid,
-      );
-      if (!actorId)
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!actorId || !current.session)
         throw new EncounterNullifySimultaneousHttpError(
           403,
           "Participante fora do encontro",
@@ -438,7 +425,7 @@ export async function POST(
       if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actorCharacterReference = db
         .collection("users")
-        .doc(user.uid)
+        .doc(ownerId)
         .collection("characters")
         .doc(actor.characterId!);
       const targetCharacterReference = db
@@ -448,9 +435,11 @@ export async function POST(
         .doc(participant.characterId);
       const [actorCharacterSnapshot, targetCharacterSnapshot] =
         await Promise.all([
-          transaction.get(actorCharacterReference),
-          transaction.get(targetCharacterReference),
+          scope?.sheet ?? transaction.get(actorCharacterReference),
+          scope ? readOptionalGmTabletopSheet(db, transaction, user.uid, getEncounterParticipantUserId(participant), participant.characterId)
+            : transaction.get(targetCharacterReference),
         ]);
+      if (!targetCharacterSnapshot) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
       if (!actorCharacterSnapshot.exists || !targetCharacterSnapshot.exists) {
         throw new EncounterNullifySimultaneousHttpError(
           404,
@@ -472,7 +461,7 @@ export async function POST(
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== user.uid ||
+        actorCharacter.userId !== ownerId ||
         targetCharacter.id !== participant.characterId ||
         targetCharacter.userId !== getEncounterParticipantUserId(participant)
       ) {

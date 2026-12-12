@@ -14,6 +14,7 @@ export function EncounterFeintAction({
   encounter,
   currentUserId,
   isAdministrator,
+  scopedParticipantId,
   isApplying,
   onApply,
   locked,
@@ -21,6 +22,7 @@ export function EncounterFeintAction({
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
+  scopedParticipantId?: string;
   isApplying?: boolean;
   locked?: { actorId: string; targetId: string };
   onApply: (event: EncounterEventCommand) => Promise<void>;
@@ -45,11 +47,11 @@ export function EncounterFeintAction({
     !session
   )
     return null;
-  const canControl = locked
-    ? locked.actorId === actorId && canPlayEncounterParticipant(actor, currentUserId, isAdministrator)
-    : (isAdministrator && encounter.adminId === currentUserId) ||
-    (encounter.participantUserIds.includes(currentUserId) &&
-      getEncounterParticipantUserId(actor) === currentUserId);
+  const canControl = scopedParticipantId === actorId ? !locked || locked.actorId === actorId
+    : locked
+      ? locked.actorId === actorId && canPlayEncounterParticipant(actor, currentUserId, isAdministrator)
+      : (isAdministrator && encounter.adminId === currentUserId) ||
+        (encounter.participantUserIds.includes(currentUserId) && getEncounterParticipantUserId(actor) === currentUserId);
   const last = state.lastFeint;
   const showResult = last?.actorId === actorId && last.round === state.round &&
     (!locked || (canControl && last.targetId === locked.targetId));

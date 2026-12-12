@@ -47,6 +47,7 @@ export function EncounterGrabAction({
   encounter,
   currentUserId,
   isAdministrator,
+  scopedParticipantId,
   isApplying,
   onApply,
   onLoadPowers,
@@ -55,6 +56,7 @@ export function EncounterGrabAction({
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
+  scopedParticipantId?: string;
   isApplying?: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
   locked?: { actorId: string; targetId: string };
@@ -89,7 +91,8 @@ export function EncounterGrabAction({
   )
     return null;
   const canControl = encounter.tabletop
-    ? canPlayEncounterParticipant(actor, currentUserId, isAdministrator) && (!locked || locked.actorId === actorId)
+    ? (scopedParticipantId === actorId || canPlayEncounterParticipant(actor, currentUserId, isAdministrator)) &&
+      (!locked || locked.actorId === actorId)
     : (isAdministrator && encounter.adminId === currentUserId) ||
     (encounter.participantUserIds.includes(currentUserId) &&
       getEncounterParticipantUserId(actor) === currentUserId);

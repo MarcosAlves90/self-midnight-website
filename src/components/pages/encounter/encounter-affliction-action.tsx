@@ -31,6 +31,7 @@ import { Label } from "@/components/ui/label";
 export interface EncounterAfflictionActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterAfflictionAttackOptions>;
   onExecute: (
@@ -140,6 +141,7 @@ function outcomeLabel(summary: EncounterAfflictionSummary): string {
 export function EncounterAfflictionAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -162,7 +164,8 @@ export function EncounterAfflictionAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterAfflictionSummary | null>(null);
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId && scopedParticipantId === encounter.state.activeParticipantId
+    ? scopedParticipantId : getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -255,7 +258,7 @@ export function EncounterAfflictionAction({
     // The page provides a repository boundary. Encounter identity/version is
     // the observable invalidation contract for attack options.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAfflict, encounter.id, encounter.version, currentUserId]);
+  }, [canAfflict, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   const selectedAttack = options?.attacks.find(
     (attack) =>

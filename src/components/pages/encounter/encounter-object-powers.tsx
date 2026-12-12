@@ -30,10 +30,11 @@ interface Props {
   isApplying: boolean;
   onLoad?: () => Promise<EncounterObjectPowerOptions>;
   fixedTargetId?: string;
+  scopedParticipantId?: string;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }
 
-export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, onLoad, fixedTargetId, onApply }: Props) {
+export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, onLoad, fixedTargetId, scopedParticipantId, onApply }: Props) {
   const [options, setOptions] = useState<EncounterObjectPowerOptions>();
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState("");
@@ -50,12 +51,14 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
   const id = state.activeParticipantId;
   const actor = id ? state.participants[id] : undefined;
   if (!state.started || status !== "active" || !id || !actor?.characterId || !session) return null;
-  const isGm = isAdmin && encounter.adminId === userId;
+  const scoped = scopedParticipantId !== undefined && encounter.tabletop && scopedParticipantId === id;
+  const isGm = scopedParticipantId === undefined && isAdmin && encounter.adminId === userId;
   const enabled = !isApplying && !state.interposeWindow;
   const standard = (state.actionsByParticipant[id]?.standard ?? 0) > 0;
   const effects = (state.sustainedObjectEffects ?? []).filter((effect) =>
     effect.actorId === id && !!state.participants[effect.objectId] && !!session.participants[effect.objectId]);
-  if (!isGm && (getEncounterParticipantUserId(actor) !== userId || effects.length === 0)) return null;
+  if (scopedParticipantId !== undefined && !scoped) return null;
+  if (!isGm && ((!scoped && getEncounterParticipantUserId(actor) !== userId) || effects.length === 0)) return null;
   const fresh = options?.actorId === id && options.version === version;
   const powers = fresh ? options.powers.filter((row) => !fixedTargetId || row.effectId === "mover-objeto") : [];
   const power = powers.find((row) => row.powerId === powerId);

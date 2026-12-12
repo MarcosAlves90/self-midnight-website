@@ -1,6 +1,7 @@
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
-import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
+import { expireEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
+import { readGmTabletopParticipantSheet, readOptionalGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
@@ -27,7 +28,7 @@ import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand, isGmActiveSheetManeuver } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, getGmActiveSheetActorId, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -66,6 +67,9 @@ import { executeSceneObjectAttack } from "@/modules/encounter-session-state/appl
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
+import { canOfferTabletopHeroRecovery } from "@/modules/encounter-state/application/tabletop-hero-recovery";
+import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
+import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
 import { executeTerrainMovement } from "@/modules/encounter-session-state/application/execute-terrain-movement";
@@ -298,11 +302,30 @@ export async function POST(
         assertEncounterMutationAllowed(current.state);
       }
 
-      const gmManeuverParticipantId = canReferee && isGmActiveSheetManeuver(event)
+      const gmSheetActor = getGmActiveSheetActorId(event);
+      const gmActiveSheetParticipantId = canReferee && gmSheetActor && "expectedVersion" in event
         ? await resolveTabletopGmActiveSheet(
-          db, transaction, current, user.uid, event.participantId, event.expectedVersion,
+          db, transaction, current, user.uid, gmSheetActor, event.expectedVersion,
         ) ?? undefined
         : undefined;
+      const windowActors = canReferee && current.tabletop ? getTabletopReactionWindowActors(current.state, current.version) : {};
+      const reactionActorId = event.type === "takedown-attack" && windowActors[event.type] === event.actorId ? event.actorId
+        : event.type === "redirect-attack" && windowActors[event.type] === event.tricksterId ? event.tricksterId
+        : event.type === "weapon-defense-reaction" && windowActors[event.type] === event.defenderId ? event.defenderId
+        : event.type === "counter-disarm" && windowActors[event.type] === event.participantId ? event.participantId
+        : event.type === "set-extra-effort-fatigue-recovery" && canReferee && current.tabletop &&
+          hasPendingTabletopFatigueChoice(current, event.participantId) ? event.participantId
+        : event.type === "deploy-alternate-vehicle" && canReferee && current.tabletop &&
+          current.state.started && current.session?.participants[event.participantId]?.kind === "character"
+          ? event.participantId
+        : event.type === "recover-hero-point" && canReferee &&
+          canOfferTabletopHeroRecovery(current, event.participantId, event.conditionInstanceId)
+          ? event.participantId : undefined;
+      const gmReaction = reactionActorId && current.state.participants[reactionActorId]?.userId !== user.uid &&
+        "expectedVersion" in event && current.version === event.expectedVersion
+        ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, reactionActorId)
+        : null;
+      const gmReactionSheetParticipantId = gmReaction?.participantId;
       try {
         assertTabletopEncounterActorAuthorized({
           tabletop: current.tabletop,
@@ -312,7 +335,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
-          gmManeuverParticipantId,
+          gmActiveSheetParticipantId, gmReactionSheetParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
@@ -329,21 +352,22 @@ export async function POST(
       // early projection must not read sheets for an outsider, stale command,
       // or a command rejected by the ordinary policy.
       let canProjectBeforeAction = false;
-      if (current.session && (canReferee || current.participantUserIds.includes(user.uid)) &&
+      if (event.type !== "set-extra-effort-fatigue-recovery" && current.session &&
+          (canReferee || current.participantUserIds.includes(user.uid)) &&
           (!("expectedVersion" in event) || event.expectedVersion === undefined || event.expectedVersion === current.version) &&
           (event.type !== "advance-turn" || !event.cloudReview || event.cloudReview.expectedVersion === current.version)) {
         try {
           assertEncounterEventAuthorized({
             tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event,
-            gmManeuverParticipantId,
+            gmActiveSheetParticipantId, gmReactionSheetParticipantId,
           });
           canProjectBeforeAction = true;
         } catch {
           // Keep the command-specific denial or session-aware authorization below.
         }
       }
-      const scopedGmId = gmManeuverParticipantId ? user.uid : undefined;
+      const scopedGmId = gmActiveSheetParticipantId || gmReaction ? user.uid : undefined;
       const scopedTraits: ScopedGmTraits | undefined = scopedGmId ? { gmId: scopedGmId, deferred: new Map() } : undefined;
       if (canProjectBeforeAction && current.session)
         current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
@@ -398,7 +422,7 @@ export async function POST(
             const participant = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
             const owner = participant && getEncounterParticipantUserId(participant);
             if (!participant?.characterId || !owner || participant.kind === "object" ||
-                (owner !== current.adminId && !current.participantUserIds.includes(owner)))
+                (id !== gmActiveSheetParticipantId && owner !== current.adminId && !current.participantUserIds.includes(owner)))
               throw new Error("Ficha vinculada não encontrada.");
             const sheet = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(participant.characterId));
             if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
@@ -498,6 +522,8 @@ export async function POST(
       }
 
       if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
+        if (event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+          throw new EncounterHttpError(409, "O encontro mudou. Selecione a ficha novamente.");
         if (!current.session)
           throw new EncounterHttpError(
             409,
@@ -510,6 +536,7 @@ export async function POST(
             session: current.session,
             userId: user.uid,
             adminId: current.adminId,
+            scopedParticipantId: gmActiveSheetParticipantId,
             isAdministrator: canReferee,
             roller: () => {
               const index = draw++;
@@ -662,11 +689,13 @@ export async function POST(
       }
 
       if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
+        const delegatedDisarm = gmActiveSheetParticipantId === event.participantId ||
+          gmReactionSheetParticipantId === event.participantId;
         try {
           assertEncounterEventAuthorized({
             tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds,
-            state: current.state, event,
+            state: current.state, event, gmActiveSheetParticipantId, gmReactionSheetParticipantId,
           });
         } catch (cause) {
           throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Desarme não autorizado.");
@@ -687,16 +716,14 @@ export async function POST(
               const ownerId = getEncounterParticipantUserId(participant);
               if (!ownerId || !participant.characterId)
                 throw new Error("Ficha vinculada inválida.");
-              const sheet = await transaction.get(
-                db
-                  .collection("users")
-                  .doc(ownerId)
-                  .collection("characters")
-                  .doc(participant.characterId),
-              );
-              if (!sheet.exists)
+              const sheet = delegatedDisarm
+                ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+                : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+              if (!sheet?.exists) {
+                if (delegatedDisarm) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
                 throw new Error("Ficha vinculada não encontrada.");
-              return mapFirestoreToCharacter(sheet.id, sheet.data()!);
+              }
+              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
             }),
           );
           let index = 0;
@@ -732,6 +759,7 @@ export async function POST(
           transaction.update(reference, data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(
             409,
             cause instanceof Error ? cause.message : "Desarme indisponível.",
@@ -826,7 +854,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
-          gmManeuverParticipantId,
+          gmActiveSheetParticipantId, gmReactionSheetParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(
@@ -839,7 +867,21 @@ export async function POST(
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
         let resolved: { encounter: EncounterState; session: typeof current.session };
+        let frozenAttacker: Awaited<ReturnType<typeof readGmTabletopParticipantSheet>> = null;
+        const delegatedManeuverId = (event.type === "aid-maneuver" || event.type === "trip-maneuver" ||
+          event.type === "scene-object-attack") && gmActiveSheetParticipantId === event.participantId
+          ? event.participantId : undefined;
+        const delegatedManeuver = delegatedManeuverId
+          ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, delegatedManeuverId) : null;
+        if (delegatedManeuverId && !delegatedManeuver)
+          throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        const delegatedActor = gmReaction ?? delegatedManeuver;
         try {
+          if (gmReaction && event.type === "redirect-attack") {
+            const originalAttackerId = current.state.redirectAttackWindow?.attackerId;
+            frozenAttacker = await readGmTabletopParticipantSheet(db, transaction, current, user.uid, originalAttackerId);
+            if (!frozenAttacker) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+          }
           const window = event.type === "weapon-defense-reaction"
             ? getDefendedWeaponWindow(current.state, event.defenderId, event.expectedVersion)
             : undefined;
@@ -857,10 +899,10 @@ export async function POST(
               ? current.state.participants[participantId] : undefined;
             const ownerId = participant && getEncounterParticipantUserId(participant);
             if (!ownerId || !participant.characterId) return undefined;
-            const sheet = await transaction.get(
-              db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
-            );
-            if (!sheet.exists) return undefined;
+            const sheet = delegatedActor
+              ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+              : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+            if (!sheet?.exists) return undefined;
             return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
           };
           const [actor, target, eligibleIds] = await Promise.all([
@@ -870,7 +912,12 @@ export async function POST(
               ? resolveConfiguredInterposerIds(current.state, ids[1], loadLinked)
               : [],
           ]);
-          if (!actor || !target) throw new Error("Ficha vinculada inválida ou indisponível.");
+          if (delegatedManeuver && event.type === "aid-maneuver" && !(await loadLinked(event.allyId)))
+            throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+          if (!actor || !target) {
+            if (delegatedActor) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+            throw new Error("Ficha vinculada inválida ou indisponível.");
+          }
           const interpose = { id: String(current.version + 1), eligibleIds };
           let dieIndex = 0;
           const roll = () => {
@@ -881,7 +928,7 @@ export async function POST(
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
             : event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
-              { automaticDefense: current.tabletop && !canReferee })
+              { automaticDefense: current.tabletop && (!canReferee || !!delegatedManeuver) })
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
@@ -890,9 +937,11 @@ export async function POST(
                 ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
                 : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
-        const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session);
+        const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session,
+          undefined, delegatedActor ? user.uid : undefined);
         const patch = {
           state: settled.encounter,
           session: settled.session,
@@ -901,6 +950,14 @@ export async function POST(
         };
         const document = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        if (delegatedActor && settled.encounter.interposeWindow && !current.state.interposeWindow) {
+          const window = settled.encounter.interposeWindow;
+          transaction.set(reference.collection("actionAuthority").doc("interpose"), {
+            windowId: window.id, gmId: user.uid, participantId: delegatedActor.participantId,
+            ownerId: delegatedActor.ownerId, characterId: delegatedActor.sheet.id, attackActorId: window.hit.actorId,
+            ...(frozenAttacker ? { attackActorOwnerId: frozenAttacker.ownerId, attackActorSheetId: frozenAttacker.sheet.id } : {}),
+          });
+        }
         transaction.update(reference, patch);
         return { document, cloudAreaResolutions: [] };
       }
@@ -917,10 +974,14 @@ export async function POST(
           const ownerId = getEncounterParticipantUserId(participant);
           if (!ownerId || !participant.characterId)
             throw new Error("Ficha vinculada inválida.");
-          const snapshot = await transaction.get(
-            db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
-          );
-          if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
+          const snapshot = gmActiveSheetParticipantId === event.participantId
+            ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+            : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+          if (!snapshot?.exists) {
+            if (gmActiveSheetParticipantId === event.participantId)
+              throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+            throw new Error("Ficha vinculada não encontrada.");
+          }
           const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           resolved = event.type === "draw-session-weapon"
             ? executeDrawSessionWeapon(current.state, current.session, event, character)
@@ -932,6 +993,7 @@ export async function POST(
                   ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
                   : { encounter: executeMoveByAction(current.state, current.session, event, character) };
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
             ? "Não foi possível sacar a arma."
             : "Não foi possível mover.");
@@ -982,6 +1044,32 @@ export async function POST(
       if (event.type === "ready-maneuver") {
         if (current.status !== "active" || !current.session || event.expectedVersion !== current.version)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de preparar.");
+        const authorityRef = current.tabletop
+          ? reference.collection("actionAuthority").doc(`ready:${event.actorId}`) : undefined;
+        const previousAuthority = authorityRef ? (await transaction.get(authorityRef)).data() : undefined;
+        const currentReady = current.state.participants[event.actorId]?.readiedAction;
+        const fingerprint = currentReady && JSON.stringify([
+          currentReady.actionKind, currentReady.action, currentReady.trigger, currentReady.declaredRound,
+          currentReady.destination?.x ?? null, currentReady.destination?.y ?? null,
+        ]);
+        const samePreparation = previousAuthority && fingerprint && previousAuthority.fingerprint === fingerprint;
+        const originalGm = samePreparation ? previousAuthority?.requestedBy : undefined;
+        const delegatedDeclare = event.operation === "declare" && gmActiveSheetParticipantId === event.actorId
+          ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, event.actorId) : undefined;
+        if (event.operation === "declare" && gmActiveSheetParticipantId && !delegatedDeclare)
+          throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        const previousScope = samePreparation && typeof originalGm === "string" &&
+          await allowsTableAccess(db, transaction, snapshot.data(), { uid: originalGm, isAdministrator: true })
+          ? await readGmTabletopParticipantSheet(db, transaction, current, originalGm, event.actorId) : null;
+        if (event.operation === "confirm-adjudicated" && samePreparation &&
+            (!previousScope || previousScope.ownerId !== previousAuthority?.ownerId ||
+              previousScope.sheet.id !== previousAuthority?.sheetId)) {
+          const state = expireEncounterReady(current.state, event.actorId);
+          const data = { state, version: current.version + 1, updatedAt: new Date() };
+          transaction.update(reference, data);
+          if (authorityRef) transaction.delete(authorityRef);
+          return { document: { ...current, ...data }, cloudAreaResolutions: [] };
+        }
         let state: EncounterState;
         try {
           const actor = current.state.participants[event.actorId];
@@ -990,7 +1078,7 @@ export async function POST(
               return undefined;
             const ownerId = getEncounterParticipantUserId(actor);
             if (!ownerId) throw new Error("Ficha vinculada inválida.");
-            const sheet = await transaction.get(
+            const sheet = delegatedDeclare?.sheet ?? previousScope?.sheet ?? await transaction.get(
               db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId),
             );
             if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
@@ -1003,6 +1091,14 @@ export async function POST(
         const data = { state, version: current.version + 1, updatedAt: new Date() };
         const document = { ...current, ...data };
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        const prepared = state.participants[event.actorId]?.readiedAction;
+        if (authorityRef && prepared && delegatedDeclare) {
+          transaction.set(authorityRef, {
+            requestedBy: user.uid, ownerId: delegatedDeclare.ownerId, sheetId: delegatedDeclare.sheet.id,
+            fingerprint: JSON.stringify([prepared.actionKind, prepared.action, prepared.trigger,
+              prepared.declaredRound, prepared.destination?.x ?? null, prepared.destination?.y ?? null]),
+          });
+        } else if (authorityRef && previousAuthority) transaction.delete(authorityRef);
         transaction.update(reference, data);
         return { document, cloudAreaResolutions: [] };
       }
@@ -1023,32 +1119,27 @@ export async function POST(
             event.type === "feint"
               ? event.targetId
               : getGrabCommandTargetId(current.state, event);
-          const [actor, target] = await Promise.all(
-            [event.actorId, targetId].map(async (id) => {
-              if (id === undefined) return undefined;
-              const participant = Object.hasOwn(current.state.participants, id)
-                ? current.state.participants[id]
-                : undefined;
-              const ownerId =
-                participant && getEncounterParticipantUserId(participant);
-              if (
-                !ownerId ||
-                !participant?.characterId ||
-                participant.kind === "object"
-              )
-                throw new Error("Ficha vinculada inválida.");
-              const sheet = await transaction.get(
-                db
-                  .collection("users")
-                  .doc(ownerId)
-                  .collection("characters")
-                  .doc(participant.characterId),
-              );
-              if (!sheet.exists)
-                throw new Error("Ficha vinculada não encontrada.");
-              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
-            }),
-          );
+          const loadManeuverSheet = async (id: string | undefined) => {
+            if (id === undefined) return undefined;
+            const participant = Object.hasOwn(current.state.participants, id)
+              ? current.state.participants[id] : undefined;
+            const ownerId = participant && getEncounterParticipantUserId(participant);
+            if (!ownerId || !participant?.characterId || participant.kind === "object") {
+              if (gmActiveSheetParticipantId) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+              throw new Error("Ficha vinculada inválida.");
+            }
+            const sheet = gmActiveSheetParticipantId
+              ? await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+              : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+            if (!sheet?.exists) {
+              if (gmActiveSheetParticipantId) throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+              throw new Error("Ficha vinculada não encontrada.");
+            }
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          };
+          const [actor, target] = await Promise.all([loadManeuverSheet(event.actorId), loadManeuverSheet(targetId)]);
+          if (gmActiveSheetParticipantId && event.type === "feint" && event.setUpAllyIds)
+            await Promise.all(event.setUpAllyIds.map(loadManeuverSheet));
           let diceIndex = 0;
           if (!actor) throw new Error("Ficha do autor não encontrada.");
           const roll = () => {
@@ -1084,6 +1175,7 @@ export async function POST(
           transaction.update(reference, data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
+          if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(
             409,
             cause instanceof Error ? cause.message : "Manobra indisponível.",
@@ -1294,6 +1386,25 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
+      if ((event.type === "move-vehicle" || event.type === "vehicle-maneuver" ||
+          event.type === "resolve-vehicle-pursuit" || event.type === "board-vehicle" || event.type === "leave-vehicle") &&
+          event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+        throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
+      if (event.type === "resolve-vehicle-pursuit" && gmActiveSheetParticipantId === event.pursuerParticipantId &&
+          current.state.participants[event.pursuerParticipantId]?.remoteCampaignVehicle)
+        throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      const scopedVehicleTargetId = event.type === "resolve-vehicle-pursuit" &&
+          gmActiveSheetParticipantId === event.pursuerParticipantId ? event.pursuedParticipantId
+        : event.type === "board-vehicle" && gmActiveSheetParticipantId === event.passengerId ? event.vehicleParticipantId
+        : undefined;
+      if (scopedVehicleTargetId) {
+        const target = Object.hasOwn(current.state.participants, scopedVehicleTargetId)
+          ? current.state.participants[scopedVehicleTargetId] : undefined;
+        if (target?.characterId && !target.npcCampaignId &&
+            !(await readGmTabletopParticipantSheet(db, transaction, current, user.uid, target.id)))
+          throw new EncounterHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      }
+
       if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") {
         const participant = current.state.participants[event.participantId];
         if (participant?.remoteCampaignVehicle) {
@@ -1403,7 +1514,8 @@ export async function POST(
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
         const ownerId = actor ? getEncounterParticipantUserId(actor) : undefined;
-        if (!ownerId || !actor?.characterId || (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+        if (!ownerId || !actor?.characterId || (gmActiveSheetParticipantId !== event.participantId &&
+            ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
           throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
         const snapshot = await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId));
         if (!snapshot.exists) throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
@@ -1453,6 +1565,8 @@ export async function POST(
       }
 
       if (event.type === "manage-protection") {
+        if (event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira a Proteção novamente.");
         if (!current.session)
           throw new EncounterHttpError(
             409,
@@ -1538,6 +1652,8 @@ export async function POST(
       }
 
       if (event.type === "use-extra-effort-action") {
+        if (event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
         let resolved: ReturnType<typeof resolveEncounterExtraAction>;
         try {
           resolved = resolveEncounterExtraAction(
@@ -1577,6 +1693,8 @@ export async function POST(
       const heroPointRecovery =
         event.type === "recover-hero-point"
           ? (() => {
+              if (event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+                throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
               if (current.session === undefined) {
                 throw new EncounterHttpError(
                   409,
@@ -1623,9 +1741,15 @@ export async function POST(
             })()
           : null;
 
+      if (event.type === "spend-action" && event.expectedVersion !== undefined &&
+          current.version !== event.expectedVersion)
+        throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
+
       const postureExecution: ExecuteStandUpResult | null =
         event.type === "stand-up" || event.type === "drop-prone"
           ? (() => {
+              if (event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+                throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
               if (current.session === undefined) {
                 throw new EncounterHttpError(
                   409,
@@ -1663,6 +1787,8 @@ export async function POST(
       const vehicleDeployment =
         event.type === "deploy-alternate-vehicle"
           ? (() => {
+              if (event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+                throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
               if (current.session === undefined) {
                 throw new EncounterHttpError(
                   409,

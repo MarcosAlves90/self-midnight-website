@@ -1,3 +1,4 @@
+import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
@@ -51,19 +52,44 @@ function readSheet(snap: FirebaseFirestore.DocumentSnapshot, member: ReturnType<
     throw new EncounterRouteHttpError(409, "A ficha vinculada mudou.");
   return sheet;
 }
+const routeError = (status: number, message: string) => new EncounterRouteHttpError(status, message);
+
 export async function GET(request: Request, { params }: Context) {
   const auth = await verifyRequest(request);
   if (!auth) return json({ message: "Autenticação necessária." }, 401);
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const snap = await db.collection("encounters").doc(encounterId).get();
-    if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
-    await assertTableAccess(db, undefined, snap.data(), auth, () => new EncounterRouteHttpError(404, "Encontro não encontrado."));
-    const current = mapStoredEncounter(snap.id, snap.data() ?? {});
-    const { actorId, session } = currentActor(current, auth.uid);
-    const member = linkedMember(current, actorId);
-    const character = readSheet(await sheetRef(db, member).get(), member);
+    const gmVersion = readGmTurnVersion(request, routeError);
+    const ref = db.collection("encounters").doc(encounterId);
+    const loadOptions = async (tx?: FirebaseFirestore.Transaction) => {
+      const snap = tx ? await tx.get(ref) : await ref.get();
+      if (!snap.exists) throw routeError(404, "Encontro não encontrado.");
+      await assertTableAccess(db, tx, snap.data(), auth, () => routeError(404, "Encontro não encontrado."));
+      const current = mapStoredEncounter(snap.id, snap.data() ?? {});
+      if (gmVersion !== undefined && tx) {
+        const scope = await authorizeGmActiveTurnSheet(db, tx, current, auth, gmVersion, routeError);
+        return projectOptions(current, scope.session, scope.participantId, readSheet(scope.sheet, linkedMember(current, scope.participantId)), auth.uid, tx, db);
+      }
+      const { actorId, session } = currentActor(current, auth.uid);
+      const member = linkedMember(current, actorId);
+      const character = readSheet(await sheetRef(db, member).get(), member);
+      return projectOptions(current, session, actorId, character);
+    };
+    return json(gmVersion === undefined ? await loadOptions()
+      : await db.runTransaction(loadOptions, { readOnly: true }));
+  } catch (error) { return failure(error); }
+}
+
+async function projectOptions(
+  current: ReturnType<typeof mapStoredEncounter>,
+  session: NonNullable<ReturnType<typeof mapStoredEncounter>["session"]>,
+  actorId: string,
+  character: ReturnType<typeof readSheet>,
+  gmUid?: string,
+  tx?: FirebaseFirestore.Transaction,
+  db?: ReturnType<typeof getAdminDb>,
+) {
     const projected = projectEncounterPowerOptions(current.state, session, actorId, character);
     const options = projected.powers.flatMap((power) => {
       const profile = reviewLinkedOffensivePower(power);
@@ -72,7 +98,15 @@ export async function GET(request: Request, { params }: Context) {
     const targets = Object.values(current.state.participants).flatMap((entry) =>
       entry.id !== actorId && entry.kind !== "object" && entry.characterId &&
         Object.hasOwn(session.participants, entry.id) ? [{ id: entry.id, label: entry.label }] : []);
-    const reversals = listReversibleAfflictions(current.state, session, actorId, character);
+    const visibleTargets = gmUid && tx && db ? (await Promise.all(targets.map(async (target) => {
+      const participant = current.state.participants[target.id];
+      if (!participant?.characterId || !getEncounterParticipantUserId(participant)) return null;
+      const member = linkedMember(current, target.id);
+      return await readOptionalGmTabletopSheet(db, tx, gmUid, member.owner, member.sheetId) ? target : null;
+    }))).filter((target) => target !== null) : targets;
+    const allowedTargetIds = new Set(visibleTargets.map(({ id }) => id));
+    const reversals = listReversibleAfflictions(current.state, session, actorId, character)
+      .filter((row) => !gmUid || allowedTargetIds.has(row.targetId));
     const limits = new Set<string>();
     for (const power of projected.powers) {
       const modifiers = new Set(power.modifiers.map(({ modifierId }) => modifierId));
@@ -83,8 +117,7 @@ export async function GET(request: Request, { params }: Context) {
       if (modifiers.has("ligado") && modifiers.has("reacao"))
         limits.add("Um poder Ligado não pode ser disparado parcialmente ao reagir.");
     }
-    return json({ version: current.version, options, targets, reversals, limits: [...limits] });
-  } catch (error) { return failure(error); }
+    return { version: current.version, options, targets: visibleTargets, reversals, limits: [...limits] };
 }
 function parseInput(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
@@ -111,6 +144,9 @@ export async function POST(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
+    const gmVersion = readGmTurnVersion(request, routeError);
+    if (gmVersion !== undefined && gmVersion !== input.expectedVersion)
+      throw routeError(409, "O encontro mudou. Atualize antes de atacar.");
     const resolutionId = randomUUID();
     const rollForAttempt = createRetryStableD20(() => randomInt(1, 21));
     const response = await db.runTransaction(async (tx) => {
@@ -120,15 +156,21 @@ export async function POST(request: Request, { params }: Context) {
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
-      const { actorId, session: loadedSession } = currentActor(current, auth.uid);
+      const scope = gmVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, tx, current, auth, gmVersion, routeError);
+      const { actorId, session: loadedSession } = scope
+        ? { actorId: scope.participantId, session: scope.session } : currentActor(current, auth.uid);
       if (current.version !== input.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Atualize antes de atacar.");
       const actor = linkedMember(current, actorId);
       const target = linkedMember(current, input.targetId);
       await assertAccountsNotUnderErasure(db, [...new Set([...current.participantUserIds, auth.uid, actor.owner, target.owner])], tx);
       const session = await settleHostedEnhancedTraitSession(db, tx, current, loadedSession);
-      const [actorSnap, targetSnap] = await Promise.all([tx.get(sheetRef(db, actor)), tx.get(sheetRef(db, target))]);
-      const actorCharacter = readSheet(actorSnap, actor);
+      const targetSnap = scope
+        ? await readOptionalGmTabletopSheet(db, tx, auth.uid, target.owner, target.sheetId)
+        : await tx.get(sheetRef(db, target));
+      if (!targetSnap) throw routeError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      const actorCharacter = readSheet(scope?.sheet ?? await tx.get(sheetRef(db, actor)), actor);
       const targetCharacter = readSheet(targetSnap, target);
       if (input.action === "reverse") {
         let resolved;

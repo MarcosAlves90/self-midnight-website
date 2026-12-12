@@ -12,6 +12,7 @@ import {
 import type { D20Roller } from "@/modules/check-resolution";
 import {
   applyEncounterEvent,
+  getEncounterParticipantUserId,
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
@@ -292,7 +293,7 @@ function assertLinkedCharacter(
   }
   if (
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(
       "Team Attack Affliction character is not linked to the participant",

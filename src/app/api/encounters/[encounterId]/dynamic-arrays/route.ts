@@ -1,3 +1,5 @@
+import type { Transaction } from "firebase-admin/firestore";
+import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -61,7 +63,8 @@ async function authorize(request: Request) {
   )?.[1];
   if (!token) throw new HttpError(401, "Sessão inválida.");
   try {
-    return (await verifyIdToken(token)).uid;
+    const actor = await verifyIdToken(token);
+    return { uid: actor.uid, isAdministrator: actor.admin === true };
   } catch {
     throw new HttpError(401, "Sessão inválida.");
   }
@@ -69,30 +72,32 @@ async function authorize(request: Request) {
 
 export async function GET(request: Request, context: Context) {
   try {
-    const uid = await authorize(request);
+    const user = await authorize(request);
+    const { uid } = user;
+    const failure = (status: number, message: string) => new HttpError(status, message);
+    const gmTurnVersion = readGmTurnVersion(request, failure);
     const { encounterId } = await context.params;
     const db = getAdminDb();
-    const stored = await db.collection("encounters").doc(encounterId).get();
-    if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
-    await assertTableAccess(db, undefined, stored.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."));
-    const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
-    const actor = actorFor(doc, uid);
-    const snapshot = await db
-      .collection("users")
-      .doc(uid)
-      .collection("characters")
-      .doc(actor.characterId)
-      .get();
-    if (!snapshot.exists) throw new HttpError(404, "Ficha não encontrada.");
-    const character = mapFirestoreToCharacter(
-      snapshot.id,
-      snapshot.data() ?? {},
-    );
-    if (character.id !== actor.characterId || character.userId !== uid)
-      throw new HttpError(409, "Ficha vinculada inválida.");
-    return NextResponse.json(
-      listEncounterArrayOptions(doc.state, actor.session, actor.id, character, doc.version),
-    );
+    const ref = db.collection("encounters").doc(encounterId);
+    const readOptions = async (tx?: Transaction) => {
+      const stored = tx ? await tx.get(ref) : await ref.get();
+      if (!stored.exists) throw failure(404, "Encontro não encontrado.");
+      await assertTableAccess(db, tx, stored.data(), user, () => failure(404, "Encontro não encontrado."));
+      const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
+      if (gmTurnVersion !== undefined && tx) {
+        const scope = await authorizeGmActiveTurnSheet(db, tx, doc, user, gmTurnVersion, failure);
+        return listEncounterArrayOptions(doc.state, scope.session, scope.participantId,
+          mapFirestoreToCharacter(scope.sheet.id, scope.sheet.data() ?? {}), doc.version);
+      }
+      const actor = actorFor(doc, uid);
+      const snapshot = await db.collection("users").doc(uid).collection("characters").doc(actor.characterId).get();
+      if (!snapshot.exists) throw failure(404, "Ficha não encontrada.");
+      const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
+      if (character.id !== actor.characterId || character.userId !== uid) throw failure(409, "Ficha vinculada inválida.");
+      return listEncounterArrayOptions(doc.state, actor.session, actor.id, character, doc.version);
+    };
+    const options = gmTurnVersion === undefined ? await readOptions() : await db.runTransaction(readOptions, { readOnly: true });
+    return NextResponse.json(options, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     return reply(cause);
   }
@@ -100,7 +105,10 @@ export async function GET(request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   try {
-    const uid = await authorize(request);
+    const user = await authorize(request);
+    const { uid } = user;
+    const failure = (status: number, message: string) => new HttpError(status, message);
+    const gmTurnVersion = readGmTurnVersion(request, failure);
     let input;
     try {
       input = parseEncounterArrayInput(await request.json());
@@ -114,17 +122,19 @@ export async function POST(request: Request, context: Context) {
       await assertAccountNotUnderErasure(db, uid, tx);
       const stored = await tx.get(ref);
       if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
-      await assertTableAccess(db, tx, stored.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."));
+      await assertTableAccess(db, tx, stored.data(), user, () => new HttpError(404, "Encontro não encontrado."));
       const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
       await assertAccountsNotUnderErasure(db, doc.participantUserIds, tx);
-      const actor = actorFor(doc, uid);
+      const scope = gmTurnVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, tx, doc, user, gmTurnVersion, failure);
+      const actor = scope ? { id: scope.participantId, characterId: scope.sheet.id, session: scope.session } : actorFor(doc, uid);
       assertEncounterMutationAllowed(doc.state);
       if (doc.version !== input.encounterVersion)
         throw new HttpError(
           409,
           "O encontro mudou. Recarregue antes de alocar novamente.",
         );
-      const snapshot = await tx.get(
+      const snapshot = scope?.sheet ?? await tx.get(
         db
           .collection("users")
           .doc(uid)
@@ -136,7 +146,7 @@ export async function POST(request: Request, context: Context) {
         snapshot.id,
         snapshot.data() ?? {},
       );
-      if (character.id !== actor.characterId || character.userId !== uid)
+      if (character.id !== actor.characterId || character.userId !== (scope?.ownerId ?? uid))
         throw new HttpError(409, "Ficha vinculada inválida.");
       let state;
       try {

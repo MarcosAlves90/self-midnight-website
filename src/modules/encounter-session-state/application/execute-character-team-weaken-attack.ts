@@ -17,7 +17,7 @@ import {
   type PowerEffectProfile,
 } from "@/modules/powers";
 import type { D20Roller } from "@/modules/check-resolution";
-import type { EncounterState } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
 import {
   executeTeamAttackWithWeaken,
@@ -280,7 +280,7 @@ function assertLinkedCharacter(
   }
   if (
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(
       "Team Attack Weaken character is not linked to the participant",

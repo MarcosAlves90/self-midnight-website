@@ -22,7 +22,8 @@ describe("character Nullify route", () => {
   it("resolves linked sheets before invoking the canonical Nullify boundary", () => {
     expect(source).toContain("mapCharacterSnapshot");
     expect(source).toContain("executeCharacterNullify(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("const rollForAttempt = createRetryStableD20();");
+    expect(source).toContain("rollForAttempt(),");
     expect(source).toContain("participant.characterId");
     expect(source).toContain('message: "Não foi possível executar Nulificar"');
   });

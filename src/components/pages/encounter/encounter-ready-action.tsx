@@ -19,12 +19,14 @@ export function EncounterReadyAction({
   encounter,
   currentUserId,
   isAdministrator,
+  scopedParticipantId,
   isApplying,
   onApply,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
+  scopedParticipantId?: string;
   isApplying?: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
@@ -46,13 +48,14 @@ export function EncounterReadyAction({
   const isGM = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const canDeclare =
     !!active?.characterId &&
-    (isGM ||
+    (scopedParticipantId === activeId || isGM ||
       (encounter.participantUserIds.includes(currentUserId) &&
         getEncounterParticipantUserId(active) === currentUserId));
   const pending = Object.values(state.participants).filter(
-    (participant) => !!participant.readiedAction,
+    (participant) => !!participant.readiedAction && (!scopedParticipantId || participant.id === scopedParticipantId),
   );
-  const last = state.lastReady?.round === state.round ? state.lastReady : null;
+  const last = state.lastReady?.round === state.round &&
+    (!scopedParticipantId || state.lastReady.actorId === scopedParticipantId) ? state.lastReady : null;
   if (!canDeclare && pending.length === 0 && !last) return null;
   const disabled = !!isApplying || !!state.interposeWindow;
   const usesDestination = moveOnMap && kind === "move";

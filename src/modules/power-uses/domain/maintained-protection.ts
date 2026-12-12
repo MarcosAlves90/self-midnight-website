@@ -40,6 +40,7 @@ export interface ManageProtectionCommand {
   operation: ProtectionOperation;
   round: number;
   requestId: string;
+  expectedVersion?: number;
 }
 
 export interface ProtectionRoundReceipts {

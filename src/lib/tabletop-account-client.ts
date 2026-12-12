@@ -37,6 +37,30 @@ export async function addTabletopAccount(encounterId: string, userId: string) {
   return (await request<{ added: boolean }>(encounterId, { action: "add", userId })).added;
 }
 
+export async function resolveTabletopGmHeroRecoverySheet(encounterId: string, participantId: string, expectedVersion: number, signal: AbortSignal) {
+  return (await request<{ participantId: string | null }>(encounterId,
+    { action: "gm-hero-recovery-sheet", participantId, expectedVersion }, signal)).participantId;
+}
+
+export async function resolveTabletopGmAlternateVehicleSheet(encounterId: string, participantId: string, expectedVersion: number, signal: AbortSignal) {
+  return (await request<{ participantId: string | null }>(encounterId,
+    { action: "gm-alternate-vehicle-sheet", participantId, expectedVersion }, signal)).participantId;
+}
+
+export async function resolveTabletopGmFatigueSheet(encounterId: string, participantId: string, expectedVersion: number, signal: AbortSignal) {
+  return (await request<{ participantId: string | null }>(encounterId,
+    { action: "gm-fatigue-sheet", participantId, expectedVersion }, signal)).participantId;
+}
+
 export async function resolveTabletopGmActiveSheet(encounterId: string, expectedVersion: number, signal: AbortSignal) {
   return (await request<{ participantId: string | null }>(encounterId, { action: "gm-active-sheet", expectedVersion }, signal)).participantId;
+}
+
+export async function resolveTabletopGmReactionSheets(encounterId: string, expectedVersion: number, signal: AbortSignal) {
+  type Actors = Awaited<ReturnType<typeof import("@/modules/encounter-state/application/tabletop-reaction-scope").getTabletopReactionWindowActors>>;
+  return (await request<{ actors: Actors }>(encounterId, { action: "gm-reaction-sheets", expectedVersion }, signal)).actors;
+}
+
+export async function resolveTabletopGmInterposeSheets(encounterId: string, expectedVersion: number, windowId: string, signal: AbortSignal) {
+  return (await request<{ participantIds: string[] }>(encounterId, { action: "gm-interpose-sheets", expectedVersion, windowId }, signal)).participantIds;
 }

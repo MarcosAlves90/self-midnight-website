@@ -3,6 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 import { getClientAuth } from "@/lib/firebase-auth";
 import type { LinkedOffensiveReview } from "@/modules/powers/domain/linked-offensive-profile";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -19,12 +20,13 @@ type Summary = {
 type EncounterResponse = { encounter: Omit<EncounterDocument, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string } };
 type Response = EncounterResponse & { summary: Summary };
 
-async function load<T>(encounterId: string, input?: object): Promise<T> {
+async function load<T>(encounterId: string, input?: object, gmTurnVersion?: number): Promise<T> {
   const token = await getClientAuth().currentUser?.getIdToken();
   if (!token) throw new Error("Entre na sua conta para usar o ataque.");
   const response = await fetch(`/api/encounters/${encodeURIComponent(encounterId)}/linked-offense`, {
     method: input ? "POST" : "GET", cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+      ...(gmTurnVersion === undefined ? {} : { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) }) },
     ...(input ? { body: JSON.stringify(input) } : {}),
   });
   const data = await response.json();
@@ -39,12 +41,13 @@ const outcomes: Record<string, string> = {
 };
 
 export function EncounterLinkedOffense({
-  encounterId, version, onUpdate,
-  getOptions = () => load<Options>(encounterId),
-  execute = (input) => load<Response>(encounterId, input),
+  encounterId, version, onUpdate, scopedGmTurn = false,
+  getOptions = () => load<Options>(encounterId, undefined, scopedGmTurn ? version : undefined),
+  execute = (input) => load<Response>(encounterId, input, scopedGmTurn ? version : undefined),
 }: {
   encounterId: string;
   version: number;
+  scopedGmTurn?: boolean;
   onUpdate: (encounter: EncounterDocument) => void;
   getOptions?: () => Promise<Options>;
   execute?: (input: { powerId: string; targetId: string; expectedVersion: number }) => Promise<Response>;
@@ -63,7 +66,7 @@ export function EncounterLinkedOffense({
     try {
       const result = await load<EncounterResponse & { removed: number }>(encounterId, {
         action: "reverse", powerId: row.powerId, targetId: row.targetId, expectedVersion: version,
-      });
+      }, scopedGmTurn ? version : undefined);
       if (result.encounter.id !== encounterId || result.encounter.version !== version + 1)
         throw new Error("O encontro foi atualizado. Recarregue o mapa.");
       onUpdate({ ...result.encounter, createdAt: new Date(result.encounter.createdAt),
@@ -85,7 +88,7 @@ export function EncounterLinkedOffense({
     return () => { stale = true; };
     // A changed encounter version or open state invalidates options, not render-local callback identities.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, encounterId, version]);
+  }, [open, encounterId, version, scopedGmTurn]);
   const inputClass = "border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 py-1 text-sm";
   const ready = options?.version === version && selected?.profile.status === "verified" &&
     options.targets.some((target) => target.id === targetId) && !pending;

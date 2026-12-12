@@ -1,3 +1,4 @@
+import { authorizeGmActiveTurnSheet, readGmTurnVersion, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
@@ -47,6 +48,9 @@ class EncounterNullifyAreaHttpError extends Error {
     super(message);
   }
 }
+
+const fail = (status: number, message: string) => new EncounterNullifyAreaHttpError(status, message);
+const noStore = { headers: { "Cache-Control": "private, no-store" } };
 
 async function verifyRequest(request: Request) {
   const header = request.headers.get("Authorization");
@@ -504,55 +508,43 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterNullifyAreaHttpError(404, "Encontro não encontrado");
-    }
-
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterNullifyAreaHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getActiveEncounterParticipantIdForUser(
-      current.state,
-      user.uid,
-    );
-    if (!actorId)
-      throw new EncounterNullifyAreaHttpError(
-        403,
-        "Participante fora do encontro",
+    const ref = db.collection("encounters").doc(encounterId);
+    const gmVersion = readGmTurnVersion(request, fail);
+    const loadOptions = async (tx?: FirebaseFirestore.Transaction) => {
+      const encounterSnapshot = tx ? await tx.get(ref) : await ref.get();
+      if (!encounterSnapshot.exists) throw fail(404, "Encontro não encontrado");
+      await assertTableAccess(db, tx, encounterSnapshot.data(), user, () => fail(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(encounterSnapshot.id, encounterSnapshot.data() ?? {});
+      const scope = gmVersion !== undefined && tx
+        ? await authorizeGmActiveTurnSheet(db, tx, current, user, gmVersion, fail) : undefined;
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!actorId || !current.session) throw fail(403, "Participante fora do encontro");
+      const session = current.session;
+      const actor = current.state.participants[actorId];
+      const actorCharacter = projectEncounterPowerOptions(
+        current.state,
+        session,
+        actorId,
+        scope ? mapFirestoreToCharacter(scope.sheet.id, scope.sheet.data()!)
+          : await loadCharacter(db, user.uid, actor.characterId!),
       );
-    const actor = current.state.participants[actorId];
-    const actorCharacter = projectEncounterPowerOptions(
-      current.state,
-      current.session,
-      actorId,
-      await loadCharacter(db, user.uid, actor.characterId!),
-    );
-    const targets = await Promise.all(
-      getTargetParticipants(current, actorId).map(async (target) => {
-        const participant = current.state.participants[target.participantId]!;
-        return {
-          ...target,
-          character: projectEncounterPowerOptions(
-            current.state, current.session, target.participantId,
-            await loadCharacter(db, getEncounterParticipantUserId(participant), participant.characterId!),
-          ),
-        };
-      }),
-    );
-    const derived = listCharacterNullifyAreaOptions(actorCharacter, targets);
-    const options: EncounterNullifyAreaOptions = {
-      actorId,
-      attacks: derived.attacks,
-      targets: derived.targets,
+      const targets = await Promise.all(getTargetParticipants({ ...current, session }, actorId).map(async (target) => {
+        const participant = current.state.participants[target.participantId];
+        const ownerId = getEncounterParticipantUserId(participant);
+        const sheet = scope && tx
+          ? await readOptionalGmTabletopSheet(db, tx, user.uid, ownerId, participant.characterId!) : undefined;
+        if (scope && !sheet) return null;
+        const character = sheet ? mapFirestoreToCharacter(sheet.id, sheet.data()!)
+          : await loadCharacter(db, ownerId, participant.characterId!);
+        return { ...target, character: projectEncounterPowerOptions(current.state, session, target.participantId, character) };
+      }));
+      const derived = listCharacterNullifyAreaOptions(actorCharacter, targets.filter((target) => target !== null));
+      const options: EncounterNullifyAreaOptions = { actorId, attacks: derived.attacks, targets: derived.targets };
+      return options;
     };
-    return NextResponse.json({ options });
+    const options = gmVersion === undefined ? await loadOptions() : await db.runTransaction(loadOptions, { readOnly: true });
+    return NextResponse.json({ options }, noStore);
   } catch (cause) {
     if (cause instanceof EncounterNullifyAreaHttpError) {
       return NextResponse.json(
@@ -594,6 +586,7 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
+    const gmVersion = readGmTurnVersion(request, fail);
     const checkRolls: number[] = [];
 
     const execution = await db.runTransaction(async (transaction) => {
@@ -638,14 +631,14 @@ export async function POST(
         user.uid,
         "nullify-area",
       );
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scope = gmVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmVersion, fail);
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      const ownerId = scope?.ownerId ?? user.uid;
       assertEncounterMutationAllowed(current.state);
 
-      const actorId = getActiveEncounterParticipantIdForUser(
-        current.state,
-        user.uid,
-      );
-      if (!actorId)
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!actorId || !current.session)
         throw new EncounterNullifyAreaHttpError(
           403,
           "Participante fora do encontro",
@@ -655,8 +648,9 @@ export async function POST(
       }
       if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
+      const areaSession = current.session;
       const targetParticipantIds = input.geometry
-        ? getTargetParticipants(current, actorId).map(
+        ? getTargetParticipants({ ...current, session: current.session }, actorId).map(
             (target) => target.participantId,
           )
         : input.targets.map((target) => target.targetId);
@@ -665,7 +659,7 @@ export async function POST(
         if (
           targetId === actorId ||
           !participant?.characterId ||
-          !current.session.participants[targetId]
+          !areaSession.participants[targetId]
         ) {
           throw new EncounterNullifyAreaHttpError(
             400,
@@ -677,7 +671,7 @@ export async function POST(
 
       const actorCharacterReference = db
         .collection("users")
-        .doc(user.uid)
+        .doc(ownerId)
         .collection("characters")
         .doc(actor.characterId!);
       const targetCharacterReferences = targetParticipants.map((participant) =>
@@ -688,12 +682,18 @@ export async function POST(
           .doc(participant.characterId!),
       );
       const snapshots = await Promise.all([
-        transaction.get(actorCharacterReference),
-        ...targetCharacterReferences.map((reference) =>
-          transaction.get(reference),
-        ),
+        scope?.sheet ?? transaction.get(actorCharacterReference),
+        ...targetCharacterReferences.map((reference, index) => {
+          if (!scope) return transaction.get(reference);
+          const participant = targetParticipants[index];
+          return readOptionalGmTabletopSheet(db, transaction, user.uid,
+            getEncounterParticipantUserId(participant), participant.characterId!);
+        }),
       ]);
-      if (snapshots.some((snapshot) => !snapshot.exists)) {
+      // The geometry engine needs the complete candidate set. Do not secretly
+      // omit an inaccessible sheet or expose its powers; deny before rolling.
+      if (snapshots.some((snapshot) => !snapshot)) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      if (snapshots.some((snapshot) => !snapshot?.exists)) {
         throw new EncounterNullifyAreaHttpError(
           404,
           "Uma das fichas vinculadas a Nulificar em Área não foi encontrada",
@@ -726,7 +726,7 @@ export async function POST(
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== user.uid
+        actorCharacter.userId !== ownerId
       ) {
         throw new EncounterNullifyAreaHttpError(
           409,

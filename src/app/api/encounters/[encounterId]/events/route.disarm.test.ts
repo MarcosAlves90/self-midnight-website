@@ -42,9 +42,11 @@ const h = vi.hoisted(() => {
           exists: store.has(ref.path),
           data: () => store.get(ref.path),
         });
-        if (replayTransaction) await work({ get, update: () => undefined });
+        const getAll = (...refs: { path: string }[]) => Promise.all(refs.map(get));
+        if (replayTransaction) await work({ get, getAll, update: () => undefined });
         return work({
           get,
+          getAll,
           update: (ref: { path: string }, data: Record<string, unknown>) =>
             write(ref.path, data),
         });
@@ -54,6 +56,7 @@ const h = vi.hoisted(() => {
 });
 vi.mock("@/lib/firebaseAdmin", () => ({
   getAdminDb: () => h.db,
+  getAdminAuth: () => ({ getUser: async (uid: string) => ({ uid, customClaims: { admin: uid === "gm" } }) }),
   verifyIdToken: h.verify,
 }));
 vi.mock("@/lib/encounter-archive/storage", () => ({
@@ -374,7 +377,9 @@ describe("Versioned maneuver events", () => {
     }
   });
 
-  it.each([false, true])("commits one versioned Weapon Bind from the correct responder (tabletop: %s)", async (tabletop) => {
+  it.each([[false, false], [true, false], [true, true]])(
+    "commits one versioned Weapon Bind from the correct responder (tabletop: %s, delegated: %s)",
+    async (tabletop, delegated) => {
     const { actor, holder, encounter, session } = disarmFixture();
     const state = { ...encounter, participants: { ...encounter.participants,
       object: { ...encounter.participants.object, heldByParticipantId: "actor" },
@@ -386,8 +391,9 @@ describe("Versioned maneuver events", () => {
     }).state;
     h.store.set(doc, { ...h.store.get(doc), tabletop, state, session: registered });
     h.store.set("users/actor/characters/char-actor", actor as unknown as Record<string, unknown>);
-    h.store.set("users/holder/characters/char-holder", {
-      ...holder, advantages: [{ id: "bind", advantageId: "travar_arma", ranks: 1 }],
+    const responder = "users/holder/characters/char-holder";
+    h.store.set(responder, {
+      ...holder, adminHidden: tabletop, advantages: [{ id: "bind", advantageId: "travar_arma", ranks: 1 }],
     });
     const attack = { type: "scene-object-attack", participantId: "actor", targetId: "holder",
       objectId: "object", mode: "improvised-close", baseDamageRank: 2, strengthBased: false, expectedVersion: 3 };
@@ -412,7 +418,8 @@ describe("Versioned maneuver events", () => {
         h.identity("gm");
         expect((await request(bind)).status).toBe(403);
       }
-      h.identity(tabletop ? "holder" : "gm");
+      if (delegated) h.store.set(responder, { ...h.store.get(responder), adminHidden: false });
+      h.identity(tabletop && !delegated ? "holder" : "gm");
       expect((await request({ ...bind, objectId: "replacement" })).status).toBe(400);
       const response = await request(bind);
       expect(response.status, await response.clone().text()).toBe(200);
@@ -420,7 +427,7 @@ describe("Versioned maneuver events", () => {
         lastWeaponDefenseReaction: { kind: "bind", objectId: "object", outcome: "dropped" },
         actionsByParticipant: { holder: { standard: 1 } },
       } } });
-      expect((await request(bind)).status).toBe(409);
+      expect((await request(bind)).status).toBe(delegated ? 403 : 409);
       expect(h.write).toHaveBeenCalledTimes(2);
       expect(dice).toHaveBeenCalledTimes(5);
     } finally {

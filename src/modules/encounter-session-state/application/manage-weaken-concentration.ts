@@ -22,6 +22,7 @@ export interface ConcentrationWeakenCommand {
   participantId: string;
   concentrationId: string;
   turnKey: string;
+  expectedVersion?: number;
   mode: "maintain" | "end";
 }
 
@@ -68,6 +69,7 @@ export async function manageWeakenConcentration(input: {
   userId: string;
   adminId: string;
   isAdministrator: boolean;
+  scopedParticipantId?: string;
   roller: D20Roller;
   loadTargetCharacter: (participantId: string) => Promise<CharacterDocument>;
   beforeRolling?: () => void;
@@ -79,7 +81,7 @@ export async function manageWeakenConcentration(input: {
   if (
     !actor ||
     actor.kind === "object" ||
-    (getEncounterParticipantUserId(actor) !== input.userId &&
+    (input.scopedParticipantId !== actor.id && getEncounterParticipantUserId(actor) !== input.userId &&
       !(input.isAdministrator && input.adminId === input.userId))
   )
     throw new ConcentrationAfflictionError(

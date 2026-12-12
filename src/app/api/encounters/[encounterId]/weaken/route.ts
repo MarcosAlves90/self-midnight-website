@@ -1,3 +1,5 @@
+import type { Transaction } from "firebase-admin/firestore";
+import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { withDirectPowerTargets } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
@@ -294,6 +296,10 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
   };
 }
 
+function assertSession(current: EncounterDocument): asserts current is EncounterDocument & { session: SessionState } {
+  if (!current.session) throw new EncounterWeakenHttpError(409, "Este encontro legado não possui estado de combate persistido");
+}
+
 function assertActionContext(
   current: EncounterDocument,
   userId: string,
@@ -390,52 +396,31 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterWeakenHttpError(404, "Encontro não encontrado");
-    }
-
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterWeakenHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getActiveEncounterParticipantIdForUser(
-      current.state,
-      user.uid,
-    );
-    if (!actorId)
-      throw new EncounterWeakenHttpError(403, "Participante fora do encontro");
-    const actor = current.state.participants[actorId];
-    const characterId = actor.characterId!;
-    const characterSnapshot = await db
-      .collection("users")
-      .doc(user.uid)
-      .collection("characters")
-      .doc(characterId)
-      .get();
-    if (!characterSnapshot.exists) {
-      throw new EncounterWeakenHttpError(
-        404,
-        "Ficha do participante não encontrada",
-      );
-    }
-    const character = projectEncounterPowerOptions(
-      current.state,
-      current.session,
-      actorId,
-      mapFirestoreToCharacter(characterSnapshot.id, characterSnapshot.data()!),
-    );
-    if (character.id !== characterId || character.userId !== user.uid) {
-      throw new EncounterWeakenHttpError(
-        409,
-        "A ficha vinculada ao encontro é inválida",
-      );
-    }
+    const failure = (status: number, message: string) => new EncounterWeakenHttpError(status, message);
+    const gmTurnVersion = readGmTurnVersion(request, failure);
+    const ref = db.collection("encounters").doc(encounterId);
+    const readSource = async (transaction?: Transaction) => {
+      const snapshot = transaction ? await transaction.get(ref) : await ref.get();
+      if (!snapshot.exists) throw failure(404, "Encontro não encontrado");
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => failure(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      if (gmTurnVersion !== undefined && transaction) {
+        const scope = await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, failure);
+        return { current: { ...current, session: scope.session }, actorId: scope.participantId,
+          sheet: mapFirestoreToCharacter(scope.sheet.id, scope.sheet.data() ?? {}) };
+      }
+      assertActionContext(current, user.uid, user.isAdministrator);
+      const actorId = getActiveEncounterParticipantIdForUser(current.state, user.uid)!;
+      const characterId = current.state.participants[actorId].characterId!;
+      const character = await db.collection("users").doc(user.uid).collection("characters").doc(characterId).get();
+      if (!character.exists) throw failure(404, "Ficha do participante não encontrada");
+      const sheet = mapFirestoreToCharacter(character.id, character.data()!);
+      if (sheet.id !== characterId || sheet.userId !== user.uid) throw failure(409, "A ficha vinculada ao encontro é inválida");
+      return { current, actorId, sheet };
+    };
+    const { current, actorId, sheet } = gmTurnVersion === undefined ? await readSource()
+      : await db.runTransaction(readSource, { readOnly: true });
+    const character = projectEncounterPowerOptions(current.state, current.session, actorId, sheet);
 
     const targets = getTargetOptions(current, actorId);
     const options: EncounterWeakenAttackOptions = {
@@ -453,7 +438,7 @@ export async function GET(
       activePowerAttackPenalty:
         current.state.participants[actorId]?.powerAttackManeuver?.penalty,
     };
-    return NextResponse.json({ options });
+    return NextResponse.json({ options }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     if (cause instanceof EncounterWeakenHttpError) {
       return NextResponse.json(
@@ -494,6 +479,8 @@ export async function POST(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
+    const failure = (status: number, message: string) => new EncounterWeakenHttpError(status, message);
+    const gmTurnVersion = readGmTurnVersion(request, failure);
     const encounterReference = db.collection("encounters").doc(encounterId);
 
     // Preserve resolved d20s across retries, but draw only when a validated
@@ -519,13 +506,17 @@ export async function POST(
         user.uid,
         "weaken",
       );
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scope = gmTurnVersion === undefined ? undefined
+        : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, failure);
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      assertSession(current);
+      const ownerId = scope?.ownerId ?? user.uid;
       if ("expectedVersion" in input && input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
         throw new EncounterWeakenHttpError(409, "A mesa mudou. Abra o menu do alvo de novo.");
       }
       assertEncounterMutationAllowed(current.state);
 
-      const actorId = getActiveEncounterParticipantIdForUser(
+      const actorId = scope?.participantId ?? getActiveEncounterParticipantIdForUser(
         current.state,
         user.uid,
       );
@@ -567,7 +558,7 @@ export async function POST(
 
       const actorCharacterReference = db
         .collection("users")
-        .doc(user.uid)
+        .doc(ownerId)
         .collection("characters")
         .doc(actor.characterId!);
       const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
@@ -603,7 +594,7 @@ export async function POST(
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== user.uid
+        actorCharacter.userId !== ownerId
       ) {
         throw new EncounterWeakenHttpError(
           409,

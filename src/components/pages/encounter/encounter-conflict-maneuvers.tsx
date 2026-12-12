@@ -14,10 +14,11 @@ type Props = {
   userId: string;
   isAdministrator: boolean;
   disabled: boolean;
+  scopedParticipantId?: string;
   apply: (event: EncounterEventCommand) => Promise<void>;
 };
 
-export function EncounterConflictManeuvers({ encounter, userId, isAdministrator, disabled, apply }: Props) {
+export function EncounterConflictManeuvers({ encounter, userId, isAdministrator, disabled, scopedParticipantId, apply }: Props) {
   const [target, setTarget] = useState("");
   const [x, setX] = useState("");
   const [y, setY] = useState("");
@@ -29,7 +30,7 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
   const actor = participantId ? state.participants[participantId] : undefined;
   const isGM = isAdministrator && (encounter.tabletop === true || userId === encounter.adminId);
   if (!state.started || !session || !participantId || !actor?.characterId || actor.kind === "object" ||
-      (!isGM && getEncounterParticipantUserId(actor) !== userId)) return null;
+      (!isGM && scopedParticipantId !== participantId && getEncounterParticipantUserId(actor) !== userId)) return null;
   const targets = Object.values(state.participants).filter((row) =>
     row.id !== participantId && row.kind !== "object" && !!row.characterId && !!row.position);
   const base = { participantId, expectedVersion: encounter.version };
