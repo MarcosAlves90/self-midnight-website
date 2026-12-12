@@ -848,7 +848,7 @@ export function EncounterDamageAction({
   );
   const announcedDamage = encounter.session?.counteringDeclarations?.find((declaration) =>
     isCounteringDeclarationCurrent(encounter.state, declaration) &&
-    declaration.ownerId === currentUserId &&
+    (scopedParticipantId !== undefined || declaration.ownerId === currentUserId) &&
     declaration.incoming.participantId === actorParticipantId &&
     declaration.incoming.powerId === selectedAttack?.powerId &&
     declaration.incoming.effectId === selectedAttack?.effectId &&

@@ -1,5 +1,6 @@
 import type { Transaction } from "firebase-admin/firestore";
 import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
+import { readCounteringDeclarationAuthority } from "../../hosted-countering-authority";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
@@ -1278,8 +1279,9 @@ export async function POST(
       );
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
-      if (gmTurnVersion !== undefined && declaredId)
-        throw new EncounterDamageHttpError(403, "Esse anúncio exige a resolução do titular nesta mesa.");
+      const scoped = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
+      const declaredOwnerId = scoped?.ownerId ?? user.uid;
+      let announcementAuthority: Awaited<ReturnType<typeof readCounteringDeclarationAuthority>> | undefined;
       const ricochet = "ricochet" in input ? input.ricochet : undefined;
       if ("minionRoutineVersion" in input && input.minionRoutineVersion !== undefined &&
           current.version !== input.minionRoutineVersion)
@@ -1289,22 +1291,28 @@ export async function POST(
       if (declaredId && current.session && "targetId" in input) {
         const declaration = current.session.counteringDeclarations?.find(({ id }) => id === declaredId);
         const declaredActor = declaration && current.state.participants[declaration.incoming.participantId];
-        if (!declaration || !declaredActor || declaration.ownerId !== user.uid ||
-            !hasLinkedActionAccess(current, user.uid, user.isAdministrator) ||
-            getEncounterParticipantUserId(declaredActor) !== user.uid) {
+        if (!declaration || !declaredActor || declaration.ownerId !== declaredOwnerId ||
+            (scoped ? scoped.participantId !== declaration.incoming.participantId
+              : !hasLinkedActionAccess(current, user.uid, user.isAdministrator)) ||
+            getEncounterParticipantUserId(declaredActor) !== declaredOwnerId) {
           throw new EncounterDamageHttpError(403, "Esse anúncio não pertence à sua ficha neste encontro.");
         }
         if (declaration.incoming.powerId !== input.powerId ||
             declaration.incoming.effectId !== input.effectId || declaration.subjectId !== input.targetId) {
           throw new EncounterDamageHttpError(409, "Os dados não correspondem ao anúncio original.");
         }
+        if (declaration.status === "announced") {
+          announcementAuthority = await readCounteringDeclarationAuthority(db, transaction, encounterReference, encounterSnapshot.data(), current, declaration);
+          if (announcementAuthority.kind === "revoked" ||
+              (scoped && announcementAuthority.kind === "delegated" && announcementAuthority.requestedBy !== user.uid))
+            throw damageFailure(409, "As ações desta ficha não estão disponíveis. Retire o anúncio para continuar.");
+        }
         const replay = findCounteringDamageReplay(current.session, {
           id: declaredId, incoming: { participantId: declaration.incoming.participantId, powerId: input.powerId, effectId: input.effectId },
           subjectId: input.targetId,
-        }, user.uid);
+        }, declaredOwnerId);
         if (replay) return { encounter: current, summary: replay };
       }
-      const scoped = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
       const ownerId = scoped?.ownerId ?? user.uid;
       const actorId = scoped?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
       if (!scoped) assertActionContext(current, user.uid, user.isAdministrator);
@@ -1995,12 +2003,15 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
-      if (scoped && updated.state.interposeWindow && !current.state.interposeWindow) {
+      const deferredScope = scoped ?? (announcementAuthority?.kind === "delegated" ? announcementAuthority.scope : null);
+      if (deferredScope && updated.state.interposeWindow && !current.state.interposeWindow) {
         transaction.set(encounterReference.collection("actionAuthority").doc("interpose"), {
-          windowId: updated.state.interposeWindow.id, gmId: user.uid,
-          participantId: scoped.participantId, ownerId: scoped.ownerId, characterId: scoped.sheet.id,
+          windowId: updated.state.interposeWindow.id,
+          gmId: scoped ? user.uid : announcementAuthority?.kind === "delegated" ? announcementAuthority.requestedBy : undefined,
+          participantId: deferredScope.participantId, ownerId: deferredScope.ownerId, characterId: deferredScope.sheet.id,
         });
       }
+      if (announcementAuthority?.kind === "delegated") transaction.delete(announcementAuthority.authority);
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,

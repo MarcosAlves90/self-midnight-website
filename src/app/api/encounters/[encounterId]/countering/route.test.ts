@@ -281,6 +281,76 @@ describe("Countering HTTP authority", () => {
     }
   });
 
+  it.each([false, true])("fences announced direct Damage through the delegated sheet (revoked: %s)", async (revoked) => {
+    let state = createEncounterState("arena");
+    let session = createSessionState();
+    for (const [id, userId, characterId, initiative, x] of [
+      ["enemy", "enemy-owner", "enemy-sheet", 20, 0],
+      ["hero", "player", "hero-sheet", 10, 1],
+    ] as const) {
+      state = applyEncounterEvent(state, { type: "add-participant",
+        participant: { id, userId, characterId, label: id, initiative, position: { x, y: 0 } },
+      }).state;
+      session = applySessionEvent(session, { type: "register-participant", participantId: id, kind: "character" }).state;
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const power = (id: string): Power => ({
+      id, name: id, rank: 5, descriptors: [id], modifiers: [],
+      effects: [{ id: "dano", name: "Dano", action: "padrao", range: "distancia",
+        baseCost: 1, category: "ataque", description: "", duration: "instantaneo" }],
+    });
+    mock.sheets.set("users/player/characters/hero-sheet", {
+      ...resistanceCharacter(), id: "hero-sheet", userId: "player", powers: [power("water")],
+    });
+    mock.sheets.set("users/enemy-owner/characters/enemy-sheet", {
+      ...resistanceCharacter(), id: "enemy-sheet", userId: "enemy-owner", powers: [power("fire")],
+    });
+    mock.data = { ...mock.data, tabletop: true, participantUserIds: ["player"], state, session };
+    const announcement = {
+      id: "delegated-attack-1", incoming: { ...input.source, effectId: "dano" }, subjectId: "hero",
+    };
+    const version = () => String(mock.data.version);
+    const scoped = (body: unknown, uid = "gm", target = "countering") =>
+      new Request("https://midnight.invalid/api/encounters/arena/" + target, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + uid, "x-midnight-gm-turn-version": version() },
+        body: JSON.stringify(body),
+      });
+    const declare = { action: "declare-damage", input: announcement };
+    expect((await POST(scoped(declare, "player"), context)).status).toBe(403);
+    const announced = await POST(scoped(declare), context);
+    expect(announced.status).toBe(200);
+    expect(await announced.json()).toMatchObject({ record: { ownerId: "enemy-owner", status: "announced" } });
+    expect(mock.authority.size).toBe(1);
+    const attack = { powerId: "fire", effectId: "dano", targetId: "hero", counteringDeclarationId: announcement.id };
+    const execute = () => postDamage(scoped(attack, "gm", "damage"), context);
+    if (revoked) {
+      const key = "users/enemy-owner/characters/enemy-sheet";
+      mock.sheets.set(key, { ...mock.sheets.get(key)!, adminHidden: true } as CharacterDocument);
+    }
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const before = mock.write.mock.calls.length;
+      const outcome = await execute();
+      if (revoked) {
+        expect(outcome.status).toBe(403);
+        expect(mock.write).toHaveBeenCalledTimes(before);
+        expect(dice).not.toHaveBeenCalled();
+        const cancelled = await POST(scoped({ action: "withdraw-damage", id: announcement.id }), context);
+        expect(cancelled.status).toBe(200);
+        expect(await cancelled.json()).toMatchObject({ record: { status: "withdrawn" } });
+        expect((mock.data.state as typeof state).actionsByParticipant.enemy.standard).toBe(1);
+      } else {
+        const answer = await outcome.json();
+        expect(outcome.status, answer.message).toBe(200);
+        expect((mock.data.session as typeof session).counteringDeclarations?.[0]?.status).toBe("resolved");
+        expect((mock.data.state as typeof state).actionsByParticipant.enemy.standard).toBe(0);
+      }
+      expect(mock.authority.size).toBe(0);
+      expect(mock.data.participantUserIds).toEqual(["player"]);
+    } finally { dice.mockRestore(); }
+  });
+
   it("uses only the active array member at GET, proposal and approval, while retaining the incoming Affliction snapshot", async () => {
     let state = createEncounterState("arena");
     let session = createSessionState();

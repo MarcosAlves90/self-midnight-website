@@ -160,11 +160,12 @@ export function EncounterCounteringAction({
         Contrapor um efeito
       </summary>
       <div className="mt-2 space-y-2 text-xs">
-        {!scopedGmTurn && <EncounterCounteringReaction
+        <EncounterCounteringReaction
           encounter={encounter}
           currentUserId={currentUserId}
           getToken={getToken}
-        />}
+          scopedGmTurn={scopedGmTurn}
+        />
         <h3 className="font-medium">Contrapor um efeito em andamento</h3>
         <p>
           O mestre verifica descritores e alcance. Você pode escolher uma
