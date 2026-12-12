@@ -16,9 +16,16 @@ const mocked = vi.hoisted(() => ({
   getAdminDb: vi.fn(),
   verifyIdToken: vi.fn(),
   mapFirestoreToCharacter: vi.fn(),
+  sheetScope: vi.fn(),
+  optionalSheet: vi.fn(),
 }));
 vi.mock("@/lib/firebaseAdmin", () => mocked);
 vi.mock("@/lib/mappers/character-mapper", () => mocked);
+vi.mock("@/lib/tabletop-gm-active-sheet", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tabletop-gm-active-sheet")>()),
+  authorizeGmActiveTurnSheet: mocked.sheetScope,
+  readOptionalGmTabletopSheet: mocked.optionalSheet,
+}));
 
 let stored: Record<string, unknown>;
 let simulateRetry = false;
@@ -55,6 +62,10 @@ function send(body: object, token = "gm") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.sheetScope.mockImplementation(async (_db, _tx, _table, _user, _version, failure) => {
+    throw failure(403, "As ações desta ficha não estão disponíveis.");
+  });
+  mocked.optionalSheet.mockResolvedValue(null);
   simulateRetry = false;
   archiveRecord = undefined;
   let state = createEncounterState("test");
@@ -156,6 +167,24 @@ describe("Demoralize command POST", () => {
     expect(mocked.mapFirestoreToCharacter).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
     expect(random).not.toHaveBeenCalled();
+  });
+
+  it("lets a scoped GM use only owner options for an eligible sheet whose owner is absent", async () => {
+    stored.tabletop = true;
+    stored.participantUserIds = ["target"];
+    mocked.sheetScope.mockResolvedValue({ participantId: "actor", ownerId: "actor",
+      sheet: { id: "sheet-actor", exists: true, data: () => ({ userId: "actor" }) } });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    expect((await send({ ...requestBody, leverage: 5 })).status).toBe(403);
+    expect((await send(requestBody)).status).toBe(403);
+    expect(update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+    mocked.optionalSheet.mockResolvedValue({ id: "sheet-target", exists: true, data: () => ({ userId: "target" }) });
+    const resolved = await send(requestBody);
+    expect(resolved.status, await resolved.clone().text()).toBe(200);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(stored.state).toMatchObject({ actionsByParticipant: { actor: { standard: 0 } } });
+    expect(stored.participantUserIds).toEqual(["target"]);
   });
 
   it("lets a tabletop owner use standard Demoralize but reserves circumstance adjustments", async () => {

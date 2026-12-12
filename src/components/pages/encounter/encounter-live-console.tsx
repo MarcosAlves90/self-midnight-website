@@ -2015,6 +2015,7 @@ export function EncounterLiveConsole({
                   isApplying={isApplying} onApply={onApplyEventWithResult} />
               </>}
               loadPersonalPowers={onLoadPersonalPowerOptions}
+              executeDemoralize={onExecuteDemoralize}
               dynamicArrayHandlers={dynamicArrayHandlers}
               loadDamage={onLoadDamageAttackOptions}
               executeDamage={onExecuteDamageAttack}

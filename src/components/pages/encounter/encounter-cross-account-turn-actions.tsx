@@ -31,6 +31,7 @@ import { EncounterDisarmAction } from "./encounter-disarm-action";
 import { EncounterAidAction } from "./encounter-aid-action";
 import { EncounterTripAction } from "./encounter-trip-action";
 import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
+import { EncounterDemoralizeAction } from "./encounter-demoralize-action";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -58,7 +59,7 @@ export function EncounterCrossAccountTurnActions({
   loadTeamWeaken, executeTeamWeaken,
   loadTeamAffliction, executeTeamAffliction,
   loadTeamDamage, executeTeamDamage,
-  loadNullifySimultaneous, executeNullifySimultaneous, loadNullifyArea, executeNullifyArea, dynamicArrayHandlers, onEncounterUpdate, renderPosture,
+  loadNullifySimultaneous, executeNullifySimultaneous, loadNullifyArea, executeNullifyArea, dynamicArrayHandlers, onEncounterUpdate, renderPosture, executeDemoralize,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -70,6 +71,7 @@ export function EncounterCrossAccountTurnActions({
   loadPersonalPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
   renderPosture?: (participantId: string) => ReactNode;
+  executeDemoralize?: ComponentProps<typeof EncounterDemoralizeAction>["onExecute"];
   onEncounterUpdate?: (updated: EncounterDocument) => void;
   loadDamage?: (gmTurnVersion: number) => Promise<EncounterDamageAttackOptions>;
   executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
@@ -183,6 +185,8 @@ export function EncounterCrossAccountTurnActions({
       <EncounterAidAction key={`${scope}:aid`} encounter={table} isApplying={disabled} onApply={apply} />
       <EncounterTripAction key={`${scope}:trip`} encounter={table} isApplying={disabled} onApply={apply} refereeOptions={false} />
       <EncounterSceneObjectAction key={`${scope}:scene`} encounter={table} isApplying={disabled} onApply={apply} refereeOptions={false} />
+      {executeDemoralize && <EncounterDemoralizeAction key={`${scope}:demoralize`}
+        encounter={table} isApplying={disabled} onExecute={executeDemoralize} refereeOptions={false} />}
       <EncounterConflictManeuvers encounter={table} userId={currentUserId} isAdministrator={false}
         scopedParticipantId={eligibleId} disabled={disabled} apply={apply} />
       <EncounterMovementEffectControls encounter={table} userId={currentUserId} isAdmin={false}
