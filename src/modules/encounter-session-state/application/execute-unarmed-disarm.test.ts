@@ -17,6 +17,7 @@ function resolve(options?: {
     ];
   const dice = [...(options?.rolls ?? [12, 15, 3])];
   const roll = vi.fn(() => dice.shift() ?? 18);
+  const observeOwnFace = vi.fn();
   return {
     ...executeUnarmedDisarm(
       encounter,
@@ -25,8 +26,11 @@ function resolve(options?: {
       actor,
       holder,
       roll,
+      false,
+      observeOwnFace,
     ),
     roll,
+    observeOwnFace,
   };
 }
 
@@ -47,6 +51,7 @@ describe("unarmed disarm", () => {
       move: 1,
     });
     expect(r.roll).toHaveBeenCalledTimes(3);
+    expect(r.observeOwnFace.mock.calls).toEqual([[12], [15]]);
     expect(
       applyEncounterEvent(r.encounter, { type: "advance-turn" }).state
         .lastDisarm,
@@ -66,6 +71,7 @@ describe("unarmed disarm", () => {
     expect(r.summary).toMatchObject({ outcome: "miss" });
     expect(r.summary.opposedDamage).toBeUndefined();
     expect(r.roll).toHaveBeenCalledTimes(1);
+    expect(r.observeOwnFace.mock.calls).toEqual([[1]]);
     expect(r.encounter.participants.object.heldByParticipantId).toBe("holder");
     expect(r.encounter.actionsByParticipant.actor.standard).toBe(0);
   });

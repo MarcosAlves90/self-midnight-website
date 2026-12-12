@@ -47,6 +47,7 @@ export function executeTakedown(
   encounter: EncounterState, session: SessionState, request: TakedownRequest,
   actorSheet: CharacterDocument, targetSheet: CharacterDocument, roll: D20Roller,
   interpose?: DirectAttackInterposeContext,
+  observeOwnAttackFace?: (face: number) => void,
 ) {
   assertEncounterMutationAllowed(encounter);
   const { actorId, targetId, expectedVersion, destination } = request;
@@ -93,7 +94,7 @@ export function executeTakedown(
 
   const resolved = resolveFrozenDirectAttack({ encounter: next, session, attack: window,
     attackerId: actorId, targetId, target: targetSheet, roller: roll, interpose,
-    takedown: { attack: window, ranks: window.ranks, reportFollowUp: true },
+    takedown: { attack: window, ranks: window.ranks, reportFollowUp: true }, observeOwnAttackFace,
   });
   if (resolved.encounter.interposeWindow) {
     return { encounter: { ...resolved.encounter, lastTakedown: {

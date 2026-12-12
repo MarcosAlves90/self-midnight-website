@@ -42,6 +42,20 @@ export function projectOwnSingleCheckDice(faces: readonly number[], subjectId: s
   return faces.length === 1 && validD20Faces(faces) ? { faces: [...faces], subjectIds: [subjectId] } : undefined;
 }
 
+/** Disarm may consume an initiating attack and an initiating opposed die. */
+export function projectOwnDisarmDice(faces: readonly number[], subjectId: string): OwnDice | undefined {
+  return faces.length <= 2 && validD20Faces(faces) ? { faces: [...faces], subjectIds: [subjectId] } : undefined;
+}
+
+/** Private multi-subject adjudication, already restricted to an authorized GM.
+ * Only an explicit non-secret command may use this projection. */
+export function projectPrivateAdjudicationDice(
+  faces: readonly number[], subjectIds: readonly string[],
+): OwnDice | undefined {
+  return subjectIds.length > 0 && subjectIds.length <= 128 && validD20Faces(faces)
+    ? { faces: [...faces], subjectIds: [...subjectIds] } : undefined;
+}
+
 /** The checked touch and the healing check are both performed by the healer.
  * On a touch miss only its die was consumed; a purely automatic mode has none. */
 export function projectOwnCureDice(faces: readonly number[], mode: string | undefined, subjectId: string): OwnDice | undefined {

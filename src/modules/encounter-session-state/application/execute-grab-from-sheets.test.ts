@@ -85,6 +85,7 @@ it("uses one standard action for an authoritative Fast Grab: attack, ordinary Da
     ...actor,
     advantages: [{ id: "adv-fast", advantageId: "agarrar_rapido", ranks: 1 }],
   };
+  const observeOwnFace = vi.fn();
   const result = resolveGrabCommandState(
     encounter,
     session,
@@ -92,8 +93,10 @@ it("uses one standard action for an authoritative Fast Grab: attack, ordinary Da
     trained,
     holder,
     dice,
+    observeOwnFace,
   );
   expect(dice).toHaveBeenCalledTimes(3);
+  expect(observeOwnFace.mock.calls).toEqual([[13]]);
   expect(result.state.actionsByParticipant.actor).toMatchObject({
     standard: 0,
     move: 1,

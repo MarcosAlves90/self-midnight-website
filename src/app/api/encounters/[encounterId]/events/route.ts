@@ -1,4 +1,4 @@
-import { projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
+import { projectPrivateAdjudicationDice, projectOwnDisarmDice, projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
 import { publishInitiativeDice } from "../../initiative-dice";
 import type { ResolvedInitiativeDice } from "@/modules/encounter-state/domain/initiative";
 import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
@@ -384,9 +384,9 @@ export async function POST(
       const recordOwnCheck = (face: number, subjectId: string) => {
         if (current.tabletop) {
           ownCheck ??= { subjectId, faces: [] };
-          // Two values are sufficient to detect that the command no longer has
-          // a single well-defined die. Never forward a partial result.
-          if (ownCheck.faces.length < 2) ownCheck.faces.push(face);
+          // Keep one overflow marker, so a future unclassified path is
+          // rejected instead of accidentally publishing a partial result.
+          if (ownCheck.faces.length < 3) ownCheck.faces.push(face);
         }
       };
       const observeOwnCheck = (face: number, subjectId: string) => {
@@ -702,9 +702,16 @@ export async function POST(
             return mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           };
           let index = 0;
+          const mayAnimate = current.tabletop && (
+            event.type === "daze" || event.type === "social-interaction" ||
+            event.type === "connected-favor" || event.type === "fascinate"
+          );
+          const animationFaces: number[] = [];
           const roll = () => {
             const dieIndex = index++;
-            return noteDie(contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
+            const face = contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1;
+            if (mayAnimate && animationFaces.length <= 128) animationFaces.push(face);
+            return noteDie(face);
           };
           const relatedIds = getContextualAdvantageRelatedParticipants(event, current.state, current.session);
           const [actor, ...relatedSheets] = await Promise.all([load(event.participantId), ...relatedIds.map(load)]);
@@ -712,6 +719,8 @@ export async function POST(
           const resolved = executeContextualAdvantage({
             encounter: current.state, session: current.session, event, actor, related, gmId: user.uid, roll,
           });
+          if (mayAnimate)
+            attackPresentation = projectPrivateAdjudicationDice(animationFaces, [event.participantId, ...relatedIds]);
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
@@ -738,8 +747,14 @@ export async function POST(
           );
           if (!snapshot.exists) throw new Error("Ficha do personagem não encontrada.");
           const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
-          const resolved = executeTreatmentRevive(current.state, current.session, event, sheet,
-            () => noteDie(treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1));
+          const animationFaces: number[] = [];
+          const resolved = executeTreatmentRevive(current.state, current.session, event, sheet, () => {
+            const face = treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1;
+            if (current.tabletop && animationFaces.length < 2) animationFaces.push(face);
+            return noteDie(face);
+          });
+          if (animationFaces.length === 1)
+            attackPresentation = projectPrivateAdjudicationDice(animationFaces, [event.participantId, event.targetId]);
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
@@ -799,6 +814,8 @@ export async function POST(
               const slot = index++;
               return noteDie(disarmDice[slot] ??= Math.floor(Math.random() * 20) + 1);
             },
+            false,
+            (face) => recordOwnCheck(face, event.participantId),
           );
           const data = {
             state: resolved.encounter,
@@ -994,10 +1011,12 @@ export async function POST(
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
-                ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll)
+                ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll,
+                  (face) => recordOwnCheck(face, event.defenderId))
                 : event.type === "redirect-attack"
                 ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
-                : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
+                : executeTakedown(current.state, current.session, event, actor, target, roll, interpose,
+                  (face) => recordOwnCheck(face, event.actorId));
         } catch (cause) {
           if (cause instanceof EncounterHttpError) throw cause;
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
@@ -1214,6 +1233,7 @@ export async function POST(
             if (event.type === "grab-maneuver") {
               return resolveGrabCommandState(
                 current.state, session, event, actor, target, roll,
+                (face) => recordOwnCheck(face, event.actorId),
               );
             }
             if (!target) throw new Error("Ficha do alvo não encontrada.");
@@ -1692,6 +1712,8 @@ export async function POST(
             },
           );
           if (updated !== current) {
+            if (current.tabletop && canReferee)
+              attackPresentation = projectPrivateAdjudicationDice(collisionRolls.slice(0, index), [event.vehicleId, event.targetId]);
             const capture = await prepareEncounterArchiveCapture(
               db,
               transaction,
@@ -2112,8 +2134,10 @@ export async function POST(
         diceCount > 0 ? { faces, count: diceCount } : undefined);
       const mayPublish = isPublishedDiceEvent(event) &&
         projectPublishedEventDice(event, committed.document, current.version) !== undefined;
+      const isDisarmCheck = event.type === "disarm-unarmed" || event.type === "disarm-weapon" ||
+        event.type === "counter-disarm" || event.type === "weapon-defense-reaction";
       const presentation = committed.document.version === current.version + 1
-        ? attackPresentation ?? (ownCheck && projectOwnSingleCheckDice(ownCheck.faces, ownCheck.subjectId))
+        ? attackPresentation ?? (ownCheck && (isDisarmCheck ? projectOwnDisarmDice : projectOwnSingleCheckDice)(ownCheck.faces, ownCheck.subjectId))
         : undefined;
       return { ...committed, mayPublish, initiativeDice, presentation, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });

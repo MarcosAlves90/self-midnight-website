@@ -51,7 +51,10 @@ or combat state.
 | Concealed sensory checks | Intentionally keep underlying dice and action metadata inside the existing private adjudication, without adding a presentation channel | Never |
 | Secret Assessment | Deliberately excluded: its existing flow does not disclose the underlying secret dice | Never |
 | Slam, finishing attacks and attacks with scene objects | Actual initiating attack check and, on Slam, any actual recoil save of that same attacker; a routine finishing attack produces no synthetic face | Only the requesting actor |
-| Other opposed checks, resistance or countering not yet explicitly classified | Outcomes or totals alone do not establish permission to show raw dice | Not published |
+| Takedown, Grab, Fast Grab, Escape, Disarm, counter-disarm and weapon reactions | The explicit acting character’s real checks only; no Defender, resistance, weapon damage save or opposed tiebreak from a different actor | Only the requesting actor |
+| Redirect a missed attack | The repeated check belongs to the original attacker, not the redirecting character. Ambient damage and drag resistance from a different actor are likewise not treated as initiator rolls | Not published to the requester |
+| Revive treatment, contextual Daze, social interaction, favor and Fascinate adjudication, vehicle collision | Only current, genuinely consumed raw dice; no duplicate ledger outcome, ambient roll, or concealed observation | Only the adjudicating GM, with access to the involved subjects |
+| Veiled Hide in Plain Sight / meditation observation, autonomous turn maintenance (recovery, clouds, secondary and homing damage), and derived defenses/resistance belonging to a different actor | These can include concealed or third-party checks. Neither an outcome/total nor advancing the turn establishes that the requester is allowed to see the underlying faces | No additional broadcast or presentation to the requester |
 
 Presentation delivery is optional and intentionally separate from ordinary
 roll resolution and audit. Published receipts are written post-response only
