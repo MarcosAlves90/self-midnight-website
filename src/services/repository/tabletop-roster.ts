@@ -379,8 +379,18 @@ export function joinTabletopCombat(
     if (!state.initiativeOrder.includes(id))
       throw new TabletopError(409, "A posição desta ficha na iniciativa não está disponível.");
     const { sceneOnly: _sceneOnly, combatWithdrawn: _withdrawn, ...participant } = entrant;
-    return { ...document, version: document.version + 1, updatedAt: new Date(),
-      state: { ...state, participants: { ...state.participants, [id]: participant } } };
+    const activeIndex = state.initiativeOrder.indexOf(state.activeParticipantId);
+    // A withdrawn character can miss initialization at a round transition.
+    // Restore only an upcoming, unspent normal turn in a newer round.
+    const upcomingNormalTurn = !state.surpriseRound && state.round > _withdrawn.round &&
+      activeIndex >= 0 && state.initiativeOrder.indexOf(id) > activeIndex &&
+      state.completedTurnRoundByParticipant?.[id] !== state.round;
+    return { ...document, version: document.version + 1, updatedAt: new Date(), state: {
+      ...state, participants: { ...state.participants, [id]: participant },
+      ...(upcomingNormalTurn ? { actionsByParticipant: {
+        ...state.actionsByParticipant, [id]: { standard: 1, move: 1, free: 1 },
+      } } : {}),
+    } };
   }
 
   if (!entrant.initiativeProfile)
@@ -461,7 +471,7 @@ export function leaveTabletopCombat(
   return {
     ...document, version: document.version + 1, updatedAt: new Date(),
     state: { ...state, participants: { ...state.participants, [id]: {
-      ...participant, sceneOnly: true, combatWithdrawn: true,
+      ...participant, sceneOnly: true, combatWithdrawn: { round: state.round },
     } } },
   };
 }

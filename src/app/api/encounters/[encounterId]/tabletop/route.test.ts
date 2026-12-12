@@ -132,7 +132,7 @@ describe("tabletop membership", () => {
     expect(state.update).not.toHaveBeenCalled();
     expect((await POST(request("host", { ...payload, expectedVersion: document.version - 1 }), context)).status).toBe(409);
     expect((await POST(request("host", payload), context)).status).toBe(200);
-    expect(document.state.participants[id]).toMatchObject({ sceneOnly: true, combatWithdrawn: true, position: { x: 10, y: 0 } });
+    expect(document.state.participants[id]).toMatchObject({ sceneOnly: true, combatWithdrawn: { round: document.state.round }, position: { x: 10, y: 0 } });
     expect(canTakeInitiativeTurn(document.state, id)).toBe(false);
     expect(document.session).toBe(oldSession);
     expect((await POST(request("host", { ...payload, type: "join-combat", expectedVersion: document.version }), context)).status).toBe(200);
