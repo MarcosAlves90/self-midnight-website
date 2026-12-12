@@ -288,7 +288,7 @@ it("offers the one placed cross-account sheet outside combat and rechecks before
   fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
   expect(await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeDefined();
-  expect(choose).toHaveBeenLastCalledWith("holder");
+  await waitFor(() => expect(choose).toHaveBeenLastCalledWith("holder"));
   expect(perspectiveProbe).toHaveBeenCalledTimes(2);
   expect(write).not.toHaveBeenCalled();
 });
@@ -317,7 +317,7 @@ it("clears a chosen cross-account perspective when the sheet is no longer visibl
   fireEvent(window, new Event("focus"));
   expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
   expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
-  expect(onPerspective).toHaveBeenLastCalledWith(null);
+  await waitFor(() => expect(onPerspective).toHaveBeenLastCalledWith(null));
 });
 
 it("does not offer Atacar from a context click while another action is applying", async () => {

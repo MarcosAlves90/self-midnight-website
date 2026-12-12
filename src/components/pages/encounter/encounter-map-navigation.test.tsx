@@ -711,9 +711,11 @@ it("removes already offered Defend when the chosen sheet is revoked without a ta
   // Leave the inspection target on the same actor to exercise the old stale fallback.
   fireEvent.click(actorToken);
   fireEvent(window, new Event("focus"));
-  await waitFor(() => expect(actorToken.getAttribute("aria-label")).not.toContain("ficha em uso"));
-  expect(screen.getByText("Esta ficha não está disponível.")).toBeDefined();
-  expect(screen.queryByRole("region", { name: "Ações da ficha para o mestre" })).toBeNull();
+  await waitFor(() => {
+    expect(actorToken.getAttribute("aria-label")).not.toContain("ficha em uso");
+    expect(screen.getByText("Esta ficha não está disponível.")).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Ações da ficha para o mestre" })).toBeNull();
+  });
   expect(screen.queryByRole("button", { name: "Começar a defender" })).toBeNull();
   expect(apply).toHaveBeenCalledTimes(1);
 });
