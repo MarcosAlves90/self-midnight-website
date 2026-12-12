@@ -1702,6 +1702,11 @@ export function EncounterLiveConsole({
                           isApplying={isApplying}
                           onApplyEvent={onApplyEventWithResult}
                         />
+                        {encounter.tabletop && isEncounterGm && selectedParticipantId && !canPlayParticipant(selectedParticipantId) && (
+                          <EncounterExtraEffortRecovery key={`${encounter.id}:${selectedParticipantId}:fatigue`}
+                            encounter={encounter} currentUserId={currentUserId} isApplying={isApplying}
+                            scopedParticipantId={selectedParticipantId} onApplyEvent={onApplyEventWithResult} />
+                        )}
                       </>
                     )}
                   </EncounterToolGroup>

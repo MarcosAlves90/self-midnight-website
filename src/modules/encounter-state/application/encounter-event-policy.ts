@@ -355,7 +355,7 @@ export function assertTabletopEncounterActorAuthorized({
   const reactionActorId = event.type === "takedown-attack" ? event.actorId
     : event.type === "redirect-attack" ? event.tricksterId
     : event.type === "weapon-defense-reaction" ? event.defenderId
-    : event.type === "counter-disarm" ? event.participantId : undefined;
+    : event.type === "counter-disarm" || event.type === "set-extra-effort-fatigue-recovery" ? event.participantId : undefined;
   if (reactionActorId && context.isAdministrator && context.gmReactionSheetParticipantId === reactionActorId) return;
 
   let participantId: string;
@@ -783,6 +783,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "set-extra-effort-fatigue-recovery") {
+    if (tabletop && isReferee && gmReactionSheetParticipantId === event.participantId) return;
     const participant = state.participants[event.participantId];
     if (!state.started || !participantUserIds.includes(actorId) || !participant?.characterId ||
       participant.kind === "object" || getEncounterParticipantUserId(participant) !== actorId) {

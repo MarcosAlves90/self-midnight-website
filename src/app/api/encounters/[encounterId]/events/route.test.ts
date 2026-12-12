@@ -903,6 +903,54 @@ describe("encounter Construct commands", () => {
 });
 
 describe("encounter event Cloud advancement", () => {
+  it("scopes the out-of-turn fatigue choice to the eligible sheet with a pending in-encounter choice", async () => {
+    const actorId = createCharacterEncounterParticipantId("actor-owner", "actor-sheet");
+    const subjectId = createCharacterEncounterParticipantId("guest-owner", "guest-sheet");
+    const table = createEncounterDocument({ title: "Fadiga", tabletop: true, participants: [
+      { participantId: actorId, userId: "actor-owner", characterId: "actor-sheet", label: "Ativo", initiative: 20 },
+      { participantId: subjectId, userId: "guest-owner", characterId: "guest-sheet", label: "Convidado", initiative: 1 },
+    ] }, "encounter-1", "host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    expect(state.activeParticipantId).toBe(actorId);
+    const session = table.session!;
+    const character = session.participants[subjectId];
+    const initial = { ...table, state, participantUserIds: ["actor-owner"], session: { ...session,
+      participants: { ...session.participants, [subjectId]: {
+        ...character, heroPoints: 1, extraEffort: { ...character.extraEffort, pendingFatigue: 1 },
+      } },
+    } };
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    const select = (visible: boolean) => damageEligibility.sheet.mockImplementation(async (_db, _tx, userId, id) => {
+      if (!visible || userId !== "guest-owner" || id !== "guest-sheet")
+        throw new TabletopError(404, "Ficha indisponível.");
+      return { id, exists: true, data: () => ({ userId }) };
+    });
+    const command = { type: "set-extra-effort-fatigue-recovery", participantId: subjectId,
+      enabled: true, expectedVersion: table.version };
+    const send = (event: typeof command) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer fatigue-test", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    select(false);
+    expect((await send(command)).status).toBe(403);
+    select(true);
+    expect((await send({ ...command, expectedVersion: table.version + 1 })).status).toBe(403);
+    expect((await send({ ...command, participantId: actorId })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    const saved = await send(command);
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(patch.session.participants[subjectId]).toMatchObject({
+      heroPoints: 1, extraEffort: { pendingFatigue: 1, useHeroPointForFatigue: true },
+    });
+    expect(patch).not.toHaveProperty("participantUserIds");
+    adminFirestore.setStoredDocument({ ...initial, ...patch });
+    expect((await send({ ...command, expectedVersion: table.version + 1, enabled: false })).status).toBe(200);
+    expect(adminFirestore.transactionUpdate.mock.calls[1]?.[1].session.participants[subjectId]
+      .extraEffort.useHeroPointForFatigue).not.toBe(true);
+  });
   it("uses versioned posture actions for the active visible nonmember sheet without changing ownership", async () => {
     const participantId = createCharacterEncounterParticipantId("owner-1", "hero-1");
     const table = createEncounterDocument({ title: "Postura", tabletop: true, participants: [

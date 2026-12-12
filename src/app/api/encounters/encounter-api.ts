@@ -945,9 +945,10 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "manage-protection") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
-      ["type", "participantId", "powerId", "operation", "round", "requestId", "expectedVersion"],
+      ["type", "participantId", "powerId", "operation", "round", "requestId"],
+      ["expectedVersion"],
       "evento de Proteção contém campos inválidos",
     );
     const operation = event.operation;

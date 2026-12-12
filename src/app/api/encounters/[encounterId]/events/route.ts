@@ -67,6 +67,7 @@ import { executeSceneObjectAttack } from "@/modules/encounter-session-state/appl
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
+import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
 import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
@@ -310,7 +311,9 @@ export async function POST(
       const reactionActorId = event.type === "takedown-attack" && windowActors[event.type] === event.actorId ? event.actorId
         : event.type === "redirect-attack" && windowActors[event.type] === event.tricksterId ? event.tricksterId
         : event.type === "weapon-defense-reaction" && windowActors[event.type] === event.defenderId ? event.defenderId
-        : event.type === "counter-disarm" && windowActors[event.type] === event.participantId ? event.participantId : undefined;
+        : event.type === "counter-disarm" && windowActors[event.type] === event.participantId ? event.participantId
+        : event.type === "set-extra-effort-fatigue-recovery" && canReferee && current.tabletop &&
+          hasPendingTabletopFatigueChoice(current, event.participantId) ? event.participantId : undefined;
       const gmReaction = reactionActorId && current.state.participants[reactionActorId]?.userId !== user.uid &&
         "expectedVersion" in event && current.version === event.expectedVersion
         ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, reactionActorId)
@@ -342,7 +345,8 @@ export async function POST(
       // early projection must not read sheets for an outsider, stale command,
       // or a command rejected by the ordinary policy.
       let canProjectBeforeAction = false;
-      if (current.session && (canReferee || current.participantUserIds.includes(user.uid)) &&
+      if (event.type !== "set-extra-effort-fatigue-recovery" && current.session &&
+          (canReferee || current.participantUserIds.includes(user.uid)) &&
           (!("expectedVersion" in event) || event.expectedVersion === undefined || event.expectedVersion === current.version) &&
           (event.type !== "advance-turn" || !event.cloudReview || event.cloudReview.expectedVersion === current.version)) {
         try {
