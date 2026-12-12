@@ -370,4 +370,44 @@ describe.skipIf(!enabled)("atomic tabletop movement audit in loopback emulators"
     expect(JSON.stringify(ordered)).not.toContain("Synthetic annotation");
   }, 30_000);
 
+
+  it("selectively undoes one token's visible movements without changing an independent token", async () => {
+    const db = getAdminDb();
+    const id = "audit-521-selective";
+    const map = db.doc("encounters/" + id);
+    let document = createEncounterDocument({ title: "Synthetic selective undo", tabletop: true, participants: [] }, id, "gm");
+    for (const [key, x] of [["left", 0], ["right", 5]] as const) {
+      await db.doc("users/gm/characters/" + key).set({ userId: "gm" });
+      document = addTabletopCharacter(document, { userId: "gm", characterId: key, label: key, initiative: 0 }, { x, y: 0 });
+    }
+    await map.set(document);
+    const [left, right] = Object.keys(document.state.participants);
+    let version = document.version;
+    for (const [piece, x] of [[left, 10], [right, 15], [left, 20]] as const) {
+      const moved = await send(event, "gm", id, {
+        event: { type: "set-position", participantId: piece, position: { x, y: 0 }, expectedVersion: version++ },
+      });
+      expect(moved.status, await moved.clone().text()).toBe(200);
+    }
+    const undo = (ids: string[]) => send(reverseAudit, "gm", id, {
+      op: "undo", version, selection: { mode: "selected", actionIds: ids },
+    });
+    const refused = await undo(["entry-1"]);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ reason: "dependent-action" });
+
+    const search = new URLSearchParams({ role: "gm", actor: "gm", kind: "set-position", subject: left!, round: "0" });
+    const response = await readAudit(new Request("http://localhost/audit?" + search, {
+      headers: { Authorization: "Bearer " + tokens.gm },
+    }), { params: Promise.resolve({ encounterId: id }) });
+    expect(response.status).toBe(200);
+    const { entries } = await response.json();
+    expect(entries.map((row: { id: string }) => row.id)).toEqual(["entry-3", "entry-1"]);
+    const undone = await undo(entries.map((row: { id: string }) => row.id));
+    expect(undone.status, await undone.clone().text()).toBe(200);
+    const participants = (await map.get()).data()!.state.participants;
+    expect(participants[left!].position.x).toBe(0);
+    expect(participants[right!].position.x).toBe(15);
+  }, 30_000);
+
 });

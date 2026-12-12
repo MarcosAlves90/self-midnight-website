@@ -128,6 +128,19 @@ export async function GET(request: Request, { params }: Context) {
     const before = Number(search.get("before") ?? Number.MAX_SAFE_INTEGER);
     const limit = Number(search.get("limit") ?? 20);
     if (!integer(before) || before < 1 || !integer(limit) || limit < 1 || limit > 30) throw invalid();
+    const actorId = search.get("actor");
+    const role = search.get("role");
+    const kind = search.get("kind");
+    const subject = search.get("subject");
+    const turn = search.get("turn");
+    const rawRound = search.get("round");
+    const round = rawRound === null ? null : Number(rawRound);
+    if ((actorId !== null && (actorId.length < 1 || actorId.length > 128)) ||
+        (role !== null && role !== "gm" && role !== "player") ||
+        (kind !== null && !/^[a-z0-9-]{1,100}$/.test(kind)) ||
+        (subject !== null && (subject.length < 1 || subject.length > 256)) ||
+        (turn !== null && (turn.length < 1 || turn.length > 256)) ||
+        (round !== null && !integer(round))) throw invalid();
     const db = getAdminDb();
     const result = await db.runTransaction(async (tx) => {
       const table = await openTable(db, tx, encounterId, user);
@@ -137,9 +150,13 @@ export async function GET(request: Request, { params }: Context) {
       const page = await tx.get(table.journal.orderBy("entrySequence", "desc").startAfter(before).limit(limit + 1));
       const rows = page.docs.slice(0, limit).map(parseRow);
       const entries = await Promise.all(rows.map(async (row) => {
-        if (row.privateRecord || !(await Promise.all(row.subjectIds.map(canRead))).every(Boolean)) return null;
+        if (row.privateRecord || (actorId !== null && row.actor.id !== actorId) ||
+            (role !== null && row.actor.role !== role) || (kind !== null && row.kind !== kind) ||
+            (round !== null && row.round !== round) || (subject !== null && !row.subjectIds.includes(subject)) ||
+            !(await Promise.all(row.subjectIds.map(canRead))).every(Boolean)) return null;
         const activeParticipantId = row.activeParticipantId && await canRead(row.activeParticipantId)
           ? row.activeParticipantId : null;
+        if (turn !== null && turn !== activeParticipantId) return null;
         return { id: row.id, sequence: row.sequence, kind: row.kind, operation: row.operation, actor: row.actor,
           round: row.round, activeParticipantId, occurredAt: row.occurredAt.toDate().toISOString(),
           subjectIds: row.subjectIds, reversible: row.reversible, lineage: row.lineage, ...(row.roll ? { roll: row.roll } : {}), ...(row.objects?.length ? { objects: row.objects } : {}) };

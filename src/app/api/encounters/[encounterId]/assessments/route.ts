@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
@@ -202,12 +203,16 @@ export async function POST(request: Request, { params }: Context) {
         );
       }
       const row = (await tx.get(ref)).data() as StoredAssessment | undefined;
+      const audit = await prepareCombatAudit(tx, encounterRef, current, snapshot.data() ?? {}, user,
+        "assessment-" + command.action, request, { ...command, ...(row ? { previousTargetId: row.targetId } : {}) },
+        (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true });
       if (command.action === "discard") {
         if (!row || row.assessmentId !== command.assessmentId)
           return notFound();
         // Deleting the private item is safe even after the scene or actor has gone.
         await assertAccountsNotUnderErasure(db, [user.uid], tx);
         tx.delete(ref);
+        audit.record({}, true);
         return null;
       }
       assertAdministrator(current, user.uid, "adjudicar Avaliação", user.isAdministrator);
@@ -242,6 +247,7 @@ export async function POST(request: Request, { params }: Context) {
           });
           const next = { ...base, status: "published" as const, report };
           tx.set(ref, next);
+          audit.record({}, true);
           return gmView(next);
         } catch (err) {
           throw new EncounterRouteHttpError(
@@ -325,10 +331,10 @@ export async function POST(request: Request, { params }: Context) {
             callerId: user.uid,
             accuratelyPerceived: command.accuratelyPerceived,
           },
-          () => {
+          audit.roll(() => {
             const slot = index++;
             return (dice[slot] ??= randomInt(1, 21));
-          },
+          }),
         );
         const next: StoredAssessment = {
           assessmentId,
@@ -343,12 +349,10 @@ export async function POST(request: Request, { params }: Context) {
           comparisons,
         };
         tx.set(ref, next);
-        if (result.encounter !== current.state)
-          tx.update(encounterRef, {
-            state: result.encounter,
-            version: current.version + 1,
-            updatedAt: new Date(),
-          });
+        const patch = result.encounter !== current.state
+          ? { state: result.encounter, version: current.version + 1, updatedAt: new Date() } : undefined;
+        if (patch) tx.update(encounterRef, patch);
+        audit.record(patch ?? {}, true);
         return gmView(next);
       } catch (err) {
         throw new EncounterRouteHttpError(

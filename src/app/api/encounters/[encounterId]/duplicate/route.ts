@@ -1,3 +1,4 @@
+import { recordTabletopCreation } from "../../tabletop-audit-journal";
 import { assertTableAccess } from "../../private-table-access";
 import { ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION } from "@/lib/account-erasure-write-guard";
 import { provenTabletopPlayerIds } from "@/lib/tabletop-membership";
@@ -80,6 +81,7 @@ export async function POST(
       transaction.create(reference, {
         ...copy, verifiedPlayerMemberIds: provenTabletopPlayerIds(sourceSnapshot.data()!),
       });
+      recordTabletopCreation(transaction, reference, copy, user.uid, "duplicate-table");
       return copy;
     });
 

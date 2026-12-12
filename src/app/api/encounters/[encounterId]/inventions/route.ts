@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
@@ -270,9 +271,13 @@ export async function POST(request: Request, { params }: Context) {
         row?.ledger.project.id !== command.projectId
       )
         return notFound();
+      const audit = await prepareCombatAudit(tx, encounterRef, current, { state: current.state, session: current.session },
+        user, "invention-" + command.action, request, command,
+        (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true });
       if (command.action === "discard") {
         await assertAccountsNotUnderErasure(db, [user.uid], tx);
         tx.delete(ref);
+        if (row) audit.record({}, true);
         return { invention: null };
       }
       if (
@@ -335,19 +340,17 @@ export async function POST(request: Request, { params }: Context) {
           },
           ledger,
           "source" in command ? { ...command, id: projectId } : command,
-          () => {
+          audit.roll(() => {
             const slot = index++;
             return (dice[slot] ??= randomInt(1, 21));
-          },
+          }),
         );
         const next = { ownerId, gmId: current.adminId, ledger: updated.ledger };
         if (updated.ledger !== ledger) tx.set(ref, next);
-        if (updated.session !== current.session)
-          tx.update(encounterRef, {
-            session: updated.session,
-            version: current.version + 1,
-            updatedAt: new Date(),
-          });
+        const patch = updated.session !== current.session
+          ? { session: updated.session, version: current.version + 1, updatedAt: new Date() } : undefined;
+        if (patch) tx.update(encounterRef, patch);
+        audit.record(patch ?? {}, updated.ledger !== ledger);
         return { invention: view(next, user.uid, encounterId) };
       } catch (error) {
         throw new EncounterRouteHttpError(

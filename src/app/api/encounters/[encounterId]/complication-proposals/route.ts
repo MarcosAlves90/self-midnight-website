@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -159,6 +160,9 @@ export async function POST(request: Request, { params }: Params) {
         ? (snapshot.data() as ComplicationProposal)
         : undefined;
 
+      const audit = await prepareCombatAudit(transaction, encounterRef, encounter, table.data() ?? {}, user,
+        "complication-proposal-" + input.action, request, { ...input, ...(existing ? { participantId: existing.participantId } : {}) },
+        (status, message) => new ComplicationProposalError(status, message), { privateRecord: true });
       if (input.action === "propose") {
         const participant = getProposalParticipant(
           encounter,
@@ -190,6 +194,7 @@ export async function POST(request: Request, { params }: Params) {
           now.toISOString(),
         );
         transaction.set(proposalRef, created);
+        audit.record({}, true);
         return created;
       }
       if (!existing)
@@ -204,13 +209,10 @@ export async function POST(request: Request, { params }: Params) {
       );
       if (!result.duplicate) {
         transaction.set(proposalRef, result.proposal);
-        if (result.session !== encounter.session) {
-          transaction.update(encounterRef, {
-            session: result.session,
-            updatedAt: now,
-            version: encounter.version + 1,
-          });
-        }
+        const patch = result.session !== encounter.session
+          ? { session: result.session, updatedAt: now, version: encounter.version + 1 } : undefined;
+        if (patch) transaction.update(encounterRef, patch);
+        audit.record(patch ?? {}, true);
       }
       return result.proposal;
     });

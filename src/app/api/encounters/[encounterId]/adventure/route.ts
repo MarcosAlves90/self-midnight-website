@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -174,6 +175,9 @@ export async function POST(request: Request, { params }: Context) {
       if (map.hiddenFromOtherAdmins && !map.state.standaloneAdventure)
         throw new EncounterRouteHttpError(409, "Não é possível vincular uma mesa oculta à aventura.");
       if (!gm && !playerCommand) throw new EncounterRouteHttpError(403, "Somente o mestre pode gerenciar a aventura.");
+      const audit = await prepareCombatAudit(tx, mapRef, map, table.data() ?? {},
+        { uid: user.uid, isAdministrator: gm && user.isAdministrator }, "adventure-" + command.action, request, command,
+        (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true });
       const activeRef = db.collection("standaloneAdventureActive").doc(map.adminId);
       if ((map.status !== "active" && command.action !== "end") || !map.session || map.state.interposeWindow)
         throw new EncounterRouteHttpError(409, "O mapa não está disponível para a aventura.");
@@ -200,8 +204,10 @@ export async function POST(request: Request, { params }: Context) {
         tx.create(adventureRef, created);
         tx.create(bindingRef, { id: command.adventureId, gmId: user.uid });
         tx.create(activeRef, { id: command.adventureId, gmId: user.uid });
-        tx.update(mapRef, { state: { ...map.state, standaloneAdventure: { id: command.adventureId, paused: false } },
-          session: opened.session, version: map.version + 1, updatedAt: new Date() });
+        const patch = { state: { ...map.state, standaloneAdventure: { id: command.adventureId, paused: false } },
+          session: opened.session, version: map.version + 1, updatedAt: new Date() };
+        tx.update(mapRef, patch);
+        audit.record(patch, true);
         return view(created, encounterId, user.uid);
       }
       if (!data || data.session.gmId !== map.adminId || previousAdventure?.id !== command.adventureId)
@@ -224,6 +230,7 @@ export async function POST(request: Request, { params }: Context) {
             observedMapRound: data.observedMapRound };
           tx.set(checkRef, { ...existing, cancelled: true });
           tx.set(adventureRef, closed);
+          audit.record({}, true);
           return view(closed, encounterId, user.uid);
         }
         if (command.action === "prepare-check") {
@@ -254,17 +261,19 @@ export async function POST(request: Request, { params }: Context) {
           tx.create(checkRef, check);
           tx.set(adventureRef, next);
           tx.update(bindingRef, { lastCheckId: command.id });
+          audit.record({}, true);
           return { ...view(next, encounterId, user.uid), check: checkView(next, check, user.uid) };
         }
         if (!existing || existing.characterId !== character.id || ownerId !== user.uid)
           throw new EncounterRouteHttpError(403, "Somente o titular da ficha pode decidir este teste.");
         if (command.action === "roll-check") {
           if (existing.roll) return { ...view(data, encounterId, user.uid), check: checkView(data, existing, user.uid), replay: true };
-          const roll = openAdventureLuckRoll(session, { ...projected, revision: session.revision, initialD20: rollD20() });
+          const roll = openAdventureLuckRoll(session, { ...projected, revision: session.revision, initialD20: audit.roll(rollD20)() });
           const recorded = { ...existing, roll, initialRank: Math.min(existing.initialRank, rank) };
           const next = { ...data, session: { ...session, revision: session.revision + 1 } };
           tx.set(checkRef, recorded);
           tx.set(adventureRef, next);
+          audit.record({}, true);
           return { ...view(next, encounterId, user.uid), check: checkView(next, recorded, user.uid) };
         }
         if ((command.action !== "keep" && command.action !== "luck") || !existing.roll)
@@ -273,11 +282,12 @@ export async function POST(request: Request, { params }: Context) {
           revision: session.revision, encounterId, userId: user.uid,
           activeParticipantId: map.state.started ? map.state.activeParticipantId : existing.roll.participantId,
           decision: command.action, currentRank: Math.min(existing.initialRank, rank),
-        }, rollD20);
+        }, audit.roll(rollD20));
         const next = { session: decided.session, bank: data.bank, observedMapRound: data.observedMapRound };
         const finalized = { ...existing, roll: decided.roll };
         tx.set(checkRef, finalized);
         tx.set(adventureRef, next);
+        audit.record({}, true);
         return { ...view(next, encounterId, user.uid), check: checkView(next, finalized, user.uid) };
       }
       if (map.version !== command.expectedVersion || data.session.revision !== command.revision || data.openRollId !== undefined)
@@ -288,8 +298,10 @@ export async function POST(request: Request, { params }: Context) {
         const ended = { ...data, ended: true as const, session: { ...data.session, revision: data.session.revision + 1 } };
         tx.set(adventureRef, ended);
         tx.delete(activeRef);
-        if (map.status === "active") tx.update(mapRef, { state: { ...map.state, standaloneAdventure: { id: command.adventureId, paused: true } },
-          version: map.version + 1, updatedAt: new Date() });
+        const patch = map.status === "active" ? { state: { ...map.state, standaloneAdventure: { id: command.adventureId, paused: true } },
+          version: map.version + 1, updatedAt: new Date() } : undefined;
+        if (patch) tx.update(mapRef, patch);
+        audit.record(patch ?? {}, true);
         return view(ended, encounterId, user.uid);
       }
       if (command.action === "advance-round") {
@@ -299,6 +311,7 @@ export async function POST(request: Request, { params }: Context) {
           gmId: user.uid, revision: command.revision, verifiedEncounterId: encounterId, advanceRound: true,
         }) };
         tx.set(adventureRef, next);
+        audit.record({}, true);
         return view(next, encounterId, user.uid);
       }
       if (command.action !== "activate-map") throw new EncounterRouteHttpError(400, "Ação da aventura inválida.");
@@ -313,16 +326,24 @@ export async function POST(request: Request, { params }: Context) {
         revision: command.revision, gmId: user.uid, bank: data.bank, hasOpenRoll: false,
         expectedPreviousVersion: command.expectedPreviousVersion, expectedTargetVersion: command.expectedVersion });
       if (moved.adventure === observed.session) return view(observed, encounterId, user.uid);
+      const departing = previousRef.id !== mapRef.id && previous.status === "active"
+        ? await prepareCombatAudit(tx, previousRef, previous, previousSnapshot.data() ?? {},
+            { uid: user.uid, isAdministrator: user.isAdministrator }, "adventure-deactivate-map", request, {},
+            (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true }) : undefined;
       const now = new Date();
       const next = { session: moved.adventure, bank: moved.bank, observedMapRound: map.state.round };
       tx.set(adventureRef, next);
       if (!linked.exists) tx.create(bindingRef, { id: command.adventureId, gmId: user.uid });
-      if (previous.status === "active") tx.update(previousRef, {
-        state: { ...previous.state, standaloneAdventure: { id: command.adventureId, paused: true } },
-        version: previous.version + 1, updatedAt: now,
-      });
-      tx.update(mapRef, { state: { ...map.state, standaloneAdventure: { id: command.adventureId, paused: false } },
-        session: moved.targetSession, version: map.version + 1, updatedAt: now });
+      if (previous.status === "active" && previousRef.id !== mapRef.id) {
+        const departure = { state: { ...previous.state, standaloneAdventure: { id: command.adventureId, paused: true } },
+          version: previous.version + 1, updatedAt: now };
+        tx.update(previousRef, departure);
+        departing?.record(departure, true);
+      }
+      const arrival = { state: { ...map.state, standaloneAdventure: { id: command.adventureId, paused: false } },
+        session: moved.targetSession, version: map.version + 1, updatedAt: now };
+      tx.update(mapRef, arrival);
+      audit.record(arrival, true);
       return view(next, encounterId, user.uid);
     });
     return NextResponse.json({ adventure: result });

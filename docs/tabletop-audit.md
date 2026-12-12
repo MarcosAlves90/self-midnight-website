@@ -31,17 +31,18 @@ audit-only events do not alter game state. Unreconstructable mutations are
 barriers, not silently skipped. Tombstoning a table deletes its bounded journal
 in the same transaction, even if recording was disabled after earlier use.
 
-Current provisional limits: 128 retained rows, 24 KiB per stored delta,
+Current limits: 128 retained rows, 24 KiB per stored delta,
 16 actions per reversal, 30 rows scanned per audit page. Roles and action
 metadata are preserved on retained rows. A page may contain fewer visible
 rows because inaccessible subjects are filtered. Full table snapshots are
 not persisted as audit payloads.
 
-## Coverage checklist during development
+## Coverage and exclusions
 
 - [x] Canonical explicit token and remote-vehicle positions: record final
   committed outcomes; only simple token positions are reversible so far.
-- [x] Canonical table deletion: atomic bounded cleanup.
+- [x] Canonical table creation and duplication record the new table baseline
+  (the copy does not modify the source). Deletion is atomic bounded cleanup.
 - [x] Pointer/drag previews: excluded from the journal.
 - [x] Shared encounter-event commands: one record for a committed material
   encounter update and an audited stand-up roll even without a state change.
@@ -60,9 +61,17 @@ not persisted as audit payloads.
   environmental hazards, information opportunities and hero point commands.
   Sensory and information opportunity metadata are private to their existing
   game flows and excluded from the generic history endpoint.
-- [ ] Companion command families with secondary documents (offers,
-  scene items, campaign/encounter resources and archive effects).
-- [ ] Long-session retention/pagination and write/latency measurement.
+- [x] Secondary document command families: assessments, complication
+  proposals, GM prep, inventions, invitation by account, narrative items,
+  campaign Luck, and standalone adventures. Cross-map adventure movement
+  records the committed changes in both affected active maps atomically.
+  The generic metadata endpoint omits private subsystems; their own APIs
+  continue to decide who can view their outcomes.
+- Standalone maintenance jobs and account erasure are not game commands;
+  they do not backfill audit rows. An unknown version interrupts reversible
+  continuity. Opaque audit entries intentionally block dependent undo rather
+  than replaying private, external, or unverified state.
+- [x] Long-session movement retention, pagination and route latency measured below.
 
 ## First loopback development measurement
 

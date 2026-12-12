@@ -1,3 +1,4 @@
+import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash, randomInt } from "node:crypto";
@@ -257,6 +258,9 @@ export async function POST(request: Request, { params }: Context) {
       const encounter = await readEncounter(db, read, encounterId, uid, tx);
       if (encounter.state.standaloneAdventure)
         throw new HttpError(409, "Este mapa pertence a uma aventura independente.");
+      const audit = await prepareCombatAudit(tx, db.collection("encounters").doc(encounterId), encounter,
+        { state: encounter.state, session: encounter.session }, { uid, isAdministrator: encounter.adminId === uid },
+        "luck-" + command.action, request, command, (status, message) => new HttpError(status, message), { privateRecord: true });
       const bindingRef = db.collection("encounterLuck").doc(encounterId);
       const binding = optional<LuckBinding>(await read(bindingRef));
       if (command.action === "start" || command.action === "bind") {
@@ -290,6 +294,7 @@ export async function POST(request: Request, { params }: Context) {
           };
           tx.create(adventureRef, adventure);
           tx.set(currentRef, adventure);
+          audit.record({}, true);
           return { adventure };
         }
         if (binding) {
@@ -310,6 +315,7 @@ export async function POST(request: Request, { params }: Context) {
           adventureId: command.adventureId,
         };
         tx.create(bindingRef, linked);
+        audit.record({}, true);
         return { binding: linked };
       }
       if (!binding)
@@ -392,11 +398,12 @@ export async function POST(request: Request, { params }: Context) {
           ownerId,
           characterId,
           roundKey,
-          initialD20: rollD20(),
+          initialD20: audit.roll(rollD20)(),
         };
         if (!storedPool) tx.create(poolRef, pool);
         tx.create(rollRef, opened);
         tx.update(bindingRef, { currentRollId: command.id });
+        audit.record({}, true);
         return { roll: luckClientRoll(opened, pool, rank) };
       }
       if (!previous) throw new HttpError(404, "Teste não encontrado.");
@@ -454,10 +461,11 @@ export async function POST(request: Request, { params }: Context) {
           decision: command.action,
           rank,
         },
-        rollD20,
+        audit.roll(rollD20),
       );
       if (result.pool !== pool) tx.set(poolRef, result.pool);
       tx.set(rollRef, result.roll);
+      audit.record({}, true);
       return { roll: luckClientRoll(result.roll, result.pool, rank) };
     });
     return NextResponse.json(response);

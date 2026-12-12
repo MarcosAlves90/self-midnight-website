@@ -302,7 +302,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     if (!token) throw new Error("Usuário não autenticado");
 
     const auditedCommand = init.method === "POST" &&
-      /\/(damage|affliction|weaken|team-damage|team-affliction|team-weaken|nullify|nullify-area|nullify-simultaneous|cure|demoralize|linked-offense|interpose|recover-damage|map-art|layer-order|canvas-groups|dynamic-arrays|devices|fortune|complications|countering|sensory|environmental-hazards|information-opportunities|hero-point-grants|hero-point-adjudications)$/.test(path);
+      /\/(damage|affliction|weaken|team-damage|team-affliction|team-weaken|nullify|nullify-area|nullify-simultaneous|cure|demoralize|linked-offense|interpose|recover-damage|map-art|layer-order|canvas-groups|dynamic-arrays|devices|fortune|complications|countering|sensory|environmental-hazards|information-opportunities|hero-point-grants|hero-point-adjudications|assessments|complication-proposals|gm-prep|inventions|tabletop\/accounts)$/.test(path);
     const commandId = auditedCommand ? globalThis.crypto?.randomUUID?.() : undefined;
     const response = await fetch(path, {
       ...init,

@@ -216,3 +216,17 @@ export async function prepareTabletopAuditRemoval(tx: Transaction, table: Docume
     tx.delete(control);
   };
 }
+
+/** Called only alongside a transaction.create on a newly allocated tabletop ID. */
+export function recordTabletopCreation(
+  tx: Transaction, ref: DocumentReference, document: EncounterDocument, actorId: string, kind: "create-table" | "duplicate-table",
+) {
+  if (!tabletopAuditEnabled() || document.tabletop !== true || document.status !== "active") return;
+  const head = parseAuditHead(undefined);
+  stageAuditAppend(tx, ref.collection(TABLETOP_AUDIT_COLLECTION), head, {
+    operation: "action", kind, tableId: ref.id, actor: { id: actorId, role: "gm" },
+    subjectIds: [], round: document.state.round, activeParticipantId: null,
+    expectedTableVersion: 0, committedTableVersion: document.version,
+    occurredAt: document.createdAt, reversible: false, barrier: true,
+  }, head)();
+}
