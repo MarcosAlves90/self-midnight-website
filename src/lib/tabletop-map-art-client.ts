@@ -5,7 +5,7 @@ import type { MapArtCommand } from "./tabletop-map-art";
 
 export async function watchMapArt<T>(
   encounterId: string,
-  id: "pointer" | "image" | "drawing" | "text",
+  id: "pointer" | "image" | "drawing" | "text" | "drag",
   update: (value: T | undefined) => void,
   fail: () => void,
 ) {

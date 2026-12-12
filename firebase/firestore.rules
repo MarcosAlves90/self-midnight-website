@@ -172,7 +172,7 @@ service cloud.firestore {
             && canReadEncounter(table);
         }
         // Files are served through the authenticated API, never from a public URL.
-        allow get: if request.auth != null && layerId in ["pointer", "drawing", "image", "text"] && canReadMapArt();
+        allow get: if request.auth != null && layerId in ["pointer", "drawing", "image", "text", "drag"] && canReadMapArt();
         allow list, write: if false;
       }
     }

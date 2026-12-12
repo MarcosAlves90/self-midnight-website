@@ -9,6 +9,9 @@ import { TabletopMapText } from "./tabletop-map-text";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
+import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
+import { isCanvasArtTarget, type DragTarget } from "@/lib/tabletop-drag";
+import { TabletopArtDragContext, useTabletopDragPreview } from "./use-tabletop-drag-preview";
 import { canOpenMapGrab } from "./encounter-grab-action";
 import { getSessionActionRestriction } from "@/modules/session-state";
 import { canOpenMapSceneObject } from "./encounter-scene-object-action";
@@ -29,6 +32,7 @@ import { indexPassengerOffsets } from "./encounter-map-passenger-offsets";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useId,
   useRef,
@@ -212,6 +216,7 @@ type ActiveTokenDrag = TokenDragPreview & {
   captureTarget: HTMLButtonElement;
   startX: number;
   startY: number;
+  publisher?: TabletopDragPublisher;
 };
 
 const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
@@ -228,6 +233,7 @@ const EMPTY_PERCEPTION_BLOCKER_DRAFT: PerceptionBlockerDraft = {
 };
 
 const MAP_CELL_FEET = 5;
+const GRID_DROP_CONFIRM_TIMEOUT_MS = 12_000;
 const BASE_CELL_SIZE = 64;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.5;
@@ -848,8 +854,44 @@ export function EncounterSpatialPosition({
   }, []);
   const hasFramedScene = useRef(false);
   const [isPanning, setIsPanning] = useState(false);
-  const [tokenDragPreview, setTokenDragPreview] =
+  const [draggingGridPreview, setTokenDragPreview] =
     useState<TokenDragPreview | null>(null);
+  const [pendingGridDrop, setPendingGridDrop] = useState<TokenDragPreview | null>(null);
+  const [localGesture, setLocalGesture] = useState<string>();
+  const gridDropTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gridDropFence = useRef<ReturnType<typeof createDropFence> | null>(null);
+  const cancelPendingGridDrop = useCallback(() => {
+    if (!gridDropFence.current?.cancel()) return false;
+    setPendingGridDrop(null);
+    return true;
+  }, []);
+  const isCurrentGridPreview = (preview: TokenDragPreview | null) => {
+    const target = preview?.marker ?? preview;
+    return target?.tableId === encounter.id && target.version === encounter.version;
+  };
+  const tokenDragPreview = isAdministrator
+    ? isCurrentGridPreview(draggingGridPreview) ? draggingGridPreview : isCurrentGridPreview(pendingGridDrop) ? pendingGridDrop : null
+    : null;
+  const sharedDrags = useTabletopDragPreview(encounter.id, !!mapArt && encounter.status === "active");
+  const artDragScope = useMemo(() => ({ enabled: encounter.status === "active",
+    previews: sharedDrags.filter(({ target }) => isCanvasArtTarget(target)) }), [encounter.status, sharedDrags]);
+  const sharedGridDrags = useMemo(() => {
+    const cells = new Map<string, ReturnType<typeof getPositionCell>>();
+    for (const move of sharedDrags) {
+      if (move.gesture === localGesture || isCanvasArtTarget(move.target) || move.target.revision !== encounter.version) continue;
+      const key = move.target.kind + ":" + move.target.id;
+      if (!cells.has(key)) cells.set(key, getPositionCell(move.position));
+    }
+    return cells;
+  }, [sharedDrags, localGesture, encounter.version]);
+  useLayoutEffect(() => () => {
+    const drag = tokenDragRef.current;
+    tokenDragRef.current = null;
+    drag?.publisher?.cancel();
+    if (drag?.captureTarget.hasPointerCapture(drag.pointerId)) drag.captureTarget.releasePointerCapture(drag.pointerId);
+    gridDropFence.current?.cancel();
+    if (gridDropTimer.current !== null) clearTimeout(gridDropTimer.current);
+  }, [encounter.id, encounter.version, isAdministrator]);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
@@ -929,12 +971,13 @@ export function EncounterSpatialPosition({
   const visibleParticipants = useMemo(() => {
     const visible = new Set<string>();
     for (const [id, { column, row, occupiedCells }] of positioned) {
-      if (column + occupiedCells - 1 >= firstColumn && column <= lastColumn &&
-          row + occupiedCells - 1 >= firstRow && row <= lastRow) visible.add(id);
+      const cell = sharedGridDrags.get("participant:" + id) ?? { column, row };
+      if (cell.column + occupiedCells - 1 >= firstColumn && cell.column <= lastColumn &&
+          cell.row + occupiedCells - 1 >= firstRow && cell.row <= lastRow) visible.add(id);
     }
     if (dragId) visible.add(dragId);
     return visible;
-  }, [positioned, firstColumn, lastColumn, firstRow, lastRow, dragId]);
+  }, [positioned, firstColumn, lastColumn, firstRow, lastRow, dragId, sharedGridDrags]);
 
   const renderedParticipantIds = selectedId && !remoteDockActive && positioned.has(selectedId) && !visibleParticipants.has(selectedId)
     ? [...visibleParticipants, selectedId]
@@ -1191,13 +1234,18 @@ export function EncounterSpatialPosition({
     target: CanvasGridTarget,
   ) => {
     if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current ||
-        tokenDragRef.current || event.button !== 0 || !isAdministrator || isApplying || placingPiece) return false;
+        tokenDragRef.current || isCurrentGridPreview(pendingGridDrop) || event.button !== 0 || !isAdministrator || isApplying || placingPiece) return false;
     event.preventDefault();
     event.stopPropagation();
     const preview = { ...target, column: startCell.column, row: startCell.row };
+    const dragTarget: DragTarget = target.marker
+      ? { kind: "marker", id: target.marker.id, revision: target.marker.version }
+      : { kind: target.remote ? "remote-vehicle" : "participant", id: target.participantId, revision: target.version };
+    const publisher = mapArt ? createTabletopDragPublisher(encounter.id, dragTarget) : undefined;
     tokenDragRef.current = {
       ...preview,
       pointerId: event.pointerId, captureTarget: event.currentTarget, startX: event.clientX, startY: event.clientY,
+      publisher,
     };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -1205,6 +1253,7 @@ export function EncounterSpatialPosition({
       tokenDragRef.current = null;
       return false;
     }
+    if (publisher) setLocalGesture(publisher.gesture);
     setTokenDragPreview(preview);
     return true;
   };
@@ -1235,6 +1284,7 @@ export function EncounterSpatialPosition({
       }
       tokenDrag.column = nextCell.column;
       tokenDrag.row = nextCell.row;
+      tokenDrag.publisher?.move({ x: nextCell.column * MAP_CELL_FEET, y: nextCell.row * MAP_CELL_FEET });
       setTokenDragPreview({
         ...(tokenDrag.marker ? { marker: tokenDrag.marker } : { participantId: tokenDrag.participantId, remote: tokenDrag.remote, tableId: tokenDrag.tableId, version: tokenDrag.version }),
         column: nextCell.column,
@@ -1260,10 +1310,11 @@ export function EncounterSpatialPosition({
   };
 
 
-  const clearTokenDrag = useCallback((pointerId: number): ActiveTokenDrag | null => {
+  const clearTokenDrag = useCallback((pointerId: number, dropping = false): ActiveTokenDrag | null => {
     const tokenDrag = tokenDragRef.current;
     if (!tokenDrag || tokenDrag.pointerId !== pointerId) return null;
     tokenDragRef.current = null;
+    if (!dropping) tokenDrag.publisher?.cancel();
     setTokenDragPreview(null);
     if (tokenDrag.captureTarget.hasPointerCapture(pointerId)) {
       tokenDrag.captureTarget.releasePointerCapture(pointerId);
@@ -1288,24 +1339,48 @@ export function EncounterSpatialPosition({
     function cancelMapDrag() {
       if (panRef.current) stopPanning(panRef.current.pointerId);
       if (tokenDragRef.current) clearTokenDrag(tokenDragRef.current.pointerId);
+      cancelPendingGridDrop();
     }
-    if (activeMapTool) cancelMapDrag();
+    if (activeMapTool || !isAdministrator) cancelMapDrag();
     function cancelDragOnEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || !tokenDragRef.current) return;
+      if (event.key !== "Escape" || (!tokenDragRef.current && !cancelPendingGridDrop())) return;
       event.preventDefault();
       event.stopPropagation();
-      clearTokenDrag(tokenDragRef.current.pointerId);
+      if (tokenDragRef.current) clearTokenDrag(tokenDragRef.current.pointerId);
     }
     window.addEventListener("blur", cancelMapDrag);
+    window.addEventListener("offline", cancelMapDrag);
     window.addEventListener("keydown", cancelDragOnEscape, true);
     return () => {
       window.removeEventListener("blur", cancelMapDrag);
+      window.removeEventListener("offline", cancelMapDrag);
       window.removeEventListener("keydown", cancelDragOnEscape, true);
     };
-  }, [activeMapTool, clearTokenDrag, stopPanning]);
+  }, [activeMapTool, cancelPendingGridDrop, clearTokenDrag, stopPanning, isAdministrator]);
+
+  function confirmGridDrop(drag: ActiveTokenDrag, cell: { column: number; row: number }, commit: () => Promise<unknown>) {
+    if (gridDropTimer.current !== null) clearTimeout(gridDropTimer.current);
+    const target = drag.marker
+      ? { marker: drag.marker }
+      : { participantId: drag.participantId, remote: drag.remote, tableId: drag.tableId, version: drag.version };
+    const pending: TokenDragPreview = { ...target, ...cell };
+    setPendingGridDrop(pending);
+    setMarkerMoveError(undefined);
+    const tableId = drag.marker ? drag.marker.tableId : drag.tableId;
+    const fence = createDropFence(drag.publisher, { x: cell.column * MAP_CELL_FEET, y: cell.row * MAP_CELL_FEET });
+    gridDropFence.current = fence;
+    const expire = () => {
+      setPendingGridDrop((current) => current === pending ? null : current);
+    };
+    gridDropTimer.current = setTimeout(() => { fence.cancel(); expire(); }, GRID_DROP_CONFIRM_TIMEOUT_MS);
+    void fence.commit(commit).then((committed) => { if (!committed) expire(); }).catch((error: unknown) => {
+      expire();
+      setMarkerMoveError({ tableId, label: error instanceof Error ? error.message : "Não foi possível mover a peça." });
+    }).finally(() => { if (gridDropFence.current === fence) gridDropFence.current = null; });
+  }
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const tokenDrag = clearTokenDrag(event.pointerId);
+    const tokenDrag = clearTokenDrag(event.pointerId, true);
     if (tokenDrag) {
       event.preventDefault();
       const viewport = viewportRef.current;
@@ -1314,37 +1389,46 @@ export function EncounterSpatialPosition({
       // Clicking a piece selects it. Only commit an actual drop on the map,
       // not a release over the piece tray, another control, or outside the board.
       if (!viewport || !isCanvasObjectDropSurface(viewport, hit) || !cell ||
-          Math.hypot(event.clientX - tokenDrag.startX, event.clientY - tokenDrag.startY) < 4) return;
+          Math.hypot(event.clientX - tokenDrag.startX, event.clientY - tokenDrag.startY) < 4) { tokenDrag.publisher?.cancel(); return; }
       const nextX = cell.column * MAP_CELL_FEET;
       const nextY = cell.row * MAP_CELL_FEET;
       if (tokenDrag.marker) {
         const { id, tableId, version } = tokenDrag.marker;
-        if (!updateSceneAssets || markerMovePending.current || tableId !== encounter.id) return;
-        if (version !== encounter.version) { setMarkerMoveError({ tableId, label: "A cena mudou. Selecione a peça novamente." }); return; }
+        if (!updateSceneAssets || markerMovePending.current || tableId !== encounter.id) { tokenDrag.publisher?.cancel(); return; }
+        if (version !== encounter.version) { tokenDrag.publisher?.cancel(); setMarkerMoveError({ tableId, label: "A cena mudou. Selecione a peça novamente." }); return; }
         const marker = sceneAssets?.markers.find((entry) => entry.id === id);
-        if (!marker || (marker.position.x === nextX && marker.position.y === nextY)) return;
-        markerMovePending.current = true;
-        setMarkerMoveError(undefined);
-        void updateSceneAssets({ type: "move-scene-marker", markerId: id, expectedVersion: version, position: { x: nextX, y: nextY } })
-          .then(() => setPlacementFeedback("Posição atualizada."))
-          .catch((cause) => setMarkerMoveError({ tableId, label: cause instanceof Error ? cause.message : "Não foi possível mover a peça." }))
-          .finally(() => { markerMovePending.current = false; });
+        if (!marker || marker.positionLocked || (marker.position.x === nextX && marker.position.y === nextY)) { tokenDrag.publisher?.cancel(); return; }
+        confirmGridDrop(tokenDrag, cell, async () => {
+          markerMovePending.current = true;
+          try {
+            await updateSceneAssets({ type: "move-scene-marker", markerId: id, expectedVersion: version, position: { x: nextX, y: nextY } });
+            setPlacementFeedback("Posição atualizada.");
+          } finally { markerMovePending.current = false; }
+        });
         return;
       }
-      if (tokenDrag.tableId !== encounter.id) return;
-      if (tokenDrag.version !== encounter.version) { setValidationError("A mesa mudou. Selecione a peça novamente."); return; }
+      if (tokenDrag.tableId !== encounter.id) { tokenDrag.publisher?.cancel(); return; }
+      if (tokenDrag.version !== encounter.version) { tokenDrag.publisher?.cancel(); setMarkerMoveError({ tableId: tokenDrag.tableId, label: "A mesa mudou. Selecione a peça novamente." }); return; }
       const participant = encounter.state.participants[tokenDrag.participantId];
       const previousPosition = tokenDrag.remote ? participant?.vehiclePosition : participant?.position;
       if (
-        participant &&
+        participant && isAdministrator && isSafeCoordinate(nextX) && isSafeCoordinate(nextY) &&
+        !(tokenDrag.remote ? participant.vehiclePositionLocked : participant.positionLocked) &&
+        (tokenDrag.remote || !isCreatedObjectParticipant(encounter.state, participant.id)) &&
         (!previousPosition ||
           getPositionCell(previousPosition).column !== cell.column ||
           getPositionCell(previousPosition).row !== cell.row)
       ) {
-        if (tokenDrag.remote) void onApplyEvent({ type: "set-vehicle-position", participantId: tokenDrag.participantId,
-          position: { x: nextX, y: nextY }, expectedVersion: tokenDrag.version });
-        else moveParticipant(tokenDrag.participantId, nextX, nextY, tokenDrag.version);
-      }
+        const event = { type: tokenDrag.remote ? "set-vehicle-position" as const : "set-position" as const,
+          participantId: tokenDrag.participantId, position: { x: nextX, y: nextY }, expectedVersion: tokenDrag.version };
+        confirmGridDrop(tokenDrag, cell, async () => {
+          if (!onConfirmCanvasPosition) return onApplyEvent(event);
+          const updated = await onConfirmCanvasPosition(event);
+          const moved = updated?.state.participants[event.participantId];
+          const confirmed = tokenDrag.remote ? moved?.vehiclePosition : moved?.position;
+          if (confirmed?.x !== nextX || confirmed.y !== nextY) throw new Error("A posição não foi confirmada pela mesa.");
+        });
+      } else tokenDrag.publisher?.cancel();
       return;
     }
     const pan = panRef.current;
@@ -2065,7 +2149,8 @@ export function EncounterSpatialPosition({
           )}
 
           {sceneAssets?.markers.map((marker) => {
-            const preview = tokenDragPreview?.marker?.id === marker.id ? tokenDragPreview : undefined;
+            const preview = tokenDragPreview?.marker?.id === marker.id ? tokenDragPreview
+              : !marker.positionLocked ? sharedGridDrags.get("marker:" + marker.id) : undefined;
             const { column, row } = preview ?? getPositionCell(marker.position);
             if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
                 row < visibleMap.firstRow || row > visibleMap.lastRow) return null;
@@ -2109,7 +2194,7 @@ export function EncounterSpatialPosition({
             const participant = encounter.state.participants[participantId];
             const placed = positioned.get(participantId);
             const dragPreview =
-              dragId === participantId ? tokenDragPreview : null;
+              dragId === participantId ? tokenDragPreview : !participant?.positionLocked ? sharedGridDrags.get("participant:" + participantId) : undefined;
             const cell = dragPreview ?? placed;
             if (!participant || !cell) return null;
             const occupiedCells = placed?.occupiedCells ??
@@ -2149,7 +2234,8 @@ export function EncounterSpatialPosition({
             const vehiclePosition = participant.vehiclePosition;
             if (!vehiclePosition) return null;
             const cell = tokenDragPreview && !tokenDragPreview.marker && tokenDragPreview.remote && tokenDragPreview.participantId === participant.id
-              ? tokenDragPreview : getPositionCell(vehiclePosition);
+              ? tokenDragPreview : (!participant.vehiclePositionLocked ? sharedGridDrags.get("remote-vehicle:" + participant.id) : undefined)
+                ?? getPositionCell(vehiclePosition);
             if (!cell) return null;
             const standardActions: CardAction[] = !isApplying && !participant.vehiclePositionLocked && onOpenAction && canMoveVehicle(participant) ? [{
               id: "vehicle-move", label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"], icon: Move,
@@ -2930,6 +3016,8 @@ export function EncounterSpatialPosition({
     </div>
     </CanvasObjectMenuScope>
   );
-  return orderedLayers ? <TabletopLayerScope key={encounter.id} tableId={encounter.id}
-    version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{map}</TabletopLayerScope> : map;
+  return orderedLayers ? <TabletopArtDragContext.Provider value={artDragScope}>
+    <TabletopLayerScope key={encounter.id} tableId={encounter.id}
+      version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{map}</TabletopLayerScope>
+  </TabletopArtDragContext.Provider> : map;
 }
