@@ -2555,7 +2555,7 @@ export function EncounterSpatialPosition({
         {mapArt && interactiveLayer && createPortal(<>
           <TabletopGroupOverlay groups={groupFrames} selected={groupUi.selected?.id}
             choiceFrames={groupUi.keys.flatMap((key) => memberFrame(key) ?? [])} canEdit={groupUi.canEdit}
-            multi={groupUi.multi} count={groupUi.keys.length} locked={groupUi.locked} busy={groupUi.busy}
+            touchToggle={groupUi.touchToggle} multi={groupUi.multi} count={groupUi.keys.length} locked={groupUi.locked} busy={groupUi.busy}
             toggleMulti={groupUi.toggleMulti} create={groupUi.create} remove={groupUi.remove} select={groupUi.select}
             start={groupUi.start} track={groupUi.track} finish={groupUi.finish} cancel={groupUi.cancel} nudge={groupUi.nudge}
             width={viewportSize.width} />
