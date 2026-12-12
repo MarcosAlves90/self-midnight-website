@@ -48,9 +48,9 @@ const table = "encounters/mesa";
 const id = (slot: number) => "00000000-0000-0000-0000-" + slot.toString().padStart(12, "0");
 const row = (slot: number, overrides: Record<string, unknown> = {}) => ({
   id: id(slot), rollerId: "player", rollerRole: "player", audience: "eligible-table", gmSharingAtRoll: false,
-  faces: [5, 20], subjectIds: ["known"], ...overrides,
+  version: slot + 2, faces: [5, 20], subjectIds: ["known"], ...overrides,
 });
-const read = (uid: string, after = "99.000000000") => GET(
+const read = (uid: string, after = "99.000000000.2") => GET(
   new Request("https://test/api/encounters/mesa/dice-receipts" + (after ? "?after=" + after : ""), {
     headers: { Authorization: "Bearer " + uid },
   }), { params: Promise.resolve({ encounterId: "mesa" }) });
@@ -59,7 +59,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   mocks.rows.clear();
   mocks.rows.set(table, {
-    tabletop: true, status: "active", adminId: "gm1", participantUserIds: ["player", "viewer"],
+    tabletop: true, status: "active", version: 10, adminId: "gm1", participantUserIds: ["player", "viewer"],
     state: { participants: {
       known: { kind: "object" },
       hidden: { userId: "gm1", characterId: "private", kind: "character" },
@@ -84,7 +84,7 @@ describe("dice receipt delivery", () => {
       row(6, { rollerId: "former-player", faces: [4] }));
     const result = await read("viewer");
     expect(result.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await result.json()).toEqual({ after: "100.000000050", eligible: true,
+    expect(await result.json()).toEqual({ after: "100.000000050.2", eligible: true,
       receipts: [{ id: id(1), faces: [5, 20] }, { id: id(2), faces: [5, 20] }] });
     expect(await (await read("gm1")).json()).toMatchObject({ receipts: [
       { id: id(1), faces: [5, 20] }, { id: id(2), faces: [5, 20] }, { id: id(3), faces: [1] }, { id: id(5), faces: [3] },
@@ -93,10 +93,18 @@ describe("dice receipt delivery", () => {
     expect(await (await read("viewer")).json()).toMatchObject({ receipts: [{ id: id(1), faces: [5, 20] }] });
   });
 
+  it("ignores publications for actions at or before the connection version", async () => {
+    mocks.receipts.push(row(1, { version: 1 }), row(2, { version: 2 }),
+      row(3, { version: 3 }), row(4, { version: 11 }));
+    expect(await (await read("viewer")).json()).toEqual({
+      after: "100.000000050.2", eligible: true, receipts: [{ id: id(3), faces: [5, 20] }],
+    });
+  });
+
   it("queries no receipt when starting, reconnecting stale, disallowed, or not opted in", async () => {
     mocks.receipts.push(row(1));
     expect(await (await read("viewer", "")).json()).toMatchObject({ eligible: true, receipts: [] });
-    expect(await (await read("viewer", "90.000000000")).json()).toMatchObject({ eligible: true, receipts: [] });
+    expect(await (await read("viewer", "90.000000000.2")).json()).toMatchObject({ eligible: true, receipts: [] });
     expect((await read("outsider")).status).toBe(404);
     mocks.rows.set(table + "/diceSettings/viewer", { eligible: false });
     expect(await (await read("viewer")).json()).toMatchObject({ eligible: false, receipts: [] });

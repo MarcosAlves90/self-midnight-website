@@ -10,6 +10,7 @@ import { mapStoredEncounter } from "./[encounterId]/encounter-route-support";
 export async function publishInitiativeDice(
   ref: DocumentReference, gm: { uid: string; isAdministrator: boolean },
   version: number, rolled: readonly ResolvedInitiativeDice[],
+  sharingAtRoll: boolean,
 ) {
   if (!tabletopDiceAvailable() || !gm.isAdministrator) return;
   const db = ref.firestore;
@@ -38,7 +39,7 @@ export async function publishInitiativeDice(
       subjectIds.push(participantId);
     }
     if (!faces.length) return;
-    const stage = await prepareDiceReceipt(tx, ref, { rollerId: gm.uid, rollerRole: "gm", audience: "eligible-table" }, version - 1, version);
+    const stage = await prepareDiceReceipt(tx, ref, { rollerId: gm.uid, rollerRole: "gm", audience: "eligible-table" }, version - 1, version, sharingAtRoll);
     stage?.(version, faces, faces.length, subjectIds);
   });
 }

@@ -61,4 +61,10 @@ roll resolution and audit. Published receipts are written post-response only
 while the matching encounter version is still current. Shared publication
 requires all relevant subjects to be available to the table. A private result
 returned by the ordinary action may animate locally even without changing
-encounter state. Neither path reads a history upon first connection.
+encounter state. Neither path reads a history upon first connection. The connection anchors
+its cursor to the authoritative encounter version for that first poll, so
+even a later write of a pre-connection roll is skipped. The commit captures
+the originating GM's sharing permission; delivery still checks that the GM
+is sharing now. An old private roll cannot become shared through a delayed
+write. At most six dice animate; every additional face is shown as an
+individual compact tile, with no per-tile animation loop.

@@ -36,19 +36,33 @@ export function projectDiceReceipt(data: Record<string, unknown>): DiceReceipt |
   return { id, rollerId, rollerRole, audience, gmSharingAtRoll, faces, subjectIds };
 }
 
-export function encodeDiceCursor(at: Timestamp) {
-  return at.seconds + "." + at.nanoseconds.toString().padStart(9, "0");
+/** Time advances on every poll; the action-version floor stays fixed for the
+ * connection. Deferred writes from actions committed before its first poll
+ * must not be presented, but newer actions can be published out of order. */
+export function encodeDiceCursor(at: Timestamp, afterVersion: number) {
+  return at.seconds + "." + at.nanoseconds.toString().padStart(9, "0") + "." + afterVersion;
 }
 
-export function parseDiceCursor(value: string, now: Timestamp): Timestamp | undefined {
-  if (!/^\d{1,12}\.\d{9}$/.test(value)) return;
-  const [second, nano] = value.split(".");
-  const seconds = Number(second);
-  if (seconds > now.seconds || seconds < now.seconds - 9) return;
+export function parseDiceCursor(value: string, now: Timestamp, version: number) {
+  if (!/^\d{1,12}\.\d{9}\.\d{1,16}$/.test(value)) return;
+  const [second, nano, anchor] = value.split(".");
+  const seconds = Number(second), afterVersion = Number(anchor);
+  if (!Number.isSafeInteger(afterVersion) || afterVersion > version ||
+      seconds > now.seconds || seconds < now.seconds - 9) return;
   const at = new Timestamp(seconds, Number(nano));
   const ageNanos = (now.seconds - at.seconds) * 1_000_000_000 + now.nanoseconds - at.nanoseconds;
   if (ageNanos < 0 || ageNanos > DICE_FRESHNESS_MS * 1_000_000) return;
-  return at;
+  return { at, afterVersion };
+}
+
+export async function captureDiceSharingAtRoll(tx: Transaction, table: DocumentReference, gmId: string) {
+  if (!tabletopDiceAvailable()) return false;
+  try {
+    return (await tx.get(diceViewerPreference(table.firestore, gmId))).data()?.shareOwnRolls === true;
+  } catch (error) {
+    console.warn("[TabletopDice] Could not authorize broadcasting at roll time", error);
+    return false;
+  }
 }
 
 /** Prepare before writes, publish only after the authoritative action succeeds.
@@ -58,12 +72,13 @@ export async function prepareDiceReceipt(
   requested: Omit<DiceRollScope, "gmSharingAtRoll">,
   beforeVersion: number,
   idempotentVersion?: number,
+  sharingAtResolution = false,
 ) {
   if (!tabletopDiceAvailable()) return;
   let scope: DiceRollScope = { ...requested, gmSharingAtRoll: false };
   if (requested.rollerRole === "gm" || requested.audience === "roller-only") {
     const prefs = (await tx.get(diceViewerPreference(table.firestore, requested.rollerId))).data();
-    const gmSharingAtRoll = requested.rollerRole === "gm" && prefs?.shareOwnRolls === true;
+    const gmSharingAtRoll = requested.rollerRole === "gm" && sharingAtResolution && prefs?.shareOwnRolls === true;
     scope = { ...scope, gmSharingAtRoll };
     // No audience for this private/non-broadcast roll unless the roller opted in.
     if (prefs?.enabled !== true && !(requested.audience === "eligible-table" && gmSharingAtRoll)) return;

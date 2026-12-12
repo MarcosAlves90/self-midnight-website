@@ -5,7 +5,7 @@ import { diceTablePreference, diceViewerPreference } from "@/lib/tabletop-dice-s
 import { GET } from "./[encounterId]/dice-receipts/route";
 import { PATCH } from "./[encounterId]/dice-settings/route";
 import { scheduleOwnDice } from "./actor-attack-dice";
-import { DICE_RECEIPTS, prepareDiceReceipt } from "./tabletop-dice-receipts";
+import { captureDiceSharingAtRoll, DICE_RECEIPTS, prepareDiceReceipt } from "./tabletop-dice-receipts";
 
 const deferred = vi.hoisted(() => [] as Array<() => void | Promise<void>>);
 vi.mock("next/server", async (load) => ({
@@ -94,7 +94,7 @@ describe.skipIf(process.env.MIDNIGHT_DICE_EMULATOR !== "1")("dice delivery again
       await db.runTransaction(async (tx) => {
         const stage = await prepareDiceReceipt(tx, table, {
           rollerId: "gm", rollerRole: "gm", audience: "eligible-table",
-        }, version - 1, version);
+        }, version - 1, version, true);
         if (!stage) throw new Error("Missing expected fixture receipt.");
         stage(version, [die], 1, [subject]);
       });
@@ -115,6 +115,35 @@ describe.skipIf(process.env.MIDNIGHT_DICE_EMULATOR !== "1")("dice delivery again
     expect(await (await read("player", start.after)).json()).toMatchObject({ eligible: false, receipts: [] });
   }, 45_000);
 
+  it("does not replay a roll committed before the viewer's first poll even when publication is deferred", async () => {
+    const db = getAdminDb();
+    const table = db.collection("encounters").doc(tableId);
+    await table.set({
+      tabletop: true, status: "active", version: 80, adminId: "gm", participantUserIds: ["player"],
+      state: { participants: { visible: { kind: "object" } } },
+      updatedAt: new Date(),
+    });
+    await diceViewerPreference(db, "player").set({ enabled: true });
+    await diceTablePreference(table, "player").set({ eligible: true });
+    const updatedAt = new Date();
+    await table.update({ version: 81, updatedAt });
+    scheduleOwnDice(table, { uid: "player", isAdministrator: false },
+      { version: 81, updatedAt }, { faces: [12], subjectIds: ["visible"] });
+    const connected = await (await read("player")).json();
+    await deferred.shift()?.();
+    const polled = await (await read("player", connected.after)).json();
+    expect(polled).toMatchObject({ eligible: true, receipts: [] });
+    // A newly committed action still arrives after this same baseline.
+    const newer = new Date();
+    await table.update({ version: 82, updatedAt: newer });
+    scheduleOwnDice(table, { uid: "player", isAdministrator: false },
+      { version: 82, updatedAt: newer }, { faces: [18], subjectIds: ["visible"] });
+    await deferred.shift()?.();
+    expect(await (await read("player", polled.after)).json()).toMatchObject({
+      eligible: true, receipts: [{ id: expect.any(String), faces: [18] }],
+    });
+  }, 45_000);
+
   it("keeps two GMs' broadcast settings independent and never forces a player's global opt-out", async () => {
     const db = getAdminDb();
     const table = db.collection("encounters").doc(tableId);
@@ -129,11 +158,18 @@ describe.skipIf(process.env.MIDNIGHT_DICE_EMULATOR !== "1")("dice delivery again
 
     const start = await (await read("player")).json();
     for (const [version, uid, face] of [[51, "gm", 5], [52, "gm2", 19]] as const) {
-      await table.update({ version });
+      const consent = await db.runTransaction(async (tx) => {
+        const allowed = await captureDiceSharingAtRoll(tx, table, uid);
+        tx.update(table, { version });
+        return allowed;
+      });
+      // The first GM opts in after committing; the second was already sharing.
+      if (uid === "gm")
+        expect((await settings(uid, { type: "own-sharing", enabled: true })).status).toBe(204);
       await db.runTransaction(async (tx) => {
         const stage = await prepareDiceReceipt(tx, table, {
           rollerId: uid, rollerRole: "gm", audience: "eligible-table",
-        }, version - 1, version);
+        }, version - 1, version, consent);
         if (!stage) throw new Error("Missing expected fixture receipt.");
         stage(version, [face], 1, ["visible"]);
       });

@@ -99,9 +99,14 @@ export default function TabletopDiceStage({ faces }: { faces: readonly number[] 
       <canvas ref={canvas} width={columns * TILE} height={rows * TILE}
         style={{ width: columns * TILE, height: rows * TILE, maxWidth: "100%", objectFit: "contain" }} />
       {faces.length > MAX_ANIMATED_DICE ? (
-        <span className="max-w-40 truncate px-1 text-[10px] text-amber-50">
-          {faces.slice(MAX_ANIMATED_DICE).join(" · ")}
-        </span>
+        <div data-static-dice className="flex max-w-[min(20rem,calc(100vw_-_3rem))] flex-wrap justify-center gap-0.5 px-1 pt-1">
+          {faces.slice(MAX_ANIMATED_DICE).map((face, index) => (
+            <span key={index} data-die-face={face}
+              className="grid h-4 w-4 shrink-0 place-items-center rounded-sm border border-amber-200/30 bg-slate-800 text-[10px] font-semibold leading-none tabular-nums text-amber-50">
+              {face}
+            </span>
+          ))}
+        </div>
       ) : null}
     </div>
   );

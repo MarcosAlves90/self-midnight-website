@@ -42,7 +42,10 @@ describe("private dice receipts", () => {
     const shared = scenario({ enabled: true, shareOwnRolls: true });
     const stage = await prepareDiceReceipt(shared.tx, shared.table, { ...gm, audience: "roller-only" }, 8);
     stage?.(9, [7, 3], 2, []);
-    expect(shared.mock.set.mock.calls[0][1]).toMatchObject({ audience: "roller-only", gmSharingAtRoll: true });
+    expect(shared.mock.set.mock.calls[0][1]).toMatchObject({ audience: "roller-only", gmSharingAtRoll: false });
+    const consent = await prepareDiceReceipt(shared.tx, shared.table, gm, 9, 10, true);
+    consent?.(10, [11], 1, []);
+    expect(shared.mock.set.mock.calls[1][1]).toMatchObject({ audience: "eligible-table", gmSharingAtRoll: true });
     const off = scenario();
     expect(await prepareDiceReceipt(off.tx, off.table, gm, 2)).toBeUndefined();
     expect(await prepareDiceReceipt(off.tx, off.table, { ...ordinary, audience: "roller-only" }, 2)).toBeUndefined();
@@ -62,10 +65,12 @@ describe("private dice receipts", () => {
   it("preserves Firestore's exact nanoseconds and discards future or stale cursors", () => {
     const now = new Timestamp(100, 1_234_567);
     const early = new Timestamp(100, 1_234_566);
-    expect(parseDiceCursor(encodeDiceCursor(early), now)).toEqual(early);
-    expect(parseDiceCursor(encodeDiceCursor(new Timestamp(100, 1_234_568)), now)).toBeUndefined();
-    expect(parseDiceCursor(encodeDiceCursor(new Timestamp(92, 1_234_565)), now)).toBeUndefined();
-    expect(parseDiceCursor("999999999999.000000000", now)).toBeUndefined();
-    expect(parseDiceCursor("100", now)).toBeUndefined();
+    expect(parseDiceCursor(encodeDiceCursor(early, 3), now, 8)).toEqual({ at: early, afterVersion: 3 });
+    expect(parseDiceCursor(encodeDiceCursor(new Timestamp(100, 1_234_568), 3), now, 8)).toBeUndefined();
+    expect(parseDiceCursor(encodeDiceCursor(new Timestamp(92, 1_234_565), 3), now, 8)).toBeUndefined();
+    expect(parseDiceCursor("999999999999.000000000.3", now, 8)).toBeUndefined();
+    expect(parseDiceCursor("100", now, 8)).toBeUndefined();
+    expect(parseDiceCursor(encodeDiceCursor(early, 9), now, 8)).toBeUndefined();
+    expect(parseDiceCursor(encodeDiceCursor(early, 9999999999999999), now, 8)).toBeUndefined();
   });
 });

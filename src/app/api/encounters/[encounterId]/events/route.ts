@@ -1,5 +1,6 @@
 import { projectPrivateAdjudicationDice, projectOwnDisarmDice, projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
 import { publishInitiativeDice } from "../../initiative-dice";
+import { captureDiceSharingAtRoll } from "../../tabletop-dice-receipts";
 import type { ResolvedInitiativeDice } from "@/modules/encounter-state/domain/initiative";
 import { isPublishedDiceEvent, projectPublishedEventDice, publishVehicleDice } from "../../published-event-dice";
 import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop-audit-journal";
@@ -363,6 +364,11 @@ export async function POST(
       const audit = await prepareAudit();
       if (audit?.invalidRequestId) throw new EncounterHttpError(400, "Identificador de comando inválido.");
       if (audit?.duplicate) throw new EncounterHttpError(409, "Este comando já foi registrado.");
+      // Read consent inside the authoritative transaction, before token/turn
+      // changes. A delayed presentation cannot grant consent retroactively.
+      const sharingAtRoll = current.tabletop && canReferee &&
+        (event.type === "start-encounter" || isPublishedDiceEvent(event)) &&
+        await captureDiceSharingAtRoll(transaction, reference, user.uid);
       const writeEncounter = (fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) => {
         audit?.capture(fields);
         transaction.update(reference, fields);
@@ -2139,14 +2145,14 @@ export async function POST(
       const presentation = committed.document.version === current.version + 1
         ? attackPresentation ?? (ownCheck && (isDisarmCheck ? projectOwnDisarmDice : projectOwnSingleCheckDice)(ownCheck.faces, ownCheck.subjectId))
         : undefined;
-      return { ...committed, mayPublish, initiativeDice, presentation, rollActor: { uid: user.uid, isAdministrator: canReferee } };
+      return { ...committed, mayPublish, initiativeDice, presentation, sharingAtRoll, rollActor: { uid: user.uid, isAdministrator: canReferee } };
     });
 
     scheduleOwnDice(reference, execution.rollActor, execution.document, execution.presentation);
     if (execution.mayPublish && isPublishedDiceEvent(event)) {
       try {
         after(async () => {
-          try { await publishVehicleDice(reference, execution.rollActor, event, execution.document.version); }
+          try { await publishVehicleDice(reference, execution.rollActor, event, execution.document.version, execution.sharingAtRoll); }
           catch (error) { console.warn("[TabletopDice] Optional roll publication failed", error); }
         });
       } catch (error) {
@@ -2156,7 +2162,7 @@ export async function POST(
     if (event.type === "start-encounter" && execution.initiativeDice.length) {
       try {
         after(async () => {
-          try { await publishInitiativeDice(reference, execution.rollActor, execution.document.version, execution.initiativeDice); }
+          try { await publishInitiativeDice(reference, execution.rollActor, execution.document.version, execution.initiativeDice, execution.sharingAtRoll); }
           catch (error) { console.warn("[TabletopDice] Optional initiative publication failed", error); }
         });
       } catch (error) {

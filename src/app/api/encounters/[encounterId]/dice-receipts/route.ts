@@ -47,14 +47,15 @@ export async function GET(request: Request, { params }: Context) {
     const table = db.collection("encounters").doc(encounterId);
     const packet = await db.runTransaction(async (tx) => {
       const { raw, roster, readTime } = await readDiceTableAccess(db, tx, table, actor);
-      const empty = { after: encodeDiceCursor(readTime), eligible: false, receipts: [] };
+      const version = Number.isSafeInteger(raw.version) && raw.version >= 0 ? raw.version as number : 0;
+      const empty = { after: encodeDiceCursor(readTime, version), eligible: false, receipts: [] };
       if (!tabletopDiceAvailable()) return empty;
       const [global, local] = await tx.getAll(diceViewerPreference(db, actor.uid), diceTablePreference(table, actor.uid));
       if (global.data()?.enabled !== true || local.data()?.eligible === false) return empty;
-      const allowed = { ...empty, eligible: true };
-      const after = token && parseDiceCursor(token, readTime);
-      if (!after) return allowed; // First connect or long disconnect: never replay.
-      const rows = await tx.get(table.collection(DICE_RECEIPTS).where("occurredAt", ">", after)
+      const after = token && parseDiceCursor(token, readTime, version);
+      if (!after) return { ...empty, eligible: true }; // First connect or long disconnect: never replay.
+      const allowed = { ...empty, eligible: true, after: encodeDiceCursor(readTime, after.afterVersion) };
+      const rows = await tx.get(table.collection(DICE_RECEIPTS).where("occurredAt", ">", after.at)
         .where("occurredAt", "<=", readTime).orderBy("occurredAt", "asc").limit(DICE_RECEIPT_LIMIT));
       const hasSubject = subjectReader(db, tx, raw.state?.participants ?? {}, actor.uid);
       const sharing = new Map<string, Promise<boolean>>();
@@ -73,7 +74,10 @@ export async function GET(request: Request, { params }: Context) {
       };
       const viewer = { uid: actor.uid, tableAccess: true, viewerPreference: true, tableEligible: true, subjectAccess: true };
       const receipts = await Promise.all(rows.docs.map(async (item) => {
-        const roll = projectDiceReceipt(item.data());
+        const data = item.data();
+        if (typeof data.version !== "number" || !Number.isSafeInteger(data.version) ||
+            data.version <= after.afterVersion || data.version > version) return null;
+        const roll = projectDiceReceipt(data);
         if (!roll || !canPresentDice(roll, viewer)) return null;
         if (roll.rollerId !== actor.uid && (roll.rollerRole === "gm" ? !await stillSharing(roll.rollerId) : !roster.includes(roll.rollerId))) return null;
         if (!(await Promise.all(roll.subjectIds.map(hasSubject))).every(Boolean)) return null;

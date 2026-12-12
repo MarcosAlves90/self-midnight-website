@@ -41,6 +41,7 @@ export function projectPublishedEventDice(command: PublishedEvent, result: Encou
  * dispensable: outages, newer snapshots and delayed tasks can drop animation. */
 export async function publishVehicleDice(
   table: DocumentReference, actor: Actor, command: PublishedEvent, version: number,
+  sharingAtRoll: boolean,
 ) {
   if (!tabletopDiceAvailable()) return;
   const db = table.firestore;
@@ -66,7 +67,7 @@ export async function publishVehicleDice(
       }
     }
     const stage = await prepareDiceReceipt(tx, table, { rollerId: actor.uid,
-      rollerRole: actor.isAdministrator ? "gm" : "player", audience: "eligible-table" }, version - 1, version);
+      rollerRole: actor.isAdministrator ? "gm" : "player", audience: "eligible-table" }, version - 1, version, sharingAtRoll);
     stage?.(version, dice.faces, dice.faces.length, dice.subjectIds);
   });
 }
