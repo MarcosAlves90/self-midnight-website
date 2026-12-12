@@ -48,9 +48,35 @@ The existing ownership/lock badge interaction on tiny tokens remains out of scop
 
 Add new cases to `regression-ego.mjs`; use the gate/pending helpers and real DOM
 observations rather than sleeps. The narrow group adapter handles group/ungroup
-for the fixture; it does not implement move-group, authorize accounts, or persist anything. Fixture art is
-read-only. Do not use this fixture as a permission, performance, or browser
+for the fixture; it does not implement move-group, authorize accounts, or persist anything. Fixture art mutations are limited to placement; creation, removal and edits
+remain unsupported. Do not use this fixture as a permission, performance, or browser
 support claim.
+
+## Rapid artwork drop (#533)
+
+Use the same opt-in server, on port 19633 or a port you pass below, and a
+disposable Ego space with two pages. The runner records the pointer down/up
+interval and rendered coordinates separately from writes and revisions. It
+deselects each of the image, stroke and text after release while the first
+preview is still outstanding, then independently opens the preview, canonical
+write and snapshot gates. Old and new snapshots are delivered in reverse order
+to exercise the viewer projection. The observer reload reads one saved
+synthetic placement from an isolated local-only storage key which the runner
+removes after verification.
+
+```sh
+{
+  printf '%s\n' 'const rapidOptions = {"space":8,"peer":"p2","port":19633,"evidence":"/tmp/rapid-art-evidence"};'
+  cat tools/benchmarks/mesa-browser/rapid-art-ego.mjs
+} | ego-browser nodejs
+```
+
+The focused component cases separately test cancellation, a failed 409 write
+and release projection without claiming real network behavior. The integration
+test below also exercises real local Text and Drag routes, authenticated
+observer snapshots, a stale update, and fresh sign-in after the commit.
+Group offsets remain an independent path; these art traces do not prove
+group movement semantics.
 
 ## Real local Auth + Firestore (separate Node SDKs)
 

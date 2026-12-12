@@ -10,6 +10,7 @@ import { applyEncounterEvent } from "@/modules/encounter-state";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
 import { POST as preview } from "./[encounterId]/drag-preview/route";
 import { POST as event } from "./[encounterId]/events/route";
+import { POST as mapArt } from "./[encounterId]/map-art/route";
 
 const projectId = "demo-midnight-browser-549";
 const authHost = "127.0.0.1:19949";
@@ -132,6 +133,46 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       const fresh = await signIn(player, "fresh-member");
       const row = await getDocFromServer(doc(fresh.db, tablePath));
       expect(row.data()).toMatchObject({ version: 2, state: { participants: { [lead]: { position: destination } } } });
+    } finally { stops.forEach((stop) => stop()); }
+  }, 30_000);
+
+  it("persists one artwork placement and confirms its independent revision for both live accounts", async () => {
+    const [host, member] = await Promise.all([signIn(gm, "art-host"), signIn(player, "art-member")]);
+    const mark = { id: "fictional-caption", text: "Fictional map label", anchor: initial, revision: 0 };
+    const artPath = tablePath + "/mapArt/text";
+    await getAdminDb().doc(artPath).set({ texts: [mark] });
+    const observed = new Map<Firestore, unknown>();
+    const errors: unknown[] = [];
+    const stops = [host, member].map(({ db }) =>
+      onSnapshot(doc(db, artPath), { includeMetadataChanges: true }, (snapshot) => {
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) observed.set(db, snapshot.data());
+      }, (error) => errors.push(error)));
+    const bothSee = (expected: typeof mark) => vi.waitFor(() => {
+      expect(errors).toEqual([]);
+      for (const { db } of [host, member]) expect(observed.get(db)).toEqual({ texts: [expected] });
+    }, { timeout: 8_000 });
+    try {
+      await bothSee(mark);
+      const drag = { gesture: randomUUID(), sequence: 0, type: "move", position: destination,
+        target: { kind: "text", id: mark.id, revision: 0 } };
+      await expectStatus(await send(preview, host.token, drag), 200);
+      await expectStatus(await send(preview, host.token, { ...drag, type: "drop", sequence: 1 }), 200);
+      await bothSee(mark);
+      const placement = { type: "place-object", target: drag.target, placement: { ...destination, width: 4 } };
+      await expectStatus(await send(mapArt, member.token, placement), 403);
+      await expectStatus(await send(mapArt, host.token, placement), 200);
+      await expectStatus(await send(mapArt, host.token, placement), 409);
+      await expectStatus(await send(preview, host.token, { ...drag, type: "confirm", sequence: 2 }), 200);
+      const saved = { ...mark, anchor: destination, revision: 1 };
+      await bothSee(saved);
+      for (const { db } of [host, member]) {
+        const projection = await getDocFromServer(doc(db, tablePath, "mapArt", "drag"));
+        expect(projection.data()?.settling).toEqual(expect.arrayContaining([
+          expect.objectContaining({ gesture: drag.gesture, confirmedRevision: 1, position: destination }),
+        ]));
+      }
+      const fresh = await signIn(player, "fresh-art-member");
+      expect((await getDocFromServer(doc(fresh.db, artPath))).data()).toEqual({ texts: [saved] });
     } finally { stops.forEach((stop) => stop()); }
   }, 30_000);
 });

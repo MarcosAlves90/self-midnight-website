@@ -121,22 +121,41 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (current.capture.hasPointerCapture?.(current.id)) current.capture.releasePointerCapture(current.id);
     setPreview(undefined);
   }, []);
-  useLayoutEffect(() => {
-    const lostFocus = () => {
-      cancel();
-      if (pendingDrop.current?.cancel()) setPreview(undefined);
-    };
-    if (editing && onScreen) {
-      window.addEventListener("blur", lostFocus);
-      window.addEventListener("offline", lostFocus);
-    }
-    return () => {
-      window.removeEventListener("blur", lostFocus);
-      window.removeEventListener("offline", lostFocus);
-      lostFocus();
-    };
-  }, [cancel, editing, onScreen, selected, tableId, target.id, target.kind, target.revision, view.cellSize, view.originX, view.originY,
+  const abortBeforeCommit = useCallback(() => {
+    const hadGesture = !!gesture.current;
+    const canceledDrop = pendingDrop.current?.cancel() === true;
+    cancel();
+    if (canceledDrop) setPreview(undefined);
+    return hadGesture || canceledDrop;
+  }, [cancel]);
+
+  // A pointer still in motion is bound to the view used at capture. A
+  // released drop is not: selection, zoom or pan can change while its preview
+  // is being acknowledged without changing the authoritative move request.
+  useLayoutEffect(() => () => cancel(), [cancel, onScreen, selected, view.cellSize, view.originX, view.originY,
     view.viewport?.width, view.viewport?.height]);
+
+  useLayoutEffect(() => () => { abortBeforeCommit(); },
+    [abortBeforeCommit, editing, positionLocked, tableId, target.id, target.kind, target.revision]);
+
+  useLayoutEffect(() => {
+    if (!editing || (!selected && !busy)) return;
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented ||
+          (event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]'))) return;
+      if (!abortBeforeCommit()) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("blur", abortBeforeCommit);
+    window.addEventListener("offline", abortBeforeCommit);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      window.removeEventListener("blur", abortBeforeCommit);
+      window.removeEventListener("offline", abortBeforeCommit);
+      window.removeEventListener("keydown", escape, true);
+    };
+  }, [abortBeforeCommit, busy, editing, selected]);
 
 
   async function save(command: MapArtCommand, publisher?: TabletopDragPublisher) {
@@ -288,14 +307,6 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       aria-label={menuTitle}
       className={"pointer-events-none absolute z-[19] " + (active && !isText ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        const beforeCommit = pendingDrop.current?.cancel();
-        if (!gesture.current && !beforeCommit) return;
-        event.stopPropagation();
-        if (beforeCommit) setPreview(undefined);
-        cancel();
-      }}
       onContextMenu={showMenu}>
       {editing && <button type="button" aria-label={(positionLocked ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
