@@ -2,7 +2,7 @@
 const { strict: assert } = await import("node:assert");
 const { mkdir } = await import("node:fs/promises");
 // The caller provides regressionOptions before loading this module.
-const { space, port = 19649, evidence, strictClear = false, invert = false } = regressionOptions;
+const { space, port = 19649, evidence, strictClear = true, invert = false } = regressionOptions;
 assert(Number.isInteger(port) && port > 1024 && port <= 65535);
 assert(Number.isInteger(space));
 const task = await taskSpace(space);
@@ -224,11 +224,6 @@ for (const mobile of [false, true]) {
       image: read('[data-art-select-key="image:parchment"]'),
     };
   });
-  const blank = await page.evaluate(() => {
-    for (let x = 100; x < innerWidth - 80; x += 20)
-      if (document.elementFromPoint(x, 160)?.matches("[data-map-grid]")) return { x, y: 160 };
-    throw new Error("No blank hit point");
-  });
   if (mobile) {
     const toggle = await page.evaluate(() => {
       const r = [...document.querySelectorAll("button")].find(b => b.textContent === "Selecionar várias").getBoundingClientRect();
@@ -244,10 +239,37 @@ for (const mobile of [false, true]) {
     }
   } finally { if (!mobile) await page.keyboard.up("Shift"); }
   await wait(page, () => document.querySelectorAll("[data-group-member-selected]").length === 2);
+  const groupActionVisible = () => page.evaluate(() =>
+    [...document.querySelectorAll("button")].some(b => b.textContent === "Agrupar" && !b.disabled));
+  assert(await groupActionVisible(), "Group must be available when two pieces are selected");
+  // The count and Group button can reflow the mobile controls after selection.
+  const blank = await page.evaluate(() => {
+    for (const y of [232, 252, 282, 330]) {
+      for (let x = 100; x < innerWidth - 80; x += 20) {
+        if ([[x, y], [x + 22, y + 24], [x + 58, y + 24]].every(([a, b]) =>
+          document.elementFromPoint(a, b)?.matches("[data-map-grid]"))) return { x, y };
+      }
+    }
+    throw new Error("No unobscured background target after group controls opened");
+  });
+  if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-selected.png" });
+  if (mobile) {
+    const twoTouches = (distance) => [{ ...blank, id: 1 }, { x: blank.x + distance, y: blank.y + 24, id: 2 }];
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: twoTouches(22) });
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: twoTouches(58) });
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    assert.equal(await page.evaluate(() => document.querySelectorAll("[data-group-member-selected]").length), 2,
+      "two-finger gesture must not clear the active choice");
+  }
   await press(page, blank, mobile);
   await release(page, mobile);
+  if (strictClear) await wait(page, () => !document.querySelector("[data-group-member-selected]"));
   const remaining = await page.evaluate(() => document.querySelectorAll("[data-group-member-selected]").length);
-  if (strictClear) assert.equal(remaining, 0, "background must clear all selected pieces");
+  if (strictClear) {
+    assert.equal(remaining, 0, "background must clear all selected pieces");
+    assert(!(await groupActionVisible()), "Group must not remain actionable after clearing");
+  }
+  if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-cleared.png" });
   assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
   console.log(JSON.stringify({ input: mobile ? "CDP touch multi-select" : "Shift + mouse", viewport: width + "x" + height,
     baseline: { selectedBeforeOutsideClick: 2, selectedAfterOutsideClick: remaining }, persistence: "no writes" }));

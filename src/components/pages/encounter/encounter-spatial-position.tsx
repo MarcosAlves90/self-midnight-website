@@ -959,6 +959,8 @@ export function EncounterSpatialPosition({
     offsetX: number;
     offsetY: number;
     artKey?: string;
+    emptyStart: boolean;
+    multipleTouches: boolean;
     travelled: boolean;
   } | null>(null);
   const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
@@ -1403,7 +1405,17 @@ export function EncounterSpatialPosition({
   const mapArtKey = (target: EventTarget | null) => target instanceof Element
     ? target.closest("[data-art-select-key]")?.getAttribute("data-art-select-key") ?? undefined
     : undefined;
+  const isEmptyCanvasHit = (viewport: HTMLElement, hit: EventTarget | null | undefined) =>
+    hit instanceof Element && viewport.contains(hit) && !isMapInteractionTarget(hit) &&
+    !hit.closest('[data-art-select-key], form, input, select, textarea, a, [contenteditable], [role="menu"], [role="dialog"]') &&
+    (hit === viewport || !!hit.closest("[data-map-grid]"));
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // A second touch must not turn a stationary primary contact into a tap.
+    // Keep current camera handling unchanged.
+    if (event.pointerType === "touch" && event.isPrimary === false && panRef.current) {
+      panRef.current.multipleTouches = true;
+    }
     if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
@@ -1412,6 +1424,8 @@ export function EncounterSpatialPosition({
       offsetX: camera.offsetX,
       offsetY: camera.offsetY,
       artKey: canSelectMapArt ? mapArtKey(event.target) : undefined,
+      emptyStart: isEmptyCanvasHit(event.currentTarget, event.target),
+      multipleTouches: false,
       travelled: false,
     };
     setIsPanning(true);
@@ -1628,6 +1642,9 @@ export function EncounterSpatialPosition({
       const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
       const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
       setSelectedArt(key && key === pan.artKey ? { table: encounter.id, key } : undefined);
+      if (viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit)) {
+        groupUi.clearChoices();
+      }
     }
     stopPanning(event.pointerId);
   };

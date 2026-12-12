@@ -36,9 +36,10 @@ observations, not evidence from a physical touchscreen or from production.
 
 An expected failure can be demonstrated by setting `"invert":true` (demands two
 writes and must exit nonzero with “one canonical write for a successful drop”).
-Set `"strictClear":true` to turn the #531 outside-click behavior into a strict
-assertion. By default, the runner reports how many selected pieces survive an
-outside click without baking the known behavior in as a requirement. The
+The runner verifies #531 by default: empty click/tap clears all selected
+pieces, hides Group, and writes nothing. Set `"strictClear":false` only to
+characterize an earlier revision that does not have the fix. A two-finger
+touch gesture must keep the current selection. The
 existing ownership/lock badge interaction on tiny tokens remains out of scope.
 
 Add new cases to `regression-ego.mjs`; use the gate/pending helpers and real DOM
