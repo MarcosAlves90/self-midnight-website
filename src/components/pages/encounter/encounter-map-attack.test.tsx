@@ -258,13 +258,29 @@ it("keeps the selected owned sheet separate from target and turn", async () => {
     holder: { ...encounter.state.participants.holder, userId: "actor" },
   } };
   const open = vi.fn();
-  render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+  const view = render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
     onApplyEvent={vi.fn()} onOpenAction={open} />);
   const actor = screen.getByRole("button", { name: "Ver Actor no mapa, seu personagem, ficha em uso" });
   const holder = screen.getByRole("button", { name: "Ver Holder no mapa, seu personagem" });
+  const useIcon = "[data-token-perspective-cue]";
+  const ownIcon = "[data-token-ownership-cue]";
+  expect(actor.querySelector(useIcon)?.querySelector("svg.lucide-clipboard-check")).toBeTruthy();
+  expect(actor.querySelector(ownIcon)?.querySelector("svg.lucide-user-round")).toBeTruthy();
+  expect(actor.querySelector(ownIcon)?.getAttribute("title")).toBe("Seu personagem");
+  expect(holder.querySelector(ownIcon)).toBeTruthy();
+  expect(holder.querySelector(useIcon)).toBeNull();
   fireEvent.contextMenu(holder);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
   expect(screen.getByRole("button", { name: "Ver Holder no mapa, seu personagem, ficha em uso" })).toBeDefined();
+  expect(holder.querySelector(useIcon)).toBeTruthy();
+  expect(actor.querySelector(useIcon)).toBeNull();
+  fireEvent.click(actor);
+  expect(holder.querySelector(useIcon)).toBeTruthy();
+  view.rerender(<EncounterSpatialPosition encounter={{ ...encounter, version: encounter.version + 1,
+    state: { ...encounter.state, activeParticipantId: "actor" } }} currentUserId="actor" isAdministrator={false}
+    onApplyEvent={vi.fn()} onOpenAction={open} />);
+  expect(holder.querySelector(useIcon)).toBeTruthy();
+  expect(actor.querySelector(useIcon)).toBeNull();
   fireEvent.contextMenu(actor);
   expect(await screen.findByRole("menuitem", { name: "Usar esta ficha" })).toBeDefined();
   expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
@@ -282,15 +298,20 @@ it("offers the one placed cross-account sheet outside combat and rechecks before
   const choose = vi.fn();
   const write = vi.fn();
   perspectiveProbe.mockResolvedValue("holder");
-  render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
+  const view = render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
     onApplyEvent={write} onSheetPerspectiveChange={choose} />);
   expect(perspectiveProbe).not.toHaveBeenCalled();
   fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
-  expect(await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeDefined();
+  const chosen = await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ });
+  expect(chosen.querySelector("[data-token-perspective-cue]")).toBeTruthy();
+  expect(chosen.querySelector("[data-token-ownership-cue]")).toBeNull();
   await waitFor(() => expect(choose).toHaveBeenLastCalledWith("holder"));
   expect(perspectiveProbe).toHaveBeenCalledTimes(2);
   expect(write).not.toHaveBeenCalled();
+  view.rerender(<EncounterSpatialPosition encounter={encounter} currentUserId="spectator"
+    isAdministrator={false} onApplyEvent={write} onSheetPerspectiveChange={choose} />);
+  expect(screen.getByRole("button", { name: "Ver Holder no mapa" }).querySelector("[data-token-perspective-cue]")).toBeNull();
 });
 
 it("does not adopt a cross-account sheet revoked after the menu opened", async () => {
@@ -317,6 +338,7 @@ it("clears a chosen cross-account perspective when the sheet is no longer visibl
   fireEvent(window, new Event("focus"));
   expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
   expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /Holder pelo mapa/ }).querySelector("[data-token-perspective-cue]")).toBeNull();
   await waitFor(() => expect(onPerspective).toHaveBeenLastCalledWith(null));
 });
 

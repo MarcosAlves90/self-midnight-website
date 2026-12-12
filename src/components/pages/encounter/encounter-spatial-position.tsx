@@ -48,6 +48,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  ClipboardCheck,
   Ear,
   Hand,
   HeartPulse,
@@ -641,8 +642,19 @@ function EncounterToken({
             />
           </span>
           {isOwn && (
-            <span className="pointer-events-none absolute -bottom-1 -left-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground" title={isPerspective ? "Ficha em uso" : "Seu personagem"}>
-              <UserRound className="size-3" aria-hidden="true" />
+            <span data-token-ownership-cue="" aria-hidden="true" title="Seu personagem"
+              className="pointer-events-none absolute -bottom-1 -left-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground">
+              <UserRound className="size-3" />
+            </span>
+          )}
+          {isPerspective && !tray && (
+            <span data-token-perspective-cue="" aria-hidden="true" title="Ficha em uso"
+              style={tokenSize < 42
+                // Avoid squeezing both badges along a short bottom edge.
+                ? { bottom: "max(calc(100% + 3px), 1.125rem)", left: "-0.25rem" }
+                : { right: "0.25rem" }}
+              className="pointer-events-none absolute -bottom-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-background text-primary">
+              <ClipboardCheck className="size-3" />
             </span>
           )}
           <span className="sr-only" id={detailDescriptionId}>
