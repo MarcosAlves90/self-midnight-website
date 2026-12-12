@@ -6,7 +6,10 @@ import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopL
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { TabletopMapText } from "./tabletop-map-text";
-import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { artImages, imageFrame, mapArtTextWidth, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
+import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
+import { TabletopGroupOffsetContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
@@ -1022,6 +1025,55 @@ export function EncounterSpatialPosition({
   const artTextData = useMapArt<MapArtTextManifest>(encounter.id, "text", !!mapArt);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
+  const groupBoard = useMemo(() => ({
+    encounter, images: artImages(artImagesData), strokes: artStrokesData?.strokes ?? [], texts: artTextData?.texts ?? [],
+  }), [encounter, artImagesData, artStrokesData, artTextData]);
+  const groupUi = useTabletopGroupInteraction(groupBoard, !!mapArt && encounter.status === "active", canSelectMapArt, artView, viewportRef, () => {
+    setSelectedArt(undefined);
+    setSelectedParticipantId(null);
+    setRemoteVehicleSelected(false);
+  });
+
+  function projectGroupCell<T extends { column: number; row: number }>(kind: GroupMember["kind"], id: string, cell: T): T {
+    const preview = groupUi.preview;
+    if (!preview || preview.version !== encounter.version ||
+        !preview.members.some((member) => member.kind === kind && member.id === id)) return cell;
+    return { ...cell, column: cell.column + preview.offset.columns, row: cell.row + preview.offset.rows };
+  }
+
+  function memberFrame(key: string): CanvasGroupFrame | undefined {
+    const member = groupUi.inventory.get(key);
+    if (!member) return;
+    const shift = groupUi.artOffsets.get(key);
+    const offset = shift?.revision === member.revision ? shift.offset : undefined;
+    const unit = isGroupArtKind(member.kind) ? 1 : MAP_CELL_FEET;
+    const position = member.kind === "participant" || member.kind === "marker" || member.kind === "remote-vehicle"
+      ? getPositionCell(member.position) : { column: member.position.x / unit, row: member.position.y / unit };
+    const image = member.kind === "image" ? groupBoard.images.find(({ id }) => id === member.id) : undefined;
+    const stroke = member.kind === "stroke" ? groupBoard.strokes.find(({ id }) => id === member.id) : undefined;
+    const geometry = image ? imageFrame(image) : stroke ? strokeFrame(stroke) : undefined;
+    const tokenSize = member.kind === "participant" ? positioned.get(member.id)?.occupiedCells ?? 1 : 1;
+    const x = visibleMap.originX + (position.column + (offset?.columns ?? 0)) * visibleMap.cellSize;
+    const y = visibleMap.originY + (position.row + (offset?.rows ?? 0)) * visibleMap.cellSize;
+    return { x, y,
+      width: (geometry?.width ?? (member.kind === "text" ? mapArtTextWidth : tokenSize)) * visibleMap.cellSize,
+      height: (geometry?.height ?? tokenSize) * visibleMap.cellSize };
+  }
+
+  const groupFrames = groupUi.groups.flatMap((group) => {
+    const frames = group.members.flatMap((member) => memberFrame(groupMemberKey(member)) ?? []);
+    if (frames.length !== group.members.length) return [];
+    const x = Math.min(...frames.map((member) => member.x)) - 3;
+    const y = Math.min(...frames.map((member) => member.y)) - 3;
+    const right = Math.max(...frames.map((member) => member.x + member.width)) + 3;
+    const bottom = Math.max(...frames.map((member) => member.y + member.height)) + 3;
+    if (x > viewportSize.width || right < 0 || y > viewportSize.height || bottom < 0) return [];
+    return [{ group, frame: { x, y, width: right - x, height: bottom - y } }];
+  });
+  const renderedWithGroups = new Set(renderedParticipantIds);
+  for (const member of groupUi.preview?.members ?? []) {
+    if (member.kind === "participant" && member.revision === encounter.version) renderedWithGroups.add(member.id);
+  }
 
   function canvasInventory(mounted: CanvasMountedEntry[]): CanvasListedEntry[] {
     const entries = new Map(mounted.map(({ kind, id, label }) => [kind + ":" + id, { kind, id, label } as CanvasListedEntry]));
@@ -2082,6 +2134,8 @@ export function EncounterSpatialPosition({
         data-map-viewport="true"
         data-map-table={encounter.id}
         tabIndex={0}
+        onPointerDownCapture={groupUi.pointerCapture}
+        onClickCapture={groupUi.clickCapture}
         onKeyDown={handleMapKeyDown}
         onPointerDown={handlePointerDown}
         onClick={(event) => {
@@ -2151,7 +2205,7 @@ export function EncounterSpatialPosition({
           {sceneAssets?.markers.map((marker) => {
             const preview = tokenDragPreview?.marker?.id === marker.id ? tokenDragPreview
               : !marker.positionLocked ? sharedGridDrags.get("marker:" + marker.id) : undefined;
-            const { column, row } = preview ?? getPositionCell(marker.position);
+            const { column, row } = projectGroupCell("marker", marker.id, preview ?? getPositionCell(marker.position));
             if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
                 row < visibleMap.firstRow || row > visibleMap.lastRow) return null;
             const mountLabel = marker.kind === "mount"
@@ -2190,13 +2244,14 @@ export function EncounterSpatialPosition({
                 }))} />
             </TabletopLayerPlane>;
           })}
-          {Array.from(renderedParticipantIds, (participantId) => {
+          {Array.from(renderedWithGroups, (participantId) => {
             const participant = encounter.state.participants[participantId];
             const placed = positioned.get(participantId);
             const dragPreview =
               dragId === participantId ? tokenDragPreview : !participant?.positionLocked ? sharedGridDrags.get("participant:" + participantId) : undefined;
-            const cell = dragPreview ?? placed;
-            if (!participant || !cell) return null;
+            const baseCell = dragPreview ?? placed;
+            if (!participant || !baseCell) return null;
+            const cell = projectGroupCell("participant", participantId, baseCell);
             const occupiedCells = placed?.occupiedCells ??
               Math.max(1, Math.ceil(getTokenFootprint(projectedSize(participant)).cellsPerSide));
             const carrier = participant.ridingVehicleParticipantId
@@ -2214,7 +2269,7 @@ export function EncounterSpatialPosition({
                 key={participant.id}
                 className={"absolute z-20 -translate-x-1/2 -translate-y-1/2" + (isPanning ? "" : " motion-safe:transition-[left,top] motion-safe:duration-75 motion-safe:ease-out")}
                 style={{
-                  visibility: visibleParticipants.has(participantId) ? undefined : "hidden",
+                  visibility: visibleParticipants.has(participantId) || cell !== baseCell ? undefined : "hidden",
                   left: anchor.x,
                   top: anchor.y,
                 }}
@@ -2233,10 +2288,10 @@ export function EncounterSpatialPosition({
           {remoteVehicleParticipants.map((participant) => {
             const vehiclePosition = participant.vehiclePosition;
             if (!vehiclePosition) return null;
-            const cell = tokenDragPreview && !tokenDragPreview.marker && tokenDragPreview.remote && tokenDragPreview.participantId === participant.id
+            const baseCell = tokenDragPreview && !tokenDragPreview.marker && tokenDragPreview.remote && tokenDragPreview.participantId === participant.id
               ? tokenDragPreview : (!participant.vehiclePositionLocked ? sharedGridDrags.get("remote-vehicle:" + participant.id) : undefined)
                 ?? getPositionCell(vehiclePosition);
-            if (!cell) return null;
+            const cell = projectGroupCell("remote-vehicle", participant.id, baseCell);
             const standardActions: CardAction[] = !isApplying && !participant.vehiclePositionLocked && onOpenAction && canMoveVehicle(participant) ? [{
               id: "vehicle-move", label: ENCOUNTER_ACTION_PANEL_LABELS["vehicle-move"], icon: Move,
               onSelect: () => {
@@ -2334,6 +2389,15 @@ export function EncounterSpatialPosition({
           })}
         </div>
         <div ref={setInteractiveLayer} className="pointer-events-none absolute inset-0 z-[36]" />
+        {mapArt && interactiveLayer && createPortal(<>
+          <TabletopGroupOverlay groups={groupFrames} selected={groupUi.selected?.id}
+            choiceFrames={groupUi.keys.flatMap((key) => memberFrame(key) ?? [])} canEdit={groupUi.canEdit}
+            multi={groupUi.multi} count={groupUi.keys.length} locked={groupUi.locked} busy={groupUi.busy}
+            toggleMulti={groupUi.toggleMulti} create={groupUi.create} remove={groupUi.remove} select={groupUi.select}
+            start={groupUi.start} track={groupUi.track} finish={groupUi.finish} cancel={groupUi.cancel} nudge={groupUi.nudge}
+            width={viewportSize.width} />
+          {groupUi.notice && <p role="alert" className="pointer-events-none absolute bottom-20 left-3 z-[38] max-w-[70%] rounded-md border bg-background p-2 text-sm">{groupUi.notice}</p>}
+        </>, interactiveLayer)}
         <div ref={setTokenDetailsLayer} data-token-details-layer="true"
           className="pointer-events-none absolute inset-0 z-[34] overflow-hidden" />
       </div>
@@ -3016,8 +3080,10 @@ export function EncounterSpatialPosition({
     </div>
     </CanvasObjectMenuScope>
   );
-  return orderedLayers ? <TabletopArtDragContext.Provider value={artDragScope}>
+  return orderedLayers ? <TabletopGroupOffsetContext.Provider value={groupUi.artOffsets}>
+    <TabletopArtDragContext.Provider value={artDragScope}>
     <TabletopLayerScope key={encounter.id} tableId={encounter.id}
       version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{map}</TabletopLayerScope>
-  </TabletopArtDragContext.Provider> : map;
+    </TabletopArtDragContext.Provider>
+  </TabletopGroupOffsetContext.Provider> : map;
 }

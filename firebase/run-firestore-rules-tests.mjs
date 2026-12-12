@@ -14,6 +14,7 @@ const result = spawnSync(
     "firebase/tabletop-gm-active-sheet.integration.test.ts",
     "firebase/map-art-position-lock.integration.test.ts",
     "firebase/tabletop-position-lock.integration.test.ts",
+    "firebase/tabletop-groups.integration.test.ts",
   ],
   {
     env: { ...process.env, REQUIRE_FIRESTORE_RULES: "1" },
