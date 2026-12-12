@@ -1,0 +1,48 @@
+[
+  {
+    "variant": "desktop",
+    "requests": [
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 1
+      },
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 2
+      },
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 3
+      },
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 4
+      }
+    ],
+    "keyboard": true,
+    "touch": false
+  },
+  {
+    "variant": "mobile",
+    "requests": [
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 1
+      },
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 2
+      },
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 3
+      },
+      {
+        "action": "gm-active-sheet",
+        "expectedVersion": 4
+      }
+    ],
+    "keyboard": false,
+    "touch": true
+  }
+]
