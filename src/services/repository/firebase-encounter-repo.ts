@@ -1,5 +1,6 @@
-import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 "use client";
+
+import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 import type { EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
