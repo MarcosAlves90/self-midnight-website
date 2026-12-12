@@ -1,5 +1,8 @@
 "use client";
 
+import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
+import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
+import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
 import styles from "./encounter-tabletop.module.css";
 import { EncounterDockPanel } from "./encounter-dock-panel";
 
@@ -198,6 +201,7 @@ export interface EncounterLiveConsoleProps {
   tabletopPieces?: import("./table-piece-tray").TablePieceSource;
   tabletopInventory?: React.ReactNode;
   onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
+  onScopedEncounterUpdate?: (updated: EncounterDocument) => void;
   onChangeTabletopCombatMembership?: (command: TabletopCombatMembershipCommand) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
@@ -205,6 +209,8 @@ export interface EncounterLiveConsoleProps {
   fortunePanel?: import("react").ReactNode;
   sensoryPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
+  scopedCounteringPanel?: import("react").ReactNode;
+  renderScopedCounteringReaction?: (offer: { participantId: string; declarationId: string }) => import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -216,13 +222,15 @@ export interface EncounterLiveConsoleProps {
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
   onLoadPersonalPowerOptions?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   onLoadObjectPowerOptions?: () => Promise<EncounterObjectPowerOptions>;
-  onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
+  onLoadDamageAttackOptions: (gmTurnVersion?: number) => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterDamageSummary>;
-  onLoadCureOptions: () => Promise<EncounterCureOptions>;
+  onLoadCureOptions: (gmTurnVersion?: number) => Promise<EncounterCureOptions>;
   onExecuteCure: (
     input: ExecuteEncounterCureInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterCureSummary>;
   onLoadNaturalDamageRecoveryOptions?: () => Promise<EncounterNaturalDamageRecoveryOptions>;
   onExecuteNaturalDamageRecovery?: (
@@ -241,46 +249,54 @@ export interface EncounterLiveConsoleProps {
   onExecuteHeroPointGrant: (
     input: ExecuteEncounterHeroPointGrantInput,
   ) => Promise<EncounterHeroPointGrantExecution>;
-  onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
+  onLoadNullifyAttackOptions: (gmTurnVersion?: number) => Promise<EncounterNullifyAttackOptions>;
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterNullifySummary>;
-  onLoadNullifyAreaOptions: () => Promise<EncounterNullifyAreaOptions>;
+  onLoadNullifyAreaOptions: (gmTurnVersion?: number) => Promise<EncounterNullifyAreaOptions>;
   onExecuteNullifyArea: (
     input: ExecuteEncounterNullifyAreaInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterNullifyAreaSummary>;
-  onLoadNullifySimultaneousOptions: () => Promise<EncounterNullifySimultaneousOptions>;
+  onLoadNullifySimultaneousOptions: (gmTurnVersion?: number) => Promise<EncounterNullifySimultaneousOptions>;
   onExecuteNullifySimultaneous: (
     input: ExecuteEncounterNullifySimultaneousInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterNullifySimultaneousSummary>;
-  onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
+  onLoadAfflictionAttackOptions: (gmTurnVersion?: number) => Promise<EncounterAfflictionAttackOptions>;
   onExecuteAfflictionAttack: (
     input: ExecuteEncounterAfflictionInput,
+    gmTurnVersion?: number,
   ) => Promise<
     | EncounterAfflictionAttackSummary
     | EncounterAfflictionAreaSummary
     | EncounterAfflictionMultiattackSummary
     | EncounterAfflictionSplitSummary
   >;
-  onLoadWeakenAttackOptions: () => Promise<EncounterWeakenAttackOptions>;
+  onLoadWeakenAttackOptions: (gmTurnVersion?: number) => Promise<EncounterWeakenAttackOptions>;
   onExecuteWeakenAttack: (
     input: ExecuteEncounterWeakenInput,
+    gmTurnVersion?: number,
   ) => Promise<
     | EncounterWeakenAttackSummary
     | EncounterWeakenMultiattackSummary
     | EncounterWeakenSplitSummary
   >;
-  onLoadTeamDamageAttackOptions: () => Promise<EncounterTeamDamageAttackOptions>;
+  onLoadTeamDamageAttackOptions: (gmTurnVersion?: number) => Promise<EncounterTeamDamageAttackOptions>;
   onExecuteTeamDamageAttack: (
     input: ExecuteEncounterTeamDamageInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterTeamDamageSummary>;
-  onLoadTeamAfflictionAttackOptions: () => Promise<EncounterTeamAfflictionAttackOptions>;
+  onLoadTeamAfflictionAttackOptions: (gmTurnVersion?: number) => Promise<EncounterTeamAfflictionAttackOptions>;
   onExecuteTeamAfflictionAttack: (
     input: ExecuteEncounterTeamAfflictionInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterTeamAfflictionSummary>;
-  onLoadTeamWeakenAttackOptions: () => Promise<EncounterTeamWeakenAttackOptions>;
+  onLoadTeamWeakenAttackOptions: (gmTurnVersion?: number) => Promise<EncounterTeamWeakenAttackOptions>;
   onExecuteTeamWeakenAttack: (
     input: ExecuteEncounterTeamWeakenInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterTeamWeakenSummary>;
   mapsButtonRef?: Ref<HTMLButtonElement>;
   onViewTableList?: () => void;
@@ -288,6 +304,7 @@ export interface EncounterLiveConsoleProps {
 
 interface EncounterStandUpActionProps {
   encounter: EncounterDocument;
+  scopedParticipantId?: string;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying: boolean;
@@ -296,6 +313,7 @@ interface EncounterStandUpActionProps {
 
 function EncounterStandUpAction({
   encounter,
+  scopedParticipantId,
   currentUserId,
   isAdministrator,
   isApplying,
@@ -316,11 +334,13 @@ function EncounterStandUpAction({
   const isProne = conditions.some((condition) =>
     isProneCondition(condition.conditionId),
   );
-  const canControlParticipant = canPlayEncounterParticipant(
+  const scoped = scopedParticipantId !== undefined && scopedParticipantId === participantId && encounter.tabletop && isAdministrator;
+  const scopeVersion = scoped ? { expectedVersion: encounter.version } : {};
+  const canControlParticipant = scoped || (scopedParticipantId === undefined && canPlayEncounterParticipant(
     participant,
     currentUserId,
     isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId),
-  );
+  ));
   const moveActions = participantId
     ? (encounter.state.actionsByParticipant[participantId]?.move ?? 0)
     : 0;
@@ -337,7 +357,7 @@ function EncounterStandUpAction({
   }
 
   if (!isProne) {
-    const controlsDrop =
+    const controlsDrop = scoped ||
       getEncounterParticipantUserId(participant) === currentUserId ||
       (isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId));
     if (
@@ -357,7 +377,7 @@ function EncounterStandUpAction({
             setCheckResult(null);
             setIsSubmitting(true);
             try {
-              await onApplyEvent({ type: "drop-prone", participantId });
+              await onApplyEvent({ type: "drop-prone", participantId, ...scopeVersion });
             } finally {
               setIsSubmitting(false);
             }
@@ -378,6 +398,7 @@ function EncounterStandUpAction({
         type: "stand-up",
         participantId,
         method,
+        ...scopeVersion,
       });
       if (updated?.standUpCheck) {
         setCheckResult({
@@ -766,12 +787,15 @@ export function EncounterLiveConsole({
   tabletopInventory,
   onEndTabletopCombat,
   onChangeTabletopCombatMembership,
+  onScopedEncounterUpdate,
   movementAndProtection,
   heroPointHistory,
   luckPanel,
   fortunePanel,
   sensoryPanel,
   counteringPanel,
+  scopedCounteringPanel,
+  renderScopedCounteringReaction,
   error,
   isAdministrator,
   isApplying = false,
@@ -967,12 +991,6 @@ export function EncounterLiveConsole({
             }))
         : [],
   );
-  const hasAlternateVehicleDeployments =
-    getEncounterAlternateVehicleDeploymentCandidates(
-      encounter,
-      currentUserId,
-      isAdministrator,
-    ).length > 0;
   const hasEncounterVehicleParticipants = Object.values(
     encounter.state.participants,
   ).some(
@@ -1091,6 +1109,7 @@ export function EncounterLiveConsole({
             encounter={encounter}
             currentUserId={currentUserId}
             participantId={targetParticipantId}
+            scoped={encounter.tabletop && isEncounterGm && !canPlayParticipant(targetParticipantId)}
             isExecuting={isApplying}
             onApplyEvent={onApplyEvent}
           />
@@ -1274,6 +1293,11 @@ export function EncounterLiveConsole({
               isExecuting={isApplying}
               onApplyEvent={onApplyEvent}
             />
+            {scopedVehicleDeploymentId && (
+              <EncounterVehicleDeployment key={scopedVehicleDeploymentId} encounter={encounter}
+                currentUserId={currentUserId} isAdministrator scopedParticipantId={scopedVehicleDeploymentId}
+                isExecuting={isApplying} onApplyEvent={onApplyEvent} />
+            )}
             {canPilot && active?.vehicleProfile?.kind === "vehicle" && encounter.state.started && (
               <p className="text-sm text-muted-foreground">Para pilotar, abra as ações da ficha ativa ou do veículo remoto no mapa.</p>
             )}
@@ -1300,14 +1324,44 @@ export function EncounterLiveConsole({
   const isEncounterGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const canPlayParticipant = (id: string | undefined) =>
     !!id && canPlayEncounterParticipant(encounter.state.participants[id], currentUserId, isEncounterGm);
+  const scopedVehicleDeploymentId = encounter.tabletop && isEncounterGm && selectedParticipantId &&
+    !canPlayParticipant(selectedParticipantId) ? selectedParticipantId : undefined;
+  const hasAlternateVehicleDeployments = Boolean(scopedVehicleDeploymentId) ||
+    getEncounterAlternateVehicleDeploymentCandidates(
+      encounter,
+      currentUserId,
+      isAdministrator,
+    ).length > 0;
   const { takedownWindow, redirectAttackWindow } = encounter.state;
+  const scopedOfferKey = JSON.stringify([encounter.id, encounter.version, selectedParticipantId]);
+  const canRequestReactionScope = encounter.tabletop && isEncounterGm && selectedParticipantId &&
+    !canPlayParticipant(selectedParticipantId) &&
+    Object.values(getTabletopReactionWindowActors(encounter.state, encounter.version)).includes(selectedParticipantId);
+  const [reactionOffer, setReactionOffer] = useState<{ key: string; actors: Awaited<ReturnType<typeof resolveTabletopGmReactionSheets>> }>();
+  useEffect(() => {
+    if (!canRequestReactionScope) return;
+    const abort = new AbortController();
+    void resolveTabletopGmReactionSheets(encounter.id, encounter.version, abort.signal).then(
+      (actors) => { if (!abort.signal.aborted) setReactionOffer({ key: scopedOfferKey, actors }); },
+      () => { if (!abort.signal.aborted) setReactionOffer(undefined); },
+    );
+    return () => abort.abort();
+  }, [canRequestReactionScope, encounter.id, encounter.version, scopedOfferKey]);
+  const scopedReaction = (kind: keyof NonNullable<typeof reactionOffer>["actors"]) =>
+    canRequestReactionScope && reactionOffer?.key === scopedOfferKey && reactionOffer.actors[kind] === selectedParticipantId
+      ? reactionOffer.actors[kind] : undefined;
   const interpose = getInterposePanelAccess(encounter, currentUserId, isAdministrator);
   const hasInterposeReaction = Boolean(onInterpose && interpose.eligible.length > 0);
   const needsInterposeRuling = Boolean(onInterpose && interpose.pending && interpose.gm);
   const weaponDefenderId = encounter.state.defendedWeaponWindow?.defenderId;
   const hasWeaponReaction = encounter.tabletop && weaponDefenderId && canPlayParticipant(weaponDefenderId) &&
     getDefendedWeaponWindow(encounter.state, weaponDefenderId, encounter.version);
+  const scopedCounteringOffer = encounter.tabletop && isEncounterGm && selectedParticipantId && !canPlayParticipant(selectedParticipantId)
+    ? encounter.session?.counteringDeclarations?.find((row) => row.subjectId === selectedParticipantId &&
+      isCounteringDeclarationCurrent(encounter.state, row)) : undefined;
   const hasReactionWindow = encounter.status === "active" && Boolean(
+    scopedReaction("takedown-attack") || scopedReaction("redirect-attack") || scopedReaction("weapon-defense-reaction") ||
+    scopedReaction("counter-disarm") ||
     hasInterposeReaction || hasWeaponReaction || (takedownWindow && canPlayParticipant(takedownWindow.actorId)) ||
     (redirectAttackWindow && canPlayParticipant(redirectAttackWindow.tricksterId))
   );
@@ -1656,6 +1710,16 @@ export function EncounterLiveConsole({
                           isApplying={isApplying}
                           onApplyEvent={onApplyEventWithResult}
                         />
+                        {encounter.tabletop && isEncounterGm && selectedParticipantId && !canPlayParticipant(selectedParticipantId) && (
+                          <EncounterExtraEffortRecovery key={`${encounter.id}:${selectedParticipantId}:fatigue`}
+                            encounter={encounter} currentUserId={currentUserId} isApplying={isApplying}
+                            scopedParticipantId={selectedParticipantId} onApplyEvent={onApplyEventWithResult} />
+                        )}
+                        {encounter.tabletop && isEncounterGm && selectedParticipantId && !canPlayParticipant(selectedParticipantId) && (
+                          <EncounterHeroPointRecoveryAction key={`${encounter.id}:${selectedParticipantId}:hero-recovery`}
+                            encounter={encounter} currentUserId={currentUserId} isExecuting={isApplying}
+                            participantId={selectedParticipantId} scoped onApplyEvent={onApplyEvent} />
+                        )}
                       </>
                     )}
                   </EncounterToolGroup>
@@ -1817,12 +1881,12 @@ export function EncounterLiveConsole({
                   onApplyEvent={onApplyEventWithResult}
                 />
               )}
-              {disarmReactionAvailable && (
+              {(disarmReactionAvailable || scopedReaction("counter-disarm")) && (
                 <EncounterDisarmAction
                   encounter={encounter}
                   isApplying={isApplying}
                   onApplyEvent={onApplyEvent}
-                  canPlayParticipant={canPlayParticipant}
+                  canPlayParticipant={(id) => canPlayParticipant(id) || scopedReaction("counter-disarm") === id}
                   reactionOnly
                 />
               )}
@@ -1832,9 +1896,12 @@ export function EncounterLiveConsole({
                   encounter={encounter}
                   isApplying={isApplying}
                   onApply={onApplyEvent}
-                  canPlayParticipant={canPlayParticipant}
+                  canPlayParticipant={(id) => canPlayParticipant(id) || scopedReaction("weapon-defense-reaction") === id}
                 />
               )}
+              {scopedCounteringOffer && renderScopedCounteringReaction?.({
+                participantId: scopedCounteringOffer.subjectId, declarationId: scopedCounteringOffer.id,
+              })}
               <EncounterAidReceipt encounter={encounter} />
               {sensoryPanel}
               {onInterpose && (hasInterposeReaction || needsInterposeRuling) && (
@@ -1849,12 +1916,14 @@ export function EncounterLiveConsole({
                 key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
                 encounter={encounter} currentUserId={currentUserId}
                 isAdministrator={isEncounterGm && canPlayParticipant(takedownWindow?.actorId)} isApplying={isApplying} onApply={onApplyEvent}
+                scopedParticipantId={scopedReaction("takedown-attack")}
               />
               <EncounterRedirectAction
                 key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isEncounterGm && canPlayParticipant(redirectAttackWindow?.tricksterId)}
+                scopedParticipantId={scopedReaction("redirect-attack")}
                 isApplying={isApplying}
                 onApply={onApplyEvent}
               />
@@ -1953,6 +2022,39 @@ export function EncounterLiveConsole({
               isGm={isEncounterGm}
               disabled={isApplying}
               apply={onApplyEvent}
+              onEncounterUpdate={onScopedEncounterUpdate}
+              counteringPanel={scopedCounteringPanel}
+              renderPosture={(participantId) => <>
+                <EncounterStandUpAction key={participantId}
+                  encounter={encounter} currentUserId={currentUserId} isAdministrator={isEncounterGm}
+                  scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={onApplyEventWithResult} />
+                <EncounterMoveByAction key={`${participantId}:move-by`} encounter={encounter}
+                  currentUserId={currentUserId} isAdministrator={isEncounterGm} scopedParticipantId={participantId}
+                  isApplying={isApplying} onApply={onApplyEventWithResult} />
+              </>}
+              loadPersonalPowers={onLoadPersonalPowerOptions}
+              executeDemoralize={onExecuteDemoralize}
+              dynamicArrayHandlers={dynamicArrayHandlers}
+              loadDamage={onLoadDamageAttackOptions}
+              executeDamage={onExecuteDamageAttack}
+              loadCure={onLoadCureOptions}
+              executeCure={onExecuteCure}
+              loadNullify={onLoadNullifyAttackOptions}
+              executeNullify={onExecuteNullifyAttack}
+              loadTeamWeaken={onLoadTeamWeakenAttackOptions}
+              executeTeamWeaken={onExecuteTeamWeakenAttack}
+              loadTeamAffliction={onLoadTeamAfflictionAttackOptions}
+              executeTeamAffliction={onExecuteTeamAfflictionAttack}
+              loadTeamDamage={onLoadTeamDamageAttackOptions}
+              executeTeamDamage={onExecuteTeamDamageAttack}
+              loadNullifyArea={onLoadNullifyAreaOptions}
+              executeNullifyArea={onExecuteNullifyArea}
+              loadNullifySimultaneous={onLoadNullifySimultaneousOptions}
+              executeNullifySimultaneous={onExecuteNullifySimultaneous}
+              loadWeaken={onLoadWeakenAttackOptions}
+              executeWeaken={onExecuteWeakenAttack}
+              loadAffliction={onLoadAfflictionAttackOptions}
+              executeAffliction={onExecuteAfflictionAttack}
             />
           ) : undefined}
           surpriseMovementBlocked={Boolean(

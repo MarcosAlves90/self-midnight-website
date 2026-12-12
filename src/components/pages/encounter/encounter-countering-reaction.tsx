@@ -1,7 +1,8 @@
 "use client";
 
+import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
@@ -14,6 +15,7 @@ type Options = {
     PowerChoice & { rank: number; nativeReaction: boolean; personal: boolean }
   >;
   damageOptions: PowerChoice[];
+  targets?: string[];
 };
 const methods: Record<CounteringInterruptMethod, string> = {
   ready: "Preparar",
@@ -29,12 +31,17 @@ export function EncounterCounteringReaction({
   encounter,
   currentUserId,
   getToken,
+  scopedGmTurn = false,
+  scopedReaction,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   getToken: () => Promise<string>;
+  scopedGmTurn?: boolean;
+  scopedReaction?: { participantId: string; declarationId: string };
 }) {
   const { state, session } = encounter;
+  const titleId = useId();
   const activeId = state.activeParticipantId;
   const isGm = encounter.adminId === currentUserId;
   const participants = state.initiativeOrder.flatMap((id) => {
@@ -42,7 +49,8 @@ export function EncounterCounteringReaction({
     return row?.characterId && row.kind !== "object" ? [row] : [];
   });
   const people = participants.filter(
-    (row) => getEncounterParticipantUserId(row) === currentUserId,
+    (row) => scopedReaction ? row.id === scopedReaction.participantId
+      : scopedGmTurn ? row.id === activeId : getEncounterParticipantUserId(row) === currentUserId,
   );
   const [chosenActor, setChosenActor] = useState("");
   const actorId = people.some(({ id }) => id === chosenActor)
@@ -54,25 +62,25 @@ export function EncounterCounteringReaction({
   const [attackTarget, setAttackTarget] = useState("");
   const [declarationId, setDeclarationId] = useState("");
   const [counterPower, setCounterPower] = useState("");
-  const [method, setMethod] = useState<CounteringInterruptMethod>("ready");
+  const [method, setMethod] = useState<CounteringInterruptMethod>(scopedReaction ? "reaction" : "ready");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const operation = useRef<{ key: string; id: string } | undefined>(undefined);
   const announcements =
     session?.counteringDeclarations?.filter((row) =>
-      isCounteringDeclarationCurrent(state, row),
+      isCounteringDeclarationCurrent(state, row) && (!scopedReaction || row.id === scopedReaction.declarationId),
     ) ?? [];
   const lastOwnAttack = [...(session?.counteringDeclarations ?? [])]
     .reverse()
     .find(
       (row) =>
-        row.ownerId === currentUserId &&
+        (scopedGmTurn ? row.incoming.participantId === actorId : row.ownerId === currentUserId) &&
         row.status === "resolved" &&
         row.summary,
     );
   const declaration = announcements.find(
-    (row) => row.id === declarationId && row.incoming.participantId !== actorId,
+    (row) => row.id === (scopedReaction?.declarationId ?? declarationId) && row.incoming.participantId !== actorId,
   );
   const compatible =
     options?.options.filter(
@@ -101,13 +109,29 @@ export function EncounterCounteringReaction({
     .reverse();
   const endpoint = `/api/encounters/${encodeURIComponent(encounter.id)}/countering`;
   const name = (id: string) => state.participants[id]?.label ?? id;
+  const [cancellable, setCancellable] = useState<{ version: number; ids: string[] }>();
+  const hasAnnouncements = announcements.length > 0;
+  useEffect(() => {
+    if (!encounter.tabletop || (!isGm && !scopedGmTurn) || !hasAnnouncements) return;
+    let expired = false;
+    void request<{ ids: string[] }>(endpoint + "?delegatedAnnouncements=1").then(
+      (data) => { if (!expired) setCancellable({ version: encounter.version, ids: data.ids }); },
+      () => { if (!expired) setCancellable(undefined); },
+    );
+    return () => { expired = true; };
+    // The committed table version invalidates the operation choices.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [encounter.tabletop, encounter.version, endpoint, isGm, scopedGmTurn, hasAnnouncements]);
 
-  async function request<T>(path: string, body?: unknown): Promise<T> {
+  async function request<T>(path: string, body?: { action: string; [key: string]: unknown }): Promise<T> {
     const token = await getToken();
     const response = await fetch(path, {
       method: body ? "POST" : "GET",
       headers: {
         Authorization: `Bearer ${token}`,
+        ...((scopedGmTurn || scopedReaction) && (!body || body.action === "declare-damage" ||
+          body.action === "withdraw-damage" || body.action === "propose-interrupt")
+          ? { [tabletopGmTurnVersionHeader]: String(encounter.version) } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -154,11 +178,11 @@ export function EncounterCounteringReaction({
   return (
     <section
       className="space-y-3 rounded-lg border border-border p-3 text-sm"
-      aria-labelledby="countering-reactive-title"
+      aria-labelledby={titleId}
     >
       <div className="space-y-1">
-        <h3 id="countering-reactive-title" className="font-medium">
-          Contrapor antes do ataque
+        <h3 id={titleId} className="font-medium">
+          {scopedReaction ? "Responder com a ficha selecionada" : "Contrapor antes do ataque"}
         </h3>
         <p className="text-xs text-muted-foreground">
           Anuncie um Dano direto. O mestre confirma a oposição e a resposta só é
@@ -168,7 +192,7 @@ export function EncounterCounteringReaction({
       {people.length > 0 && (
         <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className="grid min-w-0 gap-1">
-            Minha ficha
+            {scopedReaction ? "Ficha selecionada" : scopedGmTurn ? "Ficha ativa" : "Minha ficha"}
             <NativeSelect
               className={selectStyle}
               value={actorId}
@@ -196,7 +220,7 @@ export function EncounterCounteringReaction({
             onClick={() =>
               void run(async () => {
                 const reply = await request<Options>(
-                  `${endpoint}?reactingParticipantId=${encodeURIComponent(actorId)}`,
+                  `${endpoint}?reactingParticipantId=${encodeURIComponent(actorId)}${scopedReaction ? `&declarationId=${encodeURIComponent(scopedReaction.declarationId)}` : ""}`,
                 );
                 setLoaded({ actorId, value: reply });
               })
@@ -206,7 +230,7 @@ export function EncounterCounteringReaction({
           </Button>
         </div>
       )}
-      {options && (
+      {options && !scopedReaction && (
         <details
           open={activeId === actorId || announcements.length === 0}
           className="rounded-md border border-border p-2"
@@ -240,7 +264,7 @@ export function EncounterCounteringReaction({
                 >
                   <option value="">Escolha o alvo</option>
                   {participants
-                    .filter(({ id }) => id !== actorId)
+                    .filter(({ id }) => id !== actorId && (!scopedGmTurn || options.targets?.includes(id)))
                     .map(({ id, label }) => (
                       <option key={id} value={id}>
                         {label}
@@ -287,7 +311,7 @@ export function EncounterCounteringReaction({
                 {name(row.incoming.participantId)}: {row.label} em{" "}
                 {name(row.subjectId)}
               </span>
-              {row.ownerId === currentUserId && (
+              {(row.ownerId === currentUserId || (cancellable?.version === encounter.version && cancellable.ids.includes(row.id))) && (
                 <Button
                   type="button"
                   size="sm"
@@ -303,14 +327,14 @@ export function EncounterCounteringReaction({
                     })
                   }
                 >
-                  Retirar anúncio
+                  {row.ownerId === currentUserId ? "Retirar anúncio" : "Cancelar anúncio delegado"}
                 </Button>
               )}
             </li>
           ))}
         </ul>
       )}
-      {options &&
+      {(!scopedGmTurn || scopedReaction) && options &&
         announcements.some(
           ({ incoming }) => incoming.participantId !== actorId,
         ) && (
@@ -351,7 +375,7 @@ export function EncounterCounteringReaction({
                     setCounterPower("");
                   }}
                 >
-                  {Object.entries(methods).map(([key, label]) => (
+                  {Object.entries(methods).filter(([key]) => !scopedReaction || key !== "ready").map(([key, label]) => (
                     <option key={key} value={key}>
                       {label}
                     </option>

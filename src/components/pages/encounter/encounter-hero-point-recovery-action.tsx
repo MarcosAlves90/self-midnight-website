@@ -1,7 +1,10 @@
 "use client";
 
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { isLocalMode } from "@/lib/runtime-mode";
+import { resolveTabletopGmHeroRecoverySheet } from "@/lib/tabletop-account-client";
+import { canOfferTabletopHeroRecovery } from "@/modules/encounter-state/application/tabletop-hero-recovery";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -16,6 +19,7 @@ export interface EncounterHeroPointRecoveryActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
   participantId: string;
+  scoped?: boolean;
   isExecuting?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
 }
@@ -45,18 +49,31 @@ export function EncounterHeroPointRecoveryAction({
   encounter,
   currentUserId,
   participantId,
+  scoped = false,
   isExecuting = false,
   onApplyEvent,
 }: EncounterHeroPointRecoveryActionProps) {
+  const cardTitle = useId();
   const [selectedConditionId, setSelectedConditionId] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastOutcome, setLastOutcome] = useState<string | null>(null);
+  const scope = scoped && !isLocalMode && canOfferTabletopHeroRecovery(encounter, participantId)
+    ? JSON.stringify([encounter.id, encounter.version, currentUserId, participantId]) : null;
+  const [approved, setApproved] = useState<string>();
+  useEffect(() => {
+    if (!scope) return;
+    const controller = new AbortController();
+    void resolveTabletopGmHeroRecoverySheet(encounter.id, participantId, encounter.version, controller.signal)
+      .then((id) => { if (!controller.signal.aborted) setApproved(id === participantId ? scope : undefined); },
+        () => { if (!controller.signal.aborted) setApproved(undefined); });
+    return () => controller.abort();
+  }, [scope, encounter.id, encounter.version, participantId]);
   const participant = encounter.state.participants[participantId];
   const sessionParticipant = encounter.session?.participants[participantId];
   const isOwner =
     participant !== undefined &&
     participant.kind !== "object" &&
-    getEncounterParticipantUserId(participant) === currentUserId;
+    (getEncounterParticipantUserId(participant) === currentUserId || (scoped && !!scope && approved === scope));
   const recoverableConditions = (sessionParticipant?.conditions ?? []).filter(
     (condition) => isHeroPointRecoverableConditionId(condition.conditionId),
   );
@@ -82,6 +99,7 @@ export function EncounterHeroPointRecoveryAction({
         type: "recover-hero-point",
         participantId,
         conditionInstanceId: selectedCondition.id,
+        ...(scoped ? { expectedVersion: encounter.version } : {}),
       });
       setLastOutcome(
         `${outcomeFor(selectedCondition.conditionId, selectedCondition.label)} 1 Hero Point gasto.`,
@@ -91,11 +109,12 @@ export function EncounterHeroPointRecoveryAction({
     }
   };
 
+  if (scoped && (!scope || !isOwner)) return null;
   return (
-    <Card aria-labelledby="encounter-hero-point-recovery-title">
+    <Card aria-labelledby={cardTitle}>
       <CardHeader className="space-y-1">
         <CardTitle
-          id="encounter-hero-point-recovery-title"
+          id={cardTitle}
           className="text-base"
         >
           Recuperação com Hero Point

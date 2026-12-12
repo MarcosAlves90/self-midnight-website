@@ -1,4 +1,6 @@
-import { assertTableAccess } from "../../private-table-access";
+import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
+import { isTabletopAccountDocumentId } from "@/lib/tabletop-account-access";
+import { readGmTabletopParticipantSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
@@ -69,19 +71,53 @@ export async function POST(
       if (current.status !== "active" || !current.session || current.state.standaloneAdventure?.paused)
         throw new InterposeHttpError(409, "Encontro indisponível.");
       const gm = user.admin === true && (current.tabletop === true || current.adminId === user.uid);
-      try {
-        authorizeInterposeCommand(current.state, command, user.uid, gm);
-      } catch (cause) {
-        throw new InterposeHttpError(
-          403,
-          cause instanceof Error ? cause.message : "Ação não autorizada.",
-        );
-      }
       if (current.version !== command.version)
         throw new InterposeHttpError(
           409,
           "O encontro mudou. Recarregue para responder.",
         );
+      let actingForAnotherSheet = false;
+      if (gm && current.tabletop && command.command === "claim" &&
+          current.state.interposeWindow?.id === command.windowId &&
+          current.state.interposeWindow.eligibleIds.includes(command.interposerId)) {
+        const interposer = current.state.participants[command.interposerId];
+        if (interposer && getEncounterParticipantUserId(interposer) !== user.uid) {
+          const eligible = await readGmTabletopParticipantSheet(db, transaction, current, user.uid, command.interposerId);
+          if (!eligible) throw new InterposeHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+          actingForAnotherSheet = true;
+        }
+      }
+      try {
+        if (!actingForAnotherSheet) authorizeInterposeCommand(current.state, command, user.uid, gm);
+      } catch (cause) {
+        throw new InterposeHttpError(403, cause instanceof Error ? cause.message : "Ação não autorizada.");
+      }
+      const authority = ref.collection("actionAuthority").doc("interpose");
+      const pending = current.state.interposeWindow;
+      const closing = command.command !== "configure" && pending?.id === command.windowId && pending.round === current.state.round;
+      const delegated = closing && current.tabletop ? (await transaction.get(authority)).data() : undefined;
+      if (pending && delegated?.windowId === pending.id) {
+        const originGm = delegated.gmId;
+        const frozenAttackActorId = delegated.attackActorId ?? delegated.participantId;
+        const source = isTabletopAccountDocumentId(originGm) && pending.hit.actorId === frozenAttackActorId &&
+          isTabletopAccountDocumentId(delegated.participantId) &&
+          await allowsTableAccess(db, transaction, snapshot.data(), { uid: originGm, isAdministrator: true })
+          ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, delegated.participantId) : null;
+        const needsFrozenAttacker = frozenAttackActorId !== delegated.participantId;
+        const frozenAttacker = needsFrozenAttacker && source && isTabletopAccountDocumentId(originGm)
+          ? await readGmTabletopParticipantSheet(db, transaction, current, originGm, pending.hit.actorId) : null;
+        if (!source || source.ownerId !== delegated.ownerId || source.sheet.id !== delegated.characterId ||
+            (needsFrozenAttacker && (!frozenAttacker || frozenAttacker.ownerId !== delegated.attackActorOwnerId ||
+              frozenAttacker.sheet.id !== delegated.attackActorSheetId))) {
+          // The roll was already made. Close without resolving damage or refunding the spent action.
+          const state = { ...current.state };
+          delete state.interposeWindow;
+          const patch = { state, version: current.version + 1, updatedAt: new Date() };
+          transaction.update(ref, patch);
+          transaction.delete(authority);
+          return serializeEncounter({ ...current, ...patch });
+        }
+      }
       if (command.command === "configure") {
         assertEncounterMutationAllowed(current.state);
       }
@@ -150,6 +186,7 @@ export async function POST(
       const encounter = serializeEncounter(updated);
       captureArchive?.(updated);
       transaction.update(ref, patch);
+      if (delegated) transaction.delete(authority);
       return encounter;
     });
     return NextResponse.json({ encounter: result });

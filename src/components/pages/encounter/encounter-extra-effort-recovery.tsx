@@ -1,29 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isLocalMode } from "@/lib/runtime-mode";
+import { resolveTabletopGmFatigueSheet } from "@/lib/tabletop-account-client";
+import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 export function EncounterExtraEffortRecovery({
-  encounter, currentUserId, isApplying, onApplyEvent,
+  encounter, currentUserId, isApplying, onApplyEvent, scopedParticipantId,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isApplying?: boolean;
+  scopedParticipantId?: string;
   onApplyEvent: (event: EncounterEventCommand) => Promise<EncounterDocument | undefined>;
 }) {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
+  const scope = !isLocalMode && encounter.tabletop && scopedParticipantId &&
+    hasPendingTabletopFatigueChoice(encounter, scopedParticipantId)
+    ? JSON.stringify([encounter.id, encounter.version, currentUserId, scopedParticipantId]) : null;
+  const [allowedScope, setAllowedScope] = useState<string>();
+  useEffect(() => {
+    if (!scope || !scopedParticipantId) return;
+    const controller = new AbortController();
+    void resolveTabletopGmFatigueSheet(encounter.id, scopedParticipantId, encounter.version, controller.signal)
+      .then((id) => { if (!controller.signal.aborted) setAllowedScope(id === scopedParticipantId ? scope : undefined); },
+        () => { if (!controller.signal.aborted) setAllowedScope(undefined); });
+    return () => controller.abort();
+  }, [encounter.id, encounter.version, scopedParticipantId, scope]);
   const rows = Object.values(encounter.state.participants).flatMap((participant) => {
-    if (getEncounterParticipantUserId(participant) !== currentUserId || !participant.characterId) return [];
-    const session = encounter.session?.participants[participant.id];
-    if (!session) return [];
-    const { extraEffort, heroPoints } = session;
-    const chosen = extraEffort.useHeroPointForFatigue === true;
-    const pending = extraEffort.pendingFatigue > 0 ||
-      extraEffort.deferredResistance?.some((entry) => !entry.due);
-    return chosen || (pending && heroPoints > 0) ? [{ participant, chosen }] : [];
+    if (scopedParticipantId !== undefined
+      ? participant.id !== scopedParticipantId || !scope || allowedScope !== scope
+      : getEncounterParticipantUserId(participant) !== currentUserId) return [];
+    if (!hasPendingTabletopFatigueChoice(encounter, participant.id)) return [];
+    const chosen = encounter.session?.participants[participant.id]?.extraEffort.useHeroPointForFatigue === true;
+    return [{ participant, chosen }];
   });
   if (encounter.status !== "active" || !encounter.state.started || !rows.length) return null;
 

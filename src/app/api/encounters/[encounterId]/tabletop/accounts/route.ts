@@ -1,4 +1,7 @@
-import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
+import { canOfferTabletopHeroRecovery } from "@/modules/encounter-state/application/tabletop-hero-recovery";
+import { hasPendingTabletopFatigueChoice } from "@/modules/encounter-state/application/tabletop-fatigue-choice";
+import { getTabletopReactionWindowActors } from "@/modules/encounter-state/application/tabletop-reaction-scope";
+import { readGmTabletopParticipantSheet, resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../../private-table-access";
 import { NextResponse } from "next/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -19,6 +22,9 @@ type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
   | { action: "gm-active-sheet"; expectedVersion: number }
+  | { action: "gm-fatigue-sheet" | "gm-alternate-vehicle-sheet" | "gm-hero-recovery-sheet"; expectedVersion: number; participantId: string }
+  | { action: "gm-reaction-sheets"; expectedVersion: number }
+  | { action: "gm-interpose-sheets"; expectedVersion: number; windowId: string }
   | { action: "piece-catalog"; query: string; cursor?: string }
   | { action: "directory"; query: string; cursor?: string }
   | { action: "invite-directory"; query: string; cursor?: string }
@@ -39,6 +45,16 @@ function parseInput(value: unknown): Input {
   if (input.action === "gm-active-sheet" && keys === 2 && typeof input.expectedVersion === "number" &&
       Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0)
     return { action: "gm-active-sheet", expectedVersion: input.expectedVersion };
+  if (input.action === "gm-reaction-sheets" && keys === 2 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
+    return { action: "gm-reaction-sheets", expectedVersion: input.expectedVersion };
+  if ((input.action === "gm-fatigue-sheet" || input.action === "gm-alternate-vehicle-sheet" || input.action === "gm-hero-recovery-sheet") &&
+      keys === 3 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0 && isTabletopAccountDocumentId(input.participantId))
+    return { action: input.action, expectedVersion: input.expectedVersion, participantId: input.participantId };
+  if (input.action === "gm-interpose-sheets" && keys === 3 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0 && isTabletopAccountDocumentId(input.windowId))
+    return { action: "gm-interpose-sheets", expectedVersion: input.expectedVersion, windowId: input.windowId };
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
     const email = input.email.trim().toLowerCase();
     if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { action: "find", email };
@@ -135,6 +151,14 @@ export async function POST(request: Request, { params }: Context) {
       await assertTableAccess(db, transaction, snapshot.data(), actor, () => new TabletopError(404, "Mesa não encontrada."));
       const table = mapStoredEncounter(snapshot.id, snapshot.data()!);
       if (!table.tabletop || table.status !== "active") throw new TabletopError(409, "A mesa não está disponível.");
+      if (input.action === "gm-fatigue-sheet" || input.action === "gm-alternate-vehicle-sheet" || input.action === "gm-hero-recovery-sheet") {
+        if (!canManageEncounter(table, actor.uid, actor.isAdministrator) || input.expectedVersion !== table.version ||
+            (input.action === "gm-fatigue-sheet" && !hasPendingTabletopFatigueChoice(table, input.participantId)) ||
+            (input.action === "gm-hero-recovery-sheet" && !canOfferTabletopHeroRecovery(table, input.participantId)))
+          return { participantId: null };
+        const allowed = await readGmTabletopParticipantSheet(db, transaction, table, actor.uid, input.participantId);
+        return { participantId: allowed?.participantId ?? null };
+      }
       if (input.action === "gm-active-sheet") {
         if (!canManageEncounter(table, actor.uid, actor.isAdministrator))
           return { participantId: null };
@@ -142,6 +166,26 @@ export async function POST(request: Request, { params }: Context) {
           db, transaction, table, actor.uid, table.state.activeParticipantId, input.expectedVersion,
         );
         return { participantId };
+      }
+      if (input.action === "gm-reaction-sheets") {
+        const actors = input.expectedVersion === table.version ? getTabletopReactionWindowActors(table.state, table.version) : {};
+        const eligible = await Promise.all(Object.entries(actors).map(async ([type, id]) => {
+          const sheet = await readGmTabletopParticipantSheet(db, transaction, table, actor.uid, id);
+          return sheet ? [type, id] as const : null;
+        }));
+        return { actors: Object.fromEntries(eligible.filter((row) => row !== null)) };
+      }
+      if (input.action === "gm-interpose-sheets") {
+        const window = table.state.interposeWindow;
+        if (input.expectedVersion !== table.version || window?.id !== input.windowId ||
+            window.round !== table.state.round || table.state.activeParticipantId !== window.hit.actorId)
+          return { participantIds: [] };
+        const participantIds = [];
+        for (const id of new Set(window.eligibleIds)) {
+          const sheet = await readGmTabletopParticipantSheet(db, transaction, table, actor.uid, id);
+          if (sheet) participantIds.push(id);
+        }
+        return { participantIds };
       }
       const currentActor = await assertEligibleTabletopAccount(db, transaction, actor.uid);
       if (!canManageEncounter(table, actor.uid, currentActor.administrator))
@@ -161,6 +205,8 @@ export async function POST(request: Request, { params }: Context) {
           throw cause;
         }
       };
+      if (input.action !== "find" && !("userId" in input))
+        throw new TabletopError(400, "Consulta inválida.");
       const uid = input.action === "find" ? await resolveEmail(input.email) : input.userId;
       const target = uid === actor.uid ? currentActor : await assertEligibleTabletopAccount(db, transaction, uid);
       const { userId, displayName, identifier } = target;

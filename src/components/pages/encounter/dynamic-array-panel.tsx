@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 
 export interface DynamicArrayPanelHandlers {
-  load: () => Promise<Omit<EncounterArrayOptions, "staticArrays"> & Partial<Pick<EncounterArrayOptions, "staticArrays">>>;
-  save: (input: EncounterArrayInput) => Promise<void>;
+  load: (gmTurnVersion?: number) => Promise<Omit<EncounterArrayOptions, "staticArrays"> & Partial<Pick<EncounterArrayOptions, "staticArrays">>>;
+  save: (input: EncounterArrayInput, gmTurnVersion?: number) => Promise<void>;
 }
 
 type Loaded = Awaited<ReturnType<DynamicArrayPanelHandlers["load"]>>;

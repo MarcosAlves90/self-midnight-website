@@ -7,16 +7,17 @@ import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/mod
 import { listRedirectTargetIds } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
-export function EncounterRedirectAction({ encounter, currentUserId, isAdministrator, isApplying, onApply }: {
+export function EncounterRedirectAction({ encounter, currentUserId, isAdministrator, isApplying, onApply, scopedParticipantId }: {
   encounter: EncounterDocument; currentUserId: string; isAdministrator: boolean; isApplying: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
+  scopedParticipantId?: string;
 }) {
   const [selection, setSelection] = useState("");
   const { state, session, version, adminId, participantUserIds } = encounter;
   const id = state.redirectAttackWindow?.tricksterId ?? state.lastRedirect?.tricksterId;
   const trickster = id ? state.participants[id] : undefined;
   if (!id || !trickster || !session || encounter.status !== "active" ||
-    (!(isAdministrator && adminId === currentUserId) &&
+    (scopedParticipantId !== id && !(isAdministrator && adminId === currentUserId) &&
       (!participantUserIds.includes(currentUserId) || getEncounterParticipantUserId(trickster) !== currentUserId)))
     return null;
   const targets = listRedirectTargetIds(state, session, id, version);

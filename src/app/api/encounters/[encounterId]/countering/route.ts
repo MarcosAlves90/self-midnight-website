@@ -1,4 +1,12 @@
-import { assertTableAccess } from "../../private-table-access";
+import {
+  authorizeGmActiveTurnSheet, readGmTabletopParticipantSheet, readGmTurnVersion,
+  readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE,
+} from "@/lib/tabletop-gm-active-sheet";
+import {
+  counteringDeclarationAuthority, readCounteringDeclarationAuthority,
+  counteringInterruptAuthority, readCounteringInterruptAuthority,
+} from "../../hosted-countering-authority";
+import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { getEffectDescriptors } from "@/modules/powers/domain/effect-descriptors";
 import { hasLinkedOffensiveModifier } from "@/modules/powers/domain/linked-offensive-profile";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -6,6 +14,7 @@ import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import {
   declareIncomingDamage,
+  isCounteringDeclarationCurrent,
   requireCounteringDeclaration,
   sameCounteringDescriptors,
   replaceCounteringDeclaration,
@@ -215,13 +224,16 @@ function parseCounteringCommand(
   throw new HttpError(400, "Operação de contraposição inválida.");
 }
 
-async function requireUser(request: Request): Promise<string> {
+const fail = (status: number, message: string) => new HttpError(status, message);
+const noStore = { headers: { "Cache-Control": "private, no-store" } };
+async function requireUser(request: Request) {
   const token = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
   if (token) {
     try {
-      return (await verifyIdToken(token)).uid;
+      const decoded = await verifyIdToken(token);
+      return { uid: decoded.uid, isAdministrator: decoded.admin === true };
     } catch {
       /* invalid token */
     }
@@ -233,11 +245,12 @@ function requireEncounter(
   id: string,
   snapshot: FirebaseFirestore.DocumentSnapshot,
   uid: string,
+  mayActAsGm = false,
 ) {
   if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
   const encounter = mapStoredEncounter(id, snapshot.data()!);
   if (
-    encounter.adminId !== uid &&
+    !mayActAsGm && encounter.adminId !== uid &&
     !encounter.participantUserIds.includes(uid)
   ) {
     throw new HttpError(
@@ -256,6 +269,44 @@ function participantOwner(encounter: EncounterDocument, id: string) {
     : undefined;
   const userId = participant && getEncounterParticipantUserId(participant);
   return userId ? { userId, characterId: participant?.characterId } : null;
+}
+
+async function canReadCounteringSubject(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: EncounterDocument,
+  uid: string,
+  sourceId: string,
+  subjectId: string,
+) {
+  const results = await Promise.all([...new Set([sourceId, subjectId])].map(async (id) => {
+    const owner = participantOwner(encounter, id);
+    return owner?.characterId
+      ? await readOptionalGmTabletopSheet(db, tx, uid, owner.userId, owner.characterId)
+      : null;
+  }));
+  return results.every(Boolean);
+}
+
+async function authorizeScopedCounteringActor(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: ReturnType<typeof requireEncounter>,
+  user: Awaited<ReturnType<typeof requireUser>>,
+  version: number,
+  participantId?: string,
+  declarationId?: string,
+) {
+  if (!participantId || participantId === encounter.state.activeParticipantId)
+    return authorizeGmActiveTurnSheet(db, tx, encounter, user, version, fail);
+  if (!user.isAdministrator || !encounter.tabletop) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+  if (encounter.version !== version) throw fail(409, "A mesa mudou. Selecione a ficha novamente.");
+  const live = (encounter.session.counteringDeclarations ?? []).find((row) =>
+    row.id === declarationId && row.subjectId === participantId && isCounteringDeclarationCurrent(encounter.state, row));
+  const scope = live ? await readGmTabletopParticipantSheet(db, tx, encounter, user.uid, participantId) : null;
+  if (!live || !scope || !await canReadCounteringSubject(db, tx, encounter, user.uid, live.incoming.participantId, live.subjectId))
+    throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+  return scope;
 }
 
 async function loadSheet(
@@ -360,23 +411,44 @@ function failure(cause: unknown) {
 
 export async function GET(request: Request, { params }: Context) {
   try {
-    const uid = await requireUser(request);
+    const user = await requireUser(request);
+    const { uid } = user;
+    const version = readGmTurnVersion(request, fail);
     const { encounterId } = await params;
     const db = getAdminDb();
-    const table = await db.collection("encounters").doc(encounterId).get();
-    await assertTableAccess(db, undefined, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
-    const encounter = requireEncounter(encounterId, table, uid);
-    const reactingParticipantId = new URL(request.url).searchParams.get(
-      "reactingParticipantId",
-    );
+    const ref = db.collection("encounters").doc(encounterId);
+    const loadOptions = async (tx?: FirebaseFirestore.Transaction) => {
+    const table = tx ? await tx.get(ref) : await ref.get();
+    await assertTableAccess(db, tx, table.data(), version === undefined ? { uid } : user,
+      () => fail(404, "Encontro não encontrado."), table.data()?.adminId === uid);
+    const encounter = requireEncounter(encounterId, table, uid, version !== undefined && user.isAdministrator);
+    if (new URL(request.url).searchParams.get("delegatedAnnouncements") === "1") {
+      if (!encounter.tabletop || !user.isAdministrator) throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+      if (version !== undefined && encounter.version !== version) throw fail(409, "A mesa mudou.");
+      const entries = (encounter.session.counteringDeclarations ?? []).filter((row) =>
+        isCounteringDeclarationCurrent(encounter.state, row));
+      const ids = await Promise.all(entries.map(async (row) => {
+        const authority = counteringDeclarationAuthority(ref, row.id);
+        const proof = (tx ? await tx.get(authority) : await authority.get()).data();
+        return proof && (uid === encounter.adminId || proof.requestedBy === uid) ? row.id : null;
+      }));
+      return NextResponse.json({ ids: ids.filter((id) => id !== null) }, noStore);
+    }
+    const query = new URL(request.url).searchParams;
+    const reactingParticipantId = query.get("reactingParticipantId");
+    const scope = version !== undefined && tx
+      ? await authorizeScopedCounteringActor(db, tx, encounter, user, version,
+        reactingParticipantId ? readId(reactingParticipantId) : undefined,
+        query.get("declarationId") ?? undefined)
+      : undefined;
     if (reactingParticipantId) {
       const id = readId(reactingParticipantId);
-      if (participantOwner(encounter, id)?.userId !== uid)
+      if (scope ? scope.participantId !== id : participantOwner(encounter, id)?.userId !== uid)
         throw new HttpError(
           403,
           "Só o titular pode consultar as reações da ficha.",
         );
-      const sheet = await loadSheet(db, encounter, id);
+      const sheet = await loadSheet(db, encounter, id, tx);
       if (!sheet) throw new HttpError(409, "Ficha vinculada indisponível.");
       const powers = projectDynamicPowers(
         encounter.state,
@@ -419,18 +491,26 @@ export async function GET(request: Request, { params }: Context) {
           }
         }),
       );
+      const targets = scope && tx ? (await Promise.all(encounter.state.initiativeOrder.map(async (id) => {
+        if (id === scope.participantId) return null;
+        const owner = participantOwner(encounter, id);
+        if (!owner?.characterId) return null;
+        const target = await readOptionalGmTabletopSheet(db, tx, uid, owner.userId, owner.characterId);
+        return target ? id : null;
+      }))).filter((id) => id !== null) : undefined;
       return NextResponse.json({
         options,
+        ...(targets ? { targets } : {}),
         damageOptions: listCharacterDamageAttackOptions({ powers }).map(
           ({ powerId, effectId, label }) => ({ powerId, effectId, label }),
         ),
       });
     }
     const { activeParticipantId: actorId } = encounter.state;
-    if (!actorId || participantOwner(encounter, actorId)?.userId !== uid) {
+    if (!actorId || (!scope && participantOwner(encounter, actorId)?.userId !== uid)) {
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
     }
-    const actorSheet = await loadSheet(db, encounter, actorId);
+    const actorSheet = await loadSheet(db, encounter, actorId, tx);
     if (!actorSheet)
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
     const counters = projectEncounterPowerOptions(
@@ -498,6 +578,10 @@ export async function GET(request: Request, { params }: Context) {
         },
       ];
     });
+    const offered = [...targets, ...persistentTargets];
+    const allowed = scope && tx ? (await Promise.all(offered.map(async (target) =>
+      await canReadCounteringSubject(db, tx, encounter, uid, target.source.participantId, target.subjectId) ? target : null,
+    ))).filter((target) => target !== null) : offered;
     return NextResponse.json({
       actorId,
       counters: listCounteringPowers(
@@ -511,8 +595,10 @@ export async function GET(request: Request, { params }: Context) {
         ),
         "counter",
       ),
-      targets: [...targets, ...persistentTargets],
-    });
+      targets: allowed,
+    }, noStore);
+    };
+    return version === undefined ? await loadOptions() : await db.runTransaction(loadOptions, { readOnly: true });
   } catch (cause) {
     return failure(cause);
   }
@@ -520,10 +606,15 @@ export async function GET(request: Request, { params }: Context) {
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    const uid = await requireUser(request);
+    const user = await requireUser(request);
+    const { uid } = user;
+    const version = readGmTurnVersion(request, fail);
     const command = parseCounteringCommand(
       await request.json().catch(() => null),
     );
+    if (version !== undefined && command.action !== "propose" &&
+        command.action !== "declare-damage" && command.action !== "withdraw-damage" && command.action !== "propose-interrupt")
+      throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
@@ -532,25 +623,32 @@ export async function POST(request: Request, { params }: Context) {
     const result = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, uid, transaction);
       const table = await transaction.get(ref);
-      await assertTableAccess(db, transaction, table.data(), { uid }, () => new HttpError(404, "Encontro não encontrado."), table.data()?.adminId === uid);
-      const encounter = requireEncounter(encounterId, table, uid);
+      await assertTableAccess(db, transaction, table.data(), version === undefined ? { uid } : user,
+        () => fail(404, "Encontro não encontrado."), table.data()?.adminId === uid);
+      const encounter = requireEncounter(encounterId, table, uid, version !== undefined && user.isAdministrator);
       assertEncounterMutationAllowed(encounter.state);
       let state = encounter.state;
       let session = encounter.session;
       let result;
       if (command.action === "declare-damage") {
         const input = command.input;
-        if (
-          participantOwner(encounter, input.incoming.participantId)?.userId !==
-          uid
-        )
+        const scope = version === undefined ? undefined
+          : await authorizeGmActiveTurnSheet(db, transaction, encounter, user, version, fail);
+        if (scope && (scope.participantId !== input.incoming.participantId ||
+            !await canReadCounteringSubject(db, transaction, encounter, uid, input.incoming.participantId, input.subjectId)))
+          throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        const ownerId = scope?.ownerId ?? uid;
+        if (!scope && participantOwner(encounter, input.incoming.participantId)?.userId !== uid)
           throw new HttpError(
             403,
             "Só o titular pode anunciar o próprio ataque.",
           );
-        const known = session.counteringDeclarations?.some(
-          ({ id }) => id === input.id,
-        );
+        const known = session.counteringDeclarations?.find(({ id }) => id === input.id);
+        if (scope && known) {
+          const authority = await readCounteringDeclarationAuthority(db, transaction, ref, table.data(), encounter, known);
+          if (authority.kind === "revoked" || (authority.kind === "delegated" && authority.requestedBy !== uid))
+            throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        }
         const power = known
           ? undefined
           : await resolveActiveSheetPower(
@@ -575,15 +673,36 @@ export async function POST(request: Request, { params }: Context) {
           state,
           session,
           input,
-          uid,
+          ownerId,
           power,
         ));
+        if (!known && scope && scope.ownerId !== uid) {
+          transaction.set(counteringDeclarationAuthority(ref, input.id), {
+            ownerId, sheetId: scope.sheet.id, actorId: scope.participantId, requestedBy: uid,
+          });
+        }
       } else if (command.action === "withdraw-damage") {
         const declaration = session.counteringDeclarations?.find(
           ({ id }) => id === command.id,
         );
-        if (!declaration || declaration.ownerId !== uid)
-          throw new HttpError(404, "Anúncio não encontrado.");
+        if (!declaration) throw fail(404, "Anúncio não encontrado.");
+        if (version !== undefined && encounter.version !== version)
+          throw fail(409, "A mesa mudou. Recarregue o anúncio.");
+        const bound = await readCounteringDeclarationAuthority(db, transaction, ref, table.data(), encounter, declaration);
+        const canCancelDelegation = bound.kind !== "owner" && user.isAdministrator &&
+          (uid === encounter.adminId || uid === bound.requestedBy);
+        if (declaration.ownerId !== uid && !canCancelDelegation) throw fail(404, "Anúncio não encontrado.");
+        const retiredInterrupts: string[] = [];
+        if (bound.kind === "revoked" && declaration.status === "announced") {
+          for (const row of session.counteringInterrupts ?? []) {
+            if (row.declarationId === declaration.id && (row.status === "approved" || row.status === "pending")) {
+              ({ encounter: state, session } = adjudicateCounteringInterrupt({
+                encounter: state, session, id: row.id, approve: false, masterId: uid,
+              }));
+              retiredInterrupts.push(row.id);
+            }
+          }
+        }
         if (
           declaration.status === "announced" &&
           session.counteringInterrupts?.some(
@@ -603,27 +722,40 @@ export async function POST(request: Request, { params }: Context) {
           declaration.status === "announced"
             ? { ...declaration, status: "withdrawn" as const }
             : declaration;
-        if (result !== declaration)
+        if (result !== declaration) {
           session = replaceCounteringDeclaration(session, result);
+          if (bound.kind !== "owner") transaction.delete(bound.authority);
+          for (const id of retiredInterrupts) transaction.delete(counteringInterruptAuthority(ref, id));
+        }
       } else if (command.action === "propose-interrupt") {
         const input = command.input;
-        if (
-          participantOwner(encounter, input.counter.participantId)?.userId !==
-          uid
-        )
+        const scope = version === undefined ? undefined : await authorizeScopedCounteringActor(
+          db, transaction, encounter, user, version, input.counter.participantId, input.declarationId,
+        );
+        if (scope && (scope.participantId !== input.counter.participantId ||
+            (input.method === "ready" && encounter.state.activeParticipantId !== scope.participantId) ||
+            !await canReadCounteringSubject(db, transaction, encounter, uid, input.incoming.participantId, input.subjectId)))
+          throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        if (!scope && participantOwner(encounter, input.counter.participantId)?.userId !== uid)
           throw new HttpError(
             403,
             "Só o titular pode escolher a reação da própria ficha.",
           );
-        const known = session.counteringInterrupts?.some(
-          ({ id }) => id === input.id,
-        );
-        if (!known)
-          requireCounteringDeclaration(state, session, {
+        const known = session.counteringInterrupts?.find(({ id }) => id === input.id);
+        if (scope && known) {
+          const bound = await readCounteringInterruptAuthority(db, transaction, ref, table.data(), encounter, known);
+          if (bound.kind === "revoked" || (bound.kind === "delegated" && bound.requestedBy !== uid))
+            throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+        }
+        if (!known) {
+          const declaration = requireCounteringDeclaration(state, session, {
             id: input.declarationId!,
             incoming: input.incoming,
             subjectId: input.subjectId,
           });
+          const bound = await readCounteringDeclarationAuthority(db, transaction, ref, table.data(), encounter, declaration);
+          if (bound.kind === "revoked") throw fail(409, TABLETOP_GM_SHEET_UNAVAILABLE);
+        }
         const power = known
           ? undefined
           : await resolveActiveSheetPower(
@@ -636,7 +768,12 @@ export async function POST(request: Request, { params }: Context) {
           encounter: state,
           session,
           receipt: result,
-        } = proposeCounteringInterrupt(state, session, input, uid, power));
+        } = proposeCounteringInterrupt(state, session, input, scope?.ownerId ?? uid, power));
+        if (scope && !known && scope.ownerId !== uid) {
+          transaction.set(counteringInterruptAuthority(ref, input.id), {
+            ownerId: scope.ownerId, sheetId: scope.sheet.id, actorId: scope.participantId, requestedBy: uid,
+          });
+        }
       } else if (
         command.action === "approve-interrupt" ||
         command.action === "reject-interrupt"
@@ -648,14 +785,22 @@ export async function POST(request: Request, { params }: Context) {
         );
         if (!pending)
           throw new HttpError(404, "Pedido reativo não encontrado.");
-        const approve = command.action === "approve-interrupt";
+        let approve = command.action === "approve-interrupt";
+        const authority = (pending.status === "pending" || pending.status === "approved")
+          ? await readCounteringInterruptAuthority(db, transaction, ref, table.data(), encounter, pending)
+          : undefined;
+        if (authority?.kind === "revoked") approve = false;
+        const declaration = approve && pending.status === "pending" ? requireCounteringDeclaration(state, session, {
+          id: pending.declarationId!,
+          incoming: pending.incoming,
+          subjectId: pending.subjectId,
+        }) : undefined;
+        if (declaration) {
+          const bound = await readCounteringDeclarationAuthority(db, transaction, ref, table.data(), encounter, declaration);
+          if (bound.kind === "revoked") approve = false;
+        }
         let powers;
-        if (approve && pending.status === "pending") {
-          const declaration = requireCounteringDeclaration(state, session, {
-            id: pending.declarationId!,
-            incoming: pending.incoming,
-            subjectId: pending.subjectId,
-          });
+        if (approve && declaration) {
           const owners = [
             pending.counter.participantId,
             pending.incoming.participantId,
@@ -703,9 +848,15 @@ export async function POST(request: Request, { params }: Context) {
           masterId: uid,
           powers,
         }));
+        if (!approve && authority && authority.kind !== "owner") transaction.delete(authority.authority);
       } else if (command.action === "propose") {
+        const scope = version === undefined ? undefined
+          : await authorizeGmActiveTurnSheet(db, transaction, encounter, user, version, fail);
+        if (scope && (scope.participantId !== command.input.counter.participantId ||
+          !await canReadCounteringSubject(db, transaction, encounter, uid, command.input.source.participantId, command.input.subjectId)))
+          throw fail(403, TABLETOP_GM_SHEET_UNAVAILABLE);
         if (
-          participantOwner(encounter, command.input.counter.participantId)
+          !scope && participantOwner(encounter, command.input.counter.participantId)
             ?.userId !== uid
         ) {
           throw new HttpError(
@@ -727,6 +878,11 @@ export async function POST(request: Request, { params }: Context) {
           powers?.counter,
           powers?.source,
         ));
+        if (scope && !known) {
+          transaction.set(ref.collection("actionAuthority").doc(`countering:${command.input.id}`), {
+            ownerId: scope.ownerId, sheetId: scope.sheet.id, actorId: scope.participantId, requestedBy: uid,
+          });
+        }
       } else {
         if (encounter.adminId !== uid)
           throw new HttpError(
@@ -737,7 +893,25 @@ export async function POST(request: Request, { params }: Context) {
           (entry) => entry.id === command.id,
         );
         if (!pending) throw new HttpError(404, "Pedido não encontrado.");
-        if (command.action === "approve" && pending.status === "pending") {
+        const authorityRef = ref.collection("actionAuthority").doc(`countering:${command.id}`);
+        const authority = pending.status === "pending" ? await transaction.get(authorityRef) : undefined;
+        let approve = command.action === "approve";
+        if (approve && pending.status === "pending") {
+          const bound = authority?.data();
+          const currentOwner = participantOwner(encounter, pending.counter.participantId);
+          if (bound || currentOwner?.userId !== pending.submittedBy) {
+            // Only an authorization written with this exact pending operation
+            // may delegate. A changed role, sheet, or target ends it without rolling.
+            const scope = bound && bound.requestedBy === pending.submittedBy &&
+              await allowsTableAccess(db, transaction, table.data(), { uid: pending.submittedBy, isAdministrator: true })
+              ? await readGmTabletopParticipantSheet(db, transaction, encounter, pending.submittedBy, pending.counter.participantId)
+              : null;
+            approve = Boolean(scope && bound && scope.ownerId === bound.ownerId &&
+              scope.sheet.id === bound.sheetId && scope.participantId === bound.actorId &&
+              await canReadCounteringSubject(db, transaction, encounter, pending.submittedBy, pending.source.participantId, pending.subjectId));
+          }
+        }
+        if (approve && pending.status === "pending") {
           const owners = [
             pending.counter.participantId,
             pending.source.participantId,
@@ -749,7 +923,7 @@ export async function POST(request: Request, { params }: Context) {
           await assertAccountsNotUnderErasure(db, owners, transaction);
         }
         const powers =
-          command.action === "approve" && pending.status === "pending"
+          approve && pending.status === "pending"
             ? await resolvePowers(db, transaction, encounter, pending)
             : null;
         let draw = 0;
@@ -761,13 +935,14 @@ export async function POST(request: Request, { params }: Context) {
           state,
           session,
           command.id,
-          command.action === "approve",
+          approve,
           powers,
           () => {
             const index = draw++;
             return (rolls[index] ??= randomInt(1, 21));
           },
         ));
+        if (authority?.exists) transaction.delete(authorityRef);
       }
       if (state !== encounter.state || session !== encounter.session) {
         transaction.update(ref, {
@@ -779,7 +954,7 @@ export async function POST(request: Request, { params }: Context) {
       }
       return result;
     });
-    return NextResponse.json({ record: result });
+    return NextResponse.json({ record: result }, noStore);
   } catch (cause) {
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });

@@ -76,6 +76,27 @@ describe("map turn toolbar", () => {
     expect(advance).toHaveBeenCalledOnce();
   });
 
+  it("shows one set of spend controls when the scoped sheet owns the actions pane", async () => {
+    const user = userEvent.setup();
+    render(
+      <EncounterTurnSidebar
+        encounter={makeEncounter()}
+        currentUserId="gm"
+        rail
+        isAdministrator
+        onAdvance={vi.fn()}
+        onDelay={vi.fn()}
+        onSpendAction={vi.fn()}
+        scopedGmActions={<button type="button">Ação padrão</button>}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+    const dialog = screen.getByRole("dialog", { name: "Ações do turno" });
+    const spend = within(dialog).getAllByRole("button", { name: /^Ação padrão$/ });
+    expect(spend).toHaveLength(1);
+    expect(spend[0].hasAttribute("disabled")).toBe(false);
+  });
+
   it("leaves turn advancement and delayed turns unavailable to spectators", async () => {
     const user = userEvent.setup();
     render(

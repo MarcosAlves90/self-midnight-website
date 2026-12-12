@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 export interface EncounterCureActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterCureOptions>;
   onExecute: (
@@ -99,6 +100,7 @@ function outcomeLabel(summary: EncounterCureSummary): string {
 export function EncounterCureAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -184,7 +186,8 @@ export function EncounterCureAction({
     null,
   );
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId && scopedParticipantId === encounter.state.activeParticipantId
+    ? scopedParticipantId : getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -742,7 +745,7 @@ export function EncounterCureAction({
     // `onLoadOptions` is the repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canCure, encounter.id, encounter.version, currentUserId]);
+  }, [canCure, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   const selectedCure = options?.cures.find(
     (cure) => `${cure.powerId}:${cure.effectId}` === selectedCureKey,

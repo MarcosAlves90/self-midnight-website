@@ -1,7 +1,7 @@
 import { getEnhancedTraitRank, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
-import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { disarmCharacter, disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import {
   resistanceCommand,
   resistanceFixture,
@@ -30,7 +30,9 @@ import { endTabletopCombat } from "@/services/repository/tabletop-roster";
 const adminFirestore = vi.hoisted(() => {
   let storedDocument: Record<string, unknown> = {};
   let identity = { uid: "owner-1", admin: false };
-  const reference = { id: "encounter-1" };
+  const reference = { id: "encounter-1", collection: (name: string) => ({
+    doc: (id: string) => ({ id, path: name + "/" + id }),
+  }) };
   const characterDocuments = new Map<string, Record<string, unknown>>();
   const erasureLocks = new Map<string, Record<string, unknown>>();
   const transactionGet = vi.fn(async (ref: { id: string; path?: string }) => {
@@ -42,9 +44,11 @@ const adminFirestore = vi.hoisted(() => {
     return { id: ref.id, exists: data !== undefined, data: () => data };
   });
   const transactionUpdate = vi.fn();
+  const transactionSet = vi.fn((doc: {path: string}, value: Record<string, unknown>) => { characterDocuments.set(doc.path, value); });
+  const transactionDelete = vi.fn((doc: {path: string}) => { characterDocuments.delete(doc.path); });
   const runTransaction = vi.fn(
     async (callback: (transaction: unknown) => unknown) =>
-      callback({ get: transactionGet, update: transactionUpdate }),
+      callback({ get: transactionGet, update: transactionUpdate, set: transactionSet, delete: transactionDelete }),
   );
   const collection = vi.fn((name: string) => ({
     doc: vi.fn((id: string) => {
@@ -97,6 +101,8 @@ const adminFirestore = vi.hoisted(() => {
     },
     transactionGet,
     transactionUpdate,
+    transactionSet,
+    transactionDelete,
     verifyIdToken,
     reset() {
       storedDocument = {};
@@ -108,6 +114,8 @@ const adminFirestore = vi.hoisted(() => {
       runTransaction.mockClear();
       transactionGet.mockClear();
       transactionUpdate.mockClear();
+      transactionSet.mockClear();
+      transactionDelete.mockClear();
       verifyIdToken.mockClear();
     },
   };
@@ -124,7 +132,7 @@ vi.mock("@/lib/encounter-archive/storage", () => ({
   prepareEncounterArchiveCapture: vi.fn(async () => async () => undefined),
 }));
 
-const { resolveGmDefend } = vi.hoisted(() => ({ resolveGmDefend: vi.fn(async () => null as string | null) }));
+const { resolveGmDefend } = vi.hoisted(() => ({ resolveGmDefend: vi.fn<typeof import("@/lib/tabletop-gm-active-sheet").resolveTabletopGmActiveSheet>(async () => null) }));
 vi.mock("@/lib/tabletop-gm-active-sheet", async (original) => ({
   ...await original<typeof import("@/lib/tabletop-gm-active-sheet")>(),
   resolveTabletopGmActiveSheet: resolveGmDefend,
@@ -180,6 +188,123 @@ describe("tabletop hosted turn ownership", () => {
       inspirations: [expect.objectContaining({ active: false })], extraordinaryDamageBonus: [],
       beginnersLuck: [{ participantId, skillId: "technology" }],
     });
+  });
+
+  it("requires both actor and target eligibility before a scoped Feint consumes a turn action", async () => {
+    const actorId = createCharacterEncounterParticipantId("guest-1", "their-sheet");
+    const targetId = createCharacterEncounterParticipantId("guest-2", "defender-sheet");
+    const table = createEncounterDocument({ title: "Feint", tabletop: true, participants: [
+      { participantId: actorId, userId: "guest-1", characterId: "their-sheet", label: "Guest", initiative: 20 },
+      { participantId: targetId, userId: "guest-2", characterId: "defender-sheet", label: "Opponent", initiative: 10 },
+    ] }, "encounter-1", "table-host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    adminFirestore.setStoredDocument({ ...table, participantUserIds: [], state });
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    const send = () => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-tabletop", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "feint", actorId, targetId, method: "deception", expectedVersion: table.version } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    expect((await send()).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    resolveGmDefend.mockResolvedValue(actorId);
+    damageEligibility.account.mockResolvedValue({});
+    const sheet = (id: string, uid: string) => ({ id, exists: true,
+      data: () => ({ ...resistanceCharacter(), id, userId: uid }) });
+    const reads = (hide: boolean) => damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, id) => {
+      if (hide && uid === "guest-2") throw new TabletopError(404, "Ficha não encontrada.");
+      return sheet(id, uid);
+    });
+    reads(true);
+    expect((await send()).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    reads(false);
+    const response = await send();
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.lastFeint).toMatchObject({ actorId, targetId });
+    expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1].state.actionsByParticipant[actorId].standard).toBe(0);
+  });
+
+  it("retires a delegated prepared maneuver without resolving it when its sheet loses visibility", async () => {
+    const actorId = createCharacterEncounterParticipantId("guest-1", "ready-sheet");
+    const targetId = createCharacterEncounterParticipantId("guest-2", "next-sheet");
+    const table = createEncounterDocument({ title: "Ready", tabletop: true, participants: [
+      { participantId: actorId, userId: "guest-1", characterId: "ready-sheet", label: "Guest", initiative: 20 },
+      { participantId: targetId, userId: "guest-2", characterId: "next-sheet", label: "Next", initiative: 10 },
+    ] }, "encounter-1", "table-host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    adminFirestore.setStoredDocument({ ...table, participantUserIds: [], state });
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    resolveGmDefend.mockResolvedValue(actorId);
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    damageEligibility.sheet.mockResolvedValue({ id: "ready-sheet", exists: true,
+      data: () => ({ ...resistanceCharacter(), id: "ready-sheet", userId: "guest-1" }) });
+    const send = (operation: object) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-ready", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "ready-maneuver", actorId, ...operation } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    const declared = await send({ operation: "declare", actionKind: "standard", action: "Esperar",
+      trigger: "Quando a cena mudar", expectedVersion: table.version });
+    expect(declared.status, await declared.clone().text()).toBe(200);
+    expect(adminFirestore.transactionSet).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      requestedBy: "site-gm", ownerId: "guest-1", sheetId: "ready-sheet",
+    }));
+    const prepared = adminFirestore.transactionUpdate.mock.calls[0][1];
+    const next = { ...prepared.state, activeParticipantId: targetId };
+    adminFirestore.setStoredDocument({ ...table, ...prepared, participantUserIds: [], state: next });
+    damageEligibility.sheet.mockRejectedValue(new TabletopError(403, "Ficha indisponível."));
+    const resolved = await send({ operation: "confirm-adjudicated", activeId: targetId,
+      expectedVersion: prepared.version });
+    expect(resolved.status, await resolved.clone().text()).toBe(200);
+    const after = adminFirestore.transactionUpdate.mock.calls[1][1].state;
+    expect(after.participants[actorId].readiedAction).toBeUndefined();
+    expect(after.activeParticipantId).toBe(targetId);
+    expect(after.lastReady).toBeUndefined();
+    expect(adminFirestore.transactionDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("authorizes only the current eligible out-of-turn Redirect sheet and target", async () => {
+    const fixture = disarmFixture();
+    const victim = disarmCharacter("third", 0, 0);
+    const state = {
+      ...fixture.encounter,
+      participants: { ...fixture.encounter.participants,
+        third: { id: "third", userId: "third", characterId: victim.id, label: "Terceiro",
+          initiative: 1, position: { x: 5, y: 5 } },
+      },
+      redirectAttackWindow: { attackerId: "actor", tricksterId: "holder", round: 1, allowedVersion: 4,
+        damageRank: 5, attackModifier: 6, criticalThreatMinimum: 20, penetratingRank: 0, incurable: false,
+        powerId: "test-damage", range: { range: "ranged", rank: 5 }, descriptors: [],
+      },
+    };
+    const defender = { ...fixture.holder, advantages: [{ id: "redirect", advantageId: "redirecionar", ranks: 1 }] };
+    const session = applySessionEvent(fixture.session, { type: "register-participant", participantId: "third", kind: "character" }).state;
+    const table = { id: "encounter-1", title: "Redirect", tabletop: true, status: "active", version: 4,
+      state, session, adminId: "host", participantUserIds: [], createdAt: new Date(0), updatedAt: new Date(0) };
+    adminFirestore.setStoredDocument(table);
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    const sheets = { actor: fixture.actor, holder: defender, third: victim };
+    const setVisibility = (hide: boolean) => damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, id) => {
+      if (hide && uid === "third") throw new TabletopError(404, "Ficha indisponível.");
+      const sheet = sheets[uid as keyof typeof sheets];
+      if (!sheet || sheet.id !== id) throw new TabletopError(404, "Ficha indisponível.");
+      return { id: sheet.id, exists: true, data: () => sheet };
+    });
+    const send = (expectedVersion: number) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-redirect", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "redirect-attack", tricksterId: "holder", targetId: "third", expectedVersion } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    setVisibility(true);
+    expect((await send(4)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    setVisibility(false);
+    expect((await send(3)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    const result = await send(4);
+    expect(result.status, await result.clone().text()).toBe(200);
+    const stored = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(stored.state.lastRedirect).toMatchObject({ attackerId: "actor", tricksterId: "holder", targetId: "third" });
+    expect(stored.state.actionsByParticipant).toEqual(state.actionsByParticipant);
   });
 
   it("accepts scoped active-sheet maneuvers only with the transaction's scoped approval for the active nonmember sheet", async () => {
@@ -321,6 +446,42 @@ describe("tabletop owner's ordinary combat maneuvers", () => {
       expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1]).toMatchObject({
         version: 4, state: { actionsByParticipant: { actor: { standard: 0 } } },
       });
+      {
+        const ownerResult = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+        adminFirestore.transactionUpdate.mockClear();
+        dice.mockClear();
+        adminFirestore.setStoredDocument({
+          tabletop: true, state, session, adminId: "gm", version: 3, status: "active",
+          participantUserIds: ["holder", "gm"], createdAt: new Date(0), updatedAt: new Date(0),
+        });
+        adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+        damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+        const sheets = { actor: f.actor, holder: f.holder, gm: disarmCharacter("ally", 0, 0) };
+        damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, id) => {
+          const sheet = sheets[uid as keyof typeof sheets];
+          if (!sheet || (uid === "gm" ? id !== "char-ally" : sheet.id !== id))
+            throw new TabletopError(404, "Ficha indisponível.");
+          return { id, exists: true, data: () => ({ ...sheet, id }) };
+        });
+        resolveGmDefend.mockResolvedValue(null);
+        expect((await send(event)).status).toBe(403);
+        expect(dice).not.toHaveBeenCalled();
+        expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+        resolveGmDefend.mockResolvedValue("actor");
+        if (event.type === "trip-maneuver")
+          expect((await send({ ...event, defenderSkill: "acrobatics" })).status).toBe(403);
+        if (event.type === "scene-object-attack")
+          expect((await send({ ...event, baseDamageRank: 2 })).status).toBe(403);
+        expect(dice).not.toHaveBeenCalled();
+        expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+        const delegated = await send(event);
+        expect(delegated.status, await delegated.clone().text()).toBe(200);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+        const delegatedResult = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+        expect(delegatedResult.state.actionsByParticipant).toEqual(ownerResult.state.actionsByParticipant);
+        expect(delegatedResult.state.participants.actor).toEqual(ownerResult.state.participants.actor);
+      }
     } finally { dice.mockRestore(); }
   });
 });
@@ -742,6 +903,145 @@ describe("encounter Construct commands", () => {
 });
 
 describe("encounter event Cloud advancement", () => {
+  it("allows one in-encounter Hero Point recovery for an eligible selected sheet only", async () => {
+    const id = createCharacterEncounterParticipantId("guest-owner", "guest-sheet");
+    const table = createEncounterDocument({ title: "Recuperação", tabletop: true, participants: [
+      { participantId: id, userId: "guest-owner", characterId: "guest-sheet", label: "Convidado", initiative: 10 },
+    ] }, "encounter-1", "host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const session = applySessionEvent(table.session!, { type: "apply-condition", condition: {
+      id: "fatigue-from-test", participantId: id, conditionId: "fatigued", label: "Fatigado",
+      components: ["fatigued"],
+    } }).state;
+    adminFirestore.setStoredDocument({ ...table, state, session, participantUserIds: [] });
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    damageEligibility.sheet.mockImplementation(async (_db, _tx, uid, sheetId) => {
+      if (uid !== "guest-owner" || sheetId !== "guest-sheet")
+        throw new TabletopError(404, "Ficha indisponível.");
+      return { id: sheetId, exists: true, data: () => ({ userId: uid }) };
+    });
+    const action = { type: "recover-hero-point", participantId: id, conditionInstanceId: "fatigue-from-test",
+      expectedVersion: table.version };
+    const send = (event: typeof action) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    expect((await send({ ...action, expectedVersion: table.version + 1 })).status).toBe(403);
+    expect((await send({ ...action, conditionInstanceId: "another-condition" })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    const response = await send(action);
+    expect(response.status, await response.clone().text()).toBe(200);
+    const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(patch.session.participants[id].heroPoints).toBe(session.participants[id].heroPoints - 1);
+    expect(patch.session.participants[id].conditions).toEqual([]);
+    expect(patch.state.actionsByParticipant).toEqual(state.actionsByParticipant);
+    expect(patch).not.toHaveProperty("participantUserIds");
+  });
+  it("scopes the out-of-turn fatigue choice to the eligible sheet with a pending in-encounter choice", async () => {
+    const actorId = createCharacterEncounterParticipantId("actor-owner", "actor-sheet");
+    const subjectId = createCharacterEncounterParticipantId("guest-owner", "guest-sheet");
+    const table = createEncounterDocument({ title: "Fadiga", tabletop: true, participants: [
+      { participantId: actorId, userId: "actor-owner", characterId: "actor-sheet", label: "Ativo", initiative: 20 },
+      { participantId: subjectId, userId: "guest-owner", characterId: "guest-sheet", label: "Convidado", initiative: 1 },
+    ] }, "encounter-1", "host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    expect(state.activeParticipantId).toBe(actorId);
+    const session = table.session!;
+    const character = session.participants[subjectId];
+    const initial = { ...table, state, participantUserIds: ["actor-owner"], session: { ...session,
+      participants: { ...session.participants, [subjectId]: {
+        ...character, heroPoints: 1, extraEffort: { ...character.extraEffort, pendingFatigue: 1 },
+      } },
+    } };
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    damageEligibility.account.mockImplementation(async (_db, _tx, uid) => ({ administrator: uid === "site-gm" }));
+    const select = (visible: boolean) => damageEligibility.sheet.mockImplementation(async (_db, _tx, userId, id) => {
+      if (!visible || userId !== "guest-owner" || id !== "guest-sheet")
+        throw new TabletopError(404, "Ficha indisponível.");
+      return { id, exists: true, data: () => ({ userId }) };
+    });
+    const command = { type: "set-extra-effort-fatigue-recovery", participantId: subjectId,
+      enabled: true, expectedVersion: table.version };
+    const send = (event: typeof command) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer fatigue-test", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    select(false);
+    expect((await send(command)).status).toBe(403);
+    select(true);
+    expect((await send({ ...command, expectedVersion: table.version + 1 })).status).toBe(403);
+    expect((await send({ ...command, participantId: actorId })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    const saved = await send(command);
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(patch.session.participants[subjectId]).toMatchObject({
+      heroPoints: 1, extraEffort: { pendingFatigue: 1, useHeroPointForFatigue: true },
+    });
+    expect(patch).not.toHaveProperty("participantUserIds");
+    adminFirestore.setStoredDocument({ ...initial, ...patch });
+    expect((await send({ ...command, expectedVersion: table.version + 1, enabled: false })).status).toBe(200);
+    expect(adminFirestore.transactionUpdate.mock.calls[1]?.[1].session.participants[subjectId]
+      .extraEffort.useHeroPointForFatigue).not.toBe(true);
+  });
+  it("uses versioned posture actions for the active visible nonmember sheet without changing ownership", async () => {
+    const participantId = createCharacterEncounterParticipantId("owner-1", "hero-1");
+    const table = createEncounterDocument({ title: "Postura", tabletop: true, participants: [
+      { participantId, userId: "owner-1", characterId: "hero-1", label: "Hero", initiative: 10 },
+    ] }, "encounter-1", "host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const fixture = { ...table, state, participantUserIds: [] };
+    adminFirestore.setStoredDocument(fixture);
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    const post = (event: object) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer test-posture" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    const version = table.version;
+    const drop = { type: "drop-prone", participantId, expectedVersion: version };
+    resolveGmDefend.mockResolvedValue(null);
+    expect((await post(drop)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    resolveGmDefend.mockImplementation(async (_db, _tx, current, _uid, id, requested) =>
+      current.version === requested && current.state.activeParticipantId === id ? id : null);
+    const result = await post(drop);
+    expect(result.status, await result.clone().text()).toBe(200);
+    const dropped = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(dropped.state.actionsByParticipant).toEqual(state.actionsByParticipant);
+    expect(dropped.state.participants[participantId].userId).toBe("owner-1");
+    expect(dropped.session.participants[participantId].conditions).toMatchObject([{ conditionId: "prone" }]);
+    adminFirestore.setStoredDocument({ ...fixture, ...dropped });
+    const stand = { type: "stand-up", participantId, method: "move" };
+    expect((await post({ ...stand, expectedVersion: version })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    expect((await post({ ...stand, expectedVersion: version + 1 })).status).toBe(200);
+    const stood = adminFirestore.transactionUpdate.mock.calls[1]?.[1];
+    expect(stood.state.actionsByParticipant[participantId].move).toBe(0);
+    expect(stood.session.participants[participantId].conditions).toEqual([]);
+    expect(stood).not.toHaveProperty("participantUserIds");
+    adminFirestore.setStoredDocument({ ...fixture, ...stood });
+    const spent = { type: "spend-action", participantId, actionType: "standard", expectedVersion: version + 2 };
+    expect((await post({ ...spent, reactionTrigger: "synthetic" })).status).toBe(400);
+    expect((await post(spent)).status).toBe(200);
+    const afterSpend = adminFirestore.transactionUpdate.mock.calls[2]?.[1];
+    expect(afterSpend.state.actionsByParticipant[participantId].standard).toBe(0);
+    const afterSpendDocument = { ...fixture, ...stood, ...afterSpend };
+    adminFirestore.setStoredDocument(afterSpendDocument);
+    const extra = { type: "use-extra-effort-action", participantId, round: state.round,
+      expectedVersion: version + 3 };
+    expect((await post({ ...extra, expectedVersion: version + 2 })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(3);
+    const applied = await post(extra);
+    expect(applied.status, await applied.clone().text()).toBe(200);
+    const afterExtra = adminFirestore.transactionUpdate.mock.calls[3]?.[1];
+    expect(afterExtra.state.actionsByParticipant[participantId].standard).toBe(1);
+    expect(afterExtra.session.participants[participantId].extraEffort)
+      .not.toEqual(afterSpendDocument.session.participants[participantId].extraEffort);
+    expect(afterExtra).not.toHaveProperty("participantUserIds");
+  });
+
   it("validates Drop Prone and persists it through reopening until the owner stands", async () => {
     const participantId = createCharacterEncounterParticipantId(
       "owner-1",
@@ -1879,7 +2179,7 @@ describe("GM-authenticated grounded Leaping", () => {
     );
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(
-      { id: "encounter-1" },
+      expect.objectContaining({ id: "encounter-1" }),
       expect.objectContaining({
         version: 4,
         state: expect.objectContaining({
@@ -1996,7 +2296,7 @@ describe("GM-authenticated basic Teleport", () => {
     );
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(
-      { id: "encounter-1" },
+      expect.objectContaining({ id: "encounter-1" }),
       expect.objectContaining({
         version: 4,
         state: expect.objectContaining({

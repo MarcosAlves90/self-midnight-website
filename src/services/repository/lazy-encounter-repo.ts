@@ -223,18 +223,21 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listDynamicArrayOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterArrayOptions> {
-    return (await this.getRepository()).listDynamicArrayOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listDynamicArrayOptions(encounterId)
+      : repository.listDynamicArrayOptions(encounterId, gmTurnVersion);
   }
 
   async allocateDynamicArray(
     encounterId: string,
     input: EncounterArrayInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDocument> {
-    return (await this.getRepository()).allocateDynamicArray(
-      encounterId,
-      input,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.allocateDynamicArray(encounterId, input)
+      : repository.allocateDynamicArray(encounterId, input, gmTurnVersion);
   }
 
   async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
@@ -259,157 +262,196 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listDamageAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterDamageAttackOptions> {
-    return (await this.getRepository()).listDamageAttackOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listDamageAttackOptions(encounterId)
+      : repository.listDamageAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeDamageAttack(
     encounterId: string,
     input: ExecuteEncounterDamageInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDamageExecution> {
-    return (await this.getRepository()).executeDamageAttack(encounterId, input);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeDamageAttack(encounterId, input)
+      : repository.executeDamageAttack(encounterId, input, gmTurnVersion);
   }
 
-  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
-    return (await this.getRepository()).listCureOptions(encounterId);
+  async listCureOptions(encounterId: string, gmTurnVersion?: number): Promise<EncounterCureOptions> {
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listCureOptions(encounterId) : repository.listCureOptions(encounterId, gmTurnVersion);
   }
 
   async executeCure(
     encounterId: string,
     input: ExecuteEncounterCureInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterCureExecution> {
-    return (await this.getRepository()).executeCure(encounterId, input);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeCure(encounterId, input) : repository.executeCure(encounterId, input, gmTurnVersion);
   }
 
   async listNullifyAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackOptions> {
-    return (await this.getRepository()).listNullifyAttackOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listNullifyAttackOptions(encounterId)
+      : repository.listNullifyAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeNullifyAttack(
     encounterId: string,
     input: ExecuteEncounterNullifyInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAttackExecution> {
-    return (await this.getRepository()).executeNullifyAttack(
-      encounterId,
-      input,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeNullifyAttack(encounterId, input)
+      : repository.executeNullifyAttack(encounterId, input, gmTurnVersion);
   }
 
   async listNullifyAreaOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaOptions> {
-    return (await this.getRepository()).listNullifyAreaOptions(encounterId);
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listNullifyAreaOptions(encounterId)
+      : repository.listNullifyAreaOptions(encounterId, gmTurnVersion);
   }
 
   async executeNullifyArea(
     encounterId: string,
     input: ExecuteEncounterNullifyAreaInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifyAreaExecution> {
-    return (await this.getRepository()).executeNullifyArea(encounterId, input);
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeNullifyArea(encounterId, input)
+      : repository.executeNullifyArea(encounterId, input, gmTurnVersion);
   }
 
   async listNullifySimultaneousOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifySimultaneousOptions> {
-    return (await this.getRepository()).listNullifySimultaneousOptions(
-      encounterId,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listNullifySimultaneousOptions(encounterId)
+      : repository.listNullifySimultaneousOptions(encounterId, gmTurnVersion);
   }
 
   async executeNullifySimultaneous(
     encounterId: string,
     input: ExecuteEncounterNullifySimultaneousInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterNullifySimultaneousExecution> {
-    return (await this.getRepository()).executeNullifySimultaneous(
-      encounterId,
-      input,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeNullifySimultaneous(encounterId, input)
+      : repository.executeNullifySimultaneous(encounterId, input, gmTurnVersion);
   }
 
   async listAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackOptions> {
-    return (await this.getRepository()).listAfflictionAttackOptions(
-      encounterId,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listAfflictionAttackOptions(encounterId)
+      : repository.listAfflictionAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterAfflictionAttackExecution> {
-    return (await this.getRepository()).executeAfflictionAttack(
-      encounterId,
-      input,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeAfflictionAttack(encounterId, input)
+      : repository.executeAfflictionAttack(encounterId, input, gmTurnVersion);
   }
 
   async listTeamDamageAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamDamageAttackOptions> {
-    return (await this.getRepository()).listTeamDamageAttackOptions(
-      encounterId,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listTeamDamageAttackOptions(encounterId)
+      : repository.listTeamDamageAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeTeamDamageAttack(
     encounterId: string,
     input: ExecuteEncounterTeamDamageInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamDamageAttackExecution> {
-    return (await this.getRepository()).executeTeamDamageAttack(
-      encounterId,
-      input,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeTeamDamageAttack(encounterId, input)
+      : repository.executeTeamDamageAttack(encounterId, input, gmTurnVersion);
   }
 
   async listTeamWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamWeakenAttackOptions> {
-    return (await this.getRepository()).listTeamWeakenAttackOptions(
-      encounterId,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listTeamWeakenAttackOptions(encounterId)
+      : repository.listTeamWeakenAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeTeamWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterTeamWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamWeakenAttackExecution> {
-    return (await this.getRepository()).executeTeamWeakenAttack(
-      encounterId,
-      input,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeTeamWeakenAttack(encounterId, input)
+      : repository.executeTeamWeakenAttack(encounterId, input, gmTurnVersion);
   }
 
   async listTeamAfflictionAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamAfflictionAttackOptions> {
-    return (await this.getRepository()).listTeamAfflictionAttackOptions(
-      encounterId,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listTeamAfflictionAttackOptions(encounterId)
+      : repository.listTeamAfflictionAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeTeamAfflictionAttack(
     encounterId: string,
     input: ExecuteEncounterTeamAfflictionInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterTeamAfflictionAttackExecution> {
-    return (await this.getRepository()).executeTeamAfflictionAttack(
-      encounterId,
-      input,
-    );
+    if (gmTurnVersion !== undefined && isLocalMode) throw new Error("As ações desta ficha não estão disponíveis.");
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeTeamAfflictionAttack(encounterId, input)
+      : repository.executeTeamAfflictionAttack(encounterId, input, gmTurnVersion);
   }
 
   async listWeakenAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackOptions> {
-    return (await this.getRepository()).listWeakenAttackOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listWeakenAttackOptions(encounterId)
+      : repository.listWeakenAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeWeakenAttack(
     encounterId: string,
     input: ExecuteEncounterWeakenInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterWeakenAttackExecution> {
-    return (await this.getRepository()).executeWeakenAttack(encounterId, input);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeWeakenAttack(encounterId, input)
+      : repository.executeWeakenAttack(encounterId, input, gmTurnVersion);
   }
 }

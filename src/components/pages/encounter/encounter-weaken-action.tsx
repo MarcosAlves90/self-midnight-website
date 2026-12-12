@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 export interface EncounterWeakenActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterWeakenAttackOptions>;
   onExecute: (
@@ -118,6 +119,7 @@ function outcomeLabel(summary: EncounterWeakenSummary): string {
 export function EncounterWeakenAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -140,7 +142,8 @@ export function EncounterWeakenAction({
     null,
   );
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId && scopedParticipantId === encounter.state.activeParticipantId
+    ? scopedParticipantId : getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -214,7 +217,7 @@ export function EncounterWeakenAction({
     // `onLoadOptions` is a repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAttack, encounter.id, encounter.version, currentUserId]);
+  }, [canAttack, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   const selectedAttack = options?.attacks.find(
     (attack) =>

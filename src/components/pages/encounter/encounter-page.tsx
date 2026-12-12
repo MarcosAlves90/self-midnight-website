@@ -62,6 +62,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { EncounterCounteringReaction } from "./encounter-countering-reaction";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterDevicePanel } from "./encounter-device-panel";
@@ -329,16 +330,18 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     return repository.listObjectPowerOptions(activeEncounter.id);
   }, [activeEncounter, repository]);
 
-  const loadDamageAttackOptions = useCallback(async () => {
+  const loadDamageAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Dano.");
     }
-    return repository.listDamageAttackOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listDamageAttackOptions(activeEncounter.id)
+      : repository.listDamageAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeDamageAttack = useCallback(
     async (
       input: ExecuteEncounterDamageInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterDamageSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Dano.");
@@ -346,10 +349,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeDamageAttack(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined
+          ? await repository.executeDamageAttack(activeEncounter.id, input)
+          : await repository.executeDamageAttack(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,
@@ -370,25 +372,24 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadCureOptions = useCallback(async () => {
+  const loadCureOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Cura.");
     }
-    return repository.listCureOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listCureOptions(activeEncounter.id)
+      : repository.listCureOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeCure = useCallback(
-    async (input: ExecuteEncounterCureInput): Promise<EncounterCureSummary> => {
+    async (input: ExecuteEncounterCureInput, gmTurnVersion?: number): Promise<EncounterCureSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Cura.");
       }
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeCure(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined ? await repository.executeCure(activeEncounter.id, input)
+          : await repository.executeCure(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,
@@ -593,16 +594,18 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadNullifyAttackOptions = useCallback(async () => {
+  const loadNullifyAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Nulificar.");
     }
-    return repository.listNullifyAttackOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listNullifyAttackOptions(activeEncounter.id)
+      : repository.listNullifyAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeNullifyAttack = useCallback(
     async (
       input: ExecuteEncounterNullifyInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterNullifySummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Nulificar.");
@@ -610,10 +613,8 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeNullifyAttack(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined ? await repository.executeNullifyAttack(activeEncounter.id, input)
+          : await repository.executeNullifyAttack(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,
@@ -634,16 +635,17 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadNullifyAreaOptions = useCallback(async () => {
+  const loadNullifyAreaOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Nulificar em Área.");
     }
-    return repository.listNullifyAreaOptions(activeEncounter.id);
+    return repository.listNullifyAreaOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeNullifyArea = useCallback(
     async (
       input: ExecuteEncounterNullifyAreaInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterNullifyAreaSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -656,12 +658,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeNullifyArea(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -677,18 +676,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadNullifySimultaneousOptions = useCallback(async () => {
+  const loadNullifySimultaneousOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Nulificar Simultâneo.",
       );
     }
-    return repository.listNullifySimultaneousOptions(activeEncounter.id);
+    return repository.listNullifySimultaneousOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeNullifySimultaneous = useCallback(
     async (
       input: ExecuteEncounterNullifySimultaneousInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterNullifySimultaneousSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -701,12 +701,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeNullifySimultaneous(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -722,16 +719,18 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadAfflictionAttackOptions = useCallback(async () => {
+  const loadAfflictionAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Aflição.");
     }
-    return repository.listAfflictionAttackOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listAfflictionAttackOptions(activeEncounter.id)
+      : repository.listAfflictionAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeAfflictionAttack = useCallback(
     async (
       input: ExecuteEncounterAfflictionInput,
+      gmTurnVersion?: number,
     ): Promise<
       | EncounterAfflictionAttackSummary
       | EncounterAfflictionAreaSummary
@@ -744,10 +743,8 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeAfflictionAttack(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined ? await repository.executeAfflictionAttack(activeEncounter.id, input)
+          : await repository.executeAfflictionAttack(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,
@@ -768,16 +765,18 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadWeakenAttackOptions = useCallback(async () => {
+  const loadWeakenAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Enfraquecer.");
     }
-    return repository.listWeakenAttackOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listWeakenAttackOptions(activeEncounter.id)
+      : repository.listWeakenAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeWeakenAttack = useCallback(
     async (
       input: ExecuteEncounterWeakenInput,
+      gmTurnVersion?: number,
     ): Promise<
       | EncounterWeakenAttackSummary
       | EncounterWeakenMultiattackSummary
@@ -789,10 +788,8 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeWeakenAttack(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined ? await repository.executeWeakenAttack(activeEncounter.id, input)
+          : await repository.executeWeakenAttack(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,
@@ -813,18 +810,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadTeamDamageAttackOptions = useCallback(async () => {
+  const loadTeamDamageAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Team Attack com Dano.",
       );
     }
-    return repository.listTeamDamageAttackOptions(activeEncounter.id);
+    return repository.listTeamDamageAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeTeamDamageAttack = useCallback(
     async (
       input: ExecuteEncounterTeamDamageInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterTeamDamageSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -837,12 +835,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeTeamDamageAttack(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -858,18 +853,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadTeamAfflictionAttackOptions = useCallback(async () => {
+  const loadTeamAfflictionAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Team Attack com Aflição.",
       );
     }
-    return repository.listTeamAfflictionAttackOptions(activeEncounter.id);
+    return repository.listTeamAfflictionAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeTeamAfflictionAttack = useCallback(
     async (
       input: ExecuteEncounterTeamAfflictionInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterTeamAfflictionSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -882,12 +878,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeTeamAfflictionAttack(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -903,18 +896,19 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadTeamWeakenAttackOptions = useCallback(async () => {
+  const loadTeamWeakenAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error(
         "Encontro indisponível para executar Team Attack com Enfraquecer.",
       );
     }
-    return repository.listTeamWeakenAttackOptions(activeEncounter.id);
+    return repository.listTeamWeakenAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeTeamWeakenAttack = useCallback(
     async (
       input: ExecuteEncounterTeamWeakenInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterTeamWeakenSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error(
@@ -927,12 +921,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         const execution = await repository.executeTeamWeakenAttack(
           activeEncounter.id,
           input,
+          gmTurnVersion,
         );
-        setEncounters((current) =>
-          current.map((item) =>
-            item.id === execution.encounter.id ? execution.encounter : item,
-          ),
-        );
+        setEncounters((current) => acceptTabletopCommit(current, execution.encounter));
         return execution.summary;
       } catch (cause) {
         const message =
@@ -1061,6 +1052,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
+        onScopedEncounterUpdate={(updated) => setEncounters((current) => acceptTabletopCommit(current, updated))}
         onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {
           await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
         } : undefined}
@@ -1163,6 +1155,16 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
             </div>
           ) : undefined
         }
+        renderScopedCounteringReaction={!isLocalMode && canReferee && activeEncounter.tabletop ? (offer) => (
+          <EncounterCounteringReaction
+            key={`${activeEncounter.id}:${activeEncounter.version}:${offer.participantId}:${offer.declarationId}`}
+            encounter={activeEncounter} currentUserId={user.uid} scopedReaction={offer} getToken={() => user.getIdToken()}
+          />
+        ) : undefined}
+        scopedCounteringPanel={!isLocalMode && canReferee && activeEncounter.tabletop && (
+          <EncounterCounteringAction key={`${activeEncounter.id}:${activeEncounter.version}:scoped-countering`}
+            encounter={activeEncounter} currentUserId={user.uid} scopedGmTurn getToken={() => user.getIdToken()} />
+        )}
         counteringPanel={
           !isLocalMode && activeEncounter.state.started ? (
             <EncounterCounteringAction
@@ -1198,13 +1200,11 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         dynamicArrayHandlers={
           repository
             ? {
-                load: () =>
-                  repository.listDynamicArrayOptions(activeEncounter.id),
-                save: async (input) => {
-                  const updated = await repository.allocateDynamicArray(
-                    activeEncounter.id,
-                    input,
-                  );
+                load: (gmTurnVersion) => gmTurnVersion === undefined ? repository.listDynamicArrayOptions(activeEncounter.id)
+                  : repository.listDynamicArrayOptions(activeEncounter.id, gmTurnVersion),
+                save: async (input, gmTurnVersion) => {
+                  const updated = gmTurnVersion === undefined ? await repository.allocateDynamicArray(activeEncounter.id, input)
+                    : await repository.allocateDynamicArray(activeEncounter.id, input, gmTurnVersion);
                   setEncounters((current) =>
                     current.map((item) =>
                       item.id === updated.id ? updated : item,

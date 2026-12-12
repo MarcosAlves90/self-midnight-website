@@ -47,11 +47,13 @@ export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
   participantId: string;
   assetId: string;
+  expectedVersion?: number;
 }
 export interface RecoverHeroPointCommand {
   type: "recover-hero-point";
   participantId: string;
   conditionInstanceId: string;
+  expectedVersion?: number;
 }
 export interface SeizeInitiativeCommand {
   type: "seize-initiative";
@@ -62,11 +64,13 @@ export interface EncounterStandUpCommand {
   type: "stand-up";
   participantId: string;
   method: EncounterStandUpMethod;
+  expectedVersion?: number;
 }
 export interface ExtraEffortActionCommand {
   type: "use-extra-effort-action";
   participantId: string;
   round: number;
+  expectedVersion?: number;
 }
 export type EncounterConstructCommand =
   | {
@@ -162,7 +166,7 @@ export type EncounterEventCommand =
   | PersonalFormCommand
   | DeflectCommand
   | LuckBestowCommand
-  | { type: "drop-prone"; participantId: string }
+  | { type: "drop-prone"; participantId: string; expectedVersion?: number }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
   | ({ type: "feint" } & import("../../encounter-session-state/application/execute-feint").FeintInput)
@@ -284,15 +288,43 @@ export interface EncounterEventAuthorizationInput {
   participantUserIds: readonly string[];
   state: EncounterState;
   event: EncounterEventCommand;
-  /** Server-resolved proof limited to the allowlisted active-turn maneuvers. */
-  gmManeuverParticipantId?: string;
+  /** Server-resolved proof limited to allowlisted, versioned active-sheet actions. */
+  gmActiveSheetParticipantId?: string;
+  gmReactionSheetParticipantId?: string;
 }
 
 
-export function isGmActiveSheetManeuver(
+export function isGmActiveSheetAction(
   event: EncounterEventCommand,
-): event is Extract<EncounterEvent, { type: "begin-defend" | "begin-aim" | "maintain-aim" }> {
-  return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim";
+): event is Extract<EncounterEventCommand, { type: "begin-defend" | "begin-aim" | "maintain-aim" |
+  "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "manage-scene-environment" |
+  "delay-turn" | "convert-action" | "manage-affliction-concentration" | "manage-weaken-concentration" | "manage-nullify-concentration" |
+  "manage-protection" | "manage-movement-effect" | "terrain-movement" | "move-by-action" | "draw-session-weapon" |
+  "recover-in-conflict" | "slam-attack" | "finishing-attack" }> {
+  return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim" ||
+    event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" ||
+    event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "manage-scene-environment" ||
+    event.type === "delay-turn" || event.type === "convert-action" || event.type === "manage-affliction-concentration" ||
+    event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration" ||
+    event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "terrain-movement" ||
+    event.type === "move-by-action" || event.type === "draw-session-weapon" || event.type === "recover-in-conflict" ||
+    event.type === "slam-attack" || event.type === "finishing-attack";
+}
+
+export function getGmActiveSheetActorId(event: EncounterEventCommand): string | undefined {
+  if (isGmActiveSheetAction(event)) return event.participantId;
+  if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") return event.participantId;
+  if (event.type === "resolve-vehicle-pursuit") return event.pursuerParticipantId;
+  if (event.type === "board-vehicle" || event.type === "leave-vehicle") return event.passengerId;
+  if (event.type === "feint" || event.type === "grab-maneuver" ||
+      (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
+  if (event.type === "stand-up" || event.type === "drop-prone" || event.type === "spend-action" ||
+      event.type === "use-extra-effort-action" || event.type === "maintain-object-effect" ||
+      event.type === "recreate-object") return event.participantId;
+  if (event.type === "disarm-unarmed" || event.type === "disarm-weapon") return event.participantId;
+  if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack")
+    return event.participantId;
+  return undefined;
 }
 
 type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
@@ -311,11 +343,12 @@ export function assertTabletopEncounterActorAuthorized({
 }: TabletopActorContext & Pick<EncounterEventAuthorizationInput, "event">): void {
   if (!context.tabletop) return;
 
-  if (isGmActiveSheetManeuver(event) && context.isAdministrator && context.actorId &&
-      context.gmManeuverParticipantId === event.participantId &&
-      context.state.activeParticipantId === event.participantId &&
-      Object.hasOwn(context.state.participants, event.participantId) &&
-      context.state.participants[event.participantId].kind !== "object") return;
+  const gmSheetActor = getGmActiveSheetActorId(event);
+  if (gmSheetActor && context.isAdministrator && context.actorId &&
+      context.gmActiveSheetParticipantId === gmSheetActor &&
+      context.state.activeParticipantId === gmSheetActor &&
+      Object.hasOwn(context.state.participants, gmSheetActor) &&
+      context.state.participants[gmSheetActor].kind !== "object") return;
 
   if (event.type === "spend-team-attack") {
     for (const id of event.participantIds) {
@@ -323,6 +356,13 @@ export function assertTabletopEncounterActorAuthorized({
     }
     return;
   }
+
+  const reactionActorId = event.type === "takedown-attack" ? event.actorId
+    : event.type === "redirect-attack" ? event.tricksterId
+    : event.type === "weapon-defense-reaction" ? event.defenderId
+    : event.type === "counter-disarm" || event.type === "set-extra-effort-fatigue-recovery" ||
+      event.type === "deploy-alternate-vehicle" || event.type === "recover-hero-point" ? event.participantId : undefined;
+  if (reactionActorId && context.isAdministrator && context.gmReactionSheetParticipantId === reactionActorId) return;
 
   let participantId: string;
   switch (event.type) {
@@ -456,12 +496,13 @@ export function assertEncounterEventAuthorized({
   participantUserIds,
   state,
   event,
-  gmManeuverParticipantId,
+  gmActiveSheetParticipantId,
+  gmReactionSheetParticipantId,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
   const isReferee = isAdministrator && (tabletop === true || actorId === adminId);
   if (tabletop) {
-    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmManeuverParticipantId });
+    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmActiveSheetParticipantId, gmReactionSheetParticipantId });
   }
   if (event.type === "set-position-lock") {
     if (!tabletop || !isAdministrator) throw new Error("Só o mestre pode travar posições na mesa.");
@@ -630,11 +671,12 @@ export function assertEncounterEventAuthorized({
       if (!state.started || state.activeParticipantId !== event.participantId) {
         throw new Error("A manobra só pode ser executada no próprio turno.");
       }
-      if (!isReferee && event.type === "trip-maneuver" &&
+      const usesOwnerOptions = !isReferee || gmActiveSheetParticipantId === event.participantId;
+      if (usesOwnerOptions && event.type === "trip-maneuver" &&
           (event.defenderSkill !== undefined || event.counterLanding !== undefined)) {
         throw new Error("Somente o mestre pode registrar a defesa ou a reação escolhida em Derrubar.");
       }
-      if (!isReferee && event.type === "scene-object-attack" &&
+      if (usesOwnerOptions && event.type === "scene-object-attack" &&
           !(event.mode === "harmless-thrown" ||
             (event.mode === "improvised-close" && event.baseDamageRank === 0 && event.strengthBased === true))) {
         throw new Error("Somente o mestre pode definir o Dano e o alcance do objeto.");
@@ -734,6 +776,8 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "use-extra-effort-action") {
+    if (tabletop && isReferee && gmActiveSheetParticipantId === event.participantId &&
+        state.activeParticipantId === event.participantId) return;
     if (
       !participantUserIds.includes(actorId) ||
       getActiveEncounterParticipantIdForUser(state, actorId) !==
@@ -745,6 +789,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "set-extra-effort-fatigue-recovery") {
+    if (tabletop && isReferee && gmReactionSheetParticipantId === event.participantId) return;
     const participant = state.participants[event.participantId];
     if (!state.started || !participantUserIds.includes(actorId) || !participant?.characterId ||
       participant.kind === "object" || getEncounterParticipantUserId(participant) !== actorId) {
@@ -754,6 +799,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "recover-hero-point") {
+    if (tabletop && isReferee && gmReactionSheetParticipantId === event.participantId) return;
     if (!participantUserIds.includes(actorId)) {
       throw new Error("usuário não é participante deste encontro");
     }
@@ -836,7 +882,8 @@ export function assertEncounterEventAuthorized({
     if (
       !(
         isAdministrator &&
-        (event.type === "stand-up" || actorId === adminId)
+        (event.type === "stand-up" || actorId === adminId ||
+          (tabletop && gmActiveSheetParticipantId === event.participantId))
       ) &&
       (!participantUserIds.includes(actorId) ||
         getEncounterParticipantUserId(participant) !== actorId)
@@ -900,7 +947,7 @@ export function assertEncounterEventAuthorized({
     if (!state.surpriseRound || state.activeParticipantId !== event.participantId ||
         !state.surpriseRound.actingIds.includes(event.participantId))
       throw new Error("A troca só está disponível na vez de quem age na rodada de surpresa.");
-    if (actorId !== adminId &&
+    if (actorId !== adminId && gmActiveSheetParticipantId !== event.participantId &&
         getActiveEncounterParticipantIdForUser(state, actorId) !== event.participantId)
       throw new Error("Somente o titular ou o mestre pode trocar a ação.");
     return;

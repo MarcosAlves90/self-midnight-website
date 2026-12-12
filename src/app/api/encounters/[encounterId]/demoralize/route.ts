@@ -1,5 +1,6 @@
 import { assertTableAccess } from "../../private-table-access";
-import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
+import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
+import { authorizeGmActiveTurnSheet, readOptionalGmTabletopSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
@@ -83,8 +84,16 @@ export async function POST(
           "O encontro ou o turno mudou; recarregue e tente novamente.",
         );
       }
+      const active = current.state.participants[input.actorId];
+      const delegated = current.tabletop && isReferee && active?.characterId && !active.npcCampaignId &&
+        getEncounterParticipantUserId(active) !== user.uid
+        ? await authorizeGmActiveTurnSheet(db, transaction, current, user, input.expectedVersion,
+          (status, message) => new EncounterRouteHttpError(status, message))
+        : null;
+      if (delegated && (input.interaction !== "understands" || input.leverage !== 0))
+        throw new EncounterRouteHttpError(403, "Somente a adjudicação direta pode alterar as circunstâncias.");
       try {
-        assertTabletopDemoralizeAuthorized({
+        if (!delegated) assertTabletopDemoralizeAuthorized({
           tabletop: current.tabletop,
           actorId: user.uid,
           isAdministrator: isReferee,
@@ -101,7 +110,8 @@ export async function POST(
           "O alvo deve ser diferente do autor.",
         );
 
-      if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
+      const scopedTraits: ScopedGmTraits | undefined = delegated ? { gmId: user.uid, deferred: new Map() } : undefined;
+      current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
       const load = async (id: string) => {
         const participant = Object.prototype.hasOwnProperty.call(
           current.state.participants,
@@ -117,23 +127,17 @@ export async function POST(
           participant.kind === "object" ||
           !ownerId
         ) {
-          throw new EncounterRouteHttpError(
-            409,
-            "O participante não possui uma ficha vinculada.",
-          );
+          if (delegated) throw new EncounterRouteHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+          throw new EncounterRouteHttpError(409, "O participante não possui uma ficha vinculada.");
         }
-        const sheet = await transaction.get(
-          db
-            .collection("users")
-            .doc(ownerId)
-            .collection("characters")
-            .doc(participant.characterId),
-        );
-        if (!sheet.exists)
-          throw new EncounterRouteHttpError(
-            409,
-            "A ficha vinculada não foi encontrada.",
-          );
+        const sheet = delegated
+          ? id === delegated.participantId ? delegated.sheet
+            : await readOptionalGmTabletopSheet(db, transaction, user.uid, ownerId, participant.characterId)
+          : await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId));
+        if (!sheet?.exists) {
+          if (delegated) throw new EncounterRouteHttpError(403, TABLETOP_GM_SHEET_UNAVAILABLE);
+          throw new EncounterRouteHttpError(409, "A ficha vinculada não foi encontrada.");
+        }
         return mapFirestoreToCharacter(sheet.id, sheet.data()!);
       };
       const [actor, target] = await Promise.all([
@@ -175,15 +179,16 @@ export async function POST(
         updatedAt: new Date(),
       };
       const next = { ...current, ...changed };
+      const persisted = { ...changed, session: preserveDeferredHostedTraits(changed.state, changed.session, scopedTraits) };
       await captureEncounterArchiveOutcome(
         db,
         transaction,
         current,
-        next,
+        { ...current, ...persisted },
         user.uid,
         "demoralize",
       );
-      transaction.update(reference, changed);
+      transaction.update(reference, persisted);
       return next;
     });
     return NextResponse.json({ encounter: serializeEncounter(updated) });

@@ -41,6 +41,7 @@ import {
 export interface EncounterNullifyAreaActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterNullifyAreaOptions>;
   onExecute: (
@@ -117,6 +118,7 @@ function outcomeLabel(summary: EncounterNullifyAreaSummary): string {
 export function EncounterNullifyAreaAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
@@ -170,7 +172,7 @@ export function EncounterNullifyAreaAction({
   const [lastSummary, setLastSummary] =
     useState<EncounterNullifyAreaSummary | null>(null);
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId ?? getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -194,6 +196,9 @@ export function EncounterNullifyAreaAction({
     setActionError(null);
     try {
       const next = await onLoadOptions();
+      if (scopedParticipantId && next.actorId !== scopedParticipantId) {
+        throw new Error("As ações desta ficha não estão disponíveis.");
+      }
       setOptions(next);
       setSelectedAttackKey((current) =>
         current &&
@@ -242,7 +247,7 @@ export function EncounterNullifyAreaAction({
     // `onLoadOptions` is the repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canNullifyArea, encounter.id, encounter.version, currentUserId]);
+  }, [canNullifyArea, encounter.id, encounter.version, currentUserId, scopedParticipantId]);
 
   useEffect(() => {
     setLastSummary(null);
@@ -327,7 +332,7 @@ export function EncounterNullifyAreaAction({
     (isElevatableAreaShape(areaMode) ||
       isElevatedDirectedShape(areaMode) ||
       areaMode === "shapeable") &&
-    currentUserId === encounter.adminId &&
+    (currentUserId === encounter.adminId || scopedParticipantId !== undefined) &&
     !isRangePerception;
   const elevatedArea = showElevation && useElevation;
   const boardCenter =

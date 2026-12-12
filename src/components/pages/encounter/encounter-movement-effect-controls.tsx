@@ -25,11 +25,12 @@ const moveCopy: Partial<Record<MaintainedMovement["mode"], { label: string; help
   "water-walk": { label: "Andar sobre a água", help: "Ande em pé sobre água confirmada à sua velocidade terrestre. Quedas são decididas pelo mestre." },
 };
 
-export function EncounterMovementEffectControls({ encounter, userId, isAdmin, isApplying, onApply }: {
+export function EncounterMovementEffectControls({ encounter, userId, isAdmin, isApplying, scopedParticipantId, onApply }: {
   encounter: EncounterDocument;
   userId: string;
   isAdmin: boolean;
   isApplying: boolean;
+  scopedParticipantId?: string;
   onApply: (command: ManageMovementEffectCommand | TerrainMovementCommand) => Promise<unknown>;
 }) {
   const { state, session } = encounter;
@@ -40,8 +41,8 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
   const isGm = isAdmin && encounter.adminId === userId;
   if (
     !effects?.length ||
-    (!isGm && !encounter.participantUserIds.includes(userId)) ||
-    !canPlayEncounterParticipant(actor, userId, isGm)
+    (scopedParticipantId !== id && ((!isGm && !encounter.participantUserIds.includes(userId)) ||
+      !canPlayEncounterParticipant(actor, userId, isGm)))
   ) return null;
   const blocked = isApplying || !protectionCanTakeFreeAction(session, id);
   return (

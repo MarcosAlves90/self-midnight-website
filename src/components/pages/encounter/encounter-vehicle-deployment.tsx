@@ -1,7 +1,9 @@
 "use client";
 
 import { NativeSelect } from "@/components/ui/native-select";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { isLocalMode } from "@/lib/runtime-mode";
+import { resolveTabletopGmAlternateVehicleSheet } from "@/lib/tabletop-account-client";
 import {
   getAlternateVehicleGroup,
   getCharacterAssetOperationalProfileViolations,
@@ -26,11 +28,14 @@ export function getEncounterAlternateVehicleDeploymentCandidates(
   encounter: EncounterDocument,
   currentUserId: string,
   isAdministrator: boolean,
+  scopedParticipantId?: string,
 ): EncounterAlternateVehicleDeploymentCandidate[] {
   return Object.values(encounter.state.participants).flatMap((participant) => {
     if (
       participant.characterId === undefined ||
-      !canPlayEncounterParticipant(participant, currentUserId, isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId))
+      (scopedParticipantId !== undefined
+        ? participant.id !== scopedParticipantId
+        : !canPlayEncounterParticipant(participant, currentUserId, isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId)))
     ) {
       return [];
     }
@@ -86,6 +91,7 @@ export interface EncounterVehicleDeploymentProps {
   currentUserId: string;
   isAdministrator: boolean;
   preferredParticipantId?: string | null;
+  scopedParticipantId?: string;
   isExecuting?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
 }
@@ -95,17 +101,27 @@ export function EncounterVehicleDeployment({
   currentUserId,
   isAdministrator,
   preferredParticipantId,
+  scopedParticipantId,
   isExecuting = false,
   onApplyEvent,
 }: EncounterVehicleDeploymentProps) {
+  const scope = !isLocalMode && encounter.tabletop && encounter.state.started &&
+    isAdministrator && scopedParticipantId ? JSON.stringify([encounter.id, encounter.version, currentUserId, scopedParticipantId]) : null;
+  const [approved, setApproved] = useState<string>();
+  useEffect(() => {
+    if (!scope || !scopedParticipantId) return;
+    const controller = new AbortController();
+    void resolveTabletopGmAlternateVehicleSheet(encounter.id, scopedParticipantId, encounter.version, controller.signal).then(
+      (id) => { if (!controller.signal.aborted) setApproved(id === scopedParticipantId ? scope : undefined); },
+      () => { if (!controller.signal.aborted) setApproved(undefined); },
+    );
+    return () => controller.abort();
+  }, [scope, scopedParticipantId, encounter.id, encounter.version]);
   const candidates = useMemo(
     () =>
-      getEncounterAlternateVehicleDeploymentCandidates(
-        encounter,
-        currentUserId,
-        isAdministrator,
-      ),
-    [encounter, currentUserId, isAdministrator],
+      scopedParticipantId !== undefined && (!scope || approved !== scope) ? [] :
+        getEncounterAlternateVehicleDeploymentCandidates(encounter, currentUserId, isAdministrator, scopedParticipantId),
+    [encounter, currentUserId, isAdministrator, scopedParticipantId, approved, scope],
   );
   const [participantId, setParticipantId] = useState<string | null>(null);
   const [vehicleAssetId, setVehicleAssetId] = useState<string | null>(null);
@@ -140,6 +156,7 @@ export function EncounterVehicleDeployment({
       type: "deploy-alternate-vehicle",
       participantId: candidate.participantId,
       assetId: selectedVehicle.id,
+      ...(scopedParticipantId ? { expectedVersion: encounter.version } : {}),
     }).catch((cause: unknown) => {
       setError(
         cause instanceof Error

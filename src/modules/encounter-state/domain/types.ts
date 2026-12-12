@@ -650,6 +650,7 @@ export type EncounterEvent =
   | {
       type: "move-vehicle";
       participantId: string;
+      expectedVersion?: number;
       mode: EquipmentVehicleMovementMode;
       position: EncounterPosition;
       controlMode?: EncounterVehicleControlMode;
@@ -657,6 +658,7 @@ export type EncounterEvent =
   | {
       type: "vehicle-maneuver";
       participantId: string;
+      expectedVersion?: number;
       mode: EquipmentVehicleMovementMode;
       maneuverId: VehicleManeuverId;
       position: EncounterPosition;
@@ -667,6 +669,7 @@ export type EncounterEvent =
   | {
       type: "resolve-vehicle-pursuit";
       pursuerParticipantId: string;
+      expectedVersion?: number;
       pursuedParticipantId: string;
       /** Internal server-owned rolls; remote parsers never accept this field. */
       d20Rolls?: readonly [number, number, number];
@@ -674,9 +677,10 @@ export type EncounterEvent =
   | {
       type: "board-vehicle";
       passengerId: string;
+      expectedVersion?: number;
       vehicleParticipantId: string;
     }
-  | { type: "leave-vehicle"; passengerId: string }
+  | { type: "leave-vehicle"; passengerId: string; expectedVersion?: number }
   | {
       type: "set-size-rank";
       participantId: string;
@@ -707,6 +711,7 @@ export type EncounterEvent =
   | {
       type: "spend-action";
       participantId: string;
+      expectedVersion?: number;
       actionType: EncounterActionType;
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
