@@ -219,7 +219,7 @@ export function isCanvasObjectDropSurface(viewport: HTMLElement, hit: Element | 
 }
 
 export type CanvasMountedEntry = {
-  kind: "participant" | "remote-vehicle" | "marker" | "image" | "stroke";
+  kind: "participant" | "remote-vehicle" | "marker" | "image" | "stroke" | "text";
   id: string;
   label: string;
   element: HTMLElement;
@@ -236,7 +236,7 @@ export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[
     if ((hidden && hidden !== viewport && viewport.contains(hidden)) ||
         viewport.ownerDocument.defaultView?.getComputedStyle(element).visibility === "hidden") continue;
     const data = element.dataset;
-    const artKind = data.mapArtObject === "image" || data.mapArtObject === "stroke" ? data.mapArtObject : undefined;
+    const artKind = data.mapArtObject === "image" || data.mapArtObject === "stroke" || data.mapArtObject === "text" ? data.mapArtObject : undefined;
     const kind = data.encounterParticipantId ? "participant" : data.remoteVehicleId ? "remote-vehicle" : data.sceneMarkerId ? "marker" : artKind;
     const id = data.encounterParticipantId || data.remoteVehicleId || data.sceneMarkerId || data.mapArtId;
     const label = element.getAttribute("aria-label") ?? element.querySelector("button[aria-label]")?.getAttribute("aria-label");

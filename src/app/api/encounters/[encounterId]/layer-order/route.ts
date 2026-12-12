@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
-import { artImages, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { artImages, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { normalizeTabletopLayerOrder, reorderTabletopLayer, type TabletopLayerCommand, type TabletopLayerObject, type TabletopLayerOrder } from "@/modules/encounter-state/domain/tabletop-layer-order";
 import { TabletopError } from "@/services/repository/tabletop-roster";
@@ -20,7 +20,7 @@ function objectRef(value: unknown): TabletopLayerObject | undefined {
   if (!value || typeof value !== "object") return;
   const { id, kind } = value as Record<string, unknown>;
   if (typeof id !== "string" || id.length < 1 || id.length > 256) return;
-  if (kind === "image" || kind === "stroke" || kind === "participant" || kind === "marker" || kind === "remote-vehicle")
+  if (kind === "image" || kind === "stroke" || kind === "text" || kind === "participant" || kind === "marker" || kind === "remote-vehicle")
     return { id, kind };
 }
 
@@ -100,7 +100,7 @@ async function transact(request: Request, { params }: Context, write: boolean) {
       const data = (await transaction.get(table)).data();
       const canEdit = await access(db, transaction, data, actor, write);
       const { state, version } = mapStoredEncounter(encounterId, data!);
-      const [orderDoc, imagesDoc, strokesDoc] = await transaction.getAll(levels, art.doc("image"), art.doc("drawing"));
+      const [orderDoc, imagesDoc, strokesDoc, textsDoc] = await transaction.getAll(levels, art.doc("image"), art.doc("drawing"), art.doc("text"));
       const record = orderDoc.data()?.order;
       const stored = Array.isArray(record) ? record.flatMap((value) => {
         const ref = objectRef(value);
@@ -111,7 +111,8 @@ async function transact(request: Request, { params }: Context, write: boolean) {
       const strokes: MapArtStroke[] = Array.isArray(drawing?.strokes) ? drawing.strokes : [];
       // A tabletop's existing authorized map presents its placed participant projections, assets and
       // artwork to all admitted viewers. Never enumerate unplaced/hidden source sheets or return raw saved ids.
-      const order = normalizeTabletopLayerOrder(tabletopLayerInventory(state, images, strokes), stored);
+      const texts = (textsDoc?.data() as MapArtTextManifest | undefined)?.texts ?? [];
+      const order = normalizeTabletopLayerOrder(tabletopLayerInventory(state, images, strokes, texts), stored);
       const expected = canEdit ? token(order, version) : undefined;
       if (!command) return { order, expected, version };
       if (command.expected !== expected) throw conflict();

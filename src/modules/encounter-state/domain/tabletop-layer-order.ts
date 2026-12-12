@@ -1,6 +1,6 @@
 /** Persistent visual identities only. Tokens, remote proxies, markers and art have separate namespaces. */
 export type TabletopLayerObject = Readonly<{
-  kind: "participant" | "remote-vehicle" | "marker" | "image" | "stroke";
+  kind: "participant" | "remote-vehicle" | "marker" | "image" | "stroke" | "text";
   id: string;
 }>;
 

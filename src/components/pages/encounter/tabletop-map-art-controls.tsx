@@ -1,5 +1,5 @@
 "use client";
-import { Crosshair, ImagePlus, MousePointer2, Pencil, X } from "lucide-react";
+import { Crosshair, ImagePlus, MousePointer2, Pencil, Type, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,7 +7,7 @@ import { defaultMapArtBrush, maxMapArtBrushWidth, maxMapImageBytes, minMapArtBru
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import styles from "./encounter-tabletop.module.css";
 
-export type MapArtTool = "draw" | "pointer" | null;
+export type MapArtTool = "draw" | "pointer" | "text" | null;
 
 async function prepareMapImage(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
@@ -93,6 +93,10 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
       <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="draw"
         aria-label="Lápis" title="Lápis" aria-pressed={tool === "draw"} disabled={disabled || !!busy} onClick={() => toggle("draw")}>
         <span className={styles.toolIcon} aria-hidden="true"><Pencil /></span><span aria-hidden="true">Lápis</span>
+      </Button>
+      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="text"
+        aria-label="Texto" title="Adicionar texto ao mapa" aria-pressed={tool === "text"} disabled={disabled || !!busy} onClick={() => toggle("text")}>
+        <span className={styles.toolIcon} aria-hidden="true"><Type /></span><span aria-hidden="true">Texto</span>
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>

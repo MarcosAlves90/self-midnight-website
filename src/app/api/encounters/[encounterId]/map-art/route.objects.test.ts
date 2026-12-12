@@ -102,6 +102,36 @@ it("rejects edits by members or unrelated users and serves bytes to members only
   expect(state.writes).toBe(0);
 });
 
+it("creates independent text objects, edits without moving, moves without editing, and deletes only the chosen text", async () => {
+  const id = "room-1";
+  const anchor = { x: -2, y: 3 };
+  const create = { type: "create-text", id, anchor, text: "Biblioteca" };
+  const target = (revision: number) => ({ kind: "text", id, revision });
+  const edit = { type: "edit-text", target: target(0), text: "Arquivo" };
+  const place = { type: "place-object", target: target(1), placement: { x: -4, y: 5, width: 4 } };
+  const second = { ...create, id: "room-2", text: "Entrada" };
+  expect((await json(create)).status).toBe(200);
+  expect((await json(create)).status).toBe(200);
+  expect(state.writes).toBe(1);
+  expect((await json(second)).status).toBe(200);
+  state.role = "guest";
+  for (const command of [create, edit, place, { type: "delete-object", target: target(0) }]) {
+    expect((await json(command)).status).toBe(403);
+  }
+  expect(state.writes).toBe(2);
+  state.role = "gm";
+  expect((await json(edit)).status).toBe(200);
+  expect(state.docs.get(art + "text")?.texts).toMatchObject([{ id, anchor, text: "Arquivo", revision: 1 }, { id: second.id }]);
+  expect((await json(edit)).status).toBe(409);
+  expect((await json(place)).status).toBe(200);
+  expect(state.docs.get(art + "text")?.texts).toMatchObject([{ id, anchor: { x: -4, y: 5 }, text: "Arquivo", revision: 2 }, { id: second.id }]);
+  expect((await json({ type: "delete-object", target: target(1) })).status).toBe(409);
+  expect((await json({ type: "delete-object", target: target(2) })).status).toBe(200);
+  expect(state.docs.get(art + "text")?.texts).toEqual([{ id: second.id, anchor, text: second.text, revision: 0 }]);
+  expect(state.docs.get(art + "drawing")?.strokes).toHaveLength(2);
+  expect(state.docs.get(art + "image")?.id).toBe("legacy-image");
+});
+
 it.each([
   { kind: "stroke", id: "legacy-line", anchor: { x: 1, y: 2 }, width: 0.5 },
   { kind: "image", id: "legacy-image", anchor: { x: 0, y: 0 }, width: 10 },

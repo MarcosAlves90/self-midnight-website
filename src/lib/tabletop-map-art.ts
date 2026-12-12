@@ -2,6 +2,9 @@ export const maxMapImageBytes = 768 * 1024;
 export const maxMapStrokePoints = 96;
 export const maxMapStrokes = 100;
 export const maxMapImages = 8;
+export const maxMapTexts = 80;
+export const maxMapTextLength = 240;
+export const mapArtTextWidth = 4;
 export const minMapImageWidth = 0.01;
 export const mapPointerLifetime = 2500;
 export const minMapPointerInterval = 600;
@@ -14,7 +17,9 @@ export const maxMapArtBrushWidth = 16;
 export type MapArtBrush = { color?: string; width: number };
 export const defaultMapArtBrush: MapArtBrush = { width: defaultMapArtBrushWidth };
 export type MapArtStroke = { brush?: MapArtBrush; id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
-export type MapArtTarget = { kind: "stroke" | "image"; id: string; revision: number };
+export type MapArtText = { id: string; text: string; anchor: MapArtPoint; revision?: number; positionLocked?: true };
+export type MapArtTextManifest = { texts: MapArtText[] };
+export type MapArtTarget = { kind: "stroke" | "image" | "text"; id: string; revision: number };
 export type MapArtPointer = MapArtPoint & { expiresAt: number };
 export type MapArtImage = { id: string; width: number; height: number; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
 export type MapArtImageManifest = { images: MapArtImage[] };
@@ -42,15 +47,15 @@ export function strokeFrame(stroke: MapArtStroke): MapArtFrame {
 }
 // Compare only the canonical anchor: width changes at the same anchor are not movement.
 export function canPlaceMapArt(
-  object: MapArtStroke | MapArtImage,
+  object: MapArtStroke | MapArtImage | MapArtText,
   placement: MapArtPoint,
 ): boolean {
   if (object.positionLocked !== true) return true;
-  const anchor = "points" in object ? strokeFrame(object) : imageFrame(object);
+  const anchor = "anchor" in object ? object.anchor : "points" in object ? strokeFrame(object) : imageFrame(object);
   return anchor.x === placement.x && anchor.y === placement.y;
 }
 
-export function setMapArtPositionLock<T extends MapArtStroke | MapArtImage>(object: T, locked: boolean): T {
+export function setMapArtPositionLock<T extends MapArtStroke | MapArtImage | MapArtText>(object: T, locked: boolean): T {
   if ((object.positionLocked === true) === locked) return object;
   const next = { ...object, revision: (object.revision ?? 0) + 1 };
   if (locked) next.positionLocked = true;
@@ -71,6 +76,8 @@ export function placeStroke(stroke: MapArtStroke, placement: MapArtPlacement): M
 export type MapArtCommand =
   | { type: "pointer"; point: MapArtPoint }
   | { type: "stroke"; stroke: MapArtStroke }
+  | { type: "create-text"; id: string; anchor: MapArtPoint; text: string }
+  | { type: "edit-text"; target: MapArtTarget & { kind: "text" }; text: string }
   | { type: "place-object"; target: MapArtTarget; placement: MapArtPlacement }
   | { type: "delete-object"; target: MapArtTarget }
   | { type: "set-object-position-lock"; target: MapArtTarget; locked: boolean }
@@ -94,10 +101,21 @@ export function parseMapArtBrush(value: unknown): MapArtBrush | null {
   return { color: color.toLowerCase(), width };
 }
 
+function validArtId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(value);
+}
+
+export function parseMapArtText(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > maxMapTextLength) return null;
+  const text = value.replace(/\r\n?/g, "\n").trim();
+  // Keep tabs/newlines in plain text but reject control characters that never render.
+  return text && !/[\x00-\x08\x0b-\x1f\x7f]/.test(text) ? text : null;
+}
+
 function parseTarget(value: unknown): MapArtTarget | null {
   if (!value || typeof value !== "object") return null;
   const { kind, id, revision } = value as Partial<MapArtTarget>;
-  return (kind === "stroke" || kind === "image") && typeof id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(id) &&
+  return (kind === "stroke" || kind === "image" || kind === "text") && validArtId(id) &&
     typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER
     ? { kind, id, revision } : null;
 }
@@ -105,13 +123,23 @@ function parseTarget(value: unknown): MapArtTarget | null {
 export function parseMapArtCommand(value: unknown): MapArtCommand | null {
   if (!value || typeof value !== "object") return null;
   const command = value as Record<string, unknown>;
+  if (command.type === "create-text") {
+    const anchor = parseMapArtPoint(command.anchor);
+    const text = parseMapArtText(command.text);
+    return validArtId(command.id) && anchor && text ? { type: command.type, id: command.id, anchor, text } : null;
+  }
+  if (command.type === "edit-text") {
+    const target = parseTarget(command.target);
+    const text = parseMapArtText(command.text);
+    return target?.kind === "text" && text ? { type: command.type, target: { ...target, kind: "text" }, text } : null;
+  }
   if (command.type === "pointer") {
     const point = parseMapArtPoint(command.point);
     return point ? { type: "pointer", point } : null;
   }
   if (command.type === "stroke") {
     const stroke = command.stroke as Partial<MapArtStroke> | undefined;
-    if (!stroke || typeof stroke.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(stroke.id) ||
+    if (!stroke || !validArtId(stroke.id) ||
         !Array.isArray(stroke.points) || stroke.points.length < 2 || stroke.points.length > maxMapStrokePoints) return null;
     const brush = stroke.brush === undefined ? undefined : parseMapArtBrush(stroke.brush);
     if (brush === null) return null;
@@ -128,6 +156,7 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
     if (!target) return null;
     if (command.type === "delete-object") return { type: command.type, target };
     const point = parseMapArtPoint(command.placement);
+    if (point && target.kind === "text") return { type: command.type, target, placement: { ...point, width: mapArtTextWidth } };
     const width = (command.placement as Partial<MapArtPlacement> | null)?.width;
     if (!point || typeof width !== "number" || !Number.isFinite(width) || width < (target.kind === "image" ? minMapImageWidth : 0.25) || width > 4096) return null;
     return { type: command.type, target, placement: { ...point, width: Math.round(width * 10000) / 10000 } };
