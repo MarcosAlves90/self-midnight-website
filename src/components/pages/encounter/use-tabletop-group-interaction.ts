@@ -11,6 +11,8 @@ type ArtworkShift = { revision: number; offset: GroupOffset };
 const emptyArtwork: ReadonlyMap<string, ArtworkShift> = new Map();
 export const TabletopGroupOffsetContext = createContext(emptyArtwork);
 
+const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
+
 function memberKey(target: EventTarget | null): string | undefined {
   if (!(target instanceof Element)) return;
   const element = target.closest("[data-encounter-participant-id],[data-remote-vehicle-id],[data-scene-marker-id],[data-art-select-key]");
@@ -152,7 +154,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
 
   function create() {
     if (keys.length < 2) return;
-    const members = keys.map((key) => inventory.get(key)!);
+    const members = keys.map((key) => stamp(inventory.get(key)!));
     void commit({ type: "group", members, expectedVersion: version });
   }
 
@@ -162,7 +164,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
 
   function draft(id: string): GroupPreview | undefined {
     if (!editable || request.current || selected?.id !== id || locked) return;
-    return { table, version, id, members: selected.members.map((member) => inventory.get(groupMemberKey(member))!),
+    return { table, version, id, members: selected.members.map((member) => stamp(inventory.get(groupMemberKey(member))!)),
       offset: { columns: 0, rows: 0 } };
   }
 

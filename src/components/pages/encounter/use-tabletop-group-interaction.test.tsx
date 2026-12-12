@@ -103,3 +103,22 @@ it("invalidates a cached group and refetches after art membership changes withou
   expect(result.current.groups).toHaveLength(0);
   expect(result.current.busy).toBe(false);
 });
+
+it("keeps invalidated membership hidden after a transient read failure and revalidates on reconnect", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response(1, [group]))
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(response(1, []));
+  vi.stubGlobal("fetch", fetch);
+  const original = board();
+  const { result, rerender } = mount(original);
+  await waitFor(() => expect(result.current.groups).toHaveLength(1));
+  rerender({ ...original, texts: [] });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(result.current.groups).toHaveLength(0);
+  expect(result.current.busy).toBe(true);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(result.current.groups).toHaveLength(0);
+  expect(result.current.busy).toBe(false);
+});

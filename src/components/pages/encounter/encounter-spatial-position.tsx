@@ -6,7 +6,7 @@ import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopL
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { TabletopMapText } from "./tabletop-map-text";
-import { artImages, imageFrame, mapArtTextWidth, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
 import { TabletopGroupOffsetContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
@@ -1049,15 +1049,12 @@ export function EncounterSpatialPosition({
     const unit = isGroupArtKind(member.kind) ? 1 : MAP_CELL_FEET;
     const position = member.kind === "participant" || member.kind === "marker" || member.kind === "remote-vehicle"
       ? getPositionCell(member.position) : { column: member.position.x / unit, row: member.position.y / unit };
-    const image = member.kind === "image" ? groupBoard.images.find(({ id }) => id === member.id) : undefined;
-    const stroke = member.kind === "stroke" ? groupBoard.strokes.find(({ id }) => id === member.id) : undefined;
-    const geometry = image ? imageFrame(image) : stroke ? strokeFrame(stroke) : undefined;
     const tokenSize = member.kind === "participant" ? positioned.get(member.id)?.occupiedCells ?? 1 : 1;
     const x = visibleMap.originX + (position.column + (offset?.columns ?? 0)) * visibleMap.cellSize;
     const y = visibleMap.originY + (position.row + (offset?.rows ?? 0)) * visibleMap.cellSize;
     return { x, y,
-      width: (geometry?.width ?? (member.kind === "text" ? mapArtTextWidth : tokenSize)) * visibleMap.cellSize,
-      height: (geometry?.height ?? tokenSize) * visibleMap.cellSize };
+      width: (member.artSize?.width ?? tokenSize) * visibleMap.cellSize,
+      height: (member.artSize?.height ?? tokenSize) * visibleMap.cellSize };
   }
 
   const groupFrames = groupUi.groups.flatMap((group) => {
