@@ -13,19 +13,22 @@ export function EncounterConcentrationControls({
   userId,
   isAdministrator,
   isApplying,
+  scopedParticipantId,
   onApply,
 }: Readonly<{
   encounter: EncounterDocument;
   userId: string;
   isAdministrator: boolean;
   isApplying: boolean;
+  scopedParticipantId?: string;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }>) {
   const { state } = encounter;
   const turnKey = `${state.round}:${state.activeParticipantId}`;
   const isGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === userId);
-  const canManage = (participantId: string) =>
-    canPlayEncounterParticipant(state.participants[participantId], userId, isGm);
+  const canManage = (participantId: string) => scopedParticipantId
+    ? scopedParticipantId === participantId && state.activeParticipantId === participantId
+    : canPlayEncounterParticipant(state.participants[participantId], userId, isGm);
   const entries = [
     ...(state.concentrationAfflictions ?? []).map((token) => ({
       type: "manage-affliction-concentration" as const,
@@ -110,6 +113,7 @@ export function EncounterConcentrationControls({
             concentrationId,
             turnKey,
             mode,
+            ...(scopedParticipantId ? { expectedVersion: encounter.version } : {}),
           });
         return (
           <div key={JSON.stringify([token.type, concentrationId])} className="mt-2 space-y-1 text-xs">
@@ -163,6 +167,7 @@ export function EncounterConcentrationControls({
                   participantId: token.effectUserId,
                   concentrationId: id,
                   turnKey,
+                  ...(scopedParticipantId ? { expectedVersion: encounter.version } : {}),
                 })
               }
             >

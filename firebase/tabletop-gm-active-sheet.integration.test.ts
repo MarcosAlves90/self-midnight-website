@@ -12,11 +12,13 @@ import { GET as readCure, POST as applyCure } from "../src/app/api/encounters/[e
 import { GET as readAffliction, POST as applyAffliction } from "../src/app/api/encounters/[encounterId]/affliction/route";
 import { GET as readWeaken, POST as applyWeaken } from "../src/app/api/encounters/[encounterId]/weaken/route";
 import { GET as readNullify, POST as applyNullify } from "../src/app/api/encounters/[encounterId]/nullify/route";
+import { GET as readArrays, POST as selectArray } from "../src/app/api/encounters/[encounterId]/dynamic-arrays/route";
 import { tabletopGmTurnVersionHeader } from "../src/lib/tabletop-gm-turn-request";
 import { EFFECTS } from "../src/lib/powers/effects";
 import { applyEncounterEvent, createCharacterEncounterParticipantId } from "../src/modules/encounter-state";
 import { createEncounterDocument } from "../src/services/repository/encounter-repo";
 import { applySessionEvent } from "../src/modules/session-state";
+import { getPowerConcentrationAfflictionCommandId } from "../src/modules/power-uses/domain/concentration-affliction-ledger";
 
 const firebase = vi.hoisted(() => {
   const identities = new Set(["keeper", "other-admin", "guest", "nonmember", "placement-owner"]);
@@ -172,10 +174,20 @@ integration("hosted GM control of an active tabletop sheet", () => {
         expect(result.status, JSON.stringify(data)).toBe(status);
         return data;
       },
+      array: async (uid: string, status: number, input?: object) => {
+        const result = await (input ? selectArray : readArrays)(new Request("http://localhost/dynamic-arrays", {
+          method: input ? "POST" : "GET", headers: { Authorization: "Bearer " + uid, [tabletopGmTurnVersionHeader]: "1" },
+          ...(input ? { body: JSON.stringify(input) } : {}),
+        }), context);
+        const data = await result.json();
+        expect(result.status, JSON.stringify(data)).toBe(status);
+        return data;
+      },
       defend: (uid: string, status: number, expectedVersion = table.version) =>
         post(applyEvent, uid, { event: { type: "begin-defend", participantId, expectedVersion } }, status),
       grow: (uid: string, status: number, expectedVersion = table.version) =>
         post(applyEvent, uid, { event: { type: "manage-personal-size", powerId: "growth", operation: "activate", participantId, expectedVersion } }, status),
+      event: (uid: string, event: object, status: number) => post(applyEvent, uid, { event }, status),
       place: (uid: string, status: number) => post(placePiece, uid, {
         type: "add-account-sheet", userId: ownerId, characterId, position: { x: 10, y: 0 },
         expectedVersion: table.version,
@@ -407,6 +419,70 @@ integration("hosted GM control of an active tabletop sheet", () => {
       expect((await scene.encounter.get()).data()).toMatchObject({ version: 2, participantUserIds: ["guest"] });
     }, 45000,
   );
+
+  it("allows a GM to end eligible concentration but denies stale or hidden follow-ups", async () => {
+    const scene = await scenario("nonmember", false, true, true);
+    const powers = (await scene.sheet.get()).data()!.powers;
+    const modifierId = "concentracao-aflicao";
+    await scene.sheet.update({ powers: powers.map((power: { id: string }) => power.id === "stun" ? {
+      ...power, modifiers: [{ id: "con1", modifierId,
+        modifier: { id: modifierId, name: "Concentração", type: "extra", costPerRank: 1, description: "" } }],
+    } : power) });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    try {
+      const attack = await scene.effect("affliction", "keeper", 200, "POST");
+      expect(attack.summary).toMatchObject({ outcome: "hit" });
+    } finally { random.mockRestore(); }
+    const afterAttack = (await scene.encounter.get()).data()!;
+    expect(afterAttack.state.concentrationAfflictions).toHaveLength(1);
+    const command = { type: "manage-affliction-concentration", participantId: scene.participantId,
+      concentrationId: getPowerConcentrationAfflictionCommandId(afterAttack.state.concentrationAfflictions[0]),
+      turnKey: afterAttack.state.round + ":" + scene.participantId, mode: "end", expectedVersion: 2 };
+    await scene.event("guest", command, 403);
+    await scene.sheet.update({ adminHidden: true });
+    await scene.event("keeper", command, 403);
+    expect((await scene.encounter.get()).data()).toEqual(afterAttack);
+    await scene.sheet.update({ adminHidden: false });
+    await scene.event("keeper", command, 200);
+    const after = (await scene.encounter.get()).data()!;
+    expect(after.state.concentrationAfflictions ?? []).toHaveLength(0);
+    expect(after.session).toEqual(afterAttack.session);
+  }, 45000);
+
+  it("lets a GM delay the eligible active sheet without changing membership", async () => {
+    const scene = await scenario("nonmember", false, true, true);
+    const command = { type: "delay-turn", participantId: scene.participantId, expectedVersion: 1 };
+    await scene.event("guest", command, 403);
+    await scene.sheet.update({ adminHidden: true });
+    await scene.event("keeper", command, 403);
+    expect((await scene.encounter.get()).data()).toEqual(scene.before);
+    await scene.sheet.update({ adminHidden: false });
+    await scene.event("keeper", command, 200);
+    const after = (await scene.encounter.get()).data()!;
+    expect(after.state.activeParticipantId).not.toBe(scene.participantId);
+    expect(after.participantUserIds).toEqual(["guest"]);
+  }, 45000);
+
+  it("lets a GM switch an alternate effect only in the tabletop session", async () => {
+    const scene = await scenario("nonmember");
+    const base = { id: "base", name: "Base effect", rank: 4, descriptors: ["energia"],
+      effects: [effect("dano")], modifiers: [] };
+    await scene.sheet.update({ powers: [{ ...base, alternatives: [{ ...base, id: "alt", name: "Alternative" }] }] });
+    const command = { mode: "static", arrayId: "base", memberId: "alt", encounterVersion: 1 };
+    expect(await scene.array("keeper", 200)).toMatchObject({ version: 1,
+      staticArrays: [expect.objectContaining({ activeMemberId: "base", canSelect: true })] });
+    await scene.array("guest", 403, command);
+    await scene.sheet.update({ adminHidden: true });
+    await scene.array("keeper", 403, command);
+    expect((await scene.encounter.get()).data()).toEqual(scene.before);
+    await scene.sheet.update({ adminHidden: false });
+    const sheet = (await scene.sheet.get()).data();
+    await scene.array("keeper", 200, command);
+    await scene.array("keeper", 409, command);
+    expect((await scene.encounter.get()).data()).toMatchObject({ version: 2, participantUserIds: ["guest"],
+      state: { staticArraySelections: [{ actorId: scene.participantId, arrayId: "base", memberId: "alt" }] } });
+    expect((await scene.sheet.get()).data()).toEqual(sheet);
+  }, 45000);
 
   it.each(["keeper", "guest"] as const)(
     "preserves the ordinary owner path for %s",

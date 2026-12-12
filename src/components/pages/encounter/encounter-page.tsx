@@ -1198,13 +1198,11 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         dynamicArrayHandlers={
           repository
             ? {
-                load: () =>
-                  repository.listDynamicArrayOptions(activeEncounter.id),
-                save: async (input) => {
-                  const updated = await repository.allocateDynamicArray(
-                    activeEncounter.id,
-                    input,
-                  );
+                load: (gmTurnVersion) => gmTurnVersion === undefined ? repository.listDynamicArrayOptions(activeEncounter.id)
+                  : repository.listDynamicArrayOptions(activeEncounter.id, gmTurnVersion),
+                save: async (input, gmTurnVersion) => {
+                  const updated = gmTurnVersion === undefined ? await repository.allocateDynamicArray(activeEncounter.id, input)
+                    : await repository.allocateDynamicArray(activeEncounter.id, input, gmTurnVersion);
                   setEncounters((current) =>
                     current.map((item) =>
                       item.id === updated.id ? updated : item,

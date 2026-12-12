@@ -1448,7 +1448,9 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       "mode",
     ];
     if (
-      Object.keys(input).length !== keys.length ||
+      Object.keys(input).some((key) => key !== "expectedVersion" && !keys.includes(key)) ||
+      (Object.hasOwn(input, "expectedVersion") && (typeof input.expectedVersion !== "number" ||
+        !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) ||
       keys.some((key) => !Object.hasOwn(input, key)) ||
       (input.mode !== "maintain" && input.mode !== "end" && !(input.mode === "reactivate" && eventType === "manage-nullify-concentration"))
     )
@@ -1457,6 +1459,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(input.participantId, "participante"),
       concentrationId: requiredString(input.concentrationId, "concentração"),
       turnKey: requiredString(input.turnKey, "turno"),
+      ...(typeof input.expectedVersion === "number" ? { expectedVersion: input.expectedVersion } : {}),
     };
     if (eventType === "manage-nullify-concentration" &&
         (input.mode === "maintain" || input.mode === "end" || input.mode === "reactivate"))

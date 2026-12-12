@@ -292,10 +292,13 @@ export interface EncounterEventAuthorizationInput {
 export function isGmActiveSheetAction(
   event: EncounterEventCommand,
 ): event is Extract<EncounterEventCommand, { type: "begin-defend" | "begin-aim" | "maintain-aim" |
-  "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "manage-scene-environment" }> {
+  "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "manage-scene-environment" |
+  "delay-turn" | "convert-action" | "manage-affliction-concentration" | "manage-weaken-concentration" | "manage-nullify-concentration" }> {
   return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim" ||
     event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" ||
-    event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "manage-scene-environment";
+    event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "manage-scene-environment" ||
+    event.type === "delay-turn" || event.type === "convert-action" || event.type === "manage-affliction-concentration" ||
+    event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration";
 }
 
 type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
@@ -903,7 +906,7 @@ export function assertEncounterEventAuthorized({
     if (!state.surpriseRound || state.activeParticipantId !== event.participantId ||
         !state.surpriseRound.actingIds.includes(event.participantId))
       throw new Error("A troca só está disponível na vez de quem age na rodada de surpresa.");
-    if (actorId !== adminId &&
+    if (actorId !== adminId && gmActiveSheetParticipantId !== event.participantId &&
         getActiveEncounterParticipantIdForUser(state, actorId) !== event.participantId)
       throw new Error("Somente o titular ou o mestre pode trocar a ação.");
     return;

@@ -1959,6 +1959,7 @@ export function EncounterLiveConsole({
               disabled={isApplying}
               apply={onApplyEvent}
               loadPersonalPowers={onLoadPersonalPowerOptions}
+              dynamicArrayHandlers={dynamicArrayHandlers}
               loadDamage={onLoadDamageAttackOptions}
               executeDamage={onExecuteDamageAttack}
               loadCure={onLoadCureOptions}

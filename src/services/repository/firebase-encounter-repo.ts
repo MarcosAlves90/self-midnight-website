@@ -753,20 +753,23 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listDynamicArrayOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterArrayOptions> {
     return this.request(
       `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
-      { method: "GET" },
+      { method: "GET", ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
   }
 
   async allocateDynamicArray(
     encounterId: string,
     input: EncounterArrayInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDocument> {
     const body = await this.request<{ encounter: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
-      { method: "POST", body: JSON.stringify(input) },
+      { method: "POST", body: JSON.stringify(input),
+        ...(gmTurnVersion === undefined ? {} : { headers: { [tabletopGmTurnVersionHeader]: String(gmTurnVersion) } }) },
     );
     return mapResponse(body.encounter);
   }

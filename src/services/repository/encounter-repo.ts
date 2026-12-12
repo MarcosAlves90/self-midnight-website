@@ -1149,10 +1149,12 @@ export interface EncounterRepository {
   ): Promise<EncounterDocument>;
   listDynamicArrayOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterArrayOptions>;
   allocateDynamicArray(
     encounterId: string,
     input: EncounterArrayInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDocument>;
   listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions>;
   listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions>;

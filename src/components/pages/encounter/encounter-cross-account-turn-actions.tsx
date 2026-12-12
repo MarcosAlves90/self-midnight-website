@@ -13,6 +13,11 @@ import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
 import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
+import { EncounterConcentrationControls } from "./encounter-concentration-controls";
+import { DynamicArrayPanel, type DynamicArrayPanelHandlers } from "./dynamic-array-panel";
+import { Button } from "@/components/ui/button";
+import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
+import { canUseOpeningMovement } from "@/modules/encounter-state/domain/surprise-round";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { canPlayEncounterParticipant } from "./encounter-ui";
 
@@ -30,7 +35,7 @@ function SheetActionDetails({ title, children }: { title: string; children: () =
 /** Options are scoped to the selected active sheet and table version. */
 export function EncounterCrossAccountTurnActions({
   table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
-  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify,
+  loadAffliction, executeAffliction, loadWeaken, executeWeaken, loadNullify, executeNullify, dynamicArrayHandlers,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -39,6 +44,7 @@ export function EncounterCrossAccountTurnActions({
   disabled: boolean;
   apply: (action: EncounterEventCommand) => Promise<void>;
   loadPersonalPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
+  dynamicArrayHandlers?: DynamicArrayPanelHandlers;
   loadDamage?: (gmTurnVersion: number) => Promise<EncounterDamageAttackOptions>;
   executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
   loadCure?: (gmTurnVersion: number) => Promise<EncounterCureOptions>;
@@ -80,6 +86,7 @@ export function EncounterCrossAccountTurnActions({
     return <p role="status" className="mt-3 text-sm text-muted-foreground">Verificando ações da ficha…</p>;
   if (!result.approved)
     return <p role="status" className="mt-3 text-sm text-muted-foreground">As ações desta ficha não estão disponíveis.</p>;
+  const budget = state.actionsByParticipant[eligibleId];
 
   return (
     <section aria-label="Ações da ficha para o mestre" className="mt-3 grid min-w-0 gap-2">
@@ -91,9 +98,27 @@ export function EncounterCrossAccountTurnActions({
         isAdministrator scopedGmTurn disabled={disabled} apply={apply} />
       <EncounterAimAction encounter={table} currentUserId={currentUserId}
         isAdministrator scopedGmTurn isApplying={disabled} onApply={apply} />
+      {state.surpriseRound && canUseOpeningMovement(state, table.session, eligibleId) && (budget?.standard ?? 0) > 0 && (
+        <Button variant="outline" disabled={disabled} onClick={() => void apply({ type: "convert-action",
+          participantId: eligibleId, from: "standard", to: "move", expectedVersion: version })}>
+          Trocar por movimento
+        </Button>
+      )}
+      {!state.surpriseRound && budget?.standard === 1 && budget.move === 1 &&
+        state.initiativeOrder.filter((id) => canTakeInitiativeTurn(state, id)).length > 1 && (
+        <Button variant="outline" disabled={disabled} onClick={() => void apply({
+          type: "delay-turn", participantId: eligibleId, expectedVersion: version,
+        })}>Adiar turno da ficha</Button>
+      )}
       {loadPersonalPowers && <EncounterPersonalPowers key={scope} encounter={table} userId={currentUserId}
         isAdmin={false} scopedParticipantId={eligibleId} isApplying={disabled}
         onLoad={loadPersonalPowers} onApply={apply} />}
+      <EncounterConcentrationControls encounter={table} userId={currentUserId} isAdministrator={false}
+        scopedParticipantId={eligibleId} isApplying={disabled} onApply={apply} />
+      {dynamicArrayHandlers && <DynamicArrayPanel key={`${scope}:arrays`} version={version} actorId={eligibleId} handlers={{
+        load: () => dynamicArrayHandlers.load(version),
+        save: (input) => dynamicArrayHandlers.save(input, version),
+      }} />}
       {loadDamage && executeDamage && <SheetActionDetails key={`${scope}:damage`} title="Ataques da ficha">
         {() => <EncounterDamageAction encounter={table} currentUserId={currentUserId}
           scopedParticipantId={eligibleId} isExecuting={disabled}

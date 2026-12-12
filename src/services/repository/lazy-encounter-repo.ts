@@ -223,18 +223,21 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listDynamicArrayOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterArrayOptions> {
-    return (await this.getRepository()).listDynamicArrayOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listDynamicArrayOptions(encounterId)
+      : repository.listDynamicArrayOptions(encounterId, gmTurnVersion);
   }
 
   async allocateDynamicArray(
     encounterId: string,
     input: EncounterArrayInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDocument> {
-    return (await this.getRepository()).allocateDynamicArray(
-      encounterId,
-      input,
-    );
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.allocateDynamicArray(encounterId, input)
+      : repository.allocateDynamicArray(encounterId, input, gmTurnVersion);
   }
 
   async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {

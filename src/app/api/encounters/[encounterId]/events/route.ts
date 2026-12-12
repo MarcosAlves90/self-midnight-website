@@ -498,6 +498,8 @@ export async function POST(
       }
 
       if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
+        if (event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+          throw new EncounterHttpError(409, "O encontro mudou. Selecione a ficha novamente.");
         if (!current.session)
           throw new EncounterHttpError(
             409,
@@ -510,6 +512,7 @@ export async function POST(
             session: current.session,
             userId: user.uid,
             adminId: current.adminId,
+            scopedParticipantId: gmActiveSheetParticipantId,
             isAdministrator: canReferee,
             roller: () => {
               const index = draw++;
