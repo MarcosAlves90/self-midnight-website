@@ -15,7 +15,7 @@ import { canManageEncounter, resolveEncounterParticipantDrafts } from "@/service
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import { EncounterMutationBlockedError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
-  addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, inviteToTabletop, endTabletopCombat, joinTabletopCombat,
+  addTabletopCharacter, addTabletopObject, assertTabletopCommand, changeTableVisibility, inviteToTabletop, endTabletopCombat, joinTabletopCombat, leaveTabletopCombat,
   parseTabletopCommand, placeExistingTabletopPiece, removeTabletop, removeTabletopPiece, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
@@ -266,9 +266,17 @@ export async function POST(request: Request, { params }: Context) {
           state: updated.state, ...(updated.session === undefined ? {} : { session: updated.session }),
           version: updated.version, updatedAt: updated.updatedAt,
         });
-      } else if (command.type === "join-combat") {
+      } else if (command.type === "join-combat" || command.type === "leave-combat") {
+        const manager = await assertEligibleTabletopAccount(db, transaction, actor.uid);
+        if (!manager.administrator) throw new TabletopError(403, "Somente o mestre pode mudar a participação no combate.");
         let rollIndex = 0;
-        updated = joinTabletopCombat(current, command, () => (initiativeDice[rollIndex++] ??= randomInt(1, 21)));
+        try {
+          updated = command.type === "leave-combat" ? leaveTabletopCombat(current, command)
+            : joinTabletopCombat(current, command, () => (initiativeDice[rollIndex++] ??= randomInt(1, 21)));
+        } catch (error) {
+          if (error instanceof EncounterMutationBlockedError) throw new TabletopError(409, error.message);
+          throw error;
+        }
         transaction.update(ref, {
           state: updated.state, version: updated.version, updatedAt: updated.updatedAt,
         });

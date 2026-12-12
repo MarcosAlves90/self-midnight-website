@@ -106,10 +106,10 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
       Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
     return { type: "end-combat", expectedVersion: input.expectedVersion };
-  if (input.type === "join-combat" && id(input.participantId) &&
+  if ((input.type === "join-combat" || input.type === "leave-combat") && id(input.participantId) &&
       Object.keys(input).every((key) => ["type", "participantId", "expectedVersion"].includes(key)) &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
-    return { type: "join-combat", participantId: input.participantId, expectedVersion: input.expectedVersion };
+    return { type: input.type, participantId: input.participantId, expectedVersion: input.expectedVersion };
   if (input.type === "revoke" && id(input.userId) &&
       Object.keys(input).every((key) => ["type", "userId"].includes(key)))
     return { type: "revoke", userId: input.userId };
@@ -371,13 +371,24 @@ export function joinTabletopCombat(
   assertEncounterMutationAllowed(state);
   const id = command.participantId;
   const entrant = Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
-  if (!entrant || entrant.kind === "object" || entrant.sceneOnly !== true || !entrant.initiativeProfile ||
+  if (!entrant || entrant.kind === "object" || entrant.sceneOnly !== true ||
       document.session.participants[id]?.kind !== "character")
     throw new TabletopError(409, "Escolha um personagem com ficha que ainda não esteja neste combate.");
 
+  if (entrant.combatWithdrawn) {
+    if (!state.initiativeOrder.includes(id))
+      throw new TabletopError(409, "A posição desta ficha na iniciativa não está disponível.");
+    const { sceneOnly: _sceneOnly, combatWithdrawn: _withdrawn, ...participant } = entrant;
+    return { ...document, version: document.version + 1, updatedAt: new Date(),
+      state: { ...state, participants: { ...state.participants, [id]: participant } } };
+  }
+
+  if (!entrant.initiativeProfile)
+    throw new TabletopError(409, "Esta ficha não tem iniciativa disponível.");
   const checked = resolveInitiativeCheck(entrant.initiativeProfile, roll);
   const order = state.initiativeOrder.filter((row) => row !== id);
-  const where = order.flatMap((row, index) => canTakeInitiativeTurn(state, row) ? [{ index, row: state.participants[row] }] : []);
+  const where = order.flatMap((row, index) => canTakeInitiativeTurn(state, row) || state.participants[row]?.combatWithdrawn
+    ? [{ index, row: state.participants[row] }] : []);
   const { dodge, agility, awareness } = checked.initiativeTieBreak;
   const tied = where.filter(({ row }) => {
     const other = row.initiativeTieBreak ?? row.initiativeProfile;
@@ -423,6 +434,38 @@ export function joinTabletopCombat(
   };
 }
 
+/** Leave the turn rotation without removing the map or session instance.
+ * Keep the existing initiative slot and turn bookkeeping so re-entry cannot
+ * reroll initiative, regain spent actions, or replay a completed turn. */
+export function leaveTabletopCombat(
+  document: EncounterDocument, command: Extract<TabletopCommand, { type: "leave-combat" }>,
+): EncounterDocument {
+  const state = document.state;
+  if (document.version !== command.expectedVersion)
+    throw new TabletopError(409, "A mesa mudou. Confira a ordem e tente novamente.");
+  if (!state.started || !state.activeParticipantId || !document.session)
+    throw new TabletopError(409, "Não há combate ativo nesta mesa.");
+  assertEncounterMutationAllowed(state);
+  const id = command.participantId;
+  const participant = Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
+  if (!participant?.position || participant.kind === "object" ||
+      participant.sceneOnly || document.session.participants[id]?.kind !== "character" || !state.initiativeOrder.includes(id))
+    throw new TabletopError(409, "Escolha um personagem com ficha posicionada e em combate.");
+  if (state.activeParticipantId === id)
+    throw new TabletopError(409, "Encerre o turno desta ficha antes de removê-la do combate.");
+  if (state.pendingDisarmCounter?.round === state.round || participant.readiedAction ||
+      state.delayedTurnsByParticipant?.[id]?.round === state.round ||
+      Object.values(state.participants).some((row) => row.grabHold && (row.id === id || row.grabHold.targetId === id)))
+    throw new TabletopError(409, "Resolva as ações pendentes antes de retirar a ficha do combate.");
+
+  return {
+    ...document, version: document.version + 1, updatedAt: new Date(),
+    state: { ...state, participants: { ...state.participants, [id]: {
+      ...participant, sceneOnly: true, combatWithdrawn: true,
+    } } },
+  };
+}
+
 /** Remove the table from active play without rewriting its saved scene. */
 export function removeTabletop(
   document: EncounterDocument, command: Extract<TabletopCommand, { type: "remove-table" }>,
@@ -451,6 +494,7 @@ export function endTabletopCombat(
   const participants = Object.fromEntries(Object.entries(state.participants).map(([id, participant]) => {
     const next = { ...participant };
     delete next.sceneOnly;
+    delete next.combatWithdrawn;
     delete next.seizeInitiativeUsed;
     delete next.initiativeCheckSkipped;
     delete next.initiativeTieBreak;

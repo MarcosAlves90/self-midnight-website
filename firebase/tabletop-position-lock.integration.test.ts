@@ -1,3 +1,5 @@
+import { createEncounterDocument } from "@/services/repository/encounter-repo";
+import { addTabletopCharacter } from "@/services/repository/tabletop-roster";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
@@ -7,7 +9,7 @@ import { doc, getDocFromServer, onSnapshot } from "firebase/firestore";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
 import { POST as updateTabletop } from "../src/app/api/encounters/[encounterId]/tabletop/route";
-import { applyEncounterEvent, createEncounterState, type EncounterParticipant, type EncounterState } from "../src/modules/encounter-state";
+import { applyEncounterEvent, createCharacterEncounterParticipantId, createEncounterState, startEncounterStateWithInitiative, type EncounterParticipant, type EncounterState } from "../src/modules/encounter-state";
 import type { SceneMarker } from "../src/modules/encounter-state/domain/tabletop-scene-assets";
 
 const firebase = vi.hoisted(() => ({
@@ -48,6 +50,51 @@ integration("hosted tabletop element position locks", () => {
     await environment?.cleanup();
     if (app) await deleteApp(app);
   });
+
+  it("synchronizes combat membership without moving the character", async () => {
+    const encounterId = "combat-membership-" + randomUUID();
+    const path = "encounters/" + encounterId;
+    const first = createCharacterEncounterParticipantId("keeper", "first");
+    const second = createCharacterEncounterParticipantId("guest", "second");
+    const profile = (id: string, agility: number) => ({ id, agility, dodge: agility, awareness: 0, improvedInitiativeRanks: 0 });
+    let document = createEncounterDocument({ title: "Synthetic table", tabletop: true, participants: [] }, encounterId, "keeper");
+    document = addTabletopCharacter(document, { userId: "keeper", characterId: "first", label: "First", initiative: 0,
+      initiativeProfile: profile(first, 5) }, {x: 0, y: 0});
+    document = addTabletopCharacter(document, { userId: "guest", characterId: "second", label: "Second", initiative: 0,
+      initiativeProfile: profile(second, 0) }, anchor);
+    document = { ...document, participantUserIds: ["guest"], state: startEncounterStateWithInitiative(document.state, () => 10).state };
+    await getFirestore(app).doc(path).set(document);
+    const snapshots = new Map<number, EncounterState>();
+    const guest = environment.authenticatedContext("guest").firestore();
+    const stop = onSnapshot(doc(guest,path), { includeMetadataChanges: true }, (value) => {
+      if (value.metadata.fromCache || value.metadata.hasPendingWrites) return;
+      const row = value.data();
+      if (row) snapshots.set(row.version, row.state);
+    });
+    const call = (uid: string, type: "join-combat" | "leave-combat", expectedVersion: number) =>
+      updateTabletop(new Request("http://localhost/tabletop", {
+        method: "POST", headers: { Authorization: "Bearer " + uid, "Content-Type": "application/json" },
+        body: JSON.stringify({ type, participantId: second, expectedVersion }),
+      }), { params: Promise.resolve({ encounterId }) });
+    try {
+      const v = document.version;
+      expect((await call("guest", "leave-combat", v)).status).toBe(403);
+      const left = await call("keeper", "leave-combat", v);
+      expect(left.status, await left.text()).toBe(200);
+      await vi.waitFor(() => expect(snapshots.get(v+1)?.participants[second]).toMatchObject({ sceneOnly: true, position: anchor }), { timeout: 6000 });
+      const fresh = environment.authenticatedContext("guest").firestore();
+      const read = async () => (await getDocFromServer(doc(fresh,path))).data()!;
+      expect((await read()).state.participants[second]).toMatchObject({ sceneOnly: true, position: anchor });
+      expect((await call("keeper", "join-combat", v)).status).toBe(409);
+      expect((await call("keeper", "join-combat", v+1)).status).toBe(200);
+      await vi.waitFor(() => {
+        expect(snapshots.get(v+2)?.participants[second]?.position).toEqual(anchor);
+        expect(snapshots.get(v+2)?.participants[second]?.sceneOnly).toBeUndefined();
+      }, { timeout: 6000 });
+      expect((await read()).state.activeParticipantId).toBe(first);
+      expect((await read()).participantUserIds).toEqual(["guest"]);
+    } finally { stop(); }
+  }, 30000);
 
   it.each(["character", "scene-object", "remote-vehicle", "note", "mount"] as const)(
     "persists a $0 lock through the command route, guest subscription, and fresh guest read",
