@@ -208,6 +208,8 @@ for (const [width, height, mobile] of widths) {
   await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
   await page.goto(path);
+  await page.cdp("Page.bringToFront", {});
+  await wait(page, () => document.visibilityState === "visible");
   await ready(page);
   await page.waitForSelector('[data-canvas-group="synthetic-group"]');
   const pointFor = (selector) => page.evaluate((selector) => {
@@ -254,39 +256,41 @@ for (const [width, height, mobile] of widths) {
   const groupActionVisible = () => page.evaluate(() =>
     [...document.querySelectorAll("button")].some(b => b.textContent === "Agrupar" && !b.disabled));
   assert(await groupActionVisible(), "Group must be available when two pieces are selected");
-  // The count and Group button can reflow the mobile controls after selection.
-  const blank = await page.evaluate(() => {
-    for (const y of [232, 252, 282, 330]) {
-      for (let x = 100; x < innerWidth - 80; x += 20) {
-        if ([[x, y], [x + 22, y + 24], [x + 58, y + 24]].every(([a, b]) =>
-          document.elementFromPoint(a, b)?.matches("[data-map-grid]"))) return { x, y };
+  if (!groupingOnly) {
+    // The count and Group button can reflow the mobile controls after selection.
+    const blank = await page.evaluate(() => {
+      for (const y of [232, 252, 282, 330]) {
+        for (let x = 100; x < innerWidth - 80; x += 20) {
+          if ([[x, y], [x + 22, y + 24], [x + 58, y + 24]].every(([a, b]) =>
+            document.elementFromPoint(a, b)?.matches("[data-map-grid]"))) return { x, y };
+        }
       }
+      throw new Error("No unobscured background target after group controls opened");
+    });
+    if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-selected.png" });
+    await press(page, blank, mobile);
+    await release(page, mobile);
+    if (strictClear) await wait(page, () => !document.querySelector("[data-group-member-selected]"));
+    const remaining = await page.evaluate(() => document.querySelectorAll("[data-group-member-selected]").length);
+    if (strictClear) {
+      assert.equal(remaining, 0, "background must clear all selected pieces");
+      assert(!(await groupActionVisible()), "Group must not remain actionable after clearing");
     }
-    throw new Error("No unobscured background target after group controls opened");
-  });
-  if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-selected.png" });
-  await press(page, blank, mobile);
-  await release(page, mobile);
-  if (strictClear) await wait(page, () => !document.querySelector("[data-group-member-selected]"));
-  const remaining = await page.evaluate(() => document.querySelectorAll("[data-group-member-selected]").length);
-  if (strictClear) {
-    assert.equal(remaining, 0, "background must clear all selected pieces");
-    assert(!(await groupActionVisible()), "Group must not remain actionable after clearing");
-  }
-  if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-cleared.png" });
-  assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
-  console.log(JSON.stringify({ input: mobile ? "CDP touch and keyboard toggle" : "Shift + mouse", viewport: width + "x" + height,
-    baseline: { selectedBeforeOutsideClick: 2, selectedAfterOutsideClick: remaining }, persistence: "no writes" }));
+    if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-cleared.png" });
+    assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
+    console.log(JSON.stringify({ input: mobile ? "CDP touch and keyboard toggle" : "Shift + mouse", viewport: width + "x" + height,
+      baseline: { selectedBeforeOutsideClick: 2, selectedAfterOutsideClick: remaining }, persistence: "no writes" }));
 
-  if (remaining !== 0) continue; // Historical characterization before the selection fix.
-  if (mobile) {
-    await page.focus(toggle);
-    await page.keyboard.press("Enter");
-    await wait(page, () => [...document.querySelectorAll("button")].some(b =>
-      b.textContent.trim() === "Selecionar várias" && b.getAttribute("aria-pressed") === "false"));
-    await page.keyboard.press("Enter");
+    if (remaining !== 0) continue; // Historical characterization before the selection fix.
+    if (mobile) {
+      await page.focus(toggle);
+      await page.keyboard.press("Enter");
+      await wait(page, () => [...document.querySelectorAll("button")].some(b =>
+        b.textContent.trim() === "Selecionar várias" && b.getAttribute("aria-pressed") === "false"));
+      await page.keyboard.press("Enter");
+    }
+    await chooseTwo();
   }
-  await chooseTwo();
   const geometry = await page.evaluate(() => {
     const panel = document.querySelector('[data-tabletop-group-controls]');
     const bounds = panel.getBoundingClientRect();
@@ -306,11 +310,21 @@ for (const [width, height, mobile] of widths) {
   await wait(page, () => window.mesaRegression.groupWrites.join(",") === "group,ungroup" &&
     !document.querySelector('[data-canvas-group="fixture-group-2"]'));
   assert.equal(await page.evaluate(() => window.mesaRegression.writes.length), 0);
+  if (mobile) {
+    await page.focus(toggle);
+    await page.keyboard.press("Enter");
+    await wait(page, () => [...document.querySelectorAll("button")].some(b =>
+      b.textContent.trim() === "Selecionar várias" && b.getAttribute("aria-pressed") === "true"));
+    await page.keyboard.press("Enter");
+    await wait(page, () => [...document.querySelectorAll("button")].some(b =>
+      b.textContent.trim() === "Selecionar várias" && b.getAttribute("aria-pressed") === "false"));
+  }
+  if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-exited.png" });
   console.log(JSON.stringify({ viewport: width + "x" + height, grouping: ["group", "ungroup"],
     renderedToolbar: geometry, input: mobile ? "touch emulation with hardware-key events" : "Shift + mouse" }));
   // Keep multi-contact testing at the end of this viewport. Reset the
   // document before the next case to avoid CDP contact-history carryover.
-  if (mobile) {
+  if (mobile && !groupingOnly) {
     await hitAction(page, "Selecionar várias", true);
     await chooseTwo();
     const pinchPoint = await page.evaluate(() => {
