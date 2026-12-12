@@ -1935,13 +1935,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "deploy-alternate-vehicle") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "assetId"],
+      ["expectedVersion"],
       "evento de veículo alternativo contém campos inválidos",
     );
     return {
       type: "deploy-alternate-vehicle",
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(
         event.participantId,
         "participante do veículo alternativo",

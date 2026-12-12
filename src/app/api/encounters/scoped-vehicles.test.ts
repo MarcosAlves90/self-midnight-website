@@ -31,6 +31,17 @@ describe("scoped vehicle commands", () => {
       state: { ...state, activeParticipantId: "other" },
     })).toThrow();
   });
+  it("scopes an alternate vehicle request to the selected eligible sheet even outside its turn", () => {
+    const event = parseEncounterEvent({ event: { type: "deploy-alternate-vehicle", participantId: "guest",
+      assetId: "frozen-alternate", expectedVersion: 4 } });
+    expect(event).toMatchObject({ type: "deploy-alternate-vehicle", participantId: "guest", expectedVersion: 4 });
+    const outOfTurn = { ...ctx, state: { ...state, activeParticipantId: "other" } };
+    expect(() => assertEncounterEventAuthorized({ ...outOfTurn, event })).toThrow();
+    expect(() => assertEncounterEventAuthorized({ ...outOfTurn, event,
+      gmReactionSheetParticipantId: "guest" })).not.toThrow();
+    expect(() => assertEncounterEventAuthorized({ ...outOfTurn, event,
+      gmReactionSheetParticipantId: "other" })).toThrow();
+  });
   it("does not accept client pursuit dice on the scoped command", () => {
     expect(() => parseEncounterEvent({ event: { ...cases[3], d20Rolls: [20, 1, 20] } })).toThrow();
   });

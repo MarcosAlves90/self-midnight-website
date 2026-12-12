@@ -313,7 +313,10 @@ export async function POST(
         : event.type === "weapon-defense-reaction" && windowActors[event.type] === event.defenderId ? event.defenderId
         : event.type === "counter-disarm" && windowActors[event.type] === event.participantId ? event.participantId
         : event.type === "set-extra-effort-fatigue-recovery" && canReferee && current.tabletop &&
-          hasPendingTabletopFatigueChoice(current, event.participantId) ? event.participantId : undefined;
+          hasPendingTabletopFatigueChoice(current, event.participantId) ? event.participantId
+        : event.type === "deploy-alternate-vehicle" && canReferee && current.tabletop &&
+          current.state.started && current.session?.participants[event.participantId]?.kind === "character"
+          ? event.participantId : undefined;
       const gmReaction = reactionActorId && current.state.participants[reactionActorId]?.userId !== user.uid &&
         "expectedVersion" in event && current.version === event.expectedVersion
         ? await readGmTabletopParticipantSheet(db, transaction, current, user.uid, reactionActorId)
@@ -1778,6 +1781,8 @@ export async function POST(
       const vehicleDeployment =
         event.type === "deploy-alternate-vehicle"
           ? (() => {
+              if (event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+                throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
               if (current.session === undefined) {
                 throw new EncounterHttpError(
                   409,

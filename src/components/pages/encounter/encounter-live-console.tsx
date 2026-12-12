@@ -991,12 +991,6 @@ export function EncounterLiveConsole({
             }))
         : [],
   );
-  const hasAlternateVehicleDeployments =
-    getEncounterAlternateVehicleDeploymentCandidates(
-      encounter,
-      currentUserId,
-      isAdministrator,
-    ).length > 0;
   const hasEncounterVehicleParticipants = Object.values(
     encounter.state.participants,
   ).some(
@@ -1298,6 +1292,11 @@ export function EncounterLiveConsole({
               isExecuting={isApplying}
               onApplyEvent={onApplyEvent}
             />
+            {scopedVehicleDeploymentId && (
+              <EncounterVehicleDeployment key={scopedVehicleDeploymentId} encounter={encounter}
+                currentUserId={currentUserId} isAdministrator scopedParticipantId={scopedVehicleDeploymentId}
+                isExecuting={isApplying} onApplyEvent={onApplyEvent} />
+            )}
             {canPilot && active?.vehicleProfile?.kind === "vehicle" && encounter.state.started && (
               <p className="text-sm text-muted-foreground">Para pilotar, abra as ações da ficha ativa ou do veículo remoto no mapa.</p>
             )}
@@ -1324,6 +1323,14 @@ export function EncounterLiveConsole({
   const isEncounterGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const canPlayParticipant = (id: string | undefined) =>
     !!id && canPlayEncounterParticipant(encounter.state.participants[id], currentUserId, isEncounterGm);
+  const scopedVehicleDeploymentId = encounter.tabletop && isEncounterGm && selectedParticipantId &&
+    !canPlayParticipant(selectedParticipantId) ? selectedParticipantId : undefined;
+  const hasAlternateVehicleDeployments = Boolean(scopedVehicleDeploymentId) ||
+    getEncounterAlternateVehicleDeploymentCandidates(
+      encounter,
+      currentUserId,
+      isAdministrator,
+    ).length > 0;
   const { takedownWindow, redirectAttackWindow } = encounter.state;
   const scopedOfferKey = JSON.stringify([encounter.id, encounter.version, selectedParticipantId]);
   const canRequestReactionScope = encounter.tabletop && isEncounterGm && selectedParticipantId &&

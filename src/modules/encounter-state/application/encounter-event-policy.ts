@@ -47,6 +47,7 @@ export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
   participantId: string;
   assetId: string;
+  expectedVersion?: number;
 }
 export interface RecoverHeroPointCommand {
   type: "recover-hero-point";
@@ -358,7 +359,8 @@ export function assertTabletopEncounterActorAuthorized({
   const reactionActorId = event.type === "takedown-attack" ? event.actorId
     : event.type === "redirect-attack" ? event.tricksterId
     : event.type === "weapon-defense-reaction" ? event.defenderId
-    : event.type === "counter-disarm" || event.type === "set-extra-effort-fatigue-recovery" ? event.participantId : undefined;
+    : event.type === "counter-disarm" || event.type === "set-extra-effort-fatigue-recovery" ||
+      event.type === "deploy-alternate-vehicle" ? event.participantId : undefined;
   if (reactionActorId && context.isAdministrator && context.gmReactionSheetParticipantId === reactionActorId) return;
 
   let participantId: string;
