@@ -5,8 +5,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
 import { POST as placePiece } from "../src/app/api/encounters/[encounterId]/tabletop/route";
 import { POST as readAccounts } from "../src/app/api/encounters/[encounterId]/tabletop/accounts/route";
+import { GET as readPersonalPowers } from "../src/app/api/encounters/[encounterId]/personal-powers/route";
+import { GET as readDamage, POST as attack } from "../src/app/api/encounters/[encounterId]/damage/route";
+import { POST as interpose } from "../src/app/api/encounters/[encounterId]/interpose/route";
+import { GET as readCure, POST as applyCure } from "../src/app/api/encounters/[encounterId]/cure/route";
+import { tabletopGmTurnVersionHeader } from "../src/lib/tabletop-gm-turn-request";
+import { EFFECTS } from "../src/lib/powers/effects";
 import { applyEncounterEvent, createCharacterEncounterParticipantId } from "../src/modules/encounter-state";
 import { createEncounterDocument } from "../src/services/repository/encounter-repo";
+import { applySessionEvent } from "../src/modules/session-state";
 
 const firebase = vi.hoisted(() => {
   const identities = new Set(["keeper", "other-admin", "guest", "nonmember", "placement-owner"]);
@@ -43,30 +50,57 @@ integration("hosted GM control of an active tabletop sheet", () => {
   }, 45000);
   afterAll(async () => { if (app) await deleteApp(app); });
 
-  async function scenario(ownerId: "nonmember" | "placement-owner" | "other-admin" | "keeper" | "guest", hidden = false, placed = true) {
+  async function scenario(ownerId: "nonmember" | "placement-owner" | "other-admin" | "keeper" | "guest", hidden = false, placed = true, withTarget = false) {
     const encounterId = "gm-active-sheet-" + randomUUID();
     const characterId = "sheet-" + randomUUID();
     const participantId = createCharacterEncounterParticipantId(ownerId, characterId);
+    const targetCharacterId = "target-" + randomUUID();
+    const targetId = createCharacterEncounterParticipantId("guest", targetCharacterId);
+    const interposerCharacterId = "interposer-" + randomUUID();
+    const interposerId = createCharacterEncounterParticipantId("placement-owner", interposerCharacterId);
+    const interposerSheet = db.doc("users/placement-owner/characters/" + interposerCharacterId);
     const encounter = db.doc("encounters/" + encounterId);
     const owner = db.doc("users/" + ownerId);
     const sheet = owner.collection("characters").doc(characterId);
     const table = createEncounterDocument({
       title: "Synthetic cross-account table", tabletop: true,
-      participants: placed ? [{ participantId, userId: ownerId, characterId, label: "Table piece", initiative: 10 }] : [],
+      participants: placed ? [{ participantId, userId: ownerId, characterId, label: "Table piece", initiative: 10 },
+        ...(withTarget ? [{ participantId: targetId, userId: "guest", characterId: targetCharacterId,
+          label: "Synthetic target", initiative: 1 }, { participantId: interposerId, userId: "placement-owner",
+          characterId: interposerCharacterId, label: "Synthetic interposer", initiative: 2 }] : [])] : [],
     }, encounterId, "keeper");
-    const active = placed ? applyEncounterEvent(table.state, { type: "start-encounter" }).state : table.state;
+    let active = placed ? applyEncounterEvent(table.state, { type: "start-encounter" }).state : table.state;
+    if (withTarget) {
+      active = applyEncounterEvent(active, { type: "set-position", participantId, position: { x: 0, y: 0 } }).state;
+      active = applyEncounterEvent(active, { type: "set-position", participantId: targetId, position: { x: 5, y: 0 } }).state;
+      active = applyEncounterEvent(active, { type: "set-position", participantId: interposerId, position: { x: 5, y: 5 } }).state;
+    }
     if (placed) expect(active.activeParticipantId).toBe(participantId);
 
     const batch = db.batch();
     batch.set(encounter, { ...table, participantUserIds: ["guest"], state: active });
     batch.set(owner, { displayName: "Fixture account", disabled: false });
+    if (withTarget) batch.set(db.doc("users/guest/characters/" + targetCharacterId), {
+      userId: "guest", identity: { heroName: "Synthetic target" }, status: { powerLevel: 10 },
+    });
+    if (withTarget) batch.set(interposerSheet, {
+      userId: "placement-owner", identity: { heroName: "Synthetic interposer" }, status: { powerLevel: 10 },
+      advantages: [{ id: "interpose-fixture", advantageId: "interpor", ranks: 1 }],
+    });
     batch.set(sheet, {
-      userId: ownerId, adminHidden: hidden, identity: { heroName: "Synthetic sheet" },
+      userId: ownerId, adminHidden: hidden, identity: { heroName: "Synthetic sheet" }, status: { powerLevel: 10 },
+      powers: [{ id: "growth", name: "Synthetic growth", rank: 4,
+        effects: [JSON.parse(JSON.stringify(EFFECTS.find(({ id }) => id === "crescimento")))],
+        descriptors: [], modifiers: [] }, { id: "punch", name: "Synthetic hit", rank: 4,
+        effects: [JSON.parse(JSON.stringify(EFFECTS.find(({ id }) => id === "dano")))],
+        descriptors: [], modifiers: [] }, { id: "heal", name: "Synthetic heal", rank: 4,
+        effects: [JSON.parse(JSON.stringify(EFFECTS.find(({ id }) => id === "cura")))],
+        descriptors: [], modifiers: [] }],
     });
     await batch.commit();
     const context = { params: Promise.resolve({ encounterId }) };
     const post = async (
-      handler: typeof applyEvent | typeof readAccounts | typeof placePiece, uid: string, body: object, status: number,
+      handler: typeof applyEvent | typeof readAccounts | typeof placePiece | typeof interpose, uid: string, body: object, status: number,
     ) => {
       const response = await handler(new Request("http://localhost/tabletop", {
         method: "POST",
@@ -79,12 +113,44 @@ integration("hosted GM control of an active tabletop sheet", () => {
     };
 
     return {
-      characterId, participantId, encounter, owner, sheet,
+      characterId, participantId, encounter, owner, sheet, targetId, interposerId, interposerSheet,
       visible: () => post(readAccounts, "keeper", { action: "sheets", userId: ownerId }, 200),
       scoped: (expectedVersion = table.version) =>
         post(readAccounts, "keeper", { action: "gm-active-sheet", expectedVersion }, 200),
+      powers: async (uid: string, status: number) => {
+        const result = await readPersonalPowers(new Request("http://localhost/personal-powers", {
+          headers: { Authorization: "Bearer " + uid },
+        }), context);
+        const data = await result.json();
+        expect(result.status, JSON.stringify(data)).toBe(status);
+        if (status === 200) expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+        return data;
+      },
+      damage: async (uid: string, status: number, method: "GET" | "POST", version?: number) => {
+        const result = await (method === "GET" ? readDamage : attack)(new Request("http://localhost/damage", {
+          method, headers: { Authorization: "Bearer " + uid, ...(version === undefined ? {} : { [tabletopGmTurnVersionHeader]: String(version) }) },
+          ...(method === "POST" ? { body: JSON.stringify({ targetId, powerId: "punch", effectId: "dano" }) } : {}),
+        }), context);
+        const data = await result.json();
+        expect(result.status, JSON.stringify(data)).toBe(status);
+        return data;
+      },
+      interpose: (command: object, status: number) => post(interpose, "keeper", command, status),
+      interposeChoices: (expectedVersion: number, windowId: string) =>
+        post(readAccounts, "keeper", { action: "gm-interpose-sheets", expectedVersion, windowId }, 200),
+      cure: async (uid: string, status: number, method: "GET" | "POST") => {
+        const result = await (method === "GET" ? readCure : applyCure)(new Request("http://localhost/cure", {
+          method, headers: { Authorization: "Bearer " + uid, [tabletopGmTurnVersionHeader]: "1" },
+          ...(method === "POST" ? { body: JSON.stringify({ targetId, powerId: "heal", effectId: "cura" }) } : {}),
+        }), context);
+        const data = await result.json();
+        expect(result.status, JSON.stringify(data)).toBe(status);
+        return data;
+      },
       defend: (uid: string, status: number, expectedVersion = table.version) =>
         post(applyEvent, uid, { event: { type: "begin-defend", participantId, expectedVersion } }, status),
+      grow: (uid: string, status: number, expectedVersion = table.version) =>
+        post(applyEvent, uid, { event: { type: "manage-personal-size", powerId: "growth", operation: "activate", participantId, expectedVersion } }, status),
       place: (uid: string, status: number) => post(placePiece, uid, {
         type: "add-account-sheet", userId: ownerId, characterId, position: { x: 10, y: 0 },
         expectedVersion: table.version,
@@ -161,6 +227,133 @@ integration("hosted GM control of an active tabletop sheet", () => {
     expect(await fixture.scoped()).toEqual({ participantId: null });
     expect(await fixture.defend("keeper", 403)).toEqual(hidden);
     expect((await fixture.encounter.get()).data()).toEqual(fixture.before);
+  }, 45000);
+
+  it("offers only eligible power choices to the GM and keeps the owner's hidden sheet usable", async () => {
+    const other = await scenario("nonmember");
+    const own = await scenario("keeper", true);
+    const player = await scenario("guest");
+    const powers = [{ powerId: "growth", name: "Synthetic growth", kind: "manage-personal-size" }];
+    expect(await other.powers("keeper", 200)).toMatchObject({ powers });
+    expect(await own.powers("keeper", 200)).toMatchObject({ powers });
+    expect(await player.powers("guest", 200)).toMatchObject({ powers });
+    await other.powers("guest", 403);
+
+    await other.sheet.update({ adminHidden: true });
+    const denied = await other.powers("keeper", 403);
+    expect(denied).toEqual({ message: "As ações desta ficha não estão disponíveis." });
+    await other.sheet.update({ adminHidden: false });
+    await other.owner.update({ disabled: true });
+    expect(await other.powers("keeper", 403)).toEqual(denied);
+    expect((await other.encounter.get()).data()).toEqual(other.before);
+  }, 45000);
+
+  it("executes the same personal power as the owner and revalidates visibility at commit", async () => {
+    const delegated = await scenario("nonmember");
+    const owned = await scenario("guest", true);
+    await delegated.grow("guest", 403);
+    const originalSheet = (await delegated.sheet.get()).data();
+    await delegated.powers("keeper", 200);
+    await delegated.sheet.update({ adminHidden: true });
+    await delegated.grow("keeper", 403);
+    expect((await delegated.encounter.get()).data()).toEqual(delegated.before);
+    await delegated.sheet.update({ adminHidden: false });
+    await delegated.grow("keeper", 403, 2);
+    await delegated.grow("keeper", 200);
+    await owned.grow("guest", 200);
+
+    const result = (await delegated.encounter.get()).data();
+    const baseline = (await owned.encounter.get()).data();
+    expect(result?.session.participants[delegated.participantId].activePersonalSize)
+      .toEqual(baseline?.session.participants[owned.participantId].activePersonalSize);
+    expect(result?.session.participants[delegated.participantId].activePersonalSize).toMatchObject({ powerId: "growth", rank: 4 });
+    expect(result).toMatchObject({ version: 2, participantUserIds: ["guest"] });
+    expect((await delegated.sheet.get()).data()).toEqual(originalSheet);
+  }, 45000);
+
+  it("only lets a verified GM offer and execute a versioned attack from the eligible sheet", async () => {
+    const delegated = await scenario("nonmember", false, true, true);
+    await delegated.damage("guest", 403, "GET", 1);
+    await delegated.damage("keeper", 403, "POST");
+    await delegated.damage("keeper", 409, "POST", 2);
+    expect(await delegated.damage("keeper", 200, "GET", 1)).toMatchObject({
+      options: { actorId: delegated.participantId, attacks: expect.arrayContaining([{ powerId: "punch",
+        effectId: "dano", label: "Synthetic hit", rank: 4, range: "close" }]) },
+    });
+    await delegated.sheet.update({ adminHidden: true });
+    const denial = await delegated.damage("keeper", 403, "GET", 1);
+    expect(await delegated.damage("keeper", 403, "POST", 1)).toEqual(denial);
+    expect((await delegated.encounter.get()).data()).toEqual(delegated.before);
+
+    await delegated.sheet.update({ adminHidden: false });
+    const sheet = (await delegated.sheet.get()).data();
+    expect(await delegated.damage("keeper", 200, "POST", 1)).toMatchObject({ summary: {
+      actorId: delegated.participantId, powerId: "punch", effectId: "dano",
+    } });
+    expect((await delegated.encounter.get()).data()).toMatchObject({ version: 2, participantUserIds: ["guest"],
+      state: { actionsByParticipant: { [delegated.participantId]: { standard: 0 } } } });
+    expect((await delegated.sheet.get()).data()).toEqual(sheet);
+  }, 45000);
+
+  it.each(["eligible", "hidden-attacker"] as const)(
+    "revalidates delegated Interpose and allows combat to continue (%s)",
+    async (mode) => {
+      const scene = await scenario("nonmember", false, true, true);
+      await scene.interpose({ command: "configure", version: 1, interposerId: scene.interposerId,
+        allyId: scene.targetId, movementFeet: 30 }, 200);
+      const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+      let windowId: string;
+      try {
+        const hit = await scene.damage("keeper", 200, "POST", 2);
+        expect(hit.summary).toMatchObject({ outcome: "hit", interposeWindowId: expect.any(String) });
+        windowId = hit.summary.interposeWindowId;
+      } finally { random.mockRestore(); }
+      const privateSource = scene.encounter.collection("actionAuthority").doc("interpose");
+      expect((await privateSource.get()).data()).toMatchObject({ windowId, ownerId: "nonmember" });
+      const claim = { command: "claim", version: 3, windowId, interposerId: scene.interposerId };
+      expect(await scene.interposeChoices(3, windowId)).toEqual({ participantIds: [scene.interposerId] });
+      await scene.interposerSheet.update({ adminHidden: true });
+      expect(await scene.interposeChoices(3, windowId)).toEqual({ participantIds: [] });
+      await scene.interpose(claim, 403);
+      await scene.interposerSheet.update({ adminHidden: false });
+      if (mode === "hidden-attacker") await scene.sheet.update({ adminHidden: true });
+      const before = (await scene.encounter.get()).data()!;
+      await scene.interpose(claim, 200);
+      const after = (await scene.encounter.get()).data()!;
+      expect(after.version).toBe(4);
+      expect(after.state.interposeWindow).toBeUndefined();
+      expect((await privateSource.get()).exists).toBe(false);
+      if (mode === "hidden-attacker") {
+        expect(after.session).toEqual(before.session);
+        expect(after.state.participants[scene.interposerId].position).toEqual(before.state.participants[scene.interposerId].position);
+      } else {
+        expect(after.state.interposeUsedRound[scene.interposerId]).toBe(after.state.round);
+      }
+    }, 45000,
+  );
+
+  it("offers and executes Cure from the eligible active sheet, without changing the owner", async () => {
+    const scene = await scenario("nonmember", false, true, true);
+    const document = (await scene.encounter.get()).data()!;
+    const session = applySessionEvent(document.session, { type: "apply-condition", condition: {
+      id: "target-staggered", participantId: scene.targetId, conditionId: "abatido",
+      label: "Abatido", duration: { kind: "until-recovery" }, components: ["condition"],
+    } }).state;
+    await scene.encounter.update({ session });
+    await scene.cure("guest", 403, "GET");
+    expect(await scene.cure("keeper", 200, "GET")).toMatchObject({
+      options: { actorId: scene.participantId, cures: expect.arrayContaining([expect.objectContaining({ powerId: "heal" })]) },
+    });
+    await scene.sheet.update({ adminHidden: true });
+    await scene.cure("keeper", 403, "POST");
+    expect((await scene.encounter.get()).data()?.session).toEqual(session);
+    await scene.sheet.update({ adminHidden: false });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    try { await scene.cure("keeper", 200, "POST"); }
+    finally { random.mockRestore(); }
+    const healed = (await scene.encounter.get()).data()!;
+    expect(healed.session.participants[scene.targetId].conditions).toEqual([]);
+    expect(healed).toMatchObject({ version: 2, participantUserIds: ["guest"] });
   }, 45000);
 
   it.each(["keeper", "guest"] as const)(

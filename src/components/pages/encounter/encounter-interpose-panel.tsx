@@ -2,7 +2,9 @@
 
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isLocalMode } from "@/lib/runtime-mode";
+import { resolveTabletopGmInterposeSheets } from "@/lib/tabletop-account-client";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
@@ -40,6 +42,20 @@ export function EncounterInterposePanel({
   const [error, setError] = useState("");
   const state = encounter.state;
   const { gm, pending, eligible } = getInterposePanelAccess(encounter, uid, isAdministrator);
+  const windowId = pending?.id;
+  const scope = !isLocalMode && encounter.tabletop && gm && windowId
+    ? JSON.stringify([encounter.id, encounter.version, uid, windowId]) : undefined;
+  const [scoped, setScoped] = useState<{ scope: string; ids: string[] }>();
+  useEffect(() => {
+    if (!scope || !windowId) return;
+    const controller = new AbortController();
+    void resolveTabletopGmInterposeSheets(encounter.id, encounter.version, windowId, controller.signal).then((ids) => {
+      if (!controller.signal.aborted) setScoped({ scope, ids });
+    }).catch(() => { if (!controller.signal.aborted) setScoped({ scope, ids: [] }); });
+    return () => controller.abort();
+  }, [encounter.id, encounter.version, scope, windowId]);
+  const reactionIds = [...new Set([...eligible, ...(scoped && scoped.scope === scope ? scoped.ids : [])])]
+    .filter((id) => pending?.eligibleIds.includes(id));
   const roster = Object.values(state.participants).filter((participant) =>
     Boolean(participant.characterId),
   );
@@ -73,7 +89,7 @@ export function EncounterInterposePanel({
             {label(pending.hit.targetId)} (ataque {pending.hit.attackTotal}). A
             resistência está pendente.
           </p>
-          {eligible.map((id) => (
+          {reactionIds.map((id) => (
             <Button
               key={id}
               disabled={busy}

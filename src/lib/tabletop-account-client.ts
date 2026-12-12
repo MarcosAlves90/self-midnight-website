@@ -40,3 +40,7 @@ export async function addTabletopAccount(encounterId: string, userId: string) {
 export async function resolveTabletopGmActiveSheet(encounterId: string, expectedVersion: number, signal: AbortSignal) {
   return (await request<{ participantId: string | null }>(encounterId, { action: "gm-active-sheet", expectedVersion }, signal)).participantId;
 }
+
+export async function resolveTabletopGmInterposeSheets(encounterId: string, expectedVersion: number, windowId: string, signal: AbortSignal) {
+  return (await request<{ participantIds: string[] }>(encounterId, { action: "gm-interpose-sheets", expectedVersion, windowId }, signal)).participantIds;
+}

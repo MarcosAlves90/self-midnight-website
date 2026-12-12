@@ -691,6 +691,17 @@ firestoreRulesDescribe("Firestore security rules", () => {
     }
   });
 
+  it("keeps deferred action authority on the server even for the acting GM", async () => {
+    const path = "encounters/delegated-combat/actionAuthority/interpose";
+    await adminServer().doc(path).set({ windowId: "current", gmId: "GM", ownerId: "actor" });
+    const player = testEnvironment!.authenticatedContext("actor").firestore();
+    for (const db of [player, adminClient()]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(updateDoc(doc(db, path), { ownerId: "other" }));
+      await assertFails(deleteDoc(doc(db, path)));
+    }
+  });
+
   it("keeps inventions inaccessible directly even to the owner and site admins", async () => {
     const path = "encounterInventionProjects/project-a";
     const owner = testEnvironment!.authenticatedContext("actor").firestore();

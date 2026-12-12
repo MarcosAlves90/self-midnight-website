@@ -1,3 +1,5 @@
+import type { Transaction } from "firebase-admin/firestore";
+import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { createCureTransactionRolls } from "./cure-transaction-rolls";
@@ -365,6 +367,12 @@ function assertActionContext(
   }
 }
 
+const cureFailure = (status: number, message: string) => new EncounterCureHttpError(status, message);
+
+function assertCureSession(current: EncounterDocument): asserts current is EncounterDocument & { session: SessionState } {
+  if (!current.session) throw cureFailure(409, "Este encontro legado não possui estado de combate persistido");
+}
+
 function getRequiredActorParticipantId(
   current: EncounterDocument,
   userId: string,
@@ -502,28 +510,25 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterCureHttpError(404, "Encontro não encontrado");
-    }
-
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterCureHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getRequiredActorParticipantId(current, user.uid);
-    const actor = current.state.participants[actorId];
-    const actorCharacter = projectEncounterPowerOptions(
-      current.state,
-      current.session,
-      actorId,
-      await loadCharacter(db, user.uid, actor.characterId!),
-    );
+    const gmTurnVersion = readGmTurnVersion(request, cureFailure);
+    const ref = db.collection("encounters").doc(encounterId);
+    const readSource = async (transaction?: Transaction) => {
+      const snapshot = transaction ? await transaction.get(ref) : await ref.get();
+      if (!snapshot.exists) throw cureFailure(404, "Encontro não encontrado");
+      await assertTableAccess(db, transaction, snapshot.data(), user, () => cureFailure(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      if (gmTurnVersion !== undefined && transaction) {
+        const scope = await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, cureFailure);
+        return { current: { ...current, session: scope.session }, actorId: scope.participantId,
+          sheet: mapFirestoreToCharacter(scope.sheet.id, scope.sheet.data() ?? {}) };
+      }
+      assertActionContext(current, user.uid, user.isAdministrator);
+      const actorId = getRequiredActorParticipantId(current, user.uid);
+      return { current, actorId, sheet: await loadCharacter(db, user.uid, current.state.participants[actorId].characterId!) };
+    };
+    const { current, actorId, sheet } = gmTurnVersion === undefined ? await readSource()
+      : await db.runTransaction(readSource, { readOnly: true });
+    const actorCharacter = projectEncounterPowerOptions(current.state, current.session, actorId, sheet);
     const derived = listCharacterCureOptions(
       actorCharacter,
       getTargetParticipants(current),
@@ -643,7 +648,7 @@ export async function GET(
       perceptionTargets: perception.targets,
       resurrectionTargets: resurrection.targets,
     };
-    return NextResponse.json({ options });
+    return NextResponse.json({ options }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     if (cause instanceof EncounterCureHttpError) {
       return NextResponse.json(
@@ -684,6 +689,7 @@ export async function POST(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
+    const gmTurnVersion = readGmTurnVersion(request, cureFailure);
     const encounterReference = db.collection("encounters").doc(encounterId);
     const checkRolls = createCureTransactionRolls(input.mode, randomD20);
 
@@ -706,13 +712,15 @@ export async function POST(
         user.uid,
         "cure",
       );
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scope = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, cureFailure);
+      if (!scope) assertActionContext(current, user.uid, user.isAdministrator);
+      assertCureSession(current);
       assertEncounterMutationAllowed(current.state);
       if (input.mode === undefined && input.expectedVersion !== undefined &&
           input.expectedVersion !== current.version) {
         throw new EncounterCureHttpError(409, "A mesa mudou. Abra o menu do alvo novamente.");
       }
-      const actorId = getRequiredActorParticipantId(current, user.uid);
+      const actorId = scope?.participantId ?? getRequiredActorParticipantId(current, user.uid);
       if (current.session) current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session);
       const actor = current.state.participants[actorId];
 
@@ -1318,7 +1326,7 @@ export async function POST(
 
       const actorCharacterReference = db
         .collection("users")
-        .doc(user.uid)
+        .doc(scope?.ownerId ?? user.uid)
         .collection("characters")
         .doc(actor.characterId!);
       const targetCharacterReference = db

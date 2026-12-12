@@ -1,4 +1,4 @@
-import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
+import { readGmTabletopParticipantSheet, resolveTabletopGmActiveSheet } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../../private-table-access";
 import { NextResponse } from "next/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -19,6 +19,7 @@ type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
   | { action: "gm-active-sheet"; expectedVersion: number }
+  | { action: "gm-interpose-sheets"; expectedVersion: number; windowId: string }
   | { action: "piece-catalog"; query: string; cursor?: string }
   | { action: "directory"; query: string; cursor?: string }
   | { action: "invite-directory"; query: string; cursor?: string }
@@ -39,6 +40,9 @@ function parseInput(value: unknown): Input {
   if (input.action === "gm-active-sheet" && keys === 2 && typeof input.expectedVersion === "number" &&
       Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0)
     return { action: "gm-active-sheet", expectedVersion: input.expectedVersion };
+  if (input.action === "gm-interpose-sheets" && keys === 3 && typeof input.expectedVersion === "number" &&
+      Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0 && isTabletopAccountDocumentId(input.windowId))
+    return { action: "gm-interpose-sheets", expectedVersion: input.expectedVersion, windowId: input.windowId };
   if (input.action === "find" && keys === 2 && typeof input.email === "string") {
     const email = input.email.trim().toLowerCase();
     if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { action: "find", email };
@@ -142,6 +146,18 @@ export async function POST(request: Request, { params }: Context) {
           db, transaction, table, actor.uid, table.state.activeParticipantId, input.expectedVersion,
         );
         return { participantId };
+      }
+      if (input.action === "gm-interpose-sheets") {
+        const window = table.state.interposeWindow;
+        if (input.expectedVersion !== table.version || window?.id !== input.windowId ||
+            window.round !== table.state.round || table.state.activeParticipantId !== window.hit.actorId)
+          return { participantIds: [] };
+        const participantIds = [];
+        for (const id of new Set(window.eligibleIds)) {
+          const sheet = await readGmTabletopParticipantSheet(db, transaction, table, actor.uid, id);
+          if (sheet) participantIds.push(id);
+        }
+        return { participantIds };
       }
       const currentActor = await assertEligibleTabletopAccount(db, transaction, actor.uid);
       if (!canManageEncounter(table, actor.uid, currentActor.administrator))

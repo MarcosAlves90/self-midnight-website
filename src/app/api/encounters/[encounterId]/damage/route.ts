@@ -1,3 +1,5 @@
+import type { Transaction } from "firebase-admin/firestore";
+import { authorizeGmActiveTurnSheet, readGmTurnVersion } from "@/lib/tabletop-gm-active-sheet";
 import { assertTableAccess } from "../../private-table-access";
 import { settleHostedEnhancedTraitSession } from "../../hosted-enhanced-traits";
 import { settleHostedImmortality } from "../../hosted-immortality";
@@ -988,12 +990,7 @@ function assertActionContext(
   if (current.status !== "active") {
     throw new EncounterDamageHttpError(409, "O encontro não está ativo");
   }
-  if (!current.session) {
-    throw new EncounterDamageHttpError(
-      409,
-      "Este encontro legado não possui estado de combate persistido",
-    );
-  }
+  assertCombatSession(current);
   const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterDamageHttpError(
@@ -1018,6 +1015,12 @@ function assertActionContext(
     );
   }
 }
+
+function assertCombatSession(current: EncounterDocument): asserts current is EncounterDocument & { session: SessionState } {
+  if (!current.session) throw new EncounterDamageHttpError(409, "Este encontro legado não possui estado de combate persistido");
+}
+
+const damageFailure = (status: number, message: string) => new EncounterDamageHttpError(status, message);
 
 function getTargetOptions(
   current: EncounterDocument & { session: SessionState },
@@ -1143,89 +1146,78 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const encounterSnapshot = await db
-      .collection("encounters")
-      .doc(encounterId)
-      .get();
-    if (!encounterSnapshot.exists) {
-      throw new EncounterDamageHttpError(404, "Encontro não encontrado");
-    }
-
-    await assertTableAccess(db, undefined, encounterSnapshot.data(), user, () => new EncounterDamageHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(
-      encounterSnapshot.id,
-      encounterSnapshot.data() ?? {},
-    );
-    assertActionContext(current, user.uid, user.isAdministrator);
-    const actorId = getActiveEncounterParticipantIdForUser(
-      current.state,
-      user.uid,
-    );
-    if (!actorId) {
-      throw new EncounterDamageHttpError(403, "Participante fora do encontro");
-    }
-    const actor = current.state.participants[actorId];
-    const characterId = actor.characterId!;
-    const characterSnapshot = await db
-      .collection("users")
-      .doc(user.uid)
-      .collection("characters")
-      .doc(characterId)
-      .get();
-    if (!characterSnapshot.exists) {
-      throw new EncounterDamageHttpError(
-        404,
-        "Ficha do participante não encontrada",
-      );
-    }
-    const character = projectEncounterPowerOptions(
-      current.state,
-      current.session,
-      actorId,
-      mapFirestoreToCharacter(characterSnapshot.id, characterSnapshot.data()!),
-    );
-    if (character.id !== characterId || character.userId !== user.uid) {
-      throw new EncounterDamageHttpError(
-        409,
-        "A ficha vinculada ao encontro é inválida",
-      );
-    }
-
-    const options: EncounterDamageAttackOptions = {
-      actorId,
-      chargeModes: listChargeMovementModes(character, { session: current.session, participantId: actorId, suppressions: current.state.nullifySuppressions }).map(({ mode, label }) => ({ mode, label })),
-      attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
-      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
-        ? 5
-        : 2,
-      ...(actor.powerAttackManeuver === undefined
-        ? {}
-        : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
-      attacks: listCharacterDamageAttackOptions(
-        character,
-        current.session ? { session: current.session, actorId, includeOrdinaryUnarmed: true } : undefined,
-      ),
-      areaBursts: listCharacterDamageAreaOptions(character),
-      areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
-      areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
-      areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
-      areaRangedLines: listCharacterDamageRangedLineAreaOptions(character),
-      areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
-      areaPerceptionLines:
-        listCharacterDamagePerceptionLineAreaOptions(character),
-      multiattacks: listCharacterDamageMultiattackOptions(character),
-      secondaries: listCharacterDamageSecondaryOptions(character),
-      splits: listCharacterDamageSplitOptions(character),
-      targets: getTargetOptions(current, actorId),
-      vehicleTargets: listVehicleDamageTargets(
+    const gmTurnVersion = readGmTurnVersion(request, damageFailure);
+    const encounterRef = db.collection("encounters").doc(encounterId);
+    const readOptions = async (transaction?: Transaction) => {
+      const encounterSnapshot = transaction ? await transaction.get(encounterRef) : await encounterRef.get();
+      if (!encounterSnapshot.exists) throw new EncounterDamageHttpError(404, "Encontro não encontrado");
+      await assertTableAccess(db, transaction, encounterSnapshot.data(), user, () => new EncounterDamageHttpError(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(encounterSnapshot.id, encounterSnapshot.data() ?? {});
+      let actorId: string, ownerId: string, characterSnapshot, session: SessionState;
+      if (gmTurnVersion !== undefined && transaction) {
+        const gm = await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
+        ({ participantId: actorId, ownerId, sheet: characterSnapshot, session } = gm);
+      } else {
+        assertActionContext(current, user.uid, user.isAdministrator);
+        actorId = getActiveEncounterParticipantIdForUser(current.state, user.uid)!;
+        ownerId = user.uid;
+        session = current.session;
+        characterSnapshot = await db.collection("users").doc(ownerId).collection("characters")
+          .doc(current.state.participants[actorId].characterId!).get();
+      }
+      const actor = current.state.participants[actorId];
+      const characterId = actor.characterId;
+      if (!characterSnapshot.exists) throw new EncounterDamageHttpError(404, "Ficha do participante não encontrada");
+      const character = projectEncounterPowerOptions(
         current.state,
-        current.session,
+        session,
         actorId,
-      ),
-      objectTargets: getObjectTargetOptions(current),
-      areaPerceptionTargets: getAreaPerceptionTargetOptions(current),
+        mapFirestoreToCharacter(characterSnapshot.id, characterSnapshot.data()!),
+      );
+      if (character.id !== characterId || character.userId !== ownerId) {
+        throw new EncounterDamageHttpError(
+          409,
+          "A ficha vinculada ao encontro é inválida",
+        );
+      }
+
+      const options: EncounterDamageAttackOptions = {
+        actorId,
+        chargeModes: listChargeMovementModes(character, { session, participantId: actorId, suppressions: current.state.nullifySuppressions }).map(({ mode, label }) => ({ mode, label })),
+        attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
+        maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
+          ? 5
+          : 2,
+        ...(actor.powerAttackManeuver === undefined
+          ? {}
+          : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
+        attacks: listCharacterDamageAttackOptions(
+          character,
+          { session, actorId, includeOrdinaryUnarmed: true },
+        ),
+        areaBursts: listCharacterDamageAreaOptions(character),
+        areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
+        areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
+        areaRangedBursts: listCharacterDamageRangedAreaOptions(character),
+        areaRangedLines: listCharacterDamageRangedLineAreaOptions(character),
+        areaPerceptions: listCharacterDamagePerceptionAreaOptions(character),
+        areaPerceptionLines:
+          listCharacterDamagePerceptionLineAreaOptions(character),
+        multiattacks: listCharacterDamageMultiattackOptions(character),
+        secondaries: listCharacterDamageSecondaryOptions(character),
+        splits: listCharacterDamageSplitOptions(character),
+        targets: getTargetOptions({ ...current, session }, actorId),
+        vehicleTargets: listVehicleDamageTargets(
+          current.state,
+          session,
+          actorId,
+        ),
+        objectTargets: getObjectTargetOptions({ ...current, session }),
+        areaPerceptionTargets: getAreaPerceptionTargetOptions({ ...current, session }),
+      };
+      return NextResponse.json({ options }, { headers: { "Cache-Control": "private, no-store" } });
     };
-    return NextResponse.json({ options });
+    return gmTurnVersion === undefined ? await readOptions() : await db.runTransaction(readOptions, { readOnly: true });
   } catch (cause) {
     if (cause instanceof EncounterDamageHttpError) {
       return NextResponse.json(
@@ -1266,6 +1258,7 @@ export async function POST(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
+    const gmTurnVersion = readGmTurnVersion(request, damageFailure);
     const encounterReference = db.collection("encounters").doc(encounterId);
 
     // Inclui Fortitude imediata quando um alvo fica Moribundo. Cada
@@ -1285,6 +1278,8 @@ export async function POST(
       );
       await assertAccountsNotUnderErasure(db, [...current.participantUserIds, user.uid], transaction);
       const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
+      if (gmTurnVersion !== undefined && declaredId)
+        throw new EncounterDamageHttpError(403, "Esse anúncio exige a resolução do titular nesta mesa.");
       const ricochet = "ricochet" in input ? input.ricochet : undefined;
       if ("minionRoutineVersion" in input && input.minionRoutineVersion !== undefined &&
           current.version !== input.minionRoutineVersion)
@@ -1309,19 +1304,13 @@ export async function POST(
         }, user.uid);
         if (replay) return { encounter: current, summary: replay };
       }
-      assertActionContext(current, user.uid, user.isAdministrator);
+      const scoped = gmTurnVersion === undefined ? undefined : await authorizeGmActiveTurnSheet(db, transaction, current, user, gmTurnVersion, damageFailure);
+      const ownerId = scoped?.ownerId ?? user.uid;
+      const actorId = scoped?.participantId ?? getActiveEncounterParticipantIdForUser(current.state, user.uid);
+      if (!scoped) assertActionContext(current, user.uid, user.isAdministrator);
+      if (!actorId) throw new EncounterDamageHttpError(403, "Participante fora do encontro");
+      assertCombatSession(current);
       assertEncounterMutationAllowed(current.state);
-
-      const actorId = getActiveEncounterParticipantIdForUser(
-        current.state,
-        user.uid,
-      );
-      if (!actorId) {
-        throw new EncounterDamageHttpError(
-          403,
-          "Participante fora do encontro",
-        );
-      }
       if ("extraEffortBonusVersion" in input && input.extraEffortBonusVersion !== undefined &&
           current.version !== input.extraEffortBonusVersion)
         throw new EncounterDamageHttpError(409, "O encontro mudou. Revise o ataque antes de usar Esforço Extra.");
@@ -1370,7 +1359,7 @@ export async function POST(
 
         const actorCharacterReference = db
           .collection("users")
-          .doc(user.uid)
+          .doc(ownerId)
           .collection("characters")
           .doc(actor.characterId!);
         const holderCharacterReference =
@@ -1417,7 +1406,7 @@ export async function POST(
               );
         if (
           actorCharacter.id !== actor.characterId ||
-          actorCharacter.userId !== user.uid ||
+          actorCharacter.userId !== ownerId ||
           (holder !== undefined &&
             (holderCharacter === undefined ||
               holderCharacter.id !== holder.characterId ||
@@ -1493,7 +1482,7 @@ export async function POST(
 
         const actorCharacterReference = db
           .collection("users")
-          .doc(user.uid)
+          .doc(ownerId)
           .collection("characters")
           .doc(actor.characterId!);
         const actorCharacterSnapshot = await transaction.get(
@@ -1515,7 +1504,7 @@ export async function POST(
         );
         if (
           actorCharacter.id !== actor.characterId ||
-          actorCharacter.userId !== user.uid
+          actorCharacter.userId !== ownerId
         ) {
           throw new EncounterDamageHttpError(
             409,
@@ -1607,7 +1596,7 @@ export async function POST(
 
       const actorCharacterReference = db
         .collection("users")
-        .doc(user.uid)
+        .doc(ownerId)
         .collection("characters")
         .doc(actor.characterId!);
       const targetCharacterIds =
@@ -1655,7 +1644,7 @@ export async function POST(
       );
       if (
         actorCharacter.id !== actor.characterId ||
-        actorCharacter.userId !== user.uid
+        actorCharacter.userId !== ownerId
       ) {
         throw new EncounterDamageHttpError(
           409,
@@ -2006,6 +1995,12 @@ export async function POST(
         updatedAt: new Date(),
       };
       captureArchive(updated);
+      if (scoped && updated.state.interposeWindow && !current.state.interposeWindow) {
+        transaction.set(encounterReference.collection("actionAuthority").doc("interpose"), {
+          windowId: updated.state.interposeWindow.id, gmId: user.uid,
+          participantId: scoped.participantId, ownerId: scoped.ownerId, characterId: scoped.sheet.id,
+        });
+      }
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,

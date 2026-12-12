@@ -1158,15 +1158,18 @@ export interface EncounterRepository {
   listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions>;
   listDamageAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterDamageAttackOptions>;
   executeDamageAttack(
     encounterId: string,
     input: ExecuteEncounterDamageInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDamageExecution>;
-  listCureOptions(encounterId: string): Promise<EncounterCureOptions>;
+  listCureOptions(encounterId: string, gmTurnVersion?: number): Promise<EncounterCureOptions>;
   executeCure(
     encounterId: string,
     input: ExecuteEncounterCureInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterCureExecution>;
   listNullifyAttackOptions(
     encounterId: string,

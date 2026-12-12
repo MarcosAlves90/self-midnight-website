@@ -46,6 +46,7 @@ import { canUseDamageExtraEffort } from "@/modules/encounter-session-state/appli
 export interface EncounterDamageActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  scopedParticipantId?: string;
   preferredTargetId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterDamageAttackOptions>;
@@ -198,6 +199,7 @@ function splitRanksFor(rank: number, targetCount: number): number[] {
 export function EncounterDamageAction({
   encounter,
   currentUserId,
+  scopedParticipantId,
   preferredTargetId,
   isExecuting = false,
   onLoadOptions,
@@ -286,7 +288,8 @@ export function EncounterDamageAction({
     null,
   );
 
-  const actorParticipantId = getEncounterActorParticipantId(
+  const actorParticipantId = scopedParticipantId === encounter.state.activeParticipantId && scopedParticipantId
+    ? scopedParticipantId : getEncounterActorParticipantId(
     encounter.state,
     currentUserId,
   );
@@ -607,7 +610,7 @@ export function EncounterDamageAction({
     // `onLoadOptions` is a repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAttack, encounter.id, encounter.version, currentUserId, preferredTargetId]);
+  }, [canAttack, encounter.id, encounter.version, currentUserId, preferredTargetId, scopedParticipantId]);
 
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,

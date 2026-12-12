@@ -284,15 +284,18 @@ export interface EncounterEventAuthorizationInput {
   participantUserIds: readonly string[];
   state: EncounterState;
   event: EncounterEventCommand;
-  /** Server-resolved proof limited to the allowlisted active-turn maneuvers. */
-  gmManeuverParticipantId?: string;
+  /** Server-resolved proof limited to allowlisted, versioned active-sheet actions. */
+  gmActiveSheetParticipantId?: string;
 }
 
 
-export function isGmActiveSheetManeuver(
+export function isGmActiveSheetAction(
   event: EncounterEventCommand,
-): event is Extract<EncounterEvent, { type: "begin-defend" | "begin-aim" | "maintain-aim" }> {
-  return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim";
+): event is Extract<EncounterEventCommand, { type: "begin-defend" | "begin-aim" | "maintain-aim" |
+  "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "manage-scene-environment" }> {
+  return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim" ||
+    event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" ||
+    event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "manage-scene-environment";
 }
 
 type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
@@ -311,8 +314,8 @@ export function assertTabletopEncounterActorAuthorized({
 }: TabletopActorContext & Pick<EncounterEventAuthorizationInput, "event">): void {
   if (!context.tabletop) return;
 
-  if (isGmActiveSheetManeuver(event) && context.isAdministrator && context.actorId &&
-      context.gmManeuverParticipantId === event.participantId &&
+  if (isGmActiveSheetAction(event) && context.isAdministrator && context.actorId &&
+      context.gmActiveSheetParticipantId === event.participantId &&
       context.state.activeParticipantId === event.participantId &&
       Object.hasOwn(context.state.participants, event.participantId) &&
       context.state.participants[event.participantId].kind !== "object") return;
@@ -456,12 +459,12 @@ export function assertEncounterEventAuthorized({
   participantUserIds,
   state,
   event,
-  gmManeuverParticipantId,
+  gmActiveSheetParticipantId,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
   const isReferee = isAdministrator && (tabletop === true || actorId === adminId);
   if (tabletop) {
-    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmManeuverParticipantId });
+    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event, gmActiveSheetParticipantId });
   }
   if (event.type === "set-position-lock") {
     if (!tabletop || !isAdministrator) throw new Error("Só o mestre pode travar posições na mesa.");

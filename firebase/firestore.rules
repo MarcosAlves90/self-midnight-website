@@ -165,6 +165,10 @@ service cloud.firestore {
       allow get: if canReadEncounter(resource.data);
       allow list, write: if false;
 
+      match /actionAuthority/{receiptId} {
+        allow read, write: if false;
+      }
+
       match /mapArt/{layerId} {
         function canReadMapArt() {
           let table = get(/databases/$(database)/documents/encounters/$(encounterId)).data;

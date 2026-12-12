@@ -259,26 +259,35 @@ export class LazyEncounterRepository implements EncounterRepository {
 
   async listDamageAttackOptions(
     encounterId: string,
+    gmTurnVersion?: number,
   ): Promise<EncounterDamageAttackOptions> {
-    return (await this.getRepository()).listDamageAttackOptions(encounterId);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listDamageAttackOptions(encounterId)
+      : repository.listDamageAttackOptions(encounterId, gmTurnVersion);
   }
 
   async executeDamageAttack(
     encounterId: string,
     input: ExecuteEncounterDamageInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterDamageExecution> {
-    return (await this.getRepository()).executeDamageAttack(encounterId, input);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeDamageAttack(encounterId, input)
+      : repository.executeDamageAttack(encounterId, input, gmTurnVersion);
   }
 
-  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
-    return (await this.getRepository()).listCureOptions(encounterId);
+  async listCureOptions(encounterId: string, gmTurnVersion?: number): Promise<EncounterCureOptions> {
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.listCureOptions(encounterId) : repository.listCureOptions(encounterId, gmTurnVersion);
   }
 
   async executeCure(
     encounterId: string,
     input: ExecuteEncounterCureInput,
+    gmTurnVersion?: number,
   ): Promise<EncounterCureExecution> {
-    return (await this.getRepository()).executeCure(encounterId, input);
+    const repository = await this.getRepository();
+    return gmTurnVersion === undefined ? repository.executeCure(encounterId, input) : repository.executeCure(encounterId, input, gmTurnVersion);
   }
 
   async listNullifyAttackOptions(

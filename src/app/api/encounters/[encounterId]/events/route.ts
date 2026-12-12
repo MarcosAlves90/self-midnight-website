@@ -27,7 +27,7 @@ import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand, isGmActiveSheetManeuver } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand, isGmActiveSheetAction } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -298,7 +298,7 @@ export async function POST(
         assertEncounterMutationAllowed(current.state);
       }
 
-      const gmManeuverParticipantId = canReferee && isGmActiveSheetManeuver(event)
+      const gmActiveSheetParticipantId = canReferee && isGmActiveSheetAction(event)
         ? await resolveTabletopGmActiveSheet(
           db, transaction, current, user.uid, event.participantId, event.expectedVersion,
         ) ?? undefined
@@ -312,7 +312,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
-          gmManeuverParticipantId,
+          gmActiveSheetParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
@@ -336,14 +336,14 @@ export async function POST(
           assertEncounterEventAuthorized({
             tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event,
-            gmManeuverParticipantId,
+            gmActiveSheetParticipantId,
           });
           canProjectBeforeAction = true;
         } catch {
           // Keep the command-specific denial or session-aware authorization below.
         }
       }
-      const scopedGmId = gmManeuverParticipantId ? user.uid : undefined;
+      const scopedGmId = gmActiveSheetParticipantId ? user.uid : undefined;
       const scopedTraits: ScopedGmTraits | undefined = scopedGmId ? { gmId: scopedGmId, deferred: new Map() } : undefined;
       if (canProjectBeforeAction && current.session)
         current.session = await settleHostedEnhancedTraitSession(db, transaction, current, current.session, scopedTraits);
@@ -826,7 +826,7 @@ export async function POST(
           participantUserIds: current.participantUserIds,
           state: current.state,
           event,
-          gmManeuverParticipantId,
+          gmActiveSheetParticipantId,
         });
       } catch (cause) {
         throw new EncounterHttpError(
@@ -1403,7 +1403,8 @@ export async function POST(
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
         const ownerId = actor ? getEncounterParticipantUserId(actor) : undefined;
-        if (!ownerId || !actor?.characterId || (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+        if (!ownerId || !actor?.characterId || (gmActiveSheetParticipantId !== event.participantId &&
+            ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
           throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
         const snapshot = await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId));
         if (!snapshot.exists) throw new EncounterHttpError(409, "Ficha vinculada não disponível.");

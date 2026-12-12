@@ -329,16 +329,18 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     return repository.listObjectPowerOptions(activeEncounter.id);
   }, [activeEncounter, repository]);
 
-  const loadDamageAttackOptions = useCallback(async () => {
+  const loadDamageAttackOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Dano.");
     }
-    return repository.listDamageAttackOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listDamageAttackOptions(activeEncounter.id)
+      : repository.listDamageAttackOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeDamageAttack = useCallback(
     async (
       input: ExecuteEncounterDamageInput,
+      gmTurnVersion?: number,
     ): Promise<EncounterDamageSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Dano.");
@@ -346,10 +348,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeDamageAttack(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined
+          ? await repository.executeDamageAttack(activeEncounter.id, input)
+          : await repository.executeDamageAttack(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,
@@ -370,25 +371,24 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  const loadCureOptions = useCallback(async () => {
+  const loadCureOptions = useCallback(async (gmTurnVersion?: number) => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Cura.");
     }
-    return repository.listCureOptions(activeEncounter.id);
+    return gmTurnVersion === undefined ? repository.listCureOptions(activeEncounter.id)
+      : repository.listCureOptions(activeEncounter.id, gmTurnVersion);
   }, [activeEncounter, repository]);
 
   const executeCure = useCallback(
-    async (input: ExecuteEncounterCureInput): Promise<EncounterCureSummary> => {
+    async (input: ExecuteEncounterCureInput, gmTurnVersion?: number): Promise<EncounterCureSummary> => {
       if (!repository || !activeEncounter) {
         throw new Error("Encontro indisponível para executar Cura.");
       }
       setIsApplying(true);
       setError(null);
       try {
-        const execution = await repository.executeCure(
-          activeEncounter.id,
-          input,
-        );
+        const execution = gmTurnVersion === undefined ? await repository.executeCure(activeEncounter.id, input)
+          : await repository.executeCure(activeEncounter.id, input, gmTurnVersion);
         setEncounters((current) =>
           current.map((item) =>
             item.id === execution.encounter.id ? execution.encounter : item,

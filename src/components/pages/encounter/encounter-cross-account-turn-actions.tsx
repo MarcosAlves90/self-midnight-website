@@ -3,14 +3,19 @@ import { Shield } from "lucide-react";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { resolveTabletopGmActiveSheet } from "@/lib/tabletop-account-client";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import type { EncounterCureOptions, EncounterDamageAttackOptions, EncounterDocument, ExecuteEncounterCureInput, ExecuteEncounterDamageInput } from "@/services/repository/encounter-repo";
+import type { EncounterCureSummary, EncounterDamageSummary } from "@/modules/encounter-session-state";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterDefendAction } from "./encounter-defend-action";
+import { EncounterPersonalPowers } from "./encounter-personal-powers";
+import { EncounterDamageAction } from "./encounter-damage-action";
+import { EncounterCureAction } from "./encounter-cure-action";
+import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { canPlayEncounterParticipant } from "./encounter-ui";
 
-/** Explicitly limited to session maneuvers. Do not reuse this as a generic sheet-control grant. */
+/** Options are scoped to the selected active sheet and table version. */
 export function EncounterCrossAccountTurnActions({
-  table, currentUserId, selectedParticipantId, isGm, disabled, apply,
+  table, currentUserId, selectedParticipantId, isGm, disabled, apply, loadPersonalPowers, loadDamage, executeDamage, loadCure, executeCure,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -18,6 +23,11 @@ export function EncounterCrossAccountTurnActions({
   isGm: boolean;
   disabled: boolean;
   apply: (action: EncounterEventCommand) => Promise<void>;
+  loadPersonalPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
+  loadDamage?: (gmTurnVersion: number) => Promise<EncounterDamageAttackOptions>;
+  executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
+  loadCure?: (gmTurnVersion: number) => Promise<EncounterCureOptions>;
+  executeCure?: (input: ExecuteEncounterCureInput, gmTurnVersion: number) => Promise<EncounterCureSummary>;
 }) {
   const { id, version, state } = table;
   const active = state.activeParticipantId ? state.participants[state.activeParticipantId] : undefined;
@@ -30,6 +40,8 @@ export function EncounterCrossAccountTurnActions({
     ? JSON.stringify([id, version, currentUserId, eligibleId, active?.userId, active?.characterId])
     : null;
   const [result, setResult] = useState<{ scope: string; approved: boolean }>();
+  const [damageScope, setDamageScope] = useState<string | null>(null);
+  const [cureScope, setCureScope] = useState<string | null>(null);
 
   useEffect(() => {
     if (!scope || !eligibleId) return;
@@ -60,6 +72,23 @@ export function EncounterCrossAccountTurnActions({
         isAdministrator scopedGmTurn disabled={disabled} apply={apply} />
       <EncounterAimAction encounter={table} currentUserId={currentUserId}
         isAdministrator scopedGmTurn isApplying={disabled} onApply={apply} />
+      {loadPersonalPowers && <EncounterPersonalPowers key={scope} encounter={table} userId={currentUserId}
+        isAdmin={false} scopedParticipantId={eligibleId} isApplying={disabled}
+        onLoad={loadPersonalPowers} onApply={apply} />}
+      {loadDamage && executeDamage && <details key={scope} className="min-w-0 rounded-md border px-3 py-2"
+        onToggle={(event) => setDamageScope(event.currentTarget.open ? scope : null)}>
+        <summary className="cursor-pointer text-sm font-medium">Ataques da ficha</summary>
+        {damageScope === scope && <EncounterDamageAction encounter={table} currentUserId={currentUserId}
+          scopedParticipantId={eligibleId} isExecuting={disabled}
+          onLoadOptions={() => loadDamage(version)} onExecute={(input) => executeDamage(input, version)} />}
+      </details>}
+      {loadCure && executeCure && <details key={`${scope}:cure`} className="min-w-0 rounded-md border px-3 py-2"
+        onToggle={(event) => setCureScope(event.currentTarget.open ? scope : null)}>
+        <summary className="cursor-pointer text-sm font-medium">Cura da ficha</summary>
+        {cureScope === scope && <EncounterCureAction encounter={table} currentUserId={currentUserId}
+          scopedParticipantId={eligibleId} isExecuting={disabled}
+          onLoadOptions={() => loadCure(version)} onExecute={(input) => executeCure(input, version)} />}
+      </details>}
     </section>
   );
 }

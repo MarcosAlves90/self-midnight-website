@@ -16,11 +16,12 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 type Props = {
   encounter: EncounterDocument; userId: string; isAdmin: boolean; isApplying: boolean;
   adjudicationOnly?: boolean;
+  scopedParticipantId?: string;
   onLoad?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   onApply: (command: EncounterEventCommand) => Promise<void>;
 };
 
-export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying, adjudicationOnly = false, onLoad, onApply }: Props) {
+export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying, adjudicationOnly = false, scopedParticipantId, onLoad, onApply }: Props) {
   const [options, setOptions] = useState<EncounterPersonalPowerOptions>();
   const [donor, setDonor] = useState("");
   const [recipient, setRecipient] = useState("");
@@ -38,7 +39,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
   const actor = actorId ? encounter.state.participants[actorId] : undefined;
   const participant = actorId ? encounter.session?.participants[actorId] : undefined;
   if (!actorId || !actor?.characterId || !participant || !encounter.state.started || !onLoad ||
-      (adjudicationOnly ? !isGm : !canPlayEncounterParticipant(actor, userId, isGm))) return null;
+      (adjudicationOnly ? !isGm : scopedParticipantId !== actorId && !canPlayEncounterParticipant(actor, userId, isGm))) return null;
   const load = async () => {
     setLoading(true);
     setError(undefined);
@@ -47,6 +48,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
       if (data.actorId !== actorId) throw new Error("O turno mudou. Atualize os poderes.");
       setOptions(data);
     } catch (cause) {
+      setOptions(undefined);
       setError(cause instanceof Error ? cause.message : "Não foi possível consultar os poderes.");
     } finally { setLoading(false); }
   };
@@ -56,7 +58,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
     ? (options.scenePowers ?? []).filter((entry) =>
         adjudicationOnly ? entry.kind === "summon" && entry.canConfirmRecovery : entry.kind === "environment" || isGm)
     : [];
-  const powers = optionsCurrent
+  const powers = optionsCurrent && (!scopedParticipantId || !sceneListStale)
     ? (options?.powers ?? []).filter((entry) =>
         adjudicationOnly ? entry.kind === "bestow-hero-point" : entry.kind !== "bestow-hero-point")
     : [];

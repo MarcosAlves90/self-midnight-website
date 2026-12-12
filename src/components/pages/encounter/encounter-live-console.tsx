@@ -216,13 +216,15 @@ export interface EncounterLiveConsoleProps {
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
   onLoadPersonalPowerOptions?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   onLoadObjectPowerOptions?: () => Promise<EncounterObjectPowerOptions>;
-  onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
+  onLoadDamageAttackOptions: (gmTurnVersion?: number) => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterDamageSummary>;
-  onLoadCureOptions: () => Promise<EncounterCureOptions>;
+  onLoadCureOptions: (gmTurnVersion?: number) => Promise<EncounterCureOptions>;
   onExecuteCure: (
     input: ExecuteEncounterCureInput,
+    gmTurnVersion?: number,
   ) => Promise<EncounterCureSummary>;
   onLoadNaturalDamageRecoveryOptions?: () => Promise<EncounterNaturalDamageRecoveryOptions>;
   onExecuteNaturalDamageRecovery?: (
@@ -1953,6 +1955,11 @@ export function EncounterLiveConsole({
               isGm={isEncounterGm}
               disabled={isApplying}
               apply={onApplyEvent}
+              loadPersonalPowers={onLoadPersonalPowerOptions}
+              loadDamage={onLoadDamageAttackOptions}
+              executeDamage={onExecuteDamageAttack}
+              loadCure={onLoadCureOptions}
+              executeCure={onExecuteCure}
             />
           ) : undefined}
           surpriseMovementBlocked={Boolean(
