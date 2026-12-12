@@ -55,7 +55,7 @@ export function EncounterCrossAccountTurnActions({
   loadTeamWeaken, executeTeamWeaken,
   loadTeamAffliction, executeTeamAffliction,
   loadTeamDamage, executeTeamDamage,
-  loadNullifySimultaneous, executeNullifySimultaneous, loadNullifyArea, executeNullifyArea, dynamicArrayHandlers, onEncounterUpdate,
+  loadNullifySimultaneous, executeNullifySimultaneous, loadNullifyArea, executeNullifyArea, dynamicArrayHandlers, onEncounterUpdate, renderPosture,
 }: {
   table: EncounterDocument;
   currentUserId: string;
@@ -66,6 +66,7 @@ export function EncounterCrossAccountTurnActions({
   apply: (action: EncounterEventCommand) => Promise<void>;
   loadPersonalPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
+  renderPosture?: (participantId: string) => ReactNode;
   onEncounterUpdate?: (updated: EncounterDocument) => void;
   loadDamage?: (gmTurnVersion: number) => Promise<EncounterDamageAttackOptions>;
   executeDamage?: (input: ExecuteEncounterDamageInput, gmTurnVersion: number) => Promise<EncounterDamageSummary>;
@@ -126,6 +127,16 @@ export function EncounterCrossAccountTurnActions({
         <Shield aria-hidden="true" className="size-4 shrink-0" />
         <span className="break-words">Só GM · {active.label}</span>
       </p>
+      {renderPosture?.(eligibleId)}
+      {budget && <div className="grid min-w-0 gap-2 sm:grid-cols-3" aria-label="Gasto de ações da ficha">
+        {([
+          ["standard", "Ação padrão"], ["move", "Ação de movimento"], ["free", "Ação livre"],
+        ] as const).map(([actionType, label]) => <Button key={actionType} type="button" variant="outline"
+          className="min-h-11 whitespace-normal" disabled={disabled || (actionType !== "free" && budget[actionType] < 1)}
+          onClick={() => void apply({ type: "spend-action", participantId: eligibleId, actionType, expectedVersion: version })}>
+          {label}
+        </Button>)}
+      </div>}
       <EncounterDefendAction encounter={table} currentUserId={currentUserId}
         isAdministrator scopedGmTurn disabled={disabled} apply={apply} />
       <EncounterAimAction encounter={table} currentUserId={currentUserId}

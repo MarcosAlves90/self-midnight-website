@@ -1702,9 +1702,15 @@ export async function POST(
             })()
           : null;
 
+      if (event.type === "spend-action" && event.expectedVersion !== undefined &&
+          current.version !== event.expectedVersion)
+        throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
+
       const postureExecution: ExecuteStandUpResult | null =
         event.type === "stand-up" || event.type === "drop-prone"
           ? (() => {
+              if (event.expectedVersion !== undefined && current.version !== event.expectedVersion)
+                throw new EncounterHttpError(409, "A mesa mudou. Selecione a ficha novamente.");
               if (current.session === undefined) {
                 throw new EncounterHttpError(
                   409,

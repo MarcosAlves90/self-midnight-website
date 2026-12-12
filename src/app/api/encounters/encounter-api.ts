@@ -190,6 +190,13 @@ function integer(value: unknown, field: string): number {
   return value;
 }
 
+function optionalPostureVersion(value: unknown) {
+  if (value === undefined) return {};
+  const expectedVersion = safeInteger(value, "versão");
+  if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+  return { expectedVersion };
+}
+
 function safeInteger(value: unknown, field: string): number {
   if (
     typeof value !== "number" ||
@@ -1427,9 +1434,10 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "drop-prone") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId"],
+      ["expectedVersion"],
       "evento deitar-se contém campos inválidos",
     );
     return {
@@ -1438,6 +1446,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante para deitar-se",
       ),
+      ...optionalPostureVersion(event.expectedVersion),
     };
   }
 
@@ -1593,11 +1602,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "spend-action" && body.event.expectedVersion !== undefined) {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "actionType", "expectedVersion"],
+      "A ação da ficha recebeu campos inválidos.");
+    if (event.actionType !== "standard" && event.actionType !== "move" && event.actionType !== "free")
+      throw new Error("O tipo de ação não está disponível para este controle.");
+    return { type: "spend-action", participantId: requiredString(event.participantId, "combatente"),
+      actionType: event.actionType, ...optionalPostureVersion(event.expectedVersion) };
+  }
+
   if (eventType === "stand-up") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "method"],
+      ["expectedVersion"],
       "evento para ficar de pé contém campos inválidos",
     );
     if (
@@ -1614,6 +1634,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante para ficar de pé",
       ),
       method: event.method,
+      ...optionalPostureVersion(event.expectedVersion),
     };
   }
 

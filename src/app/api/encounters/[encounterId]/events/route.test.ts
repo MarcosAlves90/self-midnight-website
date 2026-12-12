@@ -132,7 +132,7 @@ vi.mock("@/lib/encounter-archive/storage", () => ({
   prepareEncounterArchiveCapture: vi.fn(async () => async () => undefined),
 }));
 
-const { resolveGmDefend } = vi.hoisted(() => ({ resolveGmDefend: vi.fn(async () => null as string | null) }));
+const { resolveGmDefend } = vi.hoisted(() => ({ resolveGmDefend: vi.fn<typeof import("@/lib/tabletop-gm-active-sheet").resolveTabletopGmActiveSheet>(async () => null) }));
 vi.mock("@/lib/tabletop-gm-active-sheet", async (original) => ({
   ...await original<typeof import("@/lib/tabletop-gm-active-sheet")>(),
   resolveTabletopGmActiveSheet: resolveGmDefend,
@@ -903,6 +903,48 @@ describe("encounter Construct commands", () => {
 });
 
 describe("encounter event Cloud advancement", () => {
+  it("uses versioned posture actions for the active visible nonmember sheet without changing ownership", async () => {
+    const participantId = createCharacterEncounterParticipantId("owner-1", "hero-1");
+    const table = createEncounterDocument({ title: "Postura", tabletop: true, participants: [
+      { participantId, userId: "owner-1", characterId: "hero-1", label: "Hero", initiative: 10 },
+    ] }, "encounter-1", "host");
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    const fixture = { ...table, state, participantUserIds: [] };
+    adminFirestore.setStoredDocument(fixture);
+    adminFirestore.setIdentity({ uid: "site-gm", admin: true });
+    const post = (event: object) => POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer test-posture" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    const version = table.version;
+    const drop = { type: "drop-prone", participantId, expectedVersion: version };
+    resolveGmDefend.mockResolvedValue(null);
+    expect((await post(drop)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    resolveGmDefend.mockImplementation(async (_db, _tx, current, _uid, id, requested) =>
+      current.version === requested && current.state.activeParticipantId === id ? id : null);
+    const result = await post(drop);
+    expect(result.status, await result.clone().text()).toBe(200);
+    const dropped = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(dropped.state.actionsByParticipant).toEqual(state.actionsByParticipant);
+    expect(dropped.state.participants[participantId].userId).toBe("owner-1");
+    expect(dropped.session.participants[participantId].conditions).toMatchObject([{ conditionId: "prone" }]);
+    adminFirestore.setStoredDocument({ ...fixture, ...dropped });
+    const stand = { type: "stand-up", participantId, method: "move" };
+    expect((await post({ ...stand, expectedVersion: version })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    expect((await post({ ...stand, expectedVersion: version + 1 })).status).toBe(200);
+    const stood = adminFirestore.transactionUpdate.mock.calls[1]?.[1];
+    expect(stood.state.actionsByParticipant[participantId].move).toBe(0);
+    expect(stood.session.participants[participantId].conditions).toEqual([]);
+    expect(stood).not.toHaveProperty("participantUserIds");
+    adminFirestore.setStoredDocument({ ...fixture, ...stood });
+    const spent = { type: "spend-action", participantId, actionType: "standard", expectedVersion: version + 2 };
+    expect((await post({ ...spent, reactionTrigger: "synthetic" })).status).toBe(400);
+    expect((await post(spent)).status).toBe(200);
+    expect(adminFirestore.transactionUpdate.mock.calls[2]?.[1].state.actionsByParticipant[participantId].standard).toBe(0);
+  });
+
   it("validates Drop Prone and persists it through reopening until the owner stands", async () => {
     const participantId = createCharacterEncounterParticipantId(
       "owner-1",

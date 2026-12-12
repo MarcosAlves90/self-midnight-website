@@ -304,6 +304,7 @@ export interface EncounterLiveConsoleProps {
 
 interface EncounterStandUpActionProps {
   encounter: EncounterDocument;
+  scopedParticipantId?: string;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying: boolean;
@@ -312,6 +313,7 @@ interface EncounterStandUpActionProps {
 
 function EncounterStandUpAction({
   encounter,
+  scopedParticipantId,
   currentUserId,
   isAdministrator,
   isApplying,
@@ -332,11 +334,13 @@ function EncounterStandUpAction({
   const isProne = conditions.some((condition) =>
     isProneCondition(condition.conditionId),
   );
-  const canControlParticipant = canPlayEncounterParticipant(
+  const scoped = scopedParticipantId !== undefined && scopedParticipantId === participantId && encounter.tabletop && isAdministrator;
+  const scopeVersion = scoped ? { expectedVersion: encounter.version } : {};
+  const canControlParticipant = scoped || (scopedParticipantId === undefined && canPlayEncounterParticipant(
     participant,
     currentUserId,
     isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId),
-  );
+  ));
   const moveActions = participantId
     ? (encounter.state.actionsByParticipant[participantId]?.move ?? 0)
     : 0;
@@ -353,7 +357,7 @@ function EncounterStandUpAction({
   }
 
   if (!isProne) {
-    const controlsDrop =
+    const controlsDrop = scoped ||
       getEncounterParticipantUserId(participant) === currentUserId ||
       (isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId));
     if (
@@ -373,7 +377,7 @@ function EncounterStandUpAction({
             setCheckResult(null);
             setIsSubmitting(true);
             try {
-              await onApplyEvent({ type: "drop-prone", participantId });
+              await onApplyEvent({ type: "drop-prone", participantId, ...scopeVersion });
             } finally {
               setIsSubmitting(false);
             }
@@ -394,6 +398,7 @@ function EncounterStandUpAction({
         type: "stand-up",
         participantId,
         method,
+        ...scopeVersion,
       });
       if (updated?.standUpCheck) {
         setCheckResult({
@@ -2001,6 +2006,9 @@ export function EncounterLiveConsole({
               apply={onApplyEvent}
               onEncounterUpdate={onScopedEncounterUpdate}
               counteringPanel={scopedCounteringPanel}
+              renderPosture={(participantId) => <EncounterStandUpAction key={participantId}
+                encounter={encounter} currentUserId={currentUserId} isAdministrator={isEncounterGm}
+                scopedParticipantId={participantId} isApplying={isApplying} onApplyEvent={onApplyEventWithResult} />}
               loadPersonalPowers={onLoadPersonalPowerOptions}
               dynamicArrayHandlers={dynamicArrayHandlers}
               loadDamage={onLoadDamageAttackOptions}

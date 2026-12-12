@@ -62,6 +62,7 @@ export interface EncounterStandUpCommand {
   type: "stand-up";
   participantId: string;
   method: EncounterStandUpMethod;
+  expectedVersion?: number;
 }
 export interface ExtraEffortActionCommand {
   type: "use-extra-effort-action";
@@ -162,7 +163,7 @@ export type EncounterEventCommand =
   | PersonalFormCommand
   | DeflectCommand
   | LuckBestowCommand
-  | { type: "drop-prone"; participantId: string }
+  | { type: "drop-prone"; participantId: string; expectedVersion?: number }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
   | ({ type: "feint" } & import("../../encounter-session-state/application/execute-feint").FeintInput)
@@ -311,6 +312,7 @@ export function getGmActiveSheetActorId(event: EncounterEventCommand): string | 
   if (isGmActiveSheetAction(event)) return event.participantId;
   if (event.type === "feint" || event.type === "grab-maneuver" ||
       (event.type === "ready-maneuver" && event.operation === "declare")) return event.actorId;
+  if (event.type === "stand-up" || event.type === "drop-prone" || event.type === "spend-action") return event.participantId;
   if (event.type === "disarm-unarmed" || event.type === "disarm-weapon") return event.participantId;
   if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack")
     return event.participantId;
@@ -867,7 +869,8 @@ export function assertEncounterEventAuthorized({
     if (
       !(
         isAdministrator &&
-        (event.type === "stand-up" || actorId === adminId)
+        (event.type === "stand-up" || actorId === adminId ||
+          (tabletop && gmActiveSheetParticipantId === event.participantId))
       ) &&
       (!participantUserIds.includes(actorId) ||
         getEncounterParticipantUserId(participant) !== actorId)

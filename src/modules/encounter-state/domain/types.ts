@@ -707,6 +707,7 @@ export type EncounterEvent =
   | {
       type: "spend-action";
       participantId: string;
+      expectedVersion?: number;
       actionType: EncounterActionType;
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
