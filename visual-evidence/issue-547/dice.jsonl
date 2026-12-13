@@ -1,0 +1,10 @@
+{"viewport":"1440x900","count":1,"tray":"closed","motionMs":996,"settledMs":2008,"animated":1,"left":18,"top":816,"width":66,"height":66,"shown":true,"safe":true,"clear":true,"passesInput":true,"staticFaces":0,"noWrites":true}
+{"viewport":"390x844","count":3,"tray":"compact","motionMs":998,"settledMs":2009,"animated":3,"left":18,"top":540,"width":178,"height":66,"shown":true,"safe":true,"clear":true,"passesInput":true,"staticFaces":0,"noWrites":true}
+{"viewport":"320x568","count":25,"tray":"expanded","motionMs":995,"settledMs":2008,"animated":6,"left":18,"top":190,"width":186.1999969482422,"height":112,"shown":true,"safe":true,"clear":true,"passesInput":true,"staticFaces":19,"noWrites":true}
+{"viewport":"844x390","count":128,"tray":"expanded","motionMs":996,"settledMs":2010,"animated":6,"left":18,"top":106.796875,"width":304.8000183105469,"height":83.20001220703125,"shown":true,"safe":true,"clear":true,"passesInput":true,"staticFaces":122,"noWrites":true}
+{"viewport":"320x568","count":128,"tray":"expanded","motionMs":996,"settledMs":2011,"animated":6,"left":18,"top":183,"width":207.1999969482422,"height":119,"shown":true,"safe":true,"clear":true,"passesInput":true,"staticFaces":122,"noWrites":true}
+{"case":"consecutive authorized receipts","animated":2,"secondSettledMs":2012,"noWrites":true}
+{"case":"diceOptOut","animated":0,"noWrites":true}
+{"case":"dicePrivate","animated":0,"noWrites":true}
+{"case":"reduced motion","animated":0,"noWrites":true}
+{"case":"offline during reading","dismissed":true,"replayed":false}

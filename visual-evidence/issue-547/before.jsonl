@@ -1,0 +1,4 @@
+{"viewport":"1440x900","count":1,"tray":"closed","motionMs":680,"settledMs":927,"animated":1,"left":18,"top":816,"width":66,"height":66,"safe":true,"clear":true,"passesInput":true,"staticFaces":0,"noWrites":true}
+{"viewport":"390x844","count":3,"tray":"compact","motionMs":682,"settledMs":916,"animated":3,"left":18,"top":540,"width":178,"height":66,"safe":true,"clear":true,"passesInput":true,"staticFaces":0,"noWrites":true}
+{"viewport":"320x568","count":25,"tray":"expanded","motionMs":681,"settledMs":920,"animated":6,"left":18,"top":190,"width":175,"height":112,"safe":true,"clear":false,"passesInput":true,"staticFaces":19,"noWrites":true}
+{"viewport":"844x390","count":128,"tray":"expanded","motionMs":680,"settledMs":909,"animated":6,"left":18,"top":171.796875,"width":208.59999084472656,"height":200.20001220703125,"safe":true,"clear":false,"passesInput":true,"staticFaces":122,"noWrites":true}

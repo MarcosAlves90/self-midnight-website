@@ -1,0 +1,12 @@
+Ego Chromium loopback synthetic receipts only; no production or physical devices.
+Canvas clearRect tracks each frame; fillText records final authorized animated
+faces. DOM chip values are matched against every remaining face. A mutation
+observer measures actual stage removal after the last draw.
+The initial before probe counted hidden control bounds in its clearance Boolean.
+Do not infer a baseline 25-face collision from that flag; the baseline
+128-face short-landscape screenshot directly demonstrates tray overlap.
+The candidate probe ignores hidden controls and also adds the selection dock
+and group controls to the overlap contract. The exact adjacent clearance run
+initially timed out selecting an image. The rerun waits two painted frames
+and explicitly activates that same image control with Enter; no source or
+fixture changed. This is disclosed rather than counting an uninterrupted run.
