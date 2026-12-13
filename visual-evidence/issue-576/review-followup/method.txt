@@ -1,3 +1,5 @@
 Synthetic Ego browser with identical local response gates, b2c4f16bf926d5571a423fdace520d4d755d7fd5 initially reviewed vs 7e044b340ca868a184a2846e7f6e29d21b637273 corrected.
 A held pencil POST initially aborted after X unmounted the map. Corrected guard blocks exit and the stroke settles without an AbortSignal. Audited actual map image, layer/order, group, artwork and grid mutations separately from ordinary read/preview subscriptions.
 An inline write closes its editor before the busy dialog is dismissed. The initially reviewed code left focus on BODY; the corrected code returns it to the invoking X button when the original editor is no longer focusable. These are local fictional data with keyboard and pointer tests.
+
+Final app 74ccbe01ab7324b6fd0214f5f17cdbdb67c302f0. The prior reviewed 7e044b34 app allowed X during a delayed nonmodal scene lock and lost mobile app drawer focus to BODY. Final exact app blocks until the shared scene mutation settles (one real synthetic write) and returns drawer focus to its invoking button. Retested pencil and disappearing-editor focus on final exact head. Reduced viewport 390×475 is emulated, not a physical keyboard.

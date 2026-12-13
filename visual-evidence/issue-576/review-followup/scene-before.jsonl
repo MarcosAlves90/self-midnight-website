@@ -1,0 +1,3 @@
+{"scenario":"held-scene-position-lock","blockedUntilSettled":false,"sceneWrites":1}
+{"scenario":"mobile-drawer-focus","drawerReturn":false,"activeAfterDrawer":"BODY"}
+{"scenario":"reduced-viewport-draft","reducedHeight":475,"controlsHittable":true,"draftFocusRestored":true,"noWrites":true}

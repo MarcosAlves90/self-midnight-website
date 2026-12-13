@@ -1,0 +1,2 @@
+{"scenario":"held-pencil-exit","aborted":false,"blockedUntilSettled":true}
+{"scenario":"focused-exit-after-pending-editor-unmount","activeElement":"BUTTON","returnedToInvoker":true}
