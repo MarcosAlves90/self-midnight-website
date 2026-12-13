@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
+import { applyEncounterPageEvent } from "@/components/pages/encounter/encounter-event-application";
 import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { setPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
@@ -9,7 +10,7 @@ import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-s
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, reconnectFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
+import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, rejectFixtureText, reconnectFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { layerOrderFixture } from "./regression-layer-order";
 import { fixtureAccount, syntheticToken } from "./regression-auth";
@@ -189,6 +190,7 @@ const trace = {
   failWrite: false,
   loseNextTextAck: false,
   disconnectFixtureText,
+  rejectFixtureText,
   reconnectFixtureText,
   failLayerReadOnce: false,
   rejectLayerWriteOnce: false,
@@ -567,6 +569,9 @@ function DashboardFixture({ props }: { props: ComponentProps<typeof EncounterLiv
 
 function Fixture() {
   const [encounter, setEncounter] = useState(canonical);
+  const [fixtureError, setFixtureError] = useState<string | null>(null);
+  const [fixtureApplying, setFixtureApplying] = useState(false);
+  const withPageErrors = parameters.has("mobilePageErrors");
   useEffect(() => {
     const accept = (data: EncounterDocument) => {
       setEncounter((previous) => data.version > previous.version ? data : previous);
@@ -577,8 +582,14 @@ function Fixture() {
   useLayoutEffect(() => { trace.paintedVersion = encounter.version; }, [encounter.version]);
 
   const props: ComponentProps<typeof EncounterLiveConsole> = {
-    encounter, onApplyEvent: async (command) => { await writeEncounter(command); }, currentUserId: player ? guest : gm,
-    isAdministrator: !player, isApplying: (sidebarFixture || navigationFixture) && parameters.has("sidebarPending"),
+    encounter, onApplyEvent: async (command) => {
+      if (withPageErrors) await applyEncounterPageEvent(command, {
+        apply: writeEncounter, error: setFixtureError, applying: setFixtureApplying, accept: setEncounter,
+      });
+      else await writeEncounter(command);
+    }, currentUserId: player ? guest : gm,
+    error: fixtureError,
+    isAdministrator: !player, isApplying: fixtureApplying || ((sidebarFixture || navigationFixture) && parameters.has("sidebarPending")),
     tabletopRoster: sidebarFixture ? <ul aria-label="Participantes fictícios"><li>Synthetic GM</li><li>Synthetic Player</li></ul> : undefined,
     onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
     tabletopPieces: trayLibrary ? pieceTrayFixture : { load: async () => [], place: unavailablePreview,

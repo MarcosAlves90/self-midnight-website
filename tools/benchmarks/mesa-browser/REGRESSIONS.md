@@ -421,6 +421,35 @@ no move write. The direct-art and rapid-art regressions now drag only painted
 surfaces; the workspace suite retains the resize hit target even when an
 oversized stroke has a clipped keyboard outline.
 
+## Map-first mobile tabletop (#595)
+
+Run the same fictional fixture against the candidate and an optional untouched
+baseline source with `MIDNIGHT_SOURCE` and a different loopback port:
+
+```sh
+{
+  printf '%s\n' 'const mobileCompositionOptions = {"space":7,"port":19740,"baselinePort":19741,"evidence":"/tmp/mesa-mobile"};'
+  cat tools/benchmarks/mesa-browser/mobile-composition-ego.mjs
+} | ego-browser nodejs
+```
+
+The shared workspace observer chooses the mode from measured width and height,
+plus coarse-pointer capability for short landscape. It reserves visible controls,
+safe areas, the command bar, combat strip, and the actual visual viewport.
+Mobile command buttons disclose one primary panel at a time; inactive panels
+remain mounted for recoverable state but are hidden and inert. Existing desktop
+rails keep their controls. Piece placement parks the library, focuses the board,
+and returns to the Peças command without discarding the browsing query. Grouping
+is an opt-in Cursor action on touch; only an active selection adds map controls.
+The same authorized advance button is moved to combat status, not cloned.
+
+Use the synthetic traces to compare an 8-pixel map hit grid, not total rendered
+pixel area. The tests cover 320, 390, 430, coarse short landscape, tablet and
+wide desktop, 44 px command targets, focus, exclusive panels, drawer browsing,
+placement, context and permissions for combat and text access, rotation,
+draft preservation and routine movement notices. CDP touch and shortened
+viewport do not replace hardware, Firefox or a real soft keyboard.
+
 ## Shared workspace dock clearance (#550)
 
 Run this scenario against the opt-in loopback fixture in a disposable Ego space:

@@ -130,20 +130,27 @@ export function disconnectFixtureText() {
   for (const listen of cacheListeners) listen();
 }
 
+const textFailures = new Set<(error: unknown) => void>();
+
+export function rejectFixtureText() {
+  for (const fail of textFailures) fail({ code: "permission-denied" });
+}
+
 export function reconnectFixtureText() {
   for (const listen of listeners.get("text") ?? []) listen(snapshots.get("text"));
 }
 
 export async function watchMapArt<T>(id: string, channel: Channel, update: (value: T | undefined) => void,
-  _fail?: (error: unknown) => void, cacheOnly?: () => void) {
+  fail?: (error: unknown) => void, cacheOnly?: () => void) {
   if (id !== tableId) throw new Error("Unexpected fixture table");
   const subscribers = listeners.get(channel) ?? new Set();
   listeners.set(channel, subscribers);
   const listen = (value: unknown) => update(value as T | undefined);
   subscribers.add(listen);
   if (channel === "text" && cacheOnly) cacheListeners.add(cacheOnly);
+  if (channel === "text" && fail) textFailures.add(fail);
   listen(snapshots.get(channel));
-  return () => { subscribers.delete(listen); if (cacheOnly) cacheListeners.delete(cacheOnly); };
+  return () => { subscribers.delete(listen); if (cacheOnly) cacheListeners.delete(cacheOnly); if (fail) textFailures.delete(fail); };
 }
 
 export async function requestMapArt(id: string, input: File | MapArtCommand | string, signal?: AbortSignal) {

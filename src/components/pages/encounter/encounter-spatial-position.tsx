@@ -95,6 +95,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import tabletopStyles from "./encounter-tabletop.module.css";
 import { toast } from "@/lib/toast";
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { tabletopMobilePanelId, type TabletopMobilePanel } from "./tabletop-mobile-command-bar";
 import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
@@ -164,6 +165,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 };
 
 export interface EncounterSpatialPositionProps {
+  mobileControls?: { scope: string; panel: TabletopMobilePanel | null; closePanel: (panel: TabletopMobilePanel, restoreFocus?: boolean) => void; cursorDock?: HTMLElement | null };
   mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: (returnFocus?: boolean) => void };
   underFloatingControls?: boolean;
   showObjectActionButtons?: boolean;
@@ -722,6 +724,7 @@ function EncounterMapSettings({ dock, children }: { dock?: EncounterDockPlacemen
 }
 
 export function EncounterSpatialPosition({
+  mobileControls,
   mapArt,
   underFloatingControls = false,
   showObjectActionButtons = true,
@@ -994,6 +997,7 @@ export function EncounterSpatialPosition({
   } | null>(null);
   const tokenDragRef = useRef<ActiveTokenDrag | null>(null);
   const markerMovePending = useRef(false);
+  const [mobileMovementReceipt, setMobileMovementReceipt] = useState(0);
   const [markerMoveError, setMarkerMoveError] = useState<{ tableId: string; label: string }>();
   const artPointer = useRef<number | null>(null);
   const artPointerOwnership = useMemo<MapArtPointerOwnership>(() => ({
@@ -1467,6 +1471,13 @@ export function EncounterSpatialPosition({
   const knownFootprint = placingPiece !== undefined && (isNarrativePieceId(placingPiece.id) || Object.hasOwn(encounter.state.participants, placingPiece.id));
   const destinationStatus = placementCell && placingPiece ? getPieceDestinationStatus(knownFootprint, previewError) : undefined;
 
+  function focusPiecePlacementReturn() {
+    const workspace = viewportRef.current?.closest<HTMLElement>("[data-encounter-workspace]") ?? null;
+    const mobileReturn = mobileControls && workspace?.querySelector<HTMLElement>('[data-tabletop-mobile-command="pieces"]');
+    if (mobileReturn) focusTabletopControl(workspace, mobileReturn);
+    else (trayReturnRef.current ?? viewportRef.current)?.focus({ preventScroll: true });
+  }
+
   function clearPiecePlacement(restoreFocus = false) {
     const previousFocus = document.activeElement;
     setPlacingPiece(undefined);
@@ -1474,7 +1485,7 @@ export function EncounterSpatialPosition({
     setPlacementError(undefined);
     if (restoreFocus || previousFocus === viewportRef.current) requestAnimationFrame(() => {
       if (document.activeElement === previousFocus || document.activeElement === document.body) {
-        trayReturnRef.current?.focus();
+        focusPiecePlacementReturn();
       }
     });
   }
@@ -1517,7 +1528,7 @@ export function EncounterSpatialPosition({
         clearPiecePlacement();
         if (mapArt?.tool) mapArt.stopTool();
         setNoteDraft({ tableId: encounter.id, authorId: currentUserId, expectedVersion, position, color,
-          restoreFocus: () => (trayReturnRef.current ?? viewportRef.current)?.focus({ preventScroll: true }) });
+          restoreFocus: focusPiecePlacementReturn });
       });
       return;
     }
@@ -1743,7 +1754,10 @@ export function EncounterSpatialPosition({
           markerMovePending.current = true;
           try {
             await updateSceneAssets({ type: "move-scene-marker", markerId: id, expectedVersion: version, position: { x: nextX, y: nextY } });
-            if (viewportRef.current?.isConnected) toast.success("Posição atualizada.");
+            if (viewportRef.current?.isConnected) {
+              if (mobileControls) setMobileMovementReceipt((receipt) => receipt + 1);
+              else toast.success("Posição atualizada.");
+            }
           } finally { markerMovePending.current = false; }
         });
         return;
@@ -2448,6 +2462,9 @@ export function EncounterSpatialPosition({
           else (anchor?.isConnected ? anchor : viewportRef.current)?.focus({ preventScroll: true });
         }} />}
       <p role="status" className="sr-only">{removalNotice}</p>
+      {mobileControls && <p role="status" className="sr-only">
+        {mobileMovementReceipt > 0 && <span key={mobileMovementReceipt}>Posição atualizada.</span>}
+      </p>}
       {combatMembershipFeedback?.tableId === encounter.id && <p role={combatMembershipFeedback.error ? "alert" : "status"}
         className="absolute bottom-20 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-sm">
         {combatMembershipFeedback.label}
@@ -2782,7 +2799,9 @@ export function EncounterSpatialPosition({
               top: visibleMap.originY + located.location.row * visibleMap.cellSize }} />}
           <TabletopGroupOverlay groups={groupFrames} selected={groupUi.selected?.id}
             choiceFrames={groupUi.keys.flatMap((key) => memberFrame(key) ?? [])} canEdit={groupUi.canEdit}
-            touchToggle={groupUi.touchToggle} multi={groupUi.multi} count={groupUi.keys.length} locked={groupUi.locked} busy={groupUi.busy}
+            touchToggle={groupUi.touchToggle} multi={groupUi.multi}
+            mobile={mobileControls ? { cursorDock: mobileControls.cursorDock,
+              onArm: () => mobileControls.closePanel("tools") } : undefined} count={groupUi.keys.length} locked={groupUi.locked} busy={groupUi.busy}
             toggleMulti={groupUi.toggleMulti} create={groupUi.create} remove={groupUi.remove} select={groupUi.select}
             start={groupUi.start} track={groupUi.track} finish={groupUi.finish} cancel={groupUi.cancel} nudge={groupUi.nudge}
             width={viewportSize.width} />
@@ -2796,6 +2815,9 @@ export function EncounterSpatialPosition({
         <TablePieceTray
           key={JSON.stringify([encounter.id, currentUserId, isGm])}
           docked={underFloatingControls}
+          mobile={mobileControls ? { id: tabletopMobilePanelId(mobileControls.scope, "pieces"),
+            open: mobileControls.panel === "pieces", close: () => mobileControls.closePanel("pieces"),
+            park: () => mobileControls.closePanel("pieces", false) } : undefined}
           toggleRef={trayReturnRef}
           source={isGm ? tabletopPieces : undefined}
           revision={encounter.version}
@@ -2824,6 +2846,9 @@ export function EncounterSpatialPosition({
         <div
           className={"pointer-events-auto absolute flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur " + (underFloatingControls ? tabletopStyles.cameraDock : "bottom-3 left-3")}
           data-tabletop-zone="camera"
+          {...(mobileControls ? { id: tabletopMobilePanelId(mobileControls.scope, "camera"),
+            "data-mobile-panel-layout": "camera", hidden: mobileControls.panel !== "camera",
+            inert: mobileControls.panel !== "camera" } : {})}
           role="group"
           aria-label="Controles do mapa"
         >

@@ -270,7 +270,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
       </EditableMapArt>;
     })}
     {(deliveryTimedOut || (manifestStatus && manifestStatus !== "ready" && (manifestStatus !== "loading" || placing))) && (
-      <div className="pointer-events-none absolute left-3 top-16 z-40 max-w-[65%] rounded-md border bg-background px-2 py-1 text-xs shadow-md" data-map-control="true">
+      <div className="pointer-events-none absolute left-3 top-16 z-40 max-w-[65%] rounded-md border bg-background px-2 py-1 text-xs shadow-md" data-map-control="true" data-tabletop-zone="text-notice">
         <p role={manifestStatus === "loading" && !deliveryTimedOut ? "status" : "alert"}>
           {manifestStatus === "loading" ? "Carregando textos do mapa…"
             : manifestStatus === "denied" ? "Você não tem acesso aos textos do mapa."

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { assert, describe, expect, it } from "vitest";
-import { focusTabletopControl, placeWorkspaceDice, placeWorkspaceRect, type WorkspaceBox } from "./tabletop-workspace-layout";
+import { focusTabletopControl, isMobileTabletopComposition, placeWorkspaceDice, placeWorkspaceRect, type WorkspaceBox } from "./tabletop-workspace-layout";
 
 function clear(rect: WorkspaceBox, other: WorkspaceBox) {
   return rect.right <= other.left || other.right <= rect.left ||
@@ -96,4 +96,25 @@ describe("shared tabletop dock clearance", () => {
     }
   });
 
+});
+
+
+describe("mobile tabletop composition", () => {
+  it("uses measured narrow workspace width regardless of pointer type", () => {
+    expect(isMobileTabletopComposition({ width: 320, height: 568 }, true)).toBe(true);
+    expect(isMobileTabletopComposition({ width: 560, height: 800 }, false)).toBe(true);
+    expect(isMobileTabletopComposition({ width: 561, height: 800 }, false)).toBe(false);
+  });
+
+  it("adapts short touch landscapes, while retaining suitable desktop and tablet layouts", () => {
+    expect(isMobileTabletopComposition({ width: 844, height: 390 }, true)).toBe(true);
+    expect(isMobileTabletopComposition({ width: 844, height: 390 }, false)).toBe(false);
+    expect(isMobileTabletopComposition({ width: 768, height: 1024 }, true)).toBe(false);
+    expect(isMobileTabletopComposition({ width: 1440, height: 390 }, true)).toBe(false);
+  });
+
+  it("does not enable the mobile workspace before a valid measurement", () => {
+    expect(isMobileTabletopComposition({ width: 390, height: 0 }, true)).toBe(false);
+    expect(isMobileTabletopComposition({ width: 0, height: 0 }, false)).toBe(false);
+  });
 });
