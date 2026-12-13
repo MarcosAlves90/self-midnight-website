@@ -7,8 +7,7 @@ import {
   projectCharacterDefenses,
   type CharacterDefenseId,
 } from "../../character-defense";
-import { getEquippedSessionShield } from "@/modules/character-assets/domain/session-equipment";
-import { projectCharacterToughness } from "@/modules/character-defense/domain/project-character-toughness";
+import { projectCharacterCombatDefenses } from "@/modules/character-defense/domain/project-character-toughness";
 import type { SessionState } from "../../session-state";
 import type { AttackTarget } from "./types";
 import { getDefenseClass } from "./defense-class";
@@ -76,12 +75,13 @@ export function createCharacterDefenseTarget(
     activeDefenseCircumstance: getFavoredEnvironmentBonus(request.session, request.participantId, "active-defense") + aidBonus,
   };
   const isActiveDefense = request.defense === "aparar" || request.defense === "esquiva";
-  const projection = isActiveDefense && request.character.status && Array.isArray(request.character.powers) &&
-    getEquippedSessionShield(session, participantId)
-    ? projectCharacterToughness({
-      ...projectionInput, powerLevel: request.character.status.powerLevel,
-      powers: request.character.powers, advantages: request.character.advantages,
-    }).defenses
+  const projection = isActiveDefense
+    ? projectCharacterCombatDefenses({
+        ...projectionInput,
+        powerLevel: request.character.status?.powerLevel,
+        powers: request.character.powers,
+        advantages: request.character.advantages,
+      })
     : projectCharacterDefenses(projectionInput);
   const defenseless =
     isActiveDefense &&

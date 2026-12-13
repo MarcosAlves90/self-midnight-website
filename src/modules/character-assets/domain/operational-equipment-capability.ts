@@ -45,6 +45,7 @@ export type EquipmentCapability =
         | "no-profile"
         | "unsupported-rules"
         | "noncanonical-cost"
+        | "unverified-budget"
         | "device-link";
     };
 

@@ -40,7 +40,7 @@ try {
     const url =
       "https://127.0.0.1:" +
       port +
-      "/tools/benchmarks/inventory-browser/?role=owner&authoring=1&room=" +
+      "/tools/benchmarks/inventory-browser/?role=owner&authoring=1&gear=1&room=" +
       room;
     await p.goto(url, { timeout: 25000 });
     const names = [

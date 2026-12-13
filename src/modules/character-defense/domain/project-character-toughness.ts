@@ -200,3 +200,11 @@ export function projectCharacterToughness(
     total: resolveTotal(protection),
   };
 }
+
+
+/** Shared shield-aware projection for attack targets and neutral attack tradeoffs. */
+export function projectCharacterCombatDefenses(input: CharacterToughnessProjectionInput): CharacterDefenseProjection {
+  if (Array.isArray(input.powers) && getEquippedSessionShield(input.session, input.participantId))
+    return projectCharacterToughness(input).defenses;
+  return projectCharacterDefenses(input);
+}

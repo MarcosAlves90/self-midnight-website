@@ -28,6 +28,8 @@ type Stored = {
 const uid = "synthetic-owner";
 const pricing = query.get("pricing") === "1";
 const authoring = query.get("authoring") === "1";
+const showBudget = query.get("gear") === "1";
+const syntheticAdvantages = [{ id: "synthetic-equipment", advantageId: "equipamento", ranks: 5 }];
 const power: CharacterDocument["powers"][number] = {
   id: "barreira", name: "Barreira sintética", rank: 5, descriptors: [],
   effects: [{ id: "protecao", name: "Proteção", description: "", category: "defesa",
@@ -48,7 +50,7 @@ let board: Stored = JSON.parse(
 );
 type FixtureCharacter = Pick<
   CharacterDocument,
-  "id" | "userId" | "version" | "assets" | "powers" | "updatedAt"
+  "id" | "userId" | "version" | "assets" | "powers" | "updatedAt" | "advantages"
 >;
 const doc = (): FixtureCharacter => ({
   id: "synthetic-inventory",
@@ -56,6 +58,7 @@ const doc = (): FixtureCharacter => ({
   version: board.version,
   assets: board.assets,
   powers: board.powers ?? (pricing ? [power] : []),
+  advantages: showBudget ? syntheticAdvantages : [],
   updatedAt: new Date(0),
 });
 let character = doc();
@@ -185,7 +188,7 @@ window.fetch = async (input, init) => {
         if (canonical.powerChange && !draft) throw Error("Invalid synthetic power selection.");
         const plan = planCanonicalAssetEdit({
           assets, powers, powerLevel: 10, extraPoints: 0, attributes: [], skills: [],
-          advantages: [{ id: "synthetic-equipment", advantageId: "equipamento", ranks: 5 }],
+          advantages: syntheticAdvantages,
           defenses: { aparar: 0, esquiva: 0, resistencia: 0, fortitude: 0, vontade: 0 },
         }, item, canonical.quote, draft ? { type: "add", power: draft } : undefined);
         if (plan.status !== "ready") throw Error("The synthetic authored quote failed: " + plan.reason);

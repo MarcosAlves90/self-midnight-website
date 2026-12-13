@@ -1,3 +1,4 @@
+import { SessionEquipmentRejected } from "@/modules/character-assets/domain/session-equipment";
 import { projectPrivateAdjudicationDice, projectOwnDisarmDice, projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
 import { publishInitiativeDice } from "../../initiative-dice";
 import { captureDiceSharingAtRoll } from "../../tabletop-dice-receipts";
@@ -2181,7 +2182,8 @@ export async function POST(
       ...(standUpCheck === undefined ? {} : { standUpCheck }),
     });
   } catch (cause) {
-    if (cause instanceof InterposePendingError || cause instanceof TabletopPositionLockError) {
+    if (cause instanceof InterposePendingError || cause instanceof TabletopPositionLockError ||
+        cause instanceof SessionEquipmentRejected) {
       return NextResponse.json({ message: cause.message }, { status: 409 });
     }
     if (cause instanceof EncounterHttpError || cause instanceof TabletopError) {

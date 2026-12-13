@@ -1,7 +1,8 @@
 import type { CharacterAsset } from "./types";
 import type { SessionState } from "../../session-state";
 import { getEquipmentEffectiveCondition } from "../../equipment-lifecycle/domain/equipment-lifecycle";
-import { resolveEquipmentCapability } from "./operational-equipment-capability";
+import { getSessionEquipmentPreset } from "./session-equipment-presets";
+import { type EquipmentCapability, resolveEquipmentCapability } from "./operational-equipment-capability";
 export {
   getSessionEquipmentPreset, SESSION_EQUIPMENT_IDS, SESSION_EQUIPMENT_PRESETS,
   type SessionEquipmentPreset,
@@ -36,6 +37,17 @@ export function isOperationalGearIntact(
   );
 }
 
+export function getSessionEquipmentCapability(
+  session: SessionState | undefined, participantId: string, asset: CharacterAsset,
+): EquipmentCapability {
+  const capability = resolveEquipmentCapability(asset);
+  if (capability.status === "assisted" || getSessionEquipmentPreset(asset)) return capability;
+  const participant = session && Object.hasOwn(session.participants, participantId)
+    ? session.participants[participantId] : undefined;
+  return participant && Object.hasOwn(participant, "equipmentBudgetVerified") && participant.equipmentBudgetVerified === true
+    ? capability : { status: "assisted", reason: "unverified-budget" };
+}
+
 export function listUsableSessionWeapons(
   session: SessionState,
   participantId: string,
@@ -44,7 +56,7 @@ export function listUsableSessionWeapons(
   if (!row || row.kind === "object") return [];
   return (row.equipmentAssets ?? []).filter(
     (asset) => {
-      const capability = resolveEquipmentCapability(asset);
+      const capability = getSessionEquipmentCapability(session, participantId, asset);
       if (!uniqueAsset(row.equipmentAssets, asset.id)) return false;
       return capability.status === "certified" && capability.kind === "damage" &&
       (row.sessionEquipment?.readyWeaponIds?.includes(asset.id) ||
@@ -67,7 +79,7 @@ export function listDrawableSessionWeapons(
   const gear = participant.sessionEquipment;
   return (participant.equipmentAssets ?? []).filter(
     (asset) => {
-      const capability = resolveEquipmentCapability(asset);
+      const capability = getSessionEquipmentCapability(session, participantId, asset);
       if (!uniqueAsset(participant.equipmentAssets, asset.id)) return false;
       return capability.status === "certified" && capability.kind === "damage" &&
       gear?.stowedWeaponIds?.includes(asset.id) &&
@@ -92,7 +104,7 @@ function findEquipped(
   if (!row || !id || row.kind === "object" || !isOperationalGearIntact(session, participantId, id)) return;
   const asset = uniqueAsset(row.equipmentAssets, id);
   if (!asset) return;
-  const capability = resolveEquipmentCapability(asset);
+  const capability = getSessionEquipmentCapability(session, participantId, asset);
   if (capability.status === "certified") return { asset, capability };
 }
 
@@ -115,6 +127,8 @@ export function getReadySessionRepairTool(session: SessionState | undefined, par
   if (item?.capability.kind === "repair-assistance") return { asset: item.asset, ...item.capability };
 }
 
+export class SessionEquipmentRejected extends Error {}
+
 export function adjudicateSessionEquipment(
   session: SessionState,
   participantId: string,
@@ -125,26 +139,28 @@ export function adjudicateSessionEquipment(
     ? session.participants[participantId]
     : undefined;
   if (!participant || participant.kind === "object")
-    throw new Error("Participante de equipamento inválido.");
+    throw new SessionEquipmentRejected("Participante de equipamento inválido.");
   const asset = uniqueAsset(participant.equipmentAssets, assetId);
-  const capability = asset && resolveEquipmentCapability(asset);
+  const capability = asset && getSessionEquipmentCapability(session, participantId, asset);
+  if (capability?.status === "assisted" && capability.reason === "unverified-budget")
+    throw new SessionEquipmentRejected("O orçamento de PE não foi confirmado; este equipamento é assistido.");
   if (!capability || capability.status !== "certified")
-    throw new Error(
+    throw new SessionEquipmentRejected(
       "Equipamento operacional não consta no registro do participante.",
     );
   if (!["ready", "put-away", "out-of-ammo", "resupply"].includes(mode))
-    throw new Error("Operação de equipamento inválida.");
+    throw new SessionEquipmentRejected("Operação de equipamento inválida.");
   const current = participant.sessionEquipment ?? {};
   const weapon = capability.kind === "damage";
   if ((mode === "out-of-ammo" || mode === "resupply") &&
       !(capability.kind === "damage" && capability.tracksNarrativeDepletion)) {
-    throw new Error("Apenas arma com munição admite esta operação.");
+    throw new SessionEquipmentRejected("Apenas arma com munição admite esta operação.");
   }
   if (
     mode === "ready" &&
     !isOperationalGearIntact(session, participantId, assetId)
   ) {
-    throw new Error("Equipamento indisponível até reparo ou recuperação.");
+    throw new SessionEquipmentRejected("Equipamento indisponível até reparo ou recuperação.");
   }
   if (!weapon) {
     const next = { ...current };

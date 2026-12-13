@@ -156,7 +156,7 @@ it("uses an intact readied tool only for a GM-approved missing-tools Technology 
   };
   const participantId = input.participantId;
   const registered = applySessionEvent(createSessionState(), {
-    type: "register-participant", kind: "character", participantId, equipmentAssets: [tool, equipment],
+    type: "register-participant", kind: "character", participantId, equipmentBudgetVerified: true, equipmentAssets: [tool, equipment],
   }).state;
   const ready = applySessionEvent(registered, {
     type: "adjudicate-session-equipment", participantId, assetId: tool.id, mode: "ready",

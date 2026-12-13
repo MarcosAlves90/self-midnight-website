@@ -4,7 +4,10 @@ The same typed descriptors drive the Inventory quote and the frozen Mesa
 capability resolver. A recognized profile with an incorrect charge remains
 assisted; opening or editing an older item does not silently reprice it.
 Readiness and lifecycle continue to belong to the current session and GM
-workflow. Those changes do not alter the purchased inventory. New GM controls
+workflow. For new capabilities the admission snapshot verifies the Equipment
+allowance; manual prices, overspent sheets or legacy snapshots without this
+proof do not activate custom gear. The three prior presets remain compatible.
+Those changes do not alter the purchased inventory. New GM controls
 include the observed encounter revision; an obsolete revision is refused.
 
 ## Supported subset

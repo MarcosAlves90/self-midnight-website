@@ -610,7 +610,8 @@ describe("operational session equipment", () => {
       type: "register-participant", participantId: "target", kind: "character",
     }).state;
     const registered = applySessionEvent(initial, {
-      type: "register-participant", participantId: "actor", kind: "character", equipmentAssets: [asset],
+      type: "register-participant", participantId: "actor", kind: "character",
+      equipmentAssets: [asset], equipmentBudgetVerified: true,
     }).state;
     const shot = { ...attack, powerId: "equipment-weapon:" + asset.id, actorCharacter: {
       ...actorCharacter, attributes: actorCharacter.attributes.map((a) =>

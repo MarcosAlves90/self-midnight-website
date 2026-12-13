@@ -1,3 +1,4 @@
+import { calculateEquipmentPointBreakdown } from "@/modules/character-assets/domain/asset-budget";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
 import { hasPositiveAdvantage } from "@/modules/advantages";
@@ -60,6 +61,22 @@ export function createCharacterEncounterSessionRegistration(
     (asset) => asset.kind === "equipment",
   );
 
+  const equipment = (() => {
+    if (!equipmentAssets?.length || !Array.isArray(character.advantages)) return;
+    try {
+      return calculateEquipmentPointBreakdown(character.advantages, character.assets);
+    } catch {
+      // A legacy sheet with unreadable cost metadata can still join. It cannot
+      // grant a new equipment capability until its spending can be verified.
+      return;
+    }
+  })();
+  const equipmentSnapshot = equipmentAssets === undefined ? {} : {
+    equipmentAssets,
+    ...(equipment && Number.isSafeInteger(equipment.remaining) && equipment.remaining >= 0
+      ? { equipmentBudgetVerified: true as const } : {}),
+  };
+
   if (character.constructProfile !== undefined) {
     const registration = createConstructParticipantRegistrationEvent({
       participantId: normalizedParticipantId,
@@ -70,7 +87,7 @@ export function createCharacterEncounterSessionRegistration(
     return {
       ...registration,
       movementEffects,
-      ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
+      ...equipmentSnapshot,
       ...(protectionEffects.length ? { protectionEffects } : {}),
       ...(proneFighting ? { proneFighting: true } : {}),
       ...(moveByAction ? { moveByAction: true } : {}),
@@ -84,7 +101,7 @@ export function createCharacterEncounterSessionRegistration(
     movementEffects,
     baseAbilityRanks,
     ...(regeneration === undefined ? {} : { regeneration }),
-    ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
+    ...equipmentSnapshot,
     ...(protectionEffects.length ? { protectionEffects } : {}),
     ...(proneFighting ? { proneFighting: true } : {}),
     ...(moveByAction ? { moveByAction: true } : {}),

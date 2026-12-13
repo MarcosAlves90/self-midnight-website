@@ -1,8 +1,7 @@
 "use client";
 
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import { getReadySessionRepairTool, isOperationalGearIntact } from "@/modules/character-assets/domain/session-equipment";
-import { resolveEquipmentCapability } from "@/modules/character-assets/domain/operational-equipment-capability";
+import { getReadySessionRepairTool, getSessionEquipmentCapability, isOperationalGearIntact } from "@/modules/character-assets/domain/session-equipment";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { EquipmentLifecycleEntry } from "@/modules/equipment-lifecycle";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -86,7 +85,7 @@ export function EncounterEquipmentLifecycle({
           const entry = row.entry;
           const condition = entry?.condition ?? "intact";
           const damage = entry?.damage;
-          const capability = resolveEquipmentCapability(row.asset);
+          const capability = getSessionEquipmentCapability(encounter.session, row.participantId, row.asset);
           const wearer = encounter.session?.participants[row.participantId];
           const gear = wearer?.sessionEquipment;
           const weapon = capability.status === "certified" && capability.kind === "damage";
@@ -212,7 +211,9 @@ export function EncounterEquipmentLifecycle({
                 row.asset.profile.kind === "weapon" ||
                 row.asset.profile.kind === "armor" || row.asset.profile.kind === "tool" ? (
                 <p className="mt-1 text-xs text-slate-400">
-                  Uso assistido pelo mestre: este perfil não concede efeito automático.
+                  {capability.reason === "unverified-budget"
+                    ? "Uso assistido pelo mestre: a Mesa não confirmou o orçamento de PE desta ficha."
+                    : "Uso assistido pelo mestre: este perfil não concede efeito automático."}
                 </p>
               ) : null}
               {readyRepairTool && readyRepairTool.asset.id !== row.asset.id && !usable && (

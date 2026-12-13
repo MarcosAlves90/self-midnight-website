@@ -3,7 +3,7 @@ import {
   resolveAttackTradeoff,
   type AttackTradeoffChoice,
 } from "../../advantages/domain/attack-tradeoff";
-import { projectCharacterDefenses } from "../../character-defense";
+import { projectCharacterCombatDefenses } from "../../character-defense/domain/project-character-toughness";
 import type { EncounterState } from "../../encounter-state";
 import {
   getAttackTradeoffStance,
@@ -21,7 +21,8 @@ export function resolveEncounterAttackTradeoff(
   encounter: EncounterState,
   session: SessionState,
   actorId: string,
-  character: Pick<CharacterDocument, "attributes" | "defenses" | "advantages">,
+  character: Pick<CharacterDocument, "attributes" | "defenses" | "advantages"> &
+    Partial<Pick<CharacterDocument, "powers" | "status">>,
   input: {
     choice?: AttackTradeoffChoice;
     attackBonus: number;
@@ -53,9 +54,12 @@ export function resolveEncounterAttackTradeoff(
           },
         }
       : session;
-  const baseDefense = projectCharacterDefenses({
+  const baseDefense = projectCharacterCombatDefenses({
     attributes: character.attributes,
     defenses: character.defenses,
+    powers: character.powers,
+    powerLevel: character.status?.powerLevel,
+    advantages: character.advantages,
     session: sheetSession,
     participantId: actorId,
   });

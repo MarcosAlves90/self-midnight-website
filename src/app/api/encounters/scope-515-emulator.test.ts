@@ -1,3 +1,5 @@
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { createCharacterEncounterSessionRegistration } from "@/modules/encounter-session-state/application/create-encounter-session";
 import admin from "firebase-admin";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
@@ -21,6 +23,7 @@ const visible = "scope-515-visible";
 const own = "scope-515-own";
 const member = "scope-515-member";
 const gearTable = "scope-600-gear";
+const assistedTable = "scope-600-assisted-gear";
 const gear = { id: "test-close", kind: "equipment", name: "Cetro de treino", pointCost: 3,
   profile: { kind: "weapon", category: "melee", effect: { effectId: "dano", rank: 2,
     strengthBased: true, strengthLimitRank: 4 }, criticalRange: 19 },
@@ -81,11 +84,17 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
       createdAt: new Date(0), updatedAt: new Date(0) };
     await db.doc("encounters/"+visible).set(doc);
     await db.doc("encounters/"+member).set({ ...doc, participantUserIds: [holder, guest] });
-    await db.doc("encounters/"+gearTable).set({ ...doc, participantUserIds: [holder, guest],
-      session: { ...fixture.session, participants: { ...fixture.session.participants,
-        actor: { ...fixture.session.participants.actor, equipmentAssets: [gear] },
-      } },
-    });
+    for (const [table, funded] of [[gearTable, true], [assistedTable, false]] as const) {
+      const admitted = applySessionEvent(createSessionState(), createCharacterEncounterSessionRegistration("actor", {
+        ...fixture.actor, assets: [gear], advantages: funded
+          ? [{ id: "gear-funding", advantageId: "equipamento", ranks: 1 }] : [],
+      })).state;
+      await db.doc("encounters/"+table).set({ ...doc, participantUserIds: [holder, guest],
+        session: { ...fixture.session, participants: { ...fixture.session.participants,
+          actor: admitted.participants.actor,
+        } },
+      });
+    }
     await db.doc("encounters/"+own).set({ ...doc, state: { ...fixture.encounter, participants: {
       ...fixture.encounter.participants,
       actor: { ...fixture.encounter.participants.actor, userId: gm, characterId: owned.id },
@@ -170,6 +179,10 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     const command = { event: { type: "adjudicate-session-equipment", mode: "ready",
       participantId: "actor", assetId: gear.id, expectedVersion: 3 } };
     await expectStatus(await request(event, guest, gearTable, command), 403);
+    await expectStatus(await request(event, gm, assistedTable, command), 409);
+    const assisted = (await getAdminDb().doc("encounters/" + assistedTable).get()).data();
+    expect(assisted?.version).toBe(3);
+    expect(assisted?.session.participants.actor.equipmentAssets).toEqual([gear]);
     const readied = await request(event, gm, gearTable, command);
     await expectStatus(readied, 200);
     expect((await readied.json()).encounter.version).toBe(4);

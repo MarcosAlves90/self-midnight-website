@@ -1,3 +1,5 @@
+import { createCharacterDefenseTarget } from "@/modules/combat-resolution/domain/create-character-defense-target";
+import { projectCharacterDefenses } from "./project-character-defenses";
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { SESSION_EQUIPMENT_PRESETS } from "@/modules/character-assets/domain/session-equipment";
 import { describe, expect, it } from "vitest";
@@ -283,7 +285,7 @@ describe("projectCharacterToughness", () => {
 describe("custom protection and active defense equipment", () => {
   it("uses the stronger Protection pair and independently gates a live shield against PL", () => {
     let session = applySessionEvent(createSessionState(), {
-      type: "register-participant", participantId: "hero", kind: "character", equipmentAssets: [
+      type: "register-participant", participantId: "hero", kind: "character", equipmentBudgetVerified: true, equipmentAssets: [
         { id: "armor", kind: "equipment", name: "Proteção sintética", pointCost: 10,
           profile: { kind: "armor", category: "archaic", protectionRank: 5, impervious: true } },
         { id: "shield", kind: "equipment", name: "Escudo sintético", pointCost: 4,
@@ -301,8 +303,15 @@ describe("custom protection and active defense equipment", () => {
       equipment: { shield: { applied: true, assetId: "shield" }, protection: { applied: true, assetId: "armor" } },
     });
     expect(projectCharacterToughness({ ...req, powerLevel: 7 })).toMatchObject({
-      protection: 5, total: 9, defenses: { aparar: { total: 4 } }, equipment: { shield: { applied: false } },
+      protection: 5, total: 9, defenses: { aparar: { total: 4 } },
+      equipment: { shield: { applied: false, reason: "power-level" } },
     });
+    const target = { character: { ...req, status: { powerLevel: 10, extraPoints: 0 } },
+      session, participantId: "hero" };
+    expect(createCharacterDefenseTarget({ ...target, defense: "esquiva" }).value).toBe(12);
+    expect(createCharacterDefenseTarget({ ...target, defense: "esquiva", encounterVulnerable: true }).value).toBe(11);
+    // Area Dodge resistance uses the ordinary projection, not the attack target.
+    expect(projectCharacterDefenses(req).esquiva.total).toBe(0);
     const damaged = applySessionEvent(session, { type: "damage-equipment",
       participantId: "hero", assetId: "armor", mode: "feature-loss", source: "gm-adjudication" }).state;
     expect(projectCharacterToughness({ ...req, session: damaged, powerLevel: 10 })).toMatchObject({
