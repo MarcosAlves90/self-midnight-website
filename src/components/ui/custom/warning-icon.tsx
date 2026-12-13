@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Tip } from "@/components/ui/tip";
-import { AlertTriangle, TrendingUp, Sword } from "lucide-react";
+import { AlertTriangle, ChevronRight, TrendingUp, Sword } from "lucide-react";
 
 interface WarningItem {
   label: string;
@@ -13,6 +13,8 @@ interface WarningItem {
 interface WarningIconProps {
   type: "defense-limit" | "defense-disparity" | "skill-limit" | "skill-combat";
   items?: WarningItem[];
+  /** Inline disclosure for table details; existing icon tooltips stay unchanged. */
+  presentation?: "disclosure";
   // Single item convenience props
   label?: string;
   total?: number;
@@ -24,6 +26,7 @@ interface WarningIconProps {
 function WarningIcon({
   type,
   items,
+  presentation,
   label = "",
   total,
   limit,
@@ -119,6 +122,28 @@ function WarningIcon({
   );
 
   const ariaLabel = `${title}${filtered.length > 0 ? " - " + filtered.map((l) => l.label).join(", ") : ""}`;
+
+  if (presentation === "disclosure") {
+    return (
+      <details data-defense-rule-warning={type} className="group">
+        <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 rounded px-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring">
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3 shrink-0 group-open:rotate-90"
+          />
+          <Icon
+            aria-hidden="true"
+            className={`size-3.5 shrink-0 ${titleColor}`}
+          />
+          {title.replace(/^\S+ /u, "")}
+          {count > 1 && (
+            <span className="text-muted-foreground">({count})</span>
+          )}
+        </summary>
+        <div className="px-1 pb-1">{content}</div>
+      </details>
+    );
+  }
 
   return (
     <Tip content={content} side="top">
