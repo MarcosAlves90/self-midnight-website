@@ -207,10 +207,11 @@ function DefenseCard({
                 <div
                   role="group"
                   aria-label={`Alertas de ${title}`}
-                  className="flex flex-wrap items-center gap-1"
+                  className="flex flex-wrap items-start gap-x-2"
                 >
                   {limitWarnings && limitWarnings.length > 0 ? (
                     <DefenseWarning
+                      presentation="disclosure"
                       type="defense-limit"
                       items={limitWarnings.map((w) => ({
                         label: w.pair,
@@ -219,6 +220,7 @@ function DefenseCard({
                     />
                   ) : isLimitExceeded ? (
                     <DefenseWarning
+                      presentation="disclosure"
                       type="defense-limit"
                       label={defensePair}
                       excess={exceedValue}
@@ -227,6 +229,7 @@ function DefenseCard({
 
                   {disparityWarnings && disparityWarnings.length > 0 ? (
                     <DefenseWarning
+                      presentation="disclosure"
                       type="defense-disparity"
                       items={disparityWarnings.map((w) => ({
                         label: w.pair,
@@ -235,6 +238,7 @@ function DefenseCard({
                     />
                   ) : hasDisparity ? (
                     <DefenseWarning
+                      presentation="disclosure"
                       type="defense-disparity"
                       label={defensePair}
                       percent={disparityPercent}

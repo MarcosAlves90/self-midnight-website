@@ -1627,6 +1627,21 @@ it("persists manual bonuses separately through Status without spending PP", asyn
   fireEvent.blur(toughness);
   await waitFor(() => expect(latest?.state?.defenses?.manualBonuses).toEqual({ esquiva: -1 }));
   expect(latest?.buildReport?.budget).toEqual(initialBudget);
+  fireEvent.change(toughness, { target: { value: "+9999" } });
+  fireEvent.keyDown(toughness, { key: "Enter" });
+  await waitFor(() => expect(latest?.state?.defenses?.manualBonuses?.resistencia).toBe(9999));
+  const warnings = within(view.getByRole("group", { name: "Alertas de Resistência" }));
+  const limit = warnings.getByText("Limite de Dupla Excedido", { selector: "summary" });
+  const disparity = warnings.getByText("Disparidade Detectada", { selector: "summary" });
+  for (const summary of [limit, disparity]) {
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    fireEvent.click(summary);
+    expect(summary.closest("details")?.open).toBe(true);
+    expect(summary.closest("tr")).not.toBe(resistanceRow);
+  }
+  expect(warnings.getAllByText(/Excesso \+\d+ pontos/).length).toBeGreaterThan(0);
+  expect(warnings.getAllByText(/Diferença [\d.]+%/).length).toBeGreaterThan(0);
   vi.unstubAllEnvs();
 });
 
