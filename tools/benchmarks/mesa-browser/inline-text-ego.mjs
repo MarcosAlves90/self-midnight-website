@@ -94,8 +94,12 @@ await page.focus(surface);
 await page.keyboard.press("Escape");
 assert.equal(await page.evaluate(sel => document.querySelector(sel)?.value, field), createdText);
 assert.equal((await writes()).length, 1);
+const camera = 'button[aria-label="Aumentar zoom"]';
+await page.focus(camera);
 await page.evaluate(() => { window.mesaRegression.release("write"); });
 await close();
+assert.equal(await page.evaluate(sel => document.activeElement?.matches(sel), camera), true);
+assert.equal(await page.evaluate(sel => document.querySelector(sel).getAttribute("aria-pressed"), tool), "false");
 const [command] = await writes();
 assert.equal((await writes()).length, 1);
 assert.equal(command.type, "create-text");
@@ -138,7 +142,7 @@ await showText(peer, caption, "Revised fictional label");
 await peer.reload();
 await showText(peer, caption, "Revised fictional label");
 await showText(peer, created, createdText);
-console.log(JSON.stringify({ viewport: "1440x900", transport: "synthetic two-page fixture", blank: 0, editorEscape: 0, surfaceEscape: 0, pendingEscapePreserved: true,
+console.log(JSON.stringify({ viewport: "1440x900", transport: "synthetic two-page fixture", blank: 0, editorEscape: 0, surfaceEscape: 0, pendingEscapePreserved: true, asyncSaveRetainsOutsideFocus: true,
   createWrites: 1, multiline: true, attemptedEditWrites: 2, savedEdits: 1, conflictDraftRetained: true, anchoredAfterZoom: true, peerReload: true }));
 
 await metrics(page, 390, 844, true);

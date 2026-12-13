@@ -154,7 +154,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 };
 
 export interface EncounterSpatialPositionProps {
-  mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: () => void };
+  mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: (returnFocus?: boolean) => void };
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };

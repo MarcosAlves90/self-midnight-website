@@ -32,7 +32,7 @@ export function TabletopSceneNoteEditor({ draft, view, anchor, mapPlane, stale, 
   return <TabletopInlineTextEditor<DraftStyle>
     label={draft.original ? "Editar anotação no mapa" : "Adicionar anotação ao mapa"}
     fieldLabel="Texto da anotação" saveLabel="Salvar anotação" original={draft.original?.text} initialStyle={initial}
-    active stale={stale} close={close} restoreFocus={draft.restoreFocus} view={view} anchor={anchor} mapPlane={mapPlane} cancelRef={cancelRef}
+    active stale={stale} close={(returnFocus) => { close(); if (returnFocus) draft.restoreFocus(); }} view={view} anchor={anchor} mapPlane={mapPlane} cancelRef={cancelRef}
     maxLength={maxSceneNoteTextLength}
     parseText={(text) => parseTabletopPlainText(text, maxSceneNoteTextLength, !!draft.original)}
     sameStyle={(a, b) => a.size === b.size && a.fontSize === b.fontSize && a.color === b.color}

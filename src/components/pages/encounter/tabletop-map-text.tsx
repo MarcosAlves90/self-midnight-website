@@ -11,7 +11,7 @@ import { TabletopInlineTextEditor } from "./tabletop-inline-text-editor";
 import { TabletopColorSwatches } from "./tabletop-color-swatches";
 import { defaultTabletopFontSize, equalTabletopLabelStyle, tabletopFontPixels, tabletopFontSizes, type TabletopLabelStyle } from "@/lib/tabletop-text-style";
 
-type Editor = { id: string; anchor: MapArtPoint; restoreFocus: () => void; original?: MapArtText };
+type Editor = { id: string; anchor: MapArtPoint; restoreFocus: (returnFocus?: boolean) => void; original?: MapArtText };
 
 const labelSwatches = [
   { value: "", label: "Padrão" }, { value: "#f8fafc", label: "Branco", color: "#f8fafc" },
@@ -45,7 +45,7 @@ function MeasuredMapText({ noteId, onMeasure, ...props }: ComponentProps<"div"> 
 }
 
 type MapTextProps = {
-  tableId: string; view: MapArtView; texts: readonly MapArtText[]; placing: boolean; editing: boolean; stopTool: () => void;
+  tableId: string; view: MapArtView; texts: readonly MapArtText[]; placing: boolean; editing: boolean; stopTool: (returnFocus?: boolean) => void;
   sizes?: Readonly<Record<string, VisibleTextSize>>; onMeasure?: (id: string, size?: VisibleTextSize) => void;
   canAuthor: boolean; selected?: string; select: (id: string) => void; pointerOwnership?: MapArtPointerOwnership;
 };
@@ -107,7 +107,10 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
     anchor={draft.anchor} view={view} active={editorActive} mapPlane={overlay} cancelRef={cancelRef}
     original={draft.original?.text} initialStyle={draft.original?.style}
     stale={!!draft.original && (!current || (current.revision ?? 0) !== (draft.original.revision ?? 0))}
-    close={() => setDraft(undefined)} restoreFocus={draft.restoreFocus} maxLength={maxMapTextLength}
+    close={(returnFocus, wasActive) => {
+      setDraft(undefined);
+      if (wasActive && (!draft.original || returnFocus)) draft.restoreFocus(returnFocus);
+    }} maxLength={maxMapTextLength}
     parseText={parseMapArtText} sameStyle={equalTabletopLabelStyle}
     fieldStyle={(style) => style ? { fontSize: Math.max(16, tabletopFontPixels(style.fontSize, view.cellSize)), color: style.color } : {}}
     renderStyle={(style, change, busy) => <details className="text-xs">

@@ -186,13 +186,18 @@ async function writeEncounter(command: { type: string }) {
 async function writeStickyNotes(command: TabletopSceneAssetCommand) {
   if (player || !stickyNotes) throw new Error("Player cannot edit the synthetic scene");
   trace.sceneWrites.push(command);
-  if (trace.failWrite) throw new Error("A cena mudou. Tente novamente (409).");
-  canonical = applyTabletopSceneAssetCommand(canonical, command, "sticky-" + (canonical.version + 1));
-  trace.canonicalVersion = canonical.version;
-  if (storagePrefix) localStorage.setItem(storagePrefix + "scene-notes", JSON.stringify({
-    version: canonical.version, assets: canonical.state.tabletopAssets,
+  return new Promise<void>((resolve, reject) => through("write", () => {
+    try {
+      if (trace.failWrite) throw new Error("A cena mudou. Tente novamente (409).");
+      canonical = applyTabletopSceneAssetCommand(canonical, command, "sticky-" + (canonical.version + 1));
+      trace.canonicalVersion = canonical.version;
+      if (storagePrefix) localStorage.setItem(storagePrefix + "scene-notes", JSON.stringify({
+        version: canonical.version, assets: canonical.state.tabletopAssets,
+      }));
+      broadcast({ encounter: canonical });
+      resolve();
+    } catch (error) { reject(error); }
   }));
-  broadcast({ encounter: canonical });
 }
 
 async function moveSceneAsset(command: TabletopSceneAssetCommand) {

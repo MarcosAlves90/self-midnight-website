@@ -8,11 +8,11 @@ import type { MapArtView } from "./tabletop-map-art-layer";
 import { useTabletopInlineEditorPosition } from "./tabletop-inline-editor-position";
 
 export function TabletopInlineTextEditor<Style>({
-  label, fieldLabel, saveLabel, original, initialStyle, anchor, restoreFocus, close, view, active, stale,
+  label, fieldLabel, saveLabel, original, initialStyle, anchor, close, view, active, stale,
   mapPlane, cancelRef, maxLength, parseText, sameStyle, commit, renderStyle, fieldStyle, editorWidth,
 }: {
   label: string; fieldLabel: string; saveLabel: string; original?: string;
-  initialStyle: Style; anchor: MapArtPoint; restoreFocus: () => void; close: () => void;
+  initialStyle: Style; anchor: MapArtPoint; close: (returnFocus: boolean, wasActive: boolean) => void;
   view: MapArtView; active: boolean; stale: boolean; mapPlane?: HTMLElement | null; cancelRef?: Ref<() => void>;
   maxLength: number; parseText: (value: string) => string | null; sameStyle: (a: Style, b: Style) => boolean;
   commit: (text: string, style: Style, signal: AbortSignal) => Promise<unknown>;
@@ -38,25 +38,31 @@ export function TabletopInlineTextEditor<Style>({
     else composing.current = false;
   }, [active]);
 
-  const closeEditor = useCallback(() => {
-    close();
-    if (visible.current) restoreFocus();
-  }, [close, restoreFocus]);
+  const { ref: editor, frame } = useTabletopInlineEditorPosition(anchor, view, active, mapPlane, editorWidth?.(style));
+
+  const closeEditor = useCallback((explicit: boolean) => {
+    const form = editor.current;
+    const owner = form?.ownerDocument;
+    const target = owner?.activeElement;
+    // Async completion must not pull focus back from a different enabled control.
+    const returnFocus = visible.current && (explicit || !target || target === owner?.body || !!form?.contains(target));
+    close(returnFocus, visible.current);
+  }, [close, editor]);
   const cancel = useCallback(() => {
-    if (visible.current && !pending.current) closeEditor();
+    if (visible.current && !pending.current) closeEditor(true);
   }, [closeEditor]);
   useImperativeHandle(cancelRef, () => cancel, [cancel]);
 
   async function save() {
     if (!active || text === null || stale || pending.current) return;
-    if (text === original && sameStyle(style, initialStyle)) { closeEditor(); return; }
+    if (text === original && sameStyle(style, initialStyle)) { closeEditor(true); return; }
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
     setError("");
     try {
       await commit(text, style, request.signal);
-      if (!request.signal.aborted) closeEditor();
+      if (!request.signal.aborted) closeEditor(false);
     } catch (cause) {
       if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível salvar o texto.");
     } finally {
@@ -65,7 +71,6 @@ export function TabletopInlineTextEditor<Style>({
     }
   }
 
-  const { ref: editor, frame } = useTabletopInlineEditorPosition(anchor, view, active, mapPlane, editorWidth?.(style));
   return <form ref={editor} aria-label={label}
     data-map-control="true" data-map-text-editor="true"
     className="pointer-events-auto absolute z-40 grid select-text gap-1.5 overflow-auto rounded-md border border-white/30 bg-slate-950 p-2 shadow-lg"

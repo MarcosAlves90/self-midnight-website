@@ -98,9 +98,17 @@ assert.equal(await page.evaluate(sel => document.querySelector(sel).style.width,
 await page.focus(form + ' input[aria-label="Rosa"]');
 await page.keyboard.press("Space");
 await capture("1440-sticky-inline-style");
+await page.evaluate(() => window.mesaRegression.hold("write"));
 await page.focus(field);
 await page.keyboard.press("Enter");
+await wait(page, () => window.mesaRegression.pending("write") === 1);
+const camera = 'button[aria-label="Aumentar zoom"]';
+await page.focus(camera);
+assert.equal(await page.evaluate(sel => document.activeElement?.matches(sel), camera), true);
+await page.evaluate(() => window.mesaRegression.release("write"));
 await waitClose();
+assert.equal(await page.evaluate(sel => document.activeElement?.matches(sel), camera), true,
+  "the completed save must not pull focus back from the camera");
 const commands = await writes();
 assert.equal(commands.length, 1);
 assert.deepEqual(commands[0].style, { size: 4, fontSize: 24 });
@@ -187,7 +195,7 @@ const bounds = await page.evaluate(({old,caption}) => {
 assert.deepEqual(bounds,[true,true]);
 await capture("1440-committed-sticky-and-title");
 console.log(JSON.stringify({ viewport: "1440x900", input: "keyboard and mouse", transport: "two synthetic browser pages",
-  blank: 0, escape: 0, oneCreate: true, editConflictDraftRetained: true, independentSizeAndFont: true, square, textStyle: styled.style, groupSelectionUsesActualBounds: true, independentEditorFocus: true, peerReload: true }));
+  blank: 0, escape: 0, oneCreate: true, avoidedStealingFocusAfterSave: true, editConflictDraftRetained: true, independentSizeAndFont: true, square, textStyle: styled.style, groupSelectionUsesActualBounds: true, independentEditorFocus: true, peerReload: true }));
 
 await metrics(page, 390, 844, true);
 await page.goto(url(), { timeout: 25000 });

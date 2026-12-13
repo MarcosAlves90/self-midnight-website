@@ -168,6 +168,7 @@ Use the loopback Vite fixture on port 19643 in a disposable Ego workspace:
 
 Covers keyboard and pointer placement, a disabled-write blank/Escape path,
 square note style and width vs font, failed inline edits preserving drafts,
+focus staying on a newer camera control after a held save completes,
 text style, measured mixed group bounds, and a second fictional viewer plus
 reload. The touch run uses CDP, not a physical touchscreen. The isolated real
 Auth/Firestore suite also checks the styled map-art command and atomic locked
