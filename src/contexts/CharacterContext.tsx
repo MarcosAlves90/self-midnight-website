@@ -144,9 +144,10 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
     user?.uid,
   ]);
 
+  const visibleCharacter = selectedCharacter?.userId === activeContextId ? selectedCharacter : null;
   const value = useMemo(
     () => ({
-      selectedCharacter,
+      selectedCharacter: visibleCharacter,
       setSelectedCharacter,
       openNewDialog,
       setOpenNewDialog,
@@ -154,7 +155,7 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
       activeContextId,
     }),
     [
-      selectedCharacter,
+      visibleCharacter,
       setSelectedCharacter,
       openNewDialog,
       setOpenNewDialog,

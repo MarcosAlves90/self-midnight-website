@@ -7,6 +7,8 @@ import { useSelectedCharacter } from "@/hooks/use-selected-character";
 import { IndividualSkeleton } from "@/components/pages/individual/individual-skeleton";
 import { StatusSkeleton } from "@/components/pages/status/status-skeleton";
 import { InventorySkeleton } from "@/components/pages/inventory/inventory-skeleton";
+import { LoadingContent } from "@/components/ui/loading-content";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function RequireCharacter({
   children,
@@ -27,46 +29,19 @@ export function RequireCharacter({
     }
   }, [character, isLoading, redirectToSelected, redirectBase, router]);
 
-  if (isLoading) {
-    if (pathname?.includes("/individual")) {
-      return <IndividualSkeleton />;
-    }
-    if (pathname?.includes("/status")) {
-      return <StatusSkeleton />;
-    }
-    if (pathname?.includes("/inventario")) {
-      return <InventorySkeleton />;
-    }
+  const pending = isLoading || (redirectToSelected && Boolean(character));
+  if (pending) {
+    if (pathname?.includes("/individual")) return <IndividualSkeleton />;
+    if (pathname?.includes("/status")) return <StatusSkeleton />;
+    if (pathname?.includes("/inventario")) return <InventorySkeleton />;
     return (
-      <div className="flex flex-col items-center justify-center p-12 space-y-4 animate-pulse">
-        <div className="h-12 w-12 rounded-full bg-primary/10 border border-primary/20" />
-        <div className="h-4 w-32 bg-muted rounded" />
-      </div>
+      <LoadingContent label="Carregando ficha" className="p-12">
+        <Skeleton className="mx-auto h-4 w-32" />
+      </LoadingContent>
     );
   }
 
-  if (!character) {
-    return <NoCharacterSelected />;
-  }
-
-  // If we redirected above, render a small loading state until router completes
-  if (redirectToSelected) {
-    if (pathname?.includes("/individual")) {
-      return <IndividualSkeleton />;
-    }
-    if (pathname?.includes("/status")) {
-      return <StatusSkeleton />;
-    }
-    if (pathname?.includes("/inventario")) {
-      return <InventorySkeleton />;
-    }
-    return (
-      <div className="flex flex-col items-center justify-center p-12 space-y-4 animate-pulse">
-        <div className="h-12 w-12 rounded-full bg-primary/10 border border-primary/20" />
-        <div className="h-4 w-48 bg-muted rounded" />
-      </div>
-    );
-  }
+  if (!character) return <NoCharacterSelected />;
 
   return <>{children}</>;
 }

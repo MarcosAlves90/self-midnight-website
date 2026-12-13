@@ -106,22 +106,48 @@ export function useGallery() {
       return;
     }
 
+    let current = true;
+    let latestCharacters: CharacterDocument[] | undefined;
+    let latestFolders: Folder[] | undefined;
+    const needsFolderVisibility = activeContextId !== user?.uid;
+    let folderError = false;
+    let characterError = false;
+    const publish = () => {
+      if (!current) return;
+      if (folderError || characterError) {
+        patchState({ characters: [], folders: [], isLoading: false,
+          error: folderError ? "Erro ao sincronizar pastas" : "Erro ao sincronizar personagens" });
+        return;
+      }
+      if (latestCharacters && (!needsFolderVisibility || latestFolders)) {
+        patchState({ characters: latestCharacters, folders: latestFolders ?? [], isLoading: false, error: null });
+      }
+    };
     const unsubChars = listenToCharacters(
-      (chars) =>
-        patchState({ characters: chars, isLoading: false, error: null }),
-      () =>
-        patchState({
-          error: "Erro ao sincronizar personagens",
-          isLoading: false,
-        }),
+      (characters) => {
+        latestCharacters = characters;
+        characterError = false;
+        publish();
+      },
+      () => {
+        characterError = true;
+        publish();
+      },
     );
-
     const unsubFolders = listenToFolders(
-      (f) => patchState({ folders: f }),
-      () => console.error("Erro ao sincronizar pastas"),
+      (folders) => {
+        latestFolders = folders;
+        folderError = false;
+        publish();
+      },
+      () => {
+        if (!needsFolderVisibility) return;
+        folderError = true;
+        publish();
+      },
     );
-
     return () => {
+      current = false;
       unsubChars();
       unsubFolders();
     };
@@ -129,6 +155,7 @@ export function useGallery() {
     activeContextId,
     isAdminMode,
     targetUserId,
+    user?.uid,
     listenToCharacters,
     listenToFolders,
     patchState,

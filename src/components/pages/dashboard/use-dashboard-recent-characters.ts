@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/contexts/AdminContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
@@ -12,6 +13,7 @@ export const RECENT_DOSSIERS_LIMIT = 3;
 
 export function useDashboardRecentCharacters() {
   const router = useRouter();
+  const { user } = useAuth();
   const { setSelectedCharacter, setOpenNewDialog } = useCharacter();
   const { isAdminMode, targetUserId, isAdminRestored, activeContextId } =
     useAdmin();
@@ -41,22 +43,71 @@ export function useDashboardRecentCharacters() {
       return;
     }
 
+    let current = true;
+    const ownScope = activeContextId === user?.uid;
+    let characterError = false;
+    let folderError = false;
+    let pendingCharacters: CharacterDocument[] | undefined;
+    let pendingFolders: Folder[] | undefined;
+
+    const visible = (rows: CharacterDocument[]) => {
+      if (ownScope) return rows;
+      if (!pendingFolders || folderError) return [];
+      const visibility = buildFolderVisibility(pendingFolders);
+      return rows.filter(
+        (char) => !char.adminHidden && !visibility.isHidden(char.folderId),
+      );
+    };
+
+    const publish = () => {
+      if (!current) return;
+      if (characterError || folderError) {
+        // Retain already admitted rows during a same-scope character
+        // refresh failure, but never publish a failed stream's pending rows.
+        setCharacters((previous) => visible(previous));
+        setError(
+          characterError
+            ? "Erro ao sincronizar personagens"
+            : "Erro ao sincronizar pastas",
+        );
+        setIsLoading(false);
+        return;
+      }
+      if (!pendingCharacters || (!ownScope && !pendingFolders)) return;
+      setCharacters(visible(pendingCharacters));
+      setIsLoading(false);
+      setError(null);
+    };
     const unsubscribeCharacters = listenToRecentCharacters(
       RECENT_DOSSIERS_LIMIT,
-      (recentCharacters) => {
-        setCharacters(recentCharacters);
-        setIsLoading(false);
+      (characters) => {
+        pendingCharacters = characters;
+        characterError = false;
+        publish();
       },
       () => {
-        setError("Erro ao sincronizar personagens");
-        setIsLoading(false);
+        pendingCharacters = undefined;
+        characterError = true;
+        publish();
       },
     );
-    const unsubscribeFolders = listenToFolders(setFolders, () =>
-      setError("Erro ao sincronizar pastas"),
+    const unsubscribeFolders = listenToFolders(
+      (folders) => {
+        if (!current) return;
+        pendingFolders = folders;
+        folderError = false;
+        setFolders(folders);
+        publish();
+      },
+      () => {
+        pendingFolders = undefined;
+        folderError = true;
+        publish();
+      },
     );
 
     return () => {
+      current = false;
       unsubscribeCharacters();
       unsubscribeFolders();
     };
@@ -67,6 +118,7 @@ export function useDashboardRecentCharacters() {
     listenToFolders,
     listenToRecentCharacters,
     targetUserId,
+    user?.uid,
   ]);
 
   const handleSelectCharacter = useCallback(

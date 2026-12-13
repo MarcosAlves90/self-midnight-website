@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { GridSkeleton } from "./gallery-skeleton";
 
-export function LoadingState() {
-  return <GridSkeleton />;
+export function LoadingState({ label }: { label?: string } = {}) {
+  return <GridSkeleton label={label} />;
 }
 
 export function UnauthenticatedState() {

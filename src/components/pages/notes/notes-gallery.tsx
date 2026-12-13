@@ -36,15 +36,16 @@ const NoteEditorDialog = dynamic(
 );
 
 export default function NotesGallery() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { character, isLoading: isCharLoading } = useSelectedCharacter();
-  if (!user?.uid || isCharLoading) return <NotesSkeleton />;
+  if (authLoading || isCharLoading) return <NotesSkeleton />;
+  if (!user?.uid) return <p role="status">Entre para acessar suas anotações.</p>;
   if (!character) return <NoCharacterSelected />;
 
   const ownerId = character.userId || user.uid;
   return (
     <CharacterNotes
-      key={ownerId + ":" + character.id}
+      key={JSON.stringify([user.uid, ownerId, character.id])}
       character={character}
       ownerId={ownerId}
     />
@@ -168,7 +169,7 @@ function CharacterNotes({
 
   const hasResults = filteredFolders.length > 0 || filteredNotes.length > 0;
 
-  if (state.isLoading) return <NotesSkeleton />;
+  if (state.isLoading) return <NotesSkeleton characterName={character.identity.name} />;
 
   const noteCreationError = state.mutationErrors.find(
     (error) =>

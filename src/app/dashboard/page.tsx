@@ -1,6 +1,8 @@
 "use client";
 
 import { memo } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAdmin } from "@/contexts/AdminContext";
 import Link from "next/link";
 import { FolderOpen, Plus, Swords } from "lucide-react";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -21,6 +23,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { PageHeading } from "@/components/ui/page-heading";
+import { LoadingContent } from "@/components/ui/loading-content";
 import { CharacterCardSkeleton } from "@/components/pages/gallery/character-card-skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
 import cardStyles from "@/components/pages/gallery/character-card.module.css";
@@ -28,6 +31,12 @@ import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
 import { useDashboardRecentCharacters } from "@/components/pages/dashboard/use-dashboard-recent-characters";
 
 export default function DashboardPage() {
+  const { user, isAdmin, loading } = useAuth();
+  const { activeContextId } = useAdmin();
+  return <DashboardContent key={JSON.stringify([user?.uid, isAdmin, activeContextId])} creationPending={loading || !user || !activeContextId} />;
+}
+
+function DashboardContent({ creationPending }: { creationPending: boolean }) {
   const {
     characters,
     isLoading,
@@ -49,6 +58,7 @@ export default function DashboardPage() {
           <>
             <Button
               type="button"
+              disabled={creationPending}
               onClick={openNewCharacterDialog}
               className="min-h-11"
             >
@@ -129,13 +139,11 @@ const RecentCharactersList = memo(function RecentCharactersList({
 }: RecentCharactersListProps) {
   if (isLoading) {
     return (
-      <div
-        aria-label="Carregando fichas"
-        role="status"
-        className={cardStyles.recentGrid}
-      >
-        {[1, 2, 3].map((i) => <CharacterCardSkeleton key={i} />)}
-      </div>
+      <LoadingContent label="Carregando fichas">
+        <div className={cardStyles.recentGrid}>
+          {[1, 2, 3].map((i) => <CharacterCardSkeleton key={i} />)}
+        </div>
+      </LoadingContent>
     );
   }
 
