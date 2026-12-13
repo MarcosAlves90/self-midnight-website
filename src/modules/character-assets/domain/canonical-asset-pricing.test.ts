@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EFFECTS } from "@/lib/powers/effects";
 
 import { getHandbookModifierDefinition } from "../../powers/domain/handbook-modifier-catalog";
 import type { ModifierInstance, Power } from "../../powers/domain/types";
@@ -131,7 +132,7 @@ describe("canonical asset price candidates", () => {
     const price = (entry: Power) => deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [entry] });
     expect(price({ ...root, effectOptions: { protecao: { ppCost: 0 } } }))
       .toMatchObject({ reason: "invalid-power-price" });
-    expect(price({ ...root, effects: [{ ...root.effects[0], id: "ambiente" }] }))
+    expect(price({ ...root, effects: [EFFECTS.find(({ id }) => id === "ambiente")!] }))
       .toMatchObject({ reason: "unsupported-power-price" });
     expect(price({ ...root, alternatives: [power(6, "alternate")] }))
       .toMatchObject({ reason: "alternate-over-budget" });
@@ -155,6 +156,19 @@ describe("canonical asset price candidates", () => {
     expect(deriveCanonicalAssetPrice(baseAsset, sheet)).toMatchObject({ points: 5 });
     expect(deriveCanonicalAssetPrice({ ...baseAsset, linkedPowerIds: "main" as unknown as string[] }, sheet))
       .toMatchObject({ reason: "invalid-reference-shape" });
+  });
+
+  it("does not certify free configuration changes on loaded powers", () => {
+    const root = power(5);
+    const price = (p: Power) => deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [p] });
+    for (const opts of [{ action: "livre" }, { range: "distancia" }, { duration: "sustentado" }] as const) {
+      expect(price({ ...root, effectOptions: { protecao: opts } }))
+        .toMatchObject({ reason: "unsupported-power-configuration" });
+      expect(price({ ...root, effects: [{ ...root.effects[0], ...opts }] }))
+        .toMatchObject({ reason: "unsupported-power-configuration" });
+    }
+    expect(price({ ...root, effectOptions: { protecao: { range: "pessoal", rank: 5 } } }))
+      .toMatchObject({ status: "derived", points: 5 });
   });
 
 });

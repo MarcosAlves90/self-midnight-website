@@ -15,7 +15,10 @@ the **five Equipment Points (PE) per Equipment rank** pool.
   engine. One root or one flat array is required. Its valid root-level
   Removable modifier is applied once, counting array fees first. A competing
   root/alternate claim, ambiguous modifier, invalid stored rate or unsupported
-  priced option is not a zero-point purchase. For example, normal Removable
+  priced option is not a zero-point purchase. The current canonical path will
+  not certify custom effective Action, Range or Duration values over the
+  catalog definitions merely because a base rate matches. Existing altered
+  profiles remain manual until that pricing combination is supported. For example, normal Removable
   derives 98 → 78 PP; 5 → 4 without Indestructible or 5 → 5 with it.
 - A group of separate power roots has no assumed rounding/allocation rule in
   this slice. A conflicting, unsupported or previously unfunded record stays

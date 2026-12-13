@@ -1,3 +1,4 @@
+import { EFFECTS } from "@/lib/powers/effects";
 import { getHandbookEffect } from "../../powers/domain/handbook-effect-catalog";
 import { getHandbookModifierDefinition } from "../../powers/domain/handbook-modifier-catalog";
 import { findAlternateArrayMembership } from "../../powers/domain/alternate-array-membership";
@@ -29,6 +30,7 @@ type UnpricedReason =
   | "invalid-power-price"
   | "invalid-reference-shape"
   | "unsupported-power-price"
+  | "unsupported-power-configuration"
   | "alternate-over-budget";
 
 type CanonicalAssetPrice =
@@ -61,7 +63,12 @@ function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
     return "invalid-power-price";
   for (const effect of power.effects) {
     const source = getHandbookEffect(effect.id)?.price;
+    const definition = EFFECTS.find(({ id }) => id === effect.id);
     const options = power.effectOptions?.[effect.id];
+    if (!definition || definition.category !== effect.category ||
+        (["action", "range", "duration"] as const).some((key) =>
+          effect[key] !== definition[key] || (options?.[key] !== undefined && options[key] !== definition[key])))
+      return "unsupported-power-configuration";
     // Option/trait prices may need additional source-specific decisions rather
     // than letting a submitted base amount become a canonical certified rate.
     if (source?.kind !== "fixed-rate") return "unsupported-power-price";

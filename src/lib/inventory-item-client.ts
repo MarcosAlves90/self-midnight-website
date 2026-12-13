@@ -1,6 +1,11 @@
+import type { CanonicalInventoryWireIntent } from "@/lib/canonical-inventory-intent";
 import type { InventoryItemMutation } from "@/lib/inventory-item-write";
 import { getClientAuth } from "@/lib/firebase-auth";
 import { readInventoryItemMedia } from "@/lib/inventory-media-reference";
+
+export type InventoryItemWriteRequest = Omit<InventoryItemMutation, "canonical"> & {
+  canonical?: CanonicalInventoryWireIntent;
+};
 
 export class InventoryItemRequestError extends Error {
   constructor(
@@ -83,7 +88,7 @@ export function requestInventoryItemWrite(
   ownerId: string,
   characterId: string,
   baseVersion: number,
-  mutation: InventoryItemMutation,
+  mutation: InventoryItemWriteRequest,
   expectedUid?: string,
 ) {
   return inventoryRequest(

@@ -1,8 +1,30 @@
 import { createHash } from "node:crypto";
 import { EFFECTS } from "@/lib/powers/effects";
 import { getHandbookModifierDefinition } from "@/modules/powers/domain/handbook-modifier-catalog";
-import type { EffectOptions, ModifierInstance, Power } from "@/modules/powers/domain/types";
+import type { Effect, EffectOptions, ModifierInstance, Power } from "@/modules/powers/domain/types";
 import { isInventoryKey } from "./inventory-media-reference";
+
+export interface CanonicalPowerSelection {
+  id: string;
+  name: string;
+  rank: number;
+  effectIds: string[];
+  descriptors: string[];
+  modifiers: Array<{
+    id: string;
+    modifierId: string;
+    appliesTo?: string[];
+    options?: { rank?: number; removableMode?: "normal" | "easy"; indestructible?: boolean };
+  }>;
+  effectOptions?: Record<string, Pick<EffectOptions, "rank" | "action" | "range" | "duration" | "attackProfileSkillId">>;
+  alternatives?: Array<Omit<CanonicalPowerSelection, "alternatives">>;
+}
+
+export interface CanonicalInventoryWireIntent {
+  operationId: string;
+  quote: { unit: "EP" | "PP"; points: number };
+  powerChange?: { type: "add" | "replace"; power: CanonicalPowerSelection };
+}
 
 export interface CanonicalInventoryIntent {
   operationId: string;
@@ -16,12 +38,12 @@ const positiveInt = (n: unknown): n is number => typeof n === "number" && Number
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const knownKeys = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).every((k) => keys.includes(k));
 const text = (v: unknown, size: number): v is string => typeof v === "string" && !!v.trim() && v.length <= size;
-const validOptions = (v: unknown): v is EffectOptions => {
+const validOptions = (v: unknown, definition: Effect): v is EffectOptions => {
   if (!record(v) || !knownKeys(v, ["rank", "action", "range", "duration", "attackProfileSkillId"])) return false;
   return (v.rank === undefined || positiveInt(v.rank)) &&
-    (v.action === undefined || ["padrao", "movimento", "livre", "reacao", "nenhuma"].some((x) => x === v.action)) &&
-    (v.range === undefined || ["pessoal", "perto", "distancia", "percepcao"].some((x) => x === v.range)) &&
-    (v.duration === undefined || ["instantaneo", "concentracao", "sustentado", "continuo", "permanente"].some((x) => x === v.duration)) &&
+    (v.action === undefined || v.action === definition.action) &&
+    (v.range === undefined || v.range === definition.range) &&
+    (v.duration === undefined || v.duration === definition.duration) &&
     (v.attackProfileSkillId === undefined || v.attackProfileSkillId === null || isInventoryKey(v.attackProfileSkillId));
 };
 
@@ -78,7 +100,8 @@ function parsePower(input: unknown, isMember = false): Power | undefined {
   if (input.effectOptions !== undefined) {
     if (!record(input.effectOptions)) return;
     for (const [id, value] of Object.entries(input.effectOptions)) {
-      if (!input.effectIds.includes(id) || !validOptions(value)) return;
+      const definition = effects.find((effect) => effect?.id === id);
+      if (!definition || !validOptions(value, definition)) return;
       effectOptions[id] = value;
     }
   }

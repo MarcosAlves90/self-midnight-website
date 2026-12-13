@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { InventoryItemMediaMap } from "@/lib/inventory-media-reference";
-import type { InventoryItemMutation } from "@/lib/inventory-item-write";
+import type { InventoryItemWriteRequest } from "@/lib/inventory-item-client";
 
 if (location.hostname !== "127.0.0.1") throw Error("Loopback fixture only.");
 const query = new URLSearchParams(location.search);
@@ -139,7 +139,7 @@ window.fetch = async (input, init) => {
     const {
       baseVersion,
       mutation,
-    }: { baseVersion: number; mutation: InventoryItemMutation } = JSON.parse(
+    }: { baseVersion: number; mutation: InventoryItemWriteRequest } = JSON.parse(
       String(init?.body),
     );
     if (trace.failNextAttachment && mutation.managedUploadId) {

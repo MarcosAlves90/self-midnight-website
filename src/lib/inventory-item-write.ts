@@ -120,6 +120,7 @@ export function parseInventoryMutation(value: unknown): InventoryItemMutation {
     item: data,
     ...(typeof managedUploadId === "string" ? { managedUploadId } : {}),
     ...(keepManaged === true ? { keepManaged } : {}),
+    ...(removeImage === true ? { removeImage: true } : {}),
     ...(canonical ? { canonical } : {}),
   };
 }

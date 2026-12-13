@@ -58,7 +58,7 @@ import {
   type InventoryItemMediaMap,
 } from "@/lib/inventory-media-reference";
 import { deriveCanonicalAssetPrice, diagnoseInventoryPrices } from "@/modules/character-assets/domain/canonical-asset-pricing";
-import type { InventoryItemMutation } from "@/lib/inventory-item-write";
+import type { InventoryItemWriteRequest } from "@/lib/inventory-item-client";
 import { useAuth } from "@/contexts/AuthContext";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
@@ -213,7 +213,7 @@ function InventoryEditor({
   const persist = async (
     submitted: InventorySheetSnapshot,
     nextAssets: CharacterAsset[],
-    mutation?: InventoryItemMutation,
+    mutation?: InventoryItemWriteRequest,
   ) => {
     let newVersion: number;
     if (isLocalMode) {

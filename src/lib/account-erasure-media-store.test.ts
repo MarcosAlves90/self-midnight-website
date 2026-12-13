@@ -339,4 +339,55 @@ describe("canonical asset and power transaction", () => {
       } },
     } })).toThrow("canônica");
   });
+  it.each(["external", "managed"] as const)(
+    "preserves an omitted %s image change, then honors explicit removal and fingerprints the distinction",
+    async (mode) => {
+      const { records, firestore } = setup();
+      const parsed = parseInventoryMutation(makePayload());
+      const canon = parsed.canonical!;
+      const savedDevice = { ...asset, ...(mode === "external" ? { imageUrl: "https://example.com/device.png" } : {}) };
+      records.set(sheetPath, { userId: "owner", version: 10,
+        assets: [savedDevice], powers: [canon.powerChange!.power] });
+      let baseVersion = 10;
+      const attachment = mode === "managed" ? await upload(firestore) : undefined;
+      if (attachment) {
+        const bound = await writeInventoryItem(firestore, actor, "owner", "sheet", baseVersion,
+          { itemId: asset.id, item: asset, managedUploadId: attachment.publicId });
+        baseVersion = bound.newVersion;
+      }
+      const quote = { itemId: asset.id, item: asset,
+        canonical: { operationId: "preserve-image", quote: operation.quote } };
+      const apply = (request: unknown, version: number) =>
+        writeInventoryItem(firestore, actor, "owner", "sheet", version, parseInventoryMutation(request));
+      const preserved = await apply(quote, baseVersion);
+      if (attachment) expect(preserved.inventoryItemMedia.device.publicId).toBe(attachment.publicId);
+      else expect(records.get(sheetPath)?.assets).toEqual([savedDevice]);
+
+      await expect(apply({ ...quote, removeImage: true }, baseVersion))
+        .rejects.toMatchObject({ diagnosis: "idempotency-conflict" });
+      const removed = await apply({ ...quote, removeImage: true,
+        canonical: { ...quote.canonical, operationId: "remove-image" } }, preserved.newVersion);
+      expect(removed.inventoryItemMedia).toEqual({});
+      expect(records.get(sheetPath)?.assets).toEqual([asset]);
+      if (attachment)
+        expect(records.get(pathFor(attachment.assetKey))).toMatchObject({ inventoryDetached: true });
+    },
+  );
+
+  it("admits an explicitly canonical configuration but rejects unpriced effective options at the wire boundary", () => {
+    const canonical = operation;
+    const setOptions = (options: Record<string, unknown>) => ({
+      ...makePayload(), canonical: {
+        ...canonical,
+        powerChange: { ...canonical.powerChange, power: {
+          ...canonical.powerChange.power, effectOptions: { protecao: options },
+        } },
+      },
+    });
+    expect(parseInventoryMutation(setOptions({ rank: 5, duration: "permanente", range: "pessoal" })))
+      .toMatchObject({ canonical: { powerChange: { power: { rank: 5 } } } });
+    for (const changed of [{ range: "distancia" }, { action: "livre" }, { duration: "sustentado" }])
+      expect(() => parseInventoryMutation(setOptions(changed))).toThrow("canônica");
+  });
+
 });
