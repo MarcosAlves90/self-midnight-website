@@ -315,7 +315,8 @@ function InventoryEditor({
     }
     return ids;
   }, [assets]);
-  const equipmentBudget = buildReport?.equipmentBudget;
+  const equipmentBudget = buildReport?.equipmentBudget ??
+    calculateEquipmentPointBreakdown(character.advantages ?? [], assets);
 
   const visible = useMemo(() => {
     const terms = searchable(query).split(/\s+/).filter(Boolean);
@@ -349,8 +350,7 @@ function InventoryEditor({
       ),
     [assets],
   );
-  const spent = equipmentBudget?.spent ?? 0;
-  const allowance = equipmentBudget?.allowance ?? 0;
+  const { spent, allowance } = equipmentBudget;
 
   const pricePowers = stagedPower ? [...powers, stagedPower.power] : powers;
   const candidatePrice = formOpen && (!isLocalMode || stagedPower) ? deriveCanonicalAssetPrice({
