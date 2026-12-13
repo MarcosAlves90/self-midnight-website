@@ -226,3 +226,76 @@ it("keeps a long touch press informational and opens details on a subsequent tap
     vi.useRealTimers();
   }
 });
+
+it("keeps the table and editor usable for a malformed persisted note without writing on consultation", () => {
+  const changed = vi.fn();
+  const entries = initial.map((entry) =>
+    entry.id === "b" ? { ...entry, notes: 123 as unknown as string } : entry,
+  );
+  const { rerender } = render(<Example entries={entries} changed={changed} />);
+  const validNote = screen.getByRole("button", {
+    name: "Notas de Ataque Preciso",
+  });
+  expect(
+    screen.queryByRole("button", { name: "Notas de Crítico Aprimorado" }),
+  ).toBeNull();
+  fireEvent.click(validNote);
+  const dialog = screen.getByRole("dialog", {
+    name: "Notas de Ataque Preciso",
+  });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  rerender(<Example entries={entries} changed={changed} editing />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Notas de Crítico Aprimorado" }),
+  );
+  const editor = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Notas de Crítico Aprimorado",
+  });
+  expect(editor.value).toBe("");
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.change(editor, { target: { value: "Nota corrigida" } });
+  expect(
+    changed.mock.lastCall?.[0].find(
+      (entry: AdvantageInstance) => entry.id === "b",
+    )?.notes,
+  ).toBe("Nota corrigida");
+});
+
+it.each([
+  { boundary: "header", coveredTop: 106 },
+  { boundary: "footer", coveredTop: 386 },
+])(
+  "dismisses an anchor covered by the sticky $boundary and focuses the scroll region",
+  ({ coveredTop }) => {
+    render(<Example />);
+    const region = screen.getByRole("region", {
+      name: "Lista de vantagens adquiridas",
+    });
+    const table = within(region).getByRole<HTMLTableElement>("table");
+    const trigger = screen.getByRole("button", {
+      name: "Notas de Ataque Preciso",
+    });
+    Object.defineProperty(region, "clientHeight", { value: 320 });
+    vi.spyOn(region, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 100, 480, 320),
+    );
+    vi.spyOn(table.tHead!, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 100, 480, 40),
+    );
+    vi.spyOn(table.tFoot!, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 380, 480, 40),
+    );
+    const triggerRect = vi
+      .spyOn(trigger, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 240, 28, 28));
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    triggerRect.mockReturnValue(new DOMRect(0, coveredTop, 28, 28));
+    region.scrollTop = 12;
+    fireEvent.scroll(region);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(region);
+    expect(region.scrollTop).toBe(12);
+  },
+);

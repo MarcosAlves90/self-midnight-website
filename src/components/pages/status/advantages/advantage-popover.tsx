@@ -44,8 +44,38 @@ export function AdvantagePopover({
       setOpen(false);
     };
     const viewport = window.visualViewport;
+    const scroller = button.closest<HTMLElement>(
+      '[data-slot="table-container"]',
+    );
+    const header = scroller?.querySelector("thead");
+    const footer = scroller?.querySelector("tfoot");
+    const dismissHiddenAnchor = () => {
+      if (scroller && surface.contains(document.activeElement)) {
+        scroller.focus({ preventScroll: true });
+      }
+      dismiss();
+    };
     const reposition = () => {
       const rect = button.getBoundingClientRect();
+      if (scroller && scroller.clientHeight > 0) {
+        const listTop =
+          scroller.getBoundingClientRect().top + scroller.clientTop;
+        const listBottom = listTop + scroller.clientHeight;
+        const bodyTop = Math.max(
+          listTop,
+          header?.getBoundingClientRect().bottom ?? listTop,
+        );
+        const bodyBottom = Math.min(
+          listBottom,
+          footer?.getBoundingClientRect().top ?? listBottom,
+        );
+        // IntersectionObserver sees the overflow clip but not coverage by
+        // the sticky table header or footer inside that clip.
+        if (rect.bottom <= bodyTop || rect.top >= bodyBottom) {
+          dismissHiddenAnchor();
+          return false;
+        }
+      }
       const gutter = 8;
       const width = viewport?.width ?? window.innerWidth;
       const leftEdge = viewport?.offsetLeft ?? 0;
@@ -65,6 +95,7 @@ export function AdvantagePopover({
           ? "auto"
           : `${window.innerHeight - rect.top + gutter}px`,
       });
+      return true;
     };
     const handleToggle = (event: Event) => {
       if ((event as ToggleEvent).newState === "closed") dismiss();
@@ -107,7 +138,7 @@ export function AdvantagePopover({
       surface.scrollTop = positions[event.key];
     };
 
-    reposition();
+    if (!reposition()) return;
     surface.addEventListener("keydown", handleKeys);
     if (native) {
       surface.addEventListener("toggle", handleToggle);
@@ -122,7 +153,7 @@ export function AdvantagePopover({
     const observer =
       typeof IntersectionObserver === "function"
         ? new IntersectionObserver(([entry]) => {
-            if (entry && !entry.isIntersecting) dismiss();
+            if (entry && !entry.isIntersecting) dismissHiddenAnchor();
           })
         : undefined;
     observer?.observe(button);

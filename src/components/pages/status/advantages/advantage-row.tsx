@@ -47,7 +47,10 @@ export default function AdvantageRow({
   const description =
     definition?.summary ??
     "Vantagem não encontrada no catálogo; a instância foi preservada para revisão.";
-  const note = advantage.notes?.trim() ? advantage.notes : undefined;
+  // Older persisted records are not decoded field by field. Reading a bad
+  // value must not crash neighboring rows or silently replace it in storage.
+  const storedNote = typeof advantage.notes === "string" ? advantage.notes : "";
+  const note = storedNote.trim() ? storedNote : undefined;
   const noteLabel = `Notas de ${displayName}`;
   const hasWarnings = violations.length > 0;
 
@@ -92,7 +95,7 @@ export default function AdvantageRow({
                 <Textarea
                   aria-label={noteLabel}
                   data-advantage-initial-focus
-                  value={advantage.notes ?? ""}
+                  value={storedNote}
                   onChange={(event) => onNotesChange(event.target.value)}
                   rows={4}
                   className="max-h-40 min-w-0 resize-y"
