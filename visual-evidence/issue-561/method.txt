@@ -1,0 +1,11 @@
+Synthetic local tabletop fixture with functional layer data in Ego Browser.
+Compared 1440x900, 768x1024, 390x844, 320x740, 500x400 and 844x390.
+Desktop/portrait rail measured 60x383 to 54x336; portrait right circle
+clearance 13px to 10px. Landscape measured approximately 314x61 to 295x55.
+Visible labels, 44x44 minimum targets, shared 1px circle borders, actual
+hit targets and pass-through were checked. Candidate exercised desktop
+keyboard, mouse and emulated mobile touch, tool selection, brush geometry,
+the image menu, Layers menu, and correct tray priority. Separately tested
+the rail's 24px simulated device safe inset and all tool hit centers.
+No physical phone, Firefox or hosted URL was tested. The upload/cancel
+flow is covered by component tests, not by a hosted file selection.
