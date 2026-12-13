@@ -229,7 +229,7 @@
   position: absolute;
   inset: 0 calc(100% + 0.375rem) auto auto;
   z-index: 2;
-  inline-size: min(10rem, calc(100vw - 1rem));
+  inline-size: min(12.125rem, calc(100vw - 4.75rem));
   display: grid;
   gap: 0.5rem;
   padding: 0.5rem;
@@ -526,6 +526,15 @@
   .toolIcon {
     inline-size: 1.875rem;
     block-size: 1.875rem;
+  }
+}
+
+/* A single swatch row leaves the bottom camera controls exposed in landscape. */
+@media (orientation: landscape) and (max-height: 544px) and (min-width: 540px) {
+  .brushSettings {
+    inline-size: min(29rem, calc(100vw - 4rem));
+    grid-template-columns: minmax(0, 1fr) 8rem;
+    align-items: end;
   }
 }
 
