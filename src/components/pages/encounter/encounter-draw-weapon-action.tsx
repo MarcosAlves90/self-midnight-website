@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { listDrawableSessionWeapons } from "@/modules/character-assets/domain/session-equipment";
+import { getCurrentTurnKey } from "@/modules/power-uses/domain/execute-power-attack";
+import { listDrawableSessionWeapons, listSwitchableSessionEquipment } from "@/modules/character-assets/domain/session-equipment";
 import {
   getEncounterParticipantUserId,
   type EncounterEventCommand,
@@ -36,13 +37,16 @@ export function EncounterDrawWeaponAction({
   )
     return null;
   const weapons = listDrawableSessionWeapons(session, participantId);
-  if (weapons.length === 0) return null;
+  const alternatives = listSwitchableSessionEquipment(session, participantId, getCurrentTurnKey(state));
+  if (weapons.length === 0 && alternatives.length === 0) return null;
 
   return (
     <section aria-label="Sacar equipamento" className="min-w-0 space-y-2">
-      <p className="text-xs text-muted-foreground">
-        Sacar usa uma ação de movimento. Com Sacar Rápido, é uma ação livre.
-      </p>
+      {weapons.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Sacar usa uma ação de movimento. Com Sacar Rápido, é uma ação livre.
+        </p>
+      )}
       <ul className="space-y-1.5">
         {weapons.map(({ id, name }) => (
           <li key={id}>
@@ -66,6 +70,25 @@ export function EncounterDrawWeaponAction({
           </li>
         ))}
       </ul>
+      {alternatives.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">Troca de equipamento: uma ação livre por grupo a cada turno.</p>
+          <ul className="space-y-1.5">
+            {alternatives.map(({ assetId, name, groupLabel }) => (
+              <li key={assetId}>
+                <Button type="button" size="sm" variant="outline"
+                  className="h-auto min-h-9 w-full whitespace-normal text-left [overflow-wrap:anywhere]"
+                  disabled={isApplying} onClick={() => void onApply({
+                    type: "switch-alternate-equipment", participantId, assetId,
+                    expectedVersion: encounter.version,
+                  })}>
+                  Trocar para {name} · {groupLabel}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

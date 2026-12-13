@@ -1,3 +1,5 @@
+import { planAlternateEquipmentChange } from "@/modules/character-assets/domain/alternate-equipment";
+import { getSessionEquipmentCapability } from "@/modules/character-assets/domain/session-equipment";
 import { describe, expect, it } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { CharacterAsset } from "@/modules/character-assets";
@@ -380,4 +382,36 @@ it("checks admission against gross equipment prices independently of campaign di
   expect(smaller.equipmentBudgetVerified).toBeUndefined();
   expect(smaller.equipmentAssets).toEqual([vehicle]);
   expect(snapshot(2).equipmentBudgetVerified).toBe(true);
+});
+
+
+it("rejects an ordinary group that is incomplete once all sheet item types are checked", () => {
+  const shield: CharacterAsset = { id: "shield", name: "Escudo", kind: "equipment", pointCost: 8,
+    profile: { kind: "armor", category: "shield", activeDefenseBonus: 4 } };
+  const damage: CharacterAsset = { id: "mode", name: "Modo", kind: "equipment", pointCost: 6,
+    profile: { kind: "weapon", category: "ranged", criticalRange: 20, effect: { effectId: "dano", rank: 3 } } };
+  const plan = planAlternateEquipmentChange([shield, damage], {
+    groupId: "kit", label: "Kit", memberIds: [shield.id, damage.id],
+  });
+  if (plan.status !== "ready") throw Error("fixture group should be available");
+  const rawMember = plan.assets[0].alternateEquipment;
+  const malformedMember: CharacterAsset = {
+    id: "context", name: "Dispositivo de contexto", kind: "device", pointCost: 4,
+    linkedPowerIds: ["sheet-power"], alternateEquipment: rawMember,
+  };
+  const advantages = [{ id: "equipment", advantageId: "equipamento", ranks: 2 }];
+  const build = (assets: readonly CharacterAsset[]) => createCharacterEncounterSessionRegistration("hero", {
+    ...character({ assets: [...assets] }), advantages,
+  });
+  const valid = build(plan.assets);
+  expect(valid.verifiedAlternateEquipmentGroupIds).toEqual(["kit"]);
+  expect(valid.equipmentBudgetVerified).toBe(true);
+  const mixed = build([...plan.assets, malformedMember]);
+  expect(mixed.verifiedAlternateEquipmentGroupIds).toBeUndefined();
+  expect(mixed.equipmentBudgetVerified).toBeUndefined();
+  const session = createEncounterSession([{ participantId: "hero", registration: mixed }]);
+  expect(session.participants.hero.equipmentAssets).toEqual(plan.assets);
+  expect(getSessionEquipmentCapability(session, "hero", plan.assets[0])).toEqual({
+    status: "assisted", reason: "invalid-alternate-group",
+  });
 });

@@ -105,6 +105,15 @@ export type CharacterAssetOperationalProfile =
   | EquipmentVehicleProfile
   | EquipmentHeadquartersProfile;
 
+/** Stable same-sheet membership in one PE-funded exclusive handheld group. */
+export interface AlternateEquipmentMembership {
+  groupId: string;
+  label: string;
+  baseAssetId: string;
+  /** Absent means individually carried items, not settings on one physical item. */
+  kind?: "item-modes";
+}
+
 export interface AlternateVehicleEquipment {
   /** The full-cost vehicle whose Alternate Equipment array contains this vehicle. */
   baseVehicleAssetId: string;
@@ -144,6 +153,7 @@ export interface CharacterAsset {
   deviceIndestructible?: boolean;
   profile?: CharacterAssetOperationalProfile;
   alternateVehicle?: AlternateVehicleEquipment;
+  alternateEquipment?: AlternateEquipmentMembership;
   /** Transient metadata projected from the server-managed campaign ledger. */
   campaignVehicleCostShare?: CampaignVehicleCostShare;
   /** Read-only contribution asset projected from the campaign funding ledger. */

@@ -3,6 +3,8 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import {
   InventoryWriteError,
   parseInventoryMutation,
+  parseEquipmentGroupWrite,
+  writeInventoryEquipmentGroup,
   readInventoryMedia,
   writeInventoryItem,
 } from "@/lib/inventory-item-write";
@@ -31,18 +33,20 @@ export async function POST(
     const data: unknown = JSON.parse(text);
     if (!data || typeof data !== "object" || Array.isArray(data))
       throw new InventoryWriteError(400, "Dados do item inválidos.");
-    const { ownerId, baseVersion, mutation } = data as Record<string, unknown>;
+    const { ownerId, baseVersion, mutation, groupEdit } = data as Record<string, unknown>;
     if (typeof ownerId !== "string" || typeof baseVersion !== "number")
       throw new InventoryWriteError(400, "Ficha ou versão inválida.");
     const { characterId } = await params;
-    const result = await writeInventoryItem(
-      getAdminDb(),
-      { uid: decoded.uid, admin: decoded.admin === true },
-      ownerId,
-      characterId,
-      baseVersion,
-      parseInventoryMutation(mutation),
-    );
+    if (groupEdit !== undefined && mutation !== undefined)
+      throw new InventoryWriteError(400, "Confirme o grupo separadamente.");
+    const actor = { uid: decoded.uid, admin: decoded.admin === true };
+    const result = groupEdit !== undefined
+      ? await writeInventoryEquipmentGroup(
+          getAdminDb(), actor, ownerId, characterId, baseVersion, parseEquipmentGroupWrite(groupEdit),
+        )
+      : await writeInventoryItem(
+          getAdminDb(), actor, ownerId, characterId, baseVersion, parseInventoryMutation(mutation),
+        );
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof InventoryWriteError)

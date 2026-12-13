@@ -1539,6 +1539,8 @@ function cloneParticipant(
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
     ...(equipmentAssets !== undefined && Object.hasOwn(participant, "equipmentBudgetVerified") &&
       participant.equipmentBudgetVerified === true ? { equipmentBudgetVerified: true as const } : {}),
+    ...(Array.isArray(participant.verifiedAlternateEquipmentGroupIds)
+      ? { verifiedAlternateEquipmentGroupIds: [...participant.verifiedAlternateEquipmentGroupIds] } : {}),
     ...(heroPointGrants === undefined ? {} : { heroPointGrants }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
     ...(regeneration === undefined ? {} : { regeneration }),
@@ -2071,6 +2073,10 @@ function applySessionEventTransition(
       );
       const equipmentBudgetVerified = requestedEquipmentAssets !== undefined &&
         Object.hasOwn(event, "equipmentBudgetVerified") && event.equipmentBudgetVerified === true;
+      const verifiedGroupIds = requestedEquipmentAssets && Array.isArray(event.verifiedAlternateEquipmentGroupIds)
+        ? [...new Set(event.verifiedAlternateEquipmentGroupIds.filter(
+          (id) => typeof id === "string" && requestedEquipmentAssets.some((asset) => asset.alternateEquipment?.groupId === id),
+        ))] : [];
       if (
         !Object.prototype.hasOwnProperty.call(event, "objectProfile") &&
         "objectProfile" in event
@@ -2249,7 +2255,9 @@ function applySessionEventTransition(
                 : {}),
               ...(shouldBackfillEquipmentAssets
                 ? { equipmentAssets: requestedEquipmentAssets,
-                  ...(equipmentBudgetVerified ? { equipmentBudgetVerified: true as const } : {}) }
+                  ...(equipmentBudgetVerified ? { equipmentBudgetVerified: true as const } : {}),
+                  ...(verifiedGroupIds.length ? { verifiedAlternateEquipmentGroupIds: verifiedGroupIds } : {}),
+                 }
                 : {}),
               ...(shouldBackfillNoStamina
                 ? { noStamina: requestedNoStamina }
@@ -2285,7 +2293,9 @@ function applySessionEventTransition(
           ...(requestedEquipmentAssets === undefined
             ? {}
             : { equipmentAssets: requestedEquipmentAssets,
-              ...(equipmentBudgetVerified ? { equipmentBudgetVerified: true as const } : {}) }),
+              ...(equipmentBudgetVerified ? { equipmentBudgetVerified: true as const } : {}),
+              ...(verifiedGroupIds.length ? { verifiedAlternateEquipmentGroupIds: verifiedGroupIds } : {}),
+              }),
           ...(requestedNoStamina === undefined
             ? {}
             : { noStamina: requestedNoStamina }),
@@ -2367,6 +2377,7 @@ function applySessionEventTransition(
         participantId,
         assetId,
         mode,
+        event.equipmentSwitchTurnKey,
       );
       if (
         JSON.stringify(participant.sessionEquipment ?? {}) ===

@@ -142,6 +142,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "finishing-attack",
   "adjudicate-session-equipment",
   "draw-session-weapon",
+  "switch-alternate-equipment",
   "trip-maneuver",
   "aid-maneuver",
   "scene-object-attack",
@@ -1186,7 +1187,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
-  if (eventType === "draw-session-weapon") {
+  if (eventType === "draw-session-weapon" || eventType === "switch-alternate-equipment") {
     const event = body.event;
     assertExactFields(
       event,

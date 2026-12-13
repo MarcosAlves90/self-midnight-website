@@ -144,6 +144,8 @@ export interface ParticipantSessionState {
   equipmentAssets?: readonly CharacterAsset[];
   /** Derived with the asset snapshot, never supplied by a player command. */
   equipmentBudgetVerified?: true;
+  /** Group IDs certified against the complete sheet at enrollment. */
+  verifiedAlternateEquipmentGroupIds?: readonly string[];
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
@@ -352,6 +354,7 @@ export type SessionEvent =
       regeneration?: RegenerationProfile;
       equipmentAssets?: readonly CharacterAsset[];
       equipmentBudgetVerified?: true;
+      verifiedAlternateEquipmentGroupIds?: readonly string[];
       proneFighting?: true;
       moveByAction?: true;
       protectionEffects?: readonly MaintainedProtection[];
@@ -469,5 +472,7 @@ export type SessionEvent =
       assetId: string;
       mode: SessionEquipmentMode;
       expectedVersion?: number;
+      /** Internal adjudication field, set only by the action resolver. */
+      equipmentSwitchTurnKey?: string;
     }
   | EquipmentLifecycleEvent;
