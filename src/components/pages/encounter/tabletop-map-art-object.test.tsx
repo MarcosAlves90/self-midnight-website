@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditableMapArt } from "./tabletop-map-art-object";
+import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -9,9 +10,13 @@ vi.hoisted(() => {
     configurable: true,
   });
 });
-const request = vi.hoisted(() => vi.fn());
+const { request, publish } = vi.hoisted(() => ({ request: vi.fn(), publish: vi.fn() }));
+vi.mock("@/lib/tabletop-drag-client", async (original) => ({
+  ...await original<typeof import("@/lib/tabletop-drag-client")>(),
+  createTabletopDragPublisher: publish,
+}));
 vi.mock("@/lib/tabletop-map-art-client", () => ({ requestMapArt: request }));
-beforeEach(() => { request.mockReset(); });
+beforeEach(() => { request.mockReset(); publish.mockReset(); });
 afterEach(cleanup);
 
 const view = { originX: 50, originY: 20, cellSize: 30 };
@@ -176,4 +181,71 @@ it("shows the position lock inside selected art's control and separately for gue
   rerender(locked(false));
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.getByRole("img", { name: "Posição travada" })).toBeTruthy();
+});
+
+function trackedDrop(kind: "image" | "stroke" | "text") {
+  let open = () => {};
+  const publisher = { gesture: "gesture", move: vi.fn(), cancel: vi.fn(), confirm: vi.fn(),
+    drop: vi.fn(() => new Promise<void>((resolve) => { open = resolve; })) };
+  publish.mockReturnValue(publisher);
+  const scene = ({ selected = true, projection = view, revision = 0, editing = true } = {}) =>
+    <TabletopArtDragContext.Provider value={{ enabled: true, previews: [] }}>
+      <EditableMapArt tableId="board" view={projection} target={{ ...target, kind, revision }} frame={frame}
+        editing={editing} selected={selected} select={() => {}}>
+        {({ x }) => <output aria-label="Posição visual">{x}</output>}
+      </EditableMapArt>
+    </TabletopArtDragContext.Provider>;
+  const rendered = render(scene());
+  const handle = screen.getByRole("button", { name: /Selecionar e mover/ });
+  pressPointer(handle, "pointerdown", 7, 10, 10);
+  pressPointer(handle, "pointermove", 7, 40, 10);
+  expect(screen.getByLabelText("Posição visual").textContent).toBe("2");
+  pressPointer(handle, "pointerup", 7, 70, 10);
+  expect(screen.getByLabelText("Posição visual").textContent).toBe("3");
+  expect(publisher.drop).toHaveBeenCalledWith(expect.objectContaining({ x: 3, y: 2 }));
+  expect(request).not.toHaveBeenCalled();
+  return { rendered, scene, publisher, open: () => act(async () => { open(); }) };
+}
+
+it.each(["image", "stroke", "text"] as const)("keeps a released %s move visible and commits once after deselection and pan", async (kind) => {
+  request.mockResolvedValue(new Response());
+  const { rendered, scene, publisher, open } = trackedDrop(kind);
+  rendered.rerender(scene({ selected: false }));
+  rendered.rerender(scene({ selected: false, projection: { ...view, originX: 30 } }));
+  expect(screen.getByLabelText("Posição visual").textContent).toBe("3");
+  expect(publisher.cancel).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+  await open();
+  expect(request).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledWith("board", {
+    type: "place-object", target: { ...target, kind }, placement: { ...frame, x: 3 },
+  });
+  expect(screen.getByLabelText("Posição visual").textContent).toBe("3");
+  expect(publisher.confirm).toHaveBeenCalledOnce();
+});
+
+it.each(["Escape", "offline", "revision", "permissions"] as const)("still rejects an uncommitted release on %s", async (cancelWith) => {
+  request.mockResolvedValue(new Response());
+  const { rendered, scene, publisher, open } = trackedDrop("image");
+  rendered.rerender(scene({ selected: false }));
+  if (cancelWith === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+  if (cancelWith === "offline") fireEvent(window, new Event("offline"));
+  if (cancelWith === "revision") rendered.rerender(scene({ selected: false, revision: 1 }));
+  if (cancelWith === "permissions") rendered.rerender(scene({ selected: false, editing: false }));
+  expect(screen.getByLabelText("Posição visual").textContent).toBe("1");
+  expect(publisher.cancel).toHaveBeenCalledOnce();
+  await open();
+  expect(request).not.toHaveBeenCalled();
+  expect(publisher.confirm).not.toHaveBeenCalled();
+});
+
+it("rolls back on conflict instead of keeping an unconfirmed artwork position", async () => {
+  request.mockRejectedValue(new Error("Este elemento mudou (409)."));
+  const { open, publisher } = trackedDrop("text");
+  await open();
+  expect(screen.getByLabelText("Posição visual").textContent).toBe("1");
+  expect(screen.getByRole("alert").textContent).toContain("409");
+  expect(request).toHaveBeenCalledOnce();
+  expect(publisher.cancel).toHaveBeenCalledOnce();
+  expect(publisher.confirm).not.toHaveBeenCalled();
 });

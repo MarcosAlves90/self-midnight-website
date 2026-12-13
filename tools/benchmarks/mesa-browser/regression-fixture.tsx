@@ -5,13 +5,21 @@ import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "
 import { changeDragLease, parseDragMessage, type DragLease, type DragProjection } from "@/lib/tabletop-drag";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { publishDrag, tableId } from "./regression-map-art";
+import { artAnchor, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
+  tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
 
 if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Local fixture only");
 const parameters = new URLSearchParams(location.search);
 const player = parameters.get("role") === "player";
+const room = parameters.get("room");
+const storagePrefix = parameters.get("artReload") === "1" && room && /^[a-f0-9-]{36}$/.test(room)
+  ? "mesa-regression-art:" + room + ":" : undefined;
+if (storagePrefix) for (const name of ["image", "drawing", "text"]) {
+  const stored = localStorage.getItem(storagePrefix + name);
+  if (stored) restoreFixtureArt(JSON.parse(stored));
+}
 const gm = "mesa-test-gm";
 const guest = "mesa-test-player";
 let state = createEncounterState(tableId);
@@ -36,7 +44,7 @@ let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserId
 };
 
 type Gate = "preview" | "write" | "snapshot";
-type Delivery = { encounter: EncounterDocument } | { drag: DragProjection };
+type Delivery = { encounter: EncounterDocument } | { drag: DragProjection } | { art: FixtureArtDelivery };
 const listeners = new Set<(data: EncounterDocument) => void>();
 const channel = parameters.has("room") ? new BroadcastChannel("mesa-regression:" + parameters.get("room")) : undefined;
 let lease: DragLease | undefined;
@@ -48,6 +56,7 @@ const trace = {
   writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
   previews: [] as string[],
   groupWrites: [] as string[],
+  artWrites: [] as { target: string; x: number; y: number }[],
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
@@ -59,6 +68,7 @@ const trace = {
     for (const job of newestFirst ? jobs.reverse() : jobs) job();
   },
   rollDice: () => { requestedDice++; },
+  artAnchor,
 };
 declare global { interface Window { mesaRegression: typeof trace } }
 window.mesaRegression = trace;
@@ -70,6 +80,7 @@ function through(gate: Gate, job: () => void) {
 function receive(data: Delivery) {
   through("snapshot", () => {
     if ("drag" in data) publishDrag(data.drag);
+    else if ("art" in data) publishFixtureArt(data.art);
     else for (const listener of listeners) listener(data.encounter);
   });
 }
@@ -78,6 +89,21 @@ function broadcast(data: Delivery) {
   receive(data);
   channel?.postMessage(data);
 }
+observePlacement((command) => {
+  if (player) throw new Error("Player cannot edit synthetic art");
+  const { x, y } = command.placement;
+  trace.artWrites.push({ target: command.target.kind + ":" + command.target.id, x, y });
+  return new Promise<Response>((resolve, reject) => through("write", () => {
+    try {
+      if (trace.failWrite) throw new Error("Fixture rejected canonical artwork write (409)");
+      const art = placeFixtureArt(command);
+      if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
+      broadcast({ art });
+      resolve(Response.json({ ok: true }));
+    } catch (error) { reject(error); }
+  }));
+});
+
 async function writeEncounter(command: { type: string }) {
   trace.writes.push({ type: command.type, version: canonical.version,
     ...("position" in command ? { position: command.position as { x: number; y: number } } : {}) });
@@ -152,10 +178,12 @@ window.fetch = async (input, init) => {
     if (change.status !== "throttled") {
       lease = change.lease;
       const head = drag.head;
-      const position = head?.target.kind === "participant" ? canonical.state.participants[head.target.id]?.position : undefined;
+      const gridPosition = head?.target.kind === "participant" ? canonical.state.participants[head.target.id]?.position : undefined;
+      const revisioned = gridPosition ? { ...gridPosition, revision: canonical.version }
+        : head ? artAnchor(head.target.kind, head.target.id) : undefined;
       const receipt = change.status === "confirm" && head?.phase === "drop"
-        && canonical.version > head.target.revision && position?.x === head.position.x && position.y === head.position.y
-        ? { ...head, phase: "drop" as const, confirmedRevision: canonical.version }
+        && revisioned && revisioned.revision > head.target.revision && revisioned.x === head.position.x && revisioned.y === head.position.y
+        ? { ...head, phase: "drop" as const, confirmedRevision: revisioned.revision }
         : undefined;
       drag = { version: drag.version + 1, settling: receipt ? [receipt] : drag.settling,
         ...(change.status === "publish" ? { head: change.preview } : {}) };
