@@ -16,6 +16,7 @@
 {"shape":"closed","width":12,"scale":2,"viewport":"1440x900","keyboard":true,"baseInk":12,"saved":{"ink":24,"span":[255.9842558130017,179.1889788783781]},"identicalPreviewAfterCommitReload":true,"actualHitBoundaries":true}
 {"cameraZoomKeepsBrushPixels":true,"groupOutlineUsesInk":true,"viewport":"1440x900"}
 {"nearbyEmptyTouchSelectsThinStroke":true,"nativeInkHit":false,"canonicalWrites":0,"viewport":"390x844"}
+{"nearbyEmptyTouchAndDirectInkSelectSameSavedGroup":true,"individualResizeControls":false,"canonicalWrites":0}
 {"shape":"diagonal","width":12,"scale":0.5,"viewport":"390x844","touch":"CDP","saved":{"ink":6.0006,"span":[55.71428317140855,38.99999817847561]},"identicalPreviewAfterCommitReload":true,"actualHitBoundaries":true}
 {"degeneratePointHasRoundInk":true,"sameAnchor":true,"hitMatches":true,"scale":2,"viewport":"1440x900"}
 {"imageResizeUnchanged":true,"viewport":"1440x900"}
