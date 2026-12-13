@@ -1,0 +1,12 @@
+{"viewport":"1440x900","name":"inventory","initial":{"content":{"x":0,"y":53,"w":1425},"skeletons":15,"anyAnimated":true,"allDecorative":false,"busy":0,"enabledControls":[]}}
+{"viewport":"1440x900","name":"identity","initial":{"content":{"x":0,"y":53,"w":1425},"skeletons":56,"anyAnimated":true,"allDecorative":true,"busy":0,"enabledControls":[]}}
+{"viewport":"1440x900","name":"status","initial":{"title":"Status","heading":{"x":24,"y":77,"h":37.5},"content":{"x":0,"y":53,"w":1425},"skeletons":29,"anyAnimated":true,"allDecorative":true,"busy":0,"enabledControls":[]}}
+{"viewport":"1440x900","name":"tables","initial":{"content":{"x":0,"y":53,"w":1425},"skeletons":8,"anyAnimated":true,"allDecorative":false,"busy":0,"enabledControls":[]}}
+{"viewport":"768x1024","name":"inventory","initial":{"content":{"x":0,"y":53,"w":753},"skeletons":15,"anyAnimated":true,"allDecorative":false,"busy":0,"enabledControls":[]}}
+{"viewport":"768x1024","name":"identity","initial":{"content":{"x":0,"y":53,"w":753},"skeletons":56,"anyAnimated":true,"allDecorative":true,"busy":0,"enabledControls":[]}}
+{"viewport":"768x1024","name":"status","initial":{"title":"Status","heading":{"x":16,"y":77,"h":37.5},"content":{"x":0,"y":53,"w":753},"skeletons":29,"anyAnimated":true,"allDecorative":true,"busy":0,"enabledControls":[]}}
+{"viewport":"768x1024","name":"tables","initial":{"content":{"x":0,"y":53,"w":753},"skeletons":8,"anyAnimated":true,"allDecorative":false,"busy":0,"enabledControls":[]}}
+{"viewport":"390x844","name":"inventory","initial":{"content":{"x":0,"y":53,"w":390},"skeletons":15,"anyAnimated":true,"allDecorative":false,"busy":0,"enabledControls":[]}}
+{"viewport":"390x844","name":"identity","initial":{"content":{"x":0,"y":53,"w":390},"skeletons":56,"anyAnimated":true,"allDecorative":true,"busy":0,"enabledControls":[]}}
+{"viewport":"390x844","name":"status","initial":{"title":"Status","heading":{"x":16,"y":69,"h":30},"content":{"x":0,"y":53,"w":390},"skeletons":29,"anyAnimated":true,"allDecorative":true,"busy":0,"enabledControls":[]}}
+{"viewport":"390x844","name":"tables","initial":{"content":{"x":0,"y":53,"w":390},"skeletons":8,"anyAnimated":true,"allDecorative":false,"busy":0,"enabledControls":[]}}

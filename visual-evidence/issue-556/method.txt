@@ -1,0 +1,9 @@
+Real loopback Next.js page routes in local mode, fictional character created
+through the real form. With client chunks blocked, measure the SSR heading
+and decorative placeholders. Then allow scripts and navigate directly again.
+Coordinates are relative to the dashboard content box: the shared desktop
+sidebar hydrates independently, and its absolute width may change. The
+measurement does not claim zero global CLS or mimic a production network.
+Narrow case requests reduced motion. Browser only: Chromium via Ego, no
+physical device, Firefox or direct screen-reader speech. Authorization and
+late data behavior are covered by separate controlled component tests.
