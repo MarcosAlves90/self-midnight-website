@@ -2,7 +2,7 @@
 const { strict: assert } = await import("node:assert");
 const { randomUUID } = await import("node:crypto");
 const { mkdir } = await import("node:fs/promises");
-const { space, port = 19638, baseline = false, evidence } = layerTimingOptions;
+const { space, port = 19638, baseline = false, mobileOnly = false, evidence } = layerTimingOptions;
 const task = await taskSpace(space);
 const actor = task.page("p1"), observer = task.page("p2");
 const target = '[data-art-select-key="stroke:ink"]';
@@ -12,7 +12,6 @@ const commands = [
   ["to-front", "Trazer para frente", 14],
   ["to-back", "Enviar para trás", 2],
 ];
-const menuItem = (name) => 'loc=role:menuitem[name="' + name + '"]';
 const wait = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 9500 });
 if (evidence) await mkdir(evidence, { recursive: true });
 
@@ -64,15 +63,24 @@ async function menu(page, action, mobile=false) {
     await page.focus(trigger);
     await page.keyboard.press("Enter");
   }else await page.mouse.click(hit.x,hit.y,{button:"right",label:"Open drawing context menu"});
-  for(const choice of ["Mestre Só GM","Camadas Só GM"]){
-    await page.waitForSelector(menuItem(choice));
-    await page.focus(menuItem(choice));
-    await page.keyboard.press("ArrowRight");
-    await wait(page, name => [...document.querySelectorAll('[role="menuitem"][aria-expanded="true"]')].some(item =>
-      item.textContent.replace(/\s+/g,"").includes(name.replace(/\s+/g,""))), choice);
+  const path=["Mestre","Camadas",action];
+  const labels = page => page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map(item =>
+    item.querySelector("span.min-w-0")?.textContent.trim()));
+  for(const [index,choice] of path.entries()){
+    const remaining=path.slice(index);
+    await wait(page, names => [...document.querySelectorAll('[role="menuitem"]')].some(item =>
+      names.includes(item.querySelector("span.min-w-0")?.textContent.trim())), remaining);
+    // Dropdown activation can put focus inside an already open first submenu.
+    const labelsSeen=await labels(page);
+    if(remaining.slice(1).some(name=>labelsSeen.includes(name))) continue;
+    assert.equal(await page.evaluate(name => {
+      const item = [...document.querySelectorAll('[role="menuitem"]')].find(item =>
+        item.querySelector("span.min-w-0")?.textContent.trim()===name);
+      item?.focus();
+      return document.activeElement===item;
+    }, choice),true,"menu keyboard focus: "+choice);
+    if(choice!==action) await page.keyboard.press("ArrowRight");
   }
-  await page.waitForSelector(menuItem(action));
-  await page.focus(menuItem(action));
 }
 async function submit(page) {
   await page.evaluate(() => {
@@ -87,7 +95,7 @@ async function submit(page) {
 const writes = page => page.evaluate(()=>window.mesaRegression.layerWrites);
 const trace = page => page.evaluate(()=>window.layerTimingTrace);
 await Promise.all([configure(actor), configure(observer)]);
-for(const [command, label, rank] of commands){
+for(const [command, label, rank] of mobileOnly ? [] : commands){
   const url=await openPair();
   await measureRank(actor,rank,"actor");
   await measureRank(observer,rank,"observer");
@@ -119,7 +127,7 @@ for(const [command, label, rank] of commands){
     commitToObserverMs:remote.observer-sent[0].committedAt, reloaded:true, viewport:"1440x900", input:"CDP mouse + keyboard" }));
 }
 
-if(!baseline){
+if(!baseline&&!mobileOnly){
   await openPair(true);
   await measureRank(actor,14,"actor");
   await measureRank(observer,2,"actor");
