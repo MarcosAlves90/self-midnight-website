@@ -1,0 +1,213 @@
+"use client";
+
+import { createContext, useLayoutEffect, useState, type RefObject } from "react";
+
+export type WorkspaceBox = { left: number; top: number; right: number; bottom: number };
+export type WorkspacePoint = { x: number; y: number };
+type WorkspaceSize = { width: number; height: number };
+const gap = 6;
+const separate = (a: WorkspaceBox, b: WorkspaceBox) =>
+  a.right + gap <= b.left || b.right + gap <= a.left || a.bottom + gap <= b.top || b.bottom + gap <= a.top;
+
+/** Places pixel-space UI within the canvas, without changing any camera/world coordinate. */
+function findWorkspaceRect(size: WorkspaceSize, viewport: WorkspaceSize, occupied: readonly WorkspaceBox[],
+  preferred: WorkspacePoint, preferBottom = false): { best: WorkspacePoint | undefined; fallback: WorkspacePoint } {
+  const maxX = Math.max(gap, viewport.width - size.width - gap);
+  const maxY = Math.max(gap, viewport.height - size.height - gap);
+  const clamp = (value: number, max: number) => Math.max(gap, Math.min(max, value));
+  const fallback = { x: clamp(preferred.x, maxX), y: clamp(preferred.y, maxY) };
+  const columns = new Set([fallback.x, gap, maxX]);
+  const rows = new Set([fallback.y, gap, maxY]);
+  for (const box of occupied) {
+    columns.add(clamp(box.left - size.width - gap, maxX));
+    columns.add(clamp(box.right + gap, maxX));
+    rows.add(clamp(box.top - size.height - gap, maxY));
+    rows.add(clamp(box.bottom + gap, maxY));
+  }
+  let best: WorkspacePoint | undefined;
+  let score = Infinity;
+  for (const y of rows) for (const x of columns) {
+    const rect = { left: x, top: y, right: x + size.width, bottom: y + size.height };
+    if (!occupied.every((box) => separate(rect, box))) continue;
+    const next = preferBottom ? maxY - y + x * 0.65 : Math.hypot(x - preferred.x, y - preferred.y);
+    if (next < score) { best = { x, y }; score = next; }
+  }
+  return { best, fallback };
+}
+
+export function placeWorkspaceRect(size: WorkspaceSize, viewport: WorkspaceSize, occupied: readonly WorkspaceBox[],
+  preferred: WorkspacePoint) {
+  const { best, fallback } = findWorkspaceRect(size, viewport, occupied, preferred);
+  return best ?? fallback;
+}
+
+export function placeWorkspaceDice(size: WorkspaceSize, viewport: WorkspaceSize, occupied: readonly WorkspaceBox[]) {
+  // Retain the usual rendering unless the free region is truly too small.
+  // Scale the presentation, never the roll or its hit behaviour.
+  for (const scale of [1, 0.9, 0.8, 0.7]) {
+    const scaled = { width: size.width * scale, height: size.height * scale };
+    if (scaled.width + 2 * gap > viewport.width || scaled.height + 2 * gap > viewport.height) continue;
+    const { best } = findWorkspaceRect(scaled, viewport, occupied, { x: gap, y: viewport.height - scaled.height - gap }, true);
+    if (best) return { ...best, scale };
+  }
+  const scale = 0.7;
+  const { fallback } = findWorkspaceRect({ width: size.width * scale, height: size.height * scale }, viewport, [],
+    { x: gap, y: viewport.height - size.height * scale - gap }, true);
+  return { ...fallback, scale };
+}
+
+type WorkspaceLayout = {
+  controls: WorkspaceBox[];
+  trayPriority: boolean;
+  cameraHeight?: number;
+  trayClearance?: number;
+  group?: WorkspacePoint;
+  dice?: WorkspacePoint & { scale: number };
+};
+const empty: WorkspaceLayout = { controls: [], trayPriority: false };
+export const TabletopWorkspaceLayout = createContext<readonly WorkspaceBox[]>([]);
+
+const slots = {
+  play: '[data-tabletop-zone="play"]',
+  tools: '[data-tabletop-zone="tools"]',
+  brush: "[data-tabletop-tool-panel]",
+  navigation: '[data-tabletop-zone="navigation"]',
+  camera: '[data-tabletop-zone="camera"]',
+  selection: '[data-tabletop-zone="selection"]',
+  pieces: '[data-tabletop-zone="pieces"]',
+  group: "[data-tabletop-group-controls]",
+  panel: '[data-tabletop-panel-dock]',
+  viewport: "[data-map-viewport]",
+  canvas: "[data-encounter-canvas]",
+  dice: "[data-tabletop-dice-dock]",
+  safe: "[data-tabletop-safe-frame]",
+} as const;
+type Slot = keyof typeof slots;
+const keys = Object.keys(slots) as Slot[];
+const slotSelector = Object.values(slots).join(",");
+const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "camera", "selection", "pieces", "panel"];
+
+function relativeBox(rect: DOMRect, origin: DOMRect): WorkspaceBox {
+  return { left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top };
+}
+
+function visibleControl(el: HTMLElement | null | undefined): el is HTMLElement {
+  return !!el?.isConnected && !el.closest("[inert],[hidden]") &&
+    getComputedStyle(el).visibility !== "hidden" && !el.matches(":disabled");
+}
+
+export function focusTabletopControl(root: HTMLElement | null, trigger?: HTMLElement | null) {
+  const tray = root?.querySelector<HTMLElement>(slots.pieces + ' button[aria-controls="table-pieces-body"]');
+  const board = root?.querySelector<HTMLElement>(slots.viewport);
+  for (const candidate of [trigger, tray, board]) {
+    if (!visibleControl(candidate)) continue;
+    candidate.focus({ preventScroll: true });
+    if (candidate.ownerDocument.activeElement === candidate) return;
+  }
+}
+
+/** One observer for live workspace slots. Pointer movement is never a measurement source. */
+export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null>) {
+  const [layout, setLayout] = useState<WorkspaceLayout>(empty);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const win = root?.ownerDocument.defaultView;
+    if (!root || !win || !win.ResizeObserver) return;
+    const elements = new Map<Slot, HTMLElement>();
+    let frame = 0;
+    let snapshot = "";
+    let blocked = false;
+    const measure = () => {
+      frame = 0;
+      const canvas = elements.get("canvas");
+      const board = elements.get("viewport");
+      if (!canvas || !board) return;
+      const box = canvas.getBoundingClientRect();
+      const viewport = board.getBoundingClientRect();
+      const trayPriority = elements.get("pieces")?.dataset.trayMode === "expanded" &&
+        getComputedStyle(canvas).getPropertyValue("--tabletop-tray-priority").trim() === "1";
+      if (trayPriority && !blocked) {
+        const active = root.ownerDocument.activeElement;
+        if (active && (elements.get("tools")?.contains(active) || elements.get("play")?.contains(active))) focusTabletopControl(root);
+      }
+      blocked = trayPriority;
+      const worldBoxes = controlSlots.flatMap((name) => {
+        if (trayPriority && (name === "play" || name === "tools" || name === "brush")) return [];
+        const el = elements.get(name);
+        const rect = el?.getBoundingClientRect();
+        return rect?.width && rect.height ? [{ name, rect }] : [];
+      });
+      const controls = worldBoxes.map(({ rect }) => relativeBox(rect, viewport));
+      const safe = elements.get("safe")?.getBoundingClientRect();
+      if (safe) {
+        // A device cutout or an outer safe gutter is also reserved canvas space.
+        if (safe.left > viewport.left) controls.push({ left: 0, top: 0, right: safe.left - viewport.left, bottom: viewport.height });
+        if (safe.right < viewport.right) controls.push({ left: safe.right - viewport.left, top: 0, right: viewport.width, bottom: viewport.height });
+        if (safe.top > viewport.top) controls.push({ left: 0, top: 0, right: viewport.width, bottom: safe.top - viewport.top });
+        if (safe.bottom < viewport.bottom) controls.push({ left: 0, top: safe.bottom - viewport.top, right: viewport.width, bottom: viewport.height });
+      }
+      const groupEl = elements.get("group");
+      const groupSize = groupEl?.offsetWidth && groupEl.offsetHeight ? { width: groupEl.offsetWidth, height: groupEl.offsetHeight } : undefined;
+      const group = groupSize ? placeWorkspaceRect(groupSize, viewport, controls,
+        { x: (viewport.width - groupSize.width) / 2, y: 64 }) : undefined;
+      const groupBox = group && groupSize && {
+        left: group.x, top: group.y, right: group.x + groupSize.width, bottom: group.y + groupSize.height,
+      };
+      if (groupBox) controls.push(groupBox);
+      const diceEl = elements.get("dice");
+      const diceBounds = safe ?? box;
+      const diceOccupied = worldBoxes.map(({ rect }) => relativeBox(rect, diceBounds));
+      if (groupBox) {
+        const dx = viewport.left - diceBounds.left;
+        const dy = viewport.top - diceBounds.top;
+        diceOccupied.push({ left: groupBox.left + dx, top: groupBox.top + dy, right: groupBox.right + dx, bottom: groupBox.bottom + dy });
+      }
+      const dicePoint = diceEl?.offsetWidth && diceEl.offsetHeight ?
+        placeWorkspaceDice({ width: diceEl.offsetWidth, height: diceEl.offsetHeight }, diceBounds, diceOccupied) : undefined;
+      const dice = dicePoint && { ...dicePoint, x: dicePoint.x + diceBounds.left - box.left, y: dicePoint.y + diceBounds.top - box.top };
+      const cameraHeight = worldBoxes.find(({ name }) => name === "camera")?.rect.height;
+      const tray = worldBoxes.find(({ name }) => name === "pieces")?.rect;
+      const trayClearance = tray && Math.max(0, box.bottom - tray.top);
+      const next = { controls, trayPriority, cameraHeight, trayClearance, group, dice };
+      const serialized = JSON.stringify(next);
+      if (serialized !== snapshot) {
+        snapshot = serialized;
+        setLayout((previous) => ({
+          ...next, controls: JSON.stringify(previous.controls) === JSON.stringify(controls) ? previous.controls : controls,
+        }));
+      }
+    };
+    const queue = () => { if (!frame) frame = win.requestAnimationFrame(measure); };
+    const resized = new win.ResizeObserver(queue);
+    function observeSlots() {
+      for (const name of keys) {
+        const old = elements.get(name);
+        const next = root!.querySelector<HTMLElement>(slots[name]);
+        if (old === next) continue;
+        if (old) resized.unobserve(old);
+        if (next) { elements.set(name, next); resized.observe(next); }
+        else elements.delete(name);
+      }
+      queue();
+    }
+    const mutations = new win.MutationObserver((entries) => {
+      if (entries.some(({ type, addedNodes, removedNodes }) => type === "childList" &&
+          [...addedNodes, ...removedNodes].some((node) => node instanceof Element &&
+            (node.matches(slotSelector) || !!node.querySelector(slotSelector))))) observeSlots();
+      else if (entries.some(({ type }) => type === "attributes")) queue();
+    });
+    resized.observe(root);
+    observeSlots();
+    mutations.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-tray-mode", "data-compact-play-rail"] });
+    win.addEventListener("resize", queue);
+    root.addEventListener("scroll", queue, { passive: true });
+    return () => {
+      if (frame) win.cancelAnimationFrame(frame);
+      resized.disconnect();
+      mutations.disconnect();
+      win.removeEventListener("resize", queue);
+      root.removeEventListener("scroll", queue);
+    };
+  }, [rootRef]);
+  return layout;
+}

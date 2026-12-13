@@ -365,3 +365,42 @@ art, notes, mounts, remote vehicles and groups; verifies the default HUD, one
 menu owner, no unintended write on hold, editor handoff, and drag/pinch
 arbitration. Touch is Chromium emulation, not a physical device. Keep the
 personal preference and exact-position regressions as separate checks.
+
+## Shared workspace dock clearance (#550)
+
+Run this scenario against the opt-in loopback fixture in a disposable Ego space:
+
+```sh
+{
+  printf '%s\n' 'const clearanceOptions = {"space":5,"port":19649,"evidence":"/tmp/mesa-clearance"};'
+  cat tools/benchmarks/mesa-browser/dock-clearance-ego.mjs
+} | ego-browser nodejs
+```
+
+At 320×568, 390×844, 844×390, 768×1024 and 1440×900, test sidebar compact
+and expanded, tray closed/compact/expanded, dice, a real art resize handle,
+and the Layers dialog. Assertions exclude the deliberate modal overlap
+while Layers is open; its close control must be hittable and return focus.
+On narrow/short workspaces, check Tab cannot reach the rails while the tray
+has priority. Also shrink a wide expanded-tray workspace while a rail owns
+focus and verify the handoff. The fixture's dice receipt remains artificial,
+and CDP touch is not a physical handset.
+
+### Layout source inventory
+
+- The workspace defines safe-area edges and the camera stack in CSS; the
+  camera's measured height feeds the stack used by the narrow tray, camera
+  settings panel, and map notice. The notice also clears the measured tray.
+- A workspace-scoped ResizeObserver tracks the few live slots, including
+  dynamic selection, group, brush, and settings panels. The same map-relative
+  rectangles inform art handle placement and dice presentation. This replaces
+  the per-selected-art tray lookup/observer and the dice wrapper's fixed
+  bottom offset. Observation responds to slot/viewport size and workspace
+  scroll, never an object pointer move.
+- The previous narrow-container and short-window tray/rail hiding branches
+  now mark one priority contract with the same OR condition. Hidden rails
+  are inert, and workspace focus restoration falls back to the tray or map.
+- Deliberately local: the standalone non-docked tray fallback and the brush
+  palette's narrow-landscape editor sizing remain. Sidebar contents (#539)
+  and dice timing, appearance, and component internals (#547) remain owned
+  by their feature slices.

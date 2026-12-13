@@ -40,7 +40,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
-import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type Ref } from "react";
 import { defaultMapArtBrush, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { TabletopPersonalPreferencesPanel } from "./tabletop-personal-preferences";
 import { useTabletopPersonalPreferences } from "./use-tabletop-personal-preferences";
@@ -193,6 +193,7 @@ import {
 } from "./encounter-spatial-position";
 
 import { EncounterCrossAccountTurnActions } from "./encounter-cross-account-turn-actions";
+import { focusTabletopControl, TabletopWorkspaceLayout, useTabletopWorkspaceLayout } from "./tabletop-workspace-layout";
 import { canPlayEncounterParticipant } from "./encounter-ui";
 
 export interface EncounterLiveConsoleProps {
@@ -877,6 +878,8 @@ export function EncounterLiveConsole({
   const [mapArtMode, setMapArtMode] = useState<{ tableId: string; tool: MapArtTool }>();
   const mapArtTool = mapArtMode?.tableId === encounter.id ? mapArtMode.tool : null;
   const setMapArtTool = (tool: MapArtTool) => setMapArtMode({ tableId: encounter.id, tool });
+  const workspaceRef = useRef<HTMLElement>(null);
+  const workspaceLayout = useTabletopWorkspaceLayout(workspaceRef);
   const openDockPanel = (panel: typeof dockPanel) => {
     if (panel && mapArtTool) setMapArtTool(null);
     setDockPanel(panel);
@@ -898,15 +901,14 @@ export function EncounterLiveConsole({
   const closeDockPanel = () => {
     setDockPanel(null);
     const trigger = (dockPanel === "map" ? mapButtonRef : extrasMenuRef).current;
-    const restoreFocus = () =>
-      (trigger?.isConnected ? trigger : playRailToggleRef.current)?.focus();
+    const restoreFocus = () => focusTabletopControl(workspaceRef.current, trigger ?? playRailToggleRef.current);
     // The inline map control never unmounts; extras must wait for the dock to release focus.
     if (dockPanel === "map") restoreFocus();
     else requestAnimationFrame(restoreFocus);
   };
   const restoreToolbarFocus = (event: Event, trigger: HTMLButtonElement | null) => {
     event.preventDefault();
-    (trigger?.isConnected ? trigger : playRailToggleRef.current)?.focus();
+    focusTabletopControl(workspaceRef.current, trigger ?? playRailToggleRef.current);
   };
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [initiativeDraft, setInitiativeDraft] = useState(EMPTY_INITIATIVE_DRAFT);
@@ -1416,7 +1418,17 @@ export function EncounterLiveConsole({
   const viewport = () => mapSectionRef.current?.querySelector<HTMLElement>("[data-map-viewport]");
 
   return (
+    <TabletopWorkspaceLayout.Provider value={workspaceLayout.controls}>
     <section
+      ref={workspaceRef}
+      data-tabletop-tray-priority={workspaceLayout.trayPriority || undefined}
+      style={{
+        "--tabletop-camera-height": workspaceLayout.cameraHeight ? workspaceLayout.cameraHeight + "px" : undefined,
+        "--tabletop-tray-clearance": workspaceLayout.trayClearance ? workspaceLayout.trayClearance + "px" : undefined,
+        "--tabletop-group-x": workspaceLayout.group ? workspaceLayout.group.x + "px" : undefined,
+        "--tabletop-group-y": workspaceLayout.group ? workspaceLayout.group.y + "px" : undefined,
+        "--tabletop-group-translate": workspaceLayout.group ? "0px" : undefined,
+      } as CSSProperties}
       data-encounter-workspace="true"
       data-compact-play-rail={playRailCollapsed || undefined}
       className={styles.workspace + " relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
@@ -1823,7 +1835,7 @@ export function EncounterLiveConsole({
                   )}
               </div>
             </EncounterDockPanel>
-        <aside className={styles.playRail} aria-label="Jogo da mesa" data-tabletop-zone="play"
+        <aside className={styles.playRail} aria-label="Jogo da mesa" data-tabletop-zone="play" inert={workspaceLayout.trayPriority}
           data-collapsed={playRailCollapsed ? "true" : undefined}
           onFocus={(event) => {
             const target = event.target;
@@ -2298,7 +2310,7 @@ export function EncounterLiveConsole({
         </aside>
         {encounter.tabletop && (
           <div ref={mapArtControlsRef} className={styles.toolRail} role="group"
-            aria-label={isEncounterGm ? "Ferramentas do mapa" : "Camadas do mapa"} data-tabletop-zone="tools">
+            aria-label={isEncounterGm ? "Ferramentas do mapa" : "Camadas do mapa"} data-tabletop-zone="tools" inert={workspaceLayout.trayPriority}>
             <TabletopMapArtControls key={encounter.id + (isEncounterGm ? ":gm" : ":view")} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool}
               brush={mapArtBrush} setBrush={setMapArtBrush} canEdit={isEncounterGm}
               layerBrowser={{ ref: layersButtonRef, open: layersOpen, toggle: () => {
@@ -2307,7 +2319,7 @@ export function EncounterLiveConsole({
               } }} />
           </div>
         )}
-        <div ref={setPanelDock} className={styles.panelDock} data-position="camera" />
+        <div ref={setPanelDock} className={styles.panelDock} data-tabletop-panel-dock="" data-position="camera" />
       </div>
         <section
           ref={mapSectionRef}
@@ -2315,8 +2327,11 @@ export function EncounterLiveConsole({
           className={styles.canvas + " relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-950 text-slate-100"}
           data-encounter-canvas="true"
         >
+          <div aria-hidden="true" className={styles.workspaceSafeFrame} data-tabletop-safe-frame="" />
           {dice.shown && (
-            <div className="pointer-events-none absolute bottom-20 left-3 z-10 sm:left-5">
+            <div data-tabletop-dice-dock="" className={styles.diceDock}
+              style={workspaceLayout.dice ? { left: workspaceLayout.dice.x, top: workspaceLayout.dice.y, bottom: "auto",
+                transform: `scale(${workspaceLayout.dice.scale})` } : undefined}>
               <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />
             </div>
           )}
@@ -2326,7 +2341,8 @@ export function EncounterLiveConsole({
             mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: (returnFocus = true) => {
               const label = mapArtTool === "draw" ? "Lápis" : mapArtTool === "pointer" ? "Ponteiro" : mapArtTool === "text" ? "Texto" : "Cursor";
               setMapArtTool(null);
-              if (returnFocus) mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
+              if (returnFocus) focusTabletopControl(workspaceRef.current,
+                mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]'));
             } } : undefined}
             onRemoveTabletopPiece={onRemoveTabletopPiece}
             onChangeTabletopCombatMembership={onChangeTabletopCombatMembership}
@@ -2437,5 +2453,6 @@ export function EncounterLiveConsole({
         </SheetContent>
       </Sheet>
     </section>
+    </TabletopWorkspaceLayout.Provider>
   );
 }

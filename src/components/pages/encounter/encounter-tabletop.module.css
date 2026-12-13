@@ -1,6 +1,14 @@
 .workspace {
   container-type: inline-size;
   --tabletop-gutter: 0.75rem;
+  --tabletop-start: max(var(--tabletop-gutter), env(safe-area-inset-left, 0px));
+  --tabletop-end: max(var(--tabletop-gutter), env(safe-area-inset-right, 0px));
+  --tabletop-top: max(var(--tabletop-gutter), env(safe-area-inset-top, 0px));
+  --tabletop-gap: 0.5rem;
+  --tabletop-tool-width: 3.75rem;
+  --tabletop-tool-clearance: calc(var(--tabletop-tool-width) + var(--tabletop-gap) + env(safe-area-inset-right, 0px));
+  --tabletop-camera-stack: calc(var(--tabletop-bottom) + var(--tabletop-camera-height, 3.625rem) + var(--tabletop-gap));
+  --tabletop-play-clearance: calc(var(--play-width) + var(--tabletop-start) + var(--tabletop-gap));
   --play-width: 7.25rem;
   --compact-play-width: 3.625rem;
   --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
@@ -16,7 +24,7 @@
 .topbar {
   position: absolute;
   z-index: 1;
-  inset: var(--tabletop-gutter) var(--tabletop-gutter) auto;
+  inset: var(--tabletop-top) var(--tabletop-end) auto var(--tabletop-start);
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -115,9 +123,9 @@
 .playRail {
   position: absolute;
   z-index: 1;
-  inset: var(--tabletop-gutter) auto auto var(--tabletop-gutter);
+  inset: var(--tabletop-top) auto auto var(--tabletop-start);
   inline-size: min(var(--play-width), calc(100cqi - 8.5rem));
-  max-block-size: calc(100% - var(--tabletop-gutter) - var(--tabletop-bottom));
+  max-block-size: calc(100% - var(--tabletop-top) - var(--tabletop-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -210,7 +218,7 @@
 
 .toolRail {
   position: absolute;
-  inset: 6.75rem 0 auto auto;
+  inset: 6.75rem env(safe-area-inset-right, 0px) auto auto;
   pointer-events: none;
 }
 
@@ -220,7 +228,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  inline-size: 3.75rem;
+  inline-size: var(--tabletop-tool-width);
   gap: 0.1875rem;
   padding: 1.375rem 0.375rem 1.75rem;
 }
@@ -319,16 +327,17 @@
 }
 
 .panelDock[data-position="camera"] {
-  inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem) auto;
+  inset: auto var(--tabletop-end) var(--tabletop-camera-stack) auto;
 }
 
 .cameraDock {
-  inset: auto var(--tabletop-gutter) var(--tabletop-bottom) auto;
+  inset: auto var(--tabletop-end) var(--tabletop-bottom) auto;
 }
 
 .selectionDock {
   position: absolute;
-  inset: 4.25rem var(--tabletop-gutter) auto auto;
+  inset: calc(var(--tabletop-top) + 3.5rem) max(var(--tabletop-end), var(--tabletop-tool-clearance)) auto auto;
+  max-inline-size: calc(100% - var(--tabletop-play-clearance) - var(--tabletop-tool-clearance));
   pointer-events: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -348,15 +357,37 @@
 
 .piecesDock {
   container: tabletop-pieces / inline-size;
-  inset: auto 14rem var(--tabletop-bottom) 4.625rem;
+  inset: auto max(14rem, var(--tabletop-end)) var(--tabletop-bottom) var(--tabletop-play-clearance);
   max-width: 36rem;
   margin-inline: auto;
 }
 
 .sceneNotice {
   position: absolute;
-  inset: auto auto calc(var(--tabletop-bottom) + 4rem) var(--tabletop-gutter);
-  max-width: calc(100% - 2 * var(--tabletop-gutter));
+  inset: auto auto max(var(--tabletop-camera-stack), calc(var(--tabletop-tray-clearance, 0px) + var(--tabletop-gap))) var(--tabletop-start);
+  max-width: calc(100% - var(--tabletop-start) - var(--tabletop-end));
+}
+
+.groupDock {
+  left: var(--tabletop-group-x, 50%);
+  top: var(--tabletop-group-y, 4rem);
+  transform: translateX(var(--tabletop-group-translate, -50%));
+}
+
+.workspaceSafeFrame {
+  position: absolute;
+  inset: var(--tabletop-top) var(--tabletop-end) var(--tabletop-bottom) var(--tabletop-start);
+  pointer-events: none;
+}
+
+.diceDock {
+  position: absolute;
+  inset: auto auto var(--tabletop-camera-stack) var(--tabletop-start);
+  pointer-events: none;
+  inline-size: max-content;
+  transform-origin: top left;
+  max-inline-size: calc(100% - var(--tabletop-start) - var(--tabletop-end));
+  z-index: 10;
 }
 
 .turnControls {
@@ -376,12 +407,12 @@
 
 @container (min-width: 62rem) {
   .selectionDock {
-    inset: var(--tabletop-gutter) auto auto 50%;
+    inset: var(--tabletop-top) auto auto 50%;
     transform: translateX(-50%);
   }
 
   .piecesDock {
-    inset-inline-start: 15rem;
+    inset-inline-start: max(15rem, var(--tabletop-play-clearance));
   }
 }
 
@@ -444,27 +475,36 @@
   }
 }
 
-@container (width < 62rem) {
-  /* Reserve the sidebar column in compact mode at tablet/landscape widths too.
-     The expanded tray temporarily takes priority over the rails. */
-  .workspace:has(.playRail) .piecesDock:not([data-tray-mode="expanded"]) {
-    inset-inline-start: calc(var(--play-width) + 1.25rem);
-  }
+.workspace[data-tabletop-tray-priority="true"] :is(.playRail, .toolRail) {
+  visibility: hidden;
+}
 
-  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.playRail, .toolRail) {
-    visibility: hidden;
-  }
+@container (width < 62rem) {
+  .canvas { --tabletop-tray-priority: 1; }
 }
 
 @container (max-width: 41rem) {
+  .groupDock {
+    max-inline-size: min(calc(100% - 9.5rem), max(7rem, calc(100% - var(--tabletop-play-clearance) - var(--tabletop-tool-clearance))));
+  }
+
+  .groupDock button {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    block-size: auto;
+    white-space: normal;
+    line-height: 1.15;
+    text-align: start;
+  }
+
   .piecesDock {
-    inset: auto var(--tabletop-gutter) calc(var(--tabletop-bottom) + 3.75rem);
+    inset: auto var(--tabletop-end) var(--tabletop-camera-stack) var(--tabletop-start);
   }
 
-  .sceneNotice {
-    inset-block-end: calc(var(--tabletop-bottom) + 7.5rem);
+  .workspace:has(.playRail) .piecesDock:not([data-tray-mode="expanded"]) {
+    inset-inline-start: var(--tabletop-play-clearance);
+    inset-inline-end: max(var(--tabletop-end), var(--tabletop-tool-clearance));
   }
-
 }
 
 @container tabletop-pieces (max-width: 19rem) {
@@ -486,15 +526,11 @@
     min-height: 16rem;
   }
 
-  .sceneNotice {
-    inset-inline-start: calc(var(--play-width) + 1.25rem);
-    max-width: calc(100% - var(--play-width) - 2.5rem);
-  }
+  .canvas { --tabletop-tray-priority: 1; }
 
-  /* On short screens the expanded library is a temporary surface. Do not put
-     scene controls (including focusable buttons) on top of its scrolling area. */
-  .workspace:has(.piecesDock[data-tray-mode="expanded"]) :is(.playRail, .toolRail) {
-    visibility: hidden;
+  .sceneNotice {
+    inset-inline-start: var(--tabletop-play-clearance);
+    max-width: calc(100% - var(--tabletop-play-clearance) - var(--tabletop-end));
   }
 
   .piecesDock[data-tray-mode="expanded"] > [id="table-pieces-body"] {
@@ -504,6 +540,11 @@
 
 @media (orientation: landscape) and (max-height: 544px) {
   .brushSettings { inset: 100% 0 auto auto; }
+
+  .selectionDock {
+    inset: var(--tabletop-top) max(var(--tabletop-end), 5rem) auto auto;
+    transform: none;
+  }
 
   /* The right edge still anchors the profile; a short room uses a single row
      so both selection and camera controls stay clear of the tool targets. */

@@ -4,6 +4,7 @@ import { useContext, type CSSProperties, type KeyboardEvent, type PointerEvent }
 import { createPortal } from "react-dom";
 import { CanvasObjectMenu, CanvasPositionDockContext, CanvasSelectedActionButton, useShowCanvasObjectActionButtons } from "./tabletop-canvas-object";
 import { Button } from "@/components/ui/button";
+import styles from "./encounter-tabletop.module.css";
 import type { GroupOffset, TabletopGroup } from "@/lib/tabletop-groups";
 
 export type CanvasGroupFrame = { x: number; y: number; width: number; height: number };
@@ -63,7 +64,7 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
     })}
     {canEdit && (touchToggle || count > 0 || !!selected) && <div data-map-control="true" data-tabletop-group-controls=""
       role="group" aria-label="Seleção de peças"
-      className="pointer-events-auto absolute left-1/2 top-16 z-[29] flex w-max max-w-[calc(100%-9.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border bg-background/95 p-1 shadow-md">
+      className={styles.groupDock + " pointer-events-auto absolute z-[29] flex w-max max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-1 rounded-lg border bg-background/95 p-1 shadow-md"}>
       {touchToggle && <Button type="button" size="sm" className="min-h-11" variant={multi ? "default" : "ghost"}
         aria-pressed={multi} onClick={toggleMulti} disabled={busy}>
         <ListChecks aria-hidden="true" />Selecionar várias

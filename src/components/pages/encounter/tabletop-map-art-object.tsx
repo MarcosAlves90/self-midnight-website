@@ -13,6 +13,7 @@ import type { MapArtView } from "./tabletop-map-art-layer";
 import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { dragDropLifetimeMs, sameDragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
+import { placeWorkspaceRect, TabletopWorkspaceLayout } from "./tabletop-workspace-layout";
 import { isTabletopGroupTouch, TabletopGroupArtContext } from "./use-tabletop-group-interaction";
 
 export type MapArtPointerOwnership = {
@@ -43,6 +44,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
 }) {
   const layers = useTabletopLayer();
   const actionDock = useContext(CanvasPositionDockContext);
+  const workspaceControls = useContext(TabletopWorkspaceLayout);
   const showLocalAction = useShowCanvasObjectActionButtons();
   const rank = layers?.index(target);
   const [preview, setPreview] = useState<Preview>();
@@ -64,7 +66,6 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   const selectControl = useRef<HTMLButtonElement>(null);
   const handingOffToEditor = useRef(false);
   const frameRef = useRef<HTMLDivElement>(null);
-  const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
   const staleRemoval = removal && (removal.id !== target.id || removal.kind !== target.kind || removal.revision !== target.revision);
   const isText = target.kind === "text";
   const isStroke = target.kind === "stroke";
@@ -88,49 +89,24 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   const active = editing && selected;
   const minWidth = target.kind === "image" ? minMapImageWidth : minMapStrokeWidth;
   const onScreen = !view.viewport || (left < view.viewport.width && top < view.viewport.height && left + width > 0 && top + height > 0);
-  const clampAnchor = (coord: number, extent?: number) => extent === undefined ? coord : Math.max(22, Math.min(extent - 22, coord));
-  const xAt = (coord: number) => clampAnchor(coord, view.viewport?.width) - left - 22;
-  const yAt = (coord: number) => clampAnchor(coord, view.viewport?.height) - top - 22;
-  // Text stays readable while selected: put both handles next to each other
-  // outside the label, and keep them clear of the edge tool rails.
-  const sideInset = (view.viewport?.width ?? 0) >= 280 ? 78 : 22;
-  const textToolsX = view.viewport
-    ? Math.max(sideInset, Math.min(view.viewport.width - sideInset - 48, left + 22))
-    : left + 22;
-  const textToolsY = top >= 48 ? top - 26 : top + height + 26;
-  useEffect(() => {
-    if (!active) return;
-    const viewport = frameRef.current?.closest("[data-map-viewport]");
-    const tray = (viewport?.closest("main") ?? document).querySelector('[data-tabletop-zone="pieces"]');
-    if (!viewport || !tray) return;
-    const update = () => {
-      const board = viewport.getBoundingClientRect();
-      const measured = tray.getBoundingClientRect();
-      setTrayBox(measured.width && measured.height ? {
-        left: measured.left - board.left, right: measured.right - board.left,
-        top: measured.top - board.top, bottom: measured.bottom - board.top,
-      } : undefined);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(tray);
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, [active]);
-  const resizerX = clampAnchor(left + width, view.viewport?.width);
-  const resizerY = clampAnchor(top + height, view.viewport?.height);
-  const overlapsTray = trayBox && resizerX + 22 >= trayBox.left && resizerX - 22 <= trayBox.right &&
-    resizerY + 22 >= trayBox.top && resizerY - 22 <= trayBox.bottom;
-  const safeResizerY = overlapsTray ? trayBox.top - 23 : resizerY;
-  // Keep the 44 px controls outside the ink, even when several handles would
-  // otherwise cover an entire thin or half-size stroke.
-  const strokeToolsX = view.viewport
-    ? Math.max(sideInset, Math.min(view.viewport.width - sideInset - 96, left + 22))
-    : left + 22;
-  const strokePreferredY = top >= 52 ? top - 26 : top + height + 26;
-  const strokeOverlapsTray = trayBox && strokeToolsX + 118 >= trayBox.left && strokeToolsX - 22 <= trayBox.right &&
-    strokePreferredY + 22 >= trayBox.top && strokePreferredY - 22 <= trayBox.bottom;
-  const strokeToolsY = strokeOverlapsTray ? top - 26 : strokePreferredY;
+  const placedControls = selected ? [...workspaceControls] : [];
+  function controlAt(x: number, y: number, avoidInk = false) {
+    const origin = { x: x - 22, y: y - 22 };
+    const ink = { left, top, right: left + width, bottom: top + height };
+    const point = view.viewport ? placeWorkspaceRect({ width: 44, height: 44 }, view.viewport,
+      avoidInk ? [...placedControls, ink] : placedControls, origin) : origin;
+    placedControls.push({ left: point.x, top: point.y, right: point.x + 44, bottom: point.y + 44 });
+    return { left: point.x - left, top: point.y - top };
+  }
+  // Keep note/ink handles outside the painted part when there is room.
+  const inkAnchorY = top >= 56 ? top - 28 : top + height + 28;
+  const inkControls = isStroke || isText;
+  const selectStyle = active ? controlAt(left + 22, inkControls ? inkAnchorY : top + 22, inkControls) : undefined;
+  const resizeStyle = active && !isText ? controlAt(isStroke ? left + 72 : left + width,
+    isStroke ? inkAnchorY : top + height, isStroke) : undefined;
+  const actionsStyle = selected && showLocalAction ? controlAt(inkControls ? left + (isStroke ? 122 : 72) : left + width,
+    inkControls ? inkAnchorY : top - 22, inkControls) : undefined;
+  const positionStyle = active && !actionDock ? controlAt(left + (isText ? 122 : 72), isText ? inkAnchorY : top + 22, inkControls) : undefined;
 
   const cancel = useCallback((id?: number) => {
     const current = gesture.current;
@@ -377,7 +353,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
       style={{ left, top, width, height }}>
       {editing && <button ref={selectControl} type="button" data-map-art-select-control="" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
-        style={active ? { left: xAt(isStroke ? strokeToolsX : isText ? textToolsX : left + 22), top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top + 22) } : undefined}
+        style={selectStyle}
         onFocus={selectWhenIdle}
         title={positionLocked ? "Posição travada" : grouped ? "Esta peça se move com o grupo" : !canMoveIndividually
           ? "Aguarde os grupos da mesa carregarem" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
@@ -391,7 +367,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
       </button>}
       {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
-        style={{ left: xAt(isStroke ? strokeToolsX + 48 : left + width), top: yAt(isStroke ? strokeToolsY : safeResizerY) }}
+        style={resizeStyle}
         title="Arraste ou use as setas para redimensionar"
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
@@ -400,14 +376,11 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
         id={memberKey} buttonRef={trigger} artOptions />, actionDock)}
       {selected && showLocalAction && <CanvasTargetActionButton menu={menu} embedded label={actionDock ? "Mais ações: " + label : optionsLabel}
         id={actionDock ? undefined : memberKey} buttonRef={actionDock ? undefined : trigger} artOptions={!actionDock}
-        className="absolute" style={{
-          left: xAt(isStroke ? strokeToolsX + 96 : isText ? textToolsX + 48 : left + width),
-          top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top - 22),
-        }} />}
+        className="absolute" style={actionsStyle} />}
       {menu.content}
       {positionMove && <CanvasPositionControl name={menuTitle.toLowerCase()} move={positionMove} useSelectionDock
         className="pointer-events-auto absolute"
-        style={{ left: xAt(isText ? textToolsX + 96 : left + 70), top: yAt(isText ? textToolsY : top + 22) }} />}
+        style={positionStyle} />}
       <AlertDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open && !busy) setRemoval(undefined); }}>
         <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
           event.preventDefault();
