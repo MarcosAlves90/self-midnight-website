@@ -1,12 +1,12 @@
 "use client";
 
-import { Move, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type DOMAttributes, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, minMapStrokeWidth, parseMapArtPoint, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasTargetActionButton, useCanvasTargetMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasSelectionToolbar, CanvasPositionLockControlGlyph, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasTargetActionButton, useCanvasTargetMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasSelectionToolbar, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
@@ -104,12 +104,23 @@ export function EditableMapArt({ tableId, view, target, selectionName, frame, pa
   // Keep note/ink handles outside the painted part when there is room.
   const inkAnchorY = top >= 56 ? top - 28 : top + height + 28;
   const inkControls = isStroke || isText;
-  const selectStyle = active ? controlAt(left + 22, inkControls ? inkAnchorY : top + 22, inkControls) : undefined;
   const resizeStyle = active && !isText ? controlAt(isStroke ? left + 72 : left + width,
     isStroke ? inkAnchorY : top + height, isStroke) : undefined;
-  const actionsStyle = selected && showLocalAction ? controlAt(inkControls ? left + (isStroke ? 122 : 72) : left + width,
+  const actionsStyle = selected && showLocalAction ? controlAt(inkControls ? left + (isStroke ? 122 : 22) : left + width,
     inkControls ? inkAnchorY : top - 22, inkControls) : undefined;
-  const positionStyle = active && !actionDock ? controlAt(left + (isText ? 122 : 72), isText ? inkAnchorY : top + 22, inkControls) : undefined;
+  const positionStyle = active && !actionDock ? controlAt(left + (isStroke ? 172 : 72), inkControls ? inkAnchorY : top + 22, inkControls) : undefined;
+  // Keep a keyboard focus ring inside the visible portion of an oversized
+  // object. It must never intercept a pointer or take up a control slot.
+  const focusInsetX = Math.max(0, -left), focusInsetY = Math.max(0, -top);
+  // A selected image/drawing has a one-pixel border on the frame.
+  const border = active && !isText ? 1 : 0;
+  const focusWidth = Math.max(1, Math.min(width - focusInsetX - 2 * border,
+    view.viewport ? view.viewport.width - Math.max(0, left) - border : width));
+  const focusHeight = Math.max(1, Math.min(height - focusInsetY - 2 * border,
+    view.viewport ? view.viewport.height - Math.max(0, top) - border : height));
+  const indicatorObstacles = placedControls.slice(workspaceControls.length).map((box) => ({
+    left: box.left - left, top: box.top - top, right: box.right - left, bottom: box.bottom - top,
+  }));
 
   const cancel = useCallback((id?: number) => {
     const current = gesture.current;
@@ -196,7 +207,8 @@ export function EditableMapArt({ tableId, view, target, selectionName, frame, pa
     }
   }
 
-  function begin(event: PointerEvent<Surface>, operation: Operation, direct = false) {
+  function begin(event: PointerEvent<Surface>, operation: Operation) {
+    const direct = operation === "move";
     if (isTabletopGroupTouch(event.nativeEvent) || (operation === "move" && !canMoveIndividually) || event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
     const release = pointerOwnership?.claim(event.pointerId);
     if (release === null) return;
@@ -355,17 +367,17 @@ export function EditableMapArt({ tableId, view, target, selectionName, frame, pa
       event.stopPropagation();
       openTextEditor(false);
     } } : {}),
-    ...(canMoveIndividually ? { onPointerDown: (event: PointerEvent<Surface>) => begin(event, "move", true), ...movementButtons } : {}),
+    ...(canMoveIndividually ? { onPointerDown: (event: PointerEvent<Surface>) => begin(event, "move"), ...movementButtons } : {}),
   } : undefined;
   const visual = <>
     {children(display, menu.surface, bodyDrag)}
-    {positionLocked && onScreen && !active && <span data-canvas-art-indicator={target.kind}
+    {positionLocked && onScreen && <span data-canvas-art-indicator={target.kind}
       className="pointer-events-none absolute z-[18]" style={{ left, top, width, height }}>
-      <CanvasMapIndicators width={width} height={height} cues={["positionLock"]} />
+      <CanvasMapIndicators width={width} height={height} cues={["positionLock"]} obstacles={indicatorObstacles} />
     </span>}
     {(editing || rank !== undefined) && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
-      className={"pointer-events-auto absolute z-[1] " + (bodyDrag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer")}
+      className={"pointer-events-auto absolute z-[1] " + (bodyDrag?.onPointerDown ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer")}
       {...bodyDrag} style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
         width: Math.max(44, width), height: Math.max(44, height) }} {...menu.surface} />}
   </>;
@@ -374,9 +386,9 @@ export function EditableMapArt({ tableId, view, target, selectionName, frame, pa
       aria-label={menuTitle}
       className={"pointer-events-none absolute z-[19] " + (active && !isText ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}>
-      {editing && <button ref={selectControl} type="button" data-map-art-select-control="" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
-        className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
-        style={selectStyle}
+      {editing && <button ref={selectControl} type="button" data-map-art-select-control="" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} aria-disabled={busy || undefined}
+        className={active ? "pointer-events-none absolute rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" : "pointer-events-none sr-only"}
+        style={active ? { left: focusInsetX, top: focusInsetY, width: focusWidth, height: focusHeight } : undefined}
         onFocus={selectWhenIdle}
         title={positionLocked ? "Posição travada" : grouped ? "Esta peça se move com o grupo" : !canMoveIndividually
           ? "Aguarde os grupos da mesa carregarem" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
@@ -385,9 +397,7 @@ export function EditableMapArt({ tableId, view, target, selectionName, frame, pa
         onKeyDown={(event) => {
           menu.surface.onKeyDown(event);
           if (!event.defaultPrevented && canMoveIndividually) keyboardAdjust(event, "move");
-        }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
-        {positionLocked ? <CanvasPositionLockControlGlyph /> : <Move className="mx-auto size-4" aria-hidden="true" />}
-      </button>}
+        }} onClick={() => { if (!busy) selectWhenIdle(); }} />}
       {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         style={resizeStyle}

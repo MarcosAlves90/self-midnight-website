@@ -12,13 +12,6 @@ import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } 
 
 import styles from "./encounter-tabletop.module.css";
 
-export function CanvasPositionLockControlGlyph() {
-  return <span role="img" aria-label="Posição travada" title="Posição travada"
-    className="pointer-events-none inline-grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground">
-    <LockKeyhole className="size-3" aria-hidden="true" />
-  </span>;
-}
-
 export type CanvasObjectPosition = { x: number; y: number };
 export type CanvasMoveAdapter = {
   position: CanvasObjectPosition;

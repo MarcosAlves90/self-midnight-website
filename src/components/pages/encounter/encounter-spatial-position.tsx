@@ -1873,7 +1873,10 @@ export function EncounterSpatialPosition({
       if (!insidePopup) {
         event.preventDefault();
         setSelectedArt(undefined);
-        mapArt.stopTool();
+        // The artwork's keyboard target is visually hidden after deselection.
+        const fromArtwork = event.target instanceof Element && !!event.target.closest("[data-map-art-select-control]");
+        mapArt.stopTool(!fromArtwork);
+        if (fromArtwork) event.currentTarget.focus({ preventScroll: true });
         return;
       }
     }

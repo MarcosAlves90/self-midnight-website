@@ -403,6 +403,24 @@ precision before actions when both apply, and invocation-specific menu anchors
 emulation, not a physical device. Keep the
 personal preference and exact-position regressions as separate checks.
 
+## Artwork keyboard focus without a floating Move handle (#574)
+
+```sh
+{
+  printf '%s\n' 'const artFocusOptions = {"space":5,"port":19738,"evidence":"/tmp/mesa-art-focus"};'
+  cat tools/benchmarks/mesa-browser/art-keyboard-focus-ego.mjs
+} | ego-browser nodejs
+```
+
+Use a disposable space and the opt-in synthetic loopback fixture. Images,
+strokes and text retain a click-through keyboard target and visible focus
+outline, quarter-cell arrow movement, full-cell Shift movement and independent
+precision positioning. Map-focused arrows still pan. The opt-in indicators
+fixture verifies that selected locked artwork shows one shared lock cue, with
+no move write. The direct-art and rapid-art regressions now drag only painted
+surfaces; the workspace suite retains the resize hit target even when an
+oversized stroke has a clipped keyboard outline.
+
 ## Shared workspace dock clearance (#550)
 
 Run this scenario against the opt-in loopback fixture in a disposable Ego space:

@@ -301,7 +301,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, brush = defaultMapA
         const colorClass = brush.color ? undefined : "stroke-primary";
         const interaction = {
           "data-art-select-key": "stroke:" + stroke.id,
-          className: drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer",
+          className: drag?.onPointerDown ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer",
           ...drag, ...menuHandlers,
         };
         return <svg aria-hidden="true" data-map-art-marks="true" data-stroke-ink={stroke.id}
