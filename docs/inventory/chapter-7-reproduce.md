@@ -2,13 +2,14 @@
 
 Run from the repository root with the lockfile installed under Node 20. The
 runtime baseline is e6b908de49ef10b76d75fe1411f6906ba7090a79. The audit adds
-documentation and five characterization tests only; no deployed accounts,
+documentation, four asset characterization tests and one whole-power test; no deployed accounts,
 real data, or production endpoints are needed.
 
 ## Unit and route assertions
 
-The `caseIndex` in the [matrix](chapter-7-capability-baseline.json) names each
-executed test, input, expected result, observed status and missing boundaries.
+The `caseIndex` in the [matrix](chapter-7-capability-baseline.json) names the tests, inputs, expected results and limits for 16 bounded, executed
+cases. The other nine IDs explicitly have no dedicated baseline result.
+Parameterized test names are the rendered names in Vitest output.
 Run these tests together with the legacy sweep in the [baseline](chapter-7-baseline.md):
 
 ```sh

@@ -80,8 +80,12 @@ and **9 headquarters** examples, plus the **3 construct** subtotal checks. In th
 vehicle table, **22** rows have at least one displayed trait below the size
 baseline after normalizing Defense from score to modifier; a below-base trait
 is not a discount. A one-mode movement estimate balances the Medium example's
-10 EP, but leaves 2 EP unallocated in the Large car example. Movement and
-feature breakdowns not specified in the row need independent reconstruction.
+10 EP, but leaves 2 EP unallocated in the Large car example. Five of the 18
+single-mode estimates exceed their printed total: ground-04, ground-05,
+ground-06, water-02 and water-06. The estimate assumes one paid movement mode and
+adds size plus each positive Strength, Defense and Toughness delta; these
+mismatches disprove that approximation for those rows, not the printed costs.
+Movement and feature breakdowns need independent reconstruction.
 The headquarters diagnostics separate size and Toughness from unallocated
 feature costs, and the construct component totals reconcile to 4, 25 and 57 PP.
 The latter is only an arithmetic check, not validation of individual build
@@ -111,8 +115,8 @@ npx vitest run src/modules/character-assets/domain/chapter-7-baseline.test.ts
 ```
 
 The 68 existing files returned **346 passes, 1 skipped emulator case**; the
-additional Damage/Affliction sample returned **107 passes**. Five added
-characterization assertions passed. [Exact case and browser reproduction](chapter-7-reproduce.md). Examples exercised price rounding
+additional Damage/Affliction sample returned **107 passes**. Five added characterization tests passed: four asset-domain tests and one
+whole-power pricing test. [Exact case and browser reproduction](chapter-7-reproduce.md). Examples exercised price rounding
 and its negative cases, unresolved Device references, exact versus nonmatching
 game presets, authorization and repairs, operation and deployment paths,
 shared funding, and construct and invention semantics. No mixed result was
@@ -121,8 +125,9 @@ component with loopback synthetic transport; desktop and 390 portrait passed
 retry/reload, table/card, admin link without unauthorized upload, and owner
 draft preservation. The separate synthetic Mesa Ego position fixture validated
 image, drawing, text, marker, token and remote vehicle position paths, with
-role-denial checks and revision evidence. This does not certify an opt-in
-loadout, construct command or mounted combat action. [Pinned desktop and mobile captures](https://github.com/MarcosAlves90/self-midnight-website/tree/9248b01c063ae324353f8371c01caf202dd50b6b/visual-evidence/issue-597). Environment evidence is not authorization to claim a
+a player UI-control denial and recorded write shapes. The fixture logs a
+version on writes but does not assert revision conflict behavior. This does
+not certify an opt-in loadout, construct command or mounted combat action. [Pinned desktop and mobile captures](https://github.com/MarcosAlves90/self-midnight-website/tree/9248b01c063ae324353f8371c01caf202dd50b6b/visual-evidence/issue-597). Environment evidence is not authorization to claim a
 production workflow or hardware test.
 
 Next owner: #598 for canonical pricing and references, then the dependency order

@@ -64,7 +64,9 @@
     "inventionRouteTests": "src/app/api/encounters/[encounterId]/inventions/route.test.ts",
     "inventoryBrowser": "tools/benchmarks/inventory-browser/cover-ego.mjs",
     "mesaBrowser": "tools/benchmarks/mesa-browser/position-control-ego.mjs",
-    "targetResistance": "src/modules/combat-resolution/domain/create-character-saving-throw-modifier.ts"
+    "targetResistance": "src/modules/combat-resolution/domain/create-character-saving-throw-modifier.ts",
+    "inventoryWriter": "src/lib/inventory-item-write.ts",
+    "buildValidation": "src/modules/character-build/domain/validation.ts"
   },
   "capabilities": [
     {
@@ -103,7 +105,8 @@
         ],
         "validation": [
           "budget",
-          "inventoryRoute"
+          "inventoryRoute",
+          "buildValidation"
         ],
         "cost": [
           "budget"
@@ -112,14 +115,16 @@
         "command": [],
         "lifecycle": [],
         "persistence": [
-          "inventoryRoute"
+          "inventoryRoute",
+          "inventoryWriter"
         ],
         "tests": [
           "auditTests",
           "routeTests"
         ],
         "authorization": [
-          "inventoryRoute"
+          "inventoryRoute",
+          "inventoryWriter"
         ],
         "powerLevel": []
       },
@@ -135,7 +140,7 @@
         },
         "validation": {
           "status": "partial",
-          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+          "result": "The existing character build validator detects negative remaining EP; request-path and profile pricing integration are separate and not implied."
         },
         "cost": {
           "status": "established",
@@ -223,7 +228,8 @@
         ],
         "persistence": [
           "inventoryRoute",
-          "deviceRoute"
+          "deviceRoute",
+          "inventoryWriter"
         ],
         "tests": [
           "auditTests",
@@ -231,7 +237,8 @@
           "deviceTests"
         ],
         "authorization": [
-          "inventoryRoute"
+          "inventoryRoute",
+          "inventoryWriter"
         ],
         "powerLevel": []
       },
@@ -1846,7 +1853,8 @@
         "command": [],
         "lifecycle": [],
         "persistence": [
-          "inventoryRoute"
+          "inventoryRoute",
+          "inventoryWriter"
         ],
         "tests": [
           "inventoryTests",
@@ -1855,7 +1863,8 @@
           "mesaBrowser"
         ],
         "authorization": [
-          "inventoryRoute"
+          "inventoryRoute",
+          "inventoryWriter"
         ],
         "powerLevel": []
       },
@@ -1899,7 +1908,7 @@
         },
         "authorization": {
           "status": "partial",
-          "result": "Cover management is owner-only; synthetic UI and component assertions do not substitute for skipped emulator cover route."
+          "result": "Writer directly checks owner or administrator for record access and owner alone for a replacement managed cover. Component and synthetic browser assertions exercise the distinction; emulator cover check skipped."
         },
         "powerLevel": {
           "status": "unverified",
@@ -1928,7 +1937,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Budget characterization, no general canonical cost."
+        "notEstablished": "Budget characterization, no general canonical cost.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -1950,7 +1960,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Does not verify canonical derived PP or additional duplicate-owner boundaries."
+        "notEstablished": "Does not verify canonical derived PP or additional duplicate-owner boundaries.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -1970,7 +1981,8 @@
           {
             "file": "src/modules/powers/domain/power-cost.test.ts",
             "test": "calculates rank 98 as 78 PP (Handbook p.201)",
-            "observed": "passed"
+            "observed": "passed",
+            "nameRenderedByParameterizedTest": true
           },
           {
             "file": "src/modules/powers/domain/power-cost.test.ts",
@@ -1980,7 +1992,8 @@
           {
             "file": "src/modules/powers/domain/power-cost.test.ts",
             "test": "prices the canonical whole array with mode easy and Indestructible true",
-            "observed": "passed"
+            "observed": "passed",
+            "nameRenderedByParameterizedTest": true
           },
           {
             "file": "src/modules/powers/domain/power-cost.test.ts",
@@ -1988,7 +2001,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Separate Device lifecycle authorization is Q12."
+        "notEstablished": "Separate Device lifecycle authorization is Q12.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -1999,7 +2013,12 @@
         "E01",
         "D01",
         "U01"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q05",
@@ -2008,7 +2027,12 @@
       "rows": [
         "D01",
         "U01"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q06",
@@ -2030,7 +2054,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Single supported preset, no general item catalog."
+        "notEstablished": "Single supported preset, no general item catalog.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2052,7 +2077,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "No generalized consumable or game range editor certification."
+        "notEstablished": "No generalized consumable or game range editor certification.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2080,7 +2106,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "No generic armor bonus, shield or Limited/Impervious runtime claim."
+        "notEstablished": "No generic armor bonus, shield or Limited/Impervious runtime claim.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2108,7 +2135,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "PP ledger and NPC exceptions are different gates."
+        "notEstablished": "PP ledger and NPC exceptions are different gates.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2117,7 +2145,12 @@
       "owner": "#601",
       "rows": [
         "A01"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q11",
@@ -2128,7 +2161,12 @@
         "L01",
         "L02",
         "L03"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q12",
@@ -2153,7 +2191,8 @@
           {
             "file": "src/app/api/encounters/[encounterId]/devices/route.test.ts",
             "test": "reads the owner sheet, preserves it, and records an authorized loss (array: true)",
-            "observed": "passed"
+            "observed": "passed",
+            "nameRenderedByParameterizedTest": true
           },
           {
             "file": "src/modules/asset-uses/domain/device-lifecycle.test.ts",
@@ -2161,7 +2200,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Route also verified for positive authorized loss; exhaustive negative HTTP matrix not executed."
+        "notEstablished": "Route also verified for positive authorized loss; exhaustive negative HTTP matrix not executed.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2171,7 +2211,12 @@
       "rows": [
         "D02",
         "L02"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q14",
@@ -2182,7 +2227,12 @@
         "L01",
         "L02",
         "L03"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q15",
@@ -2219,7 +2269,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Exact remote feature and sizing supplemented by tests; no full pricing."
+        "notEstablished": "Exact remote feature and sizing supplemented by tests; no full pricing.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2258,7 +2309,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Alternate deployment checked separately; no entire cross-contributor hosted persistence."
+        "notEstablished": "Alternate deployment checked separately; no entire cross-contributor hosted persistence.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2295,7 +2347,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Not a certified alternate/shared feature authoring test."
+        "notEstablished": "Not a certified alternate/shared feature authoring test.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2326,7 +2379,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Separate from effect execution; utility not silently certified."
+        "notEstablished": "Separate from effect execution; utility not silently certified.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2353,7 +2407,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "No ordinary permanent item granted."
+        "notEstablished": "No ordinary permanent item granted.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2384,7 +2439,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Authorized ritual/artificer recipe classes are scoped, not broad private-result or generic operation coverage."
+        "notEstablished": "Authorized ritual/artificer recipe classes are scoped, not broad private-result or generic operation coverage.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2420,7 +2476,8 @@
             "observed": "passed"
           }
         ],
-        "notEstablished": "Construct damage/repair is separate from ordinary item ownership."
+        "notEstablished": "Construct damage/repair is separate from ordinary item ownership.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2454,7 +2511,8 @@
             "observed": "skipped"
           }
         ],
-        "notEstablished": "Auth/Firestore cover emulator skipped in this run; browser fixture has synthetic transport."
+        "notEstablished": "Auth/Firestore cover emulator skipped in this run; browser fixture has synthetic transport.",
+        "status": "bounded-tests-executed"
       }
     },
     {
@@ -2468,7 +2526,12 @@
         "I01",
         "I02",
         "U01"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     },
     {
       "id": "Q24",
@@ -2488,7 +2551,12 @@
         "I02",
         "C01",
         "U01"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "The cross-domain permission/concurrency/second-viewer case was not run as one integrated scenario. Consult scoped Q12, Q17, Q20–22 and per-boundary role evidence; do not generalize them."
+      }
     },
     {
       "id": "Q25",
@@ -2501,7 +2569,12 @@
         "H02",
         "C01",
         "U01"
-      ]
+      ],
+      "verification": {
+        "status": "not-executed-as-dedicated-case",
+        "tests": [],
+        "notEstablished": "This trace identifier remains assigned to its owner; no dedicated result attached in this scoped reproduction. Existing domain or UI tests are not certification for the complete case."
+      }
     }
   ],
   "findingIndex": [
@@ -2871,7 +2944,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": 10,
-          "requiredInterpretation": "Single-mode example matches and has no additional paid components identified."
+          "requiredInterpretation": "Single-mode example matches and has no additional paid components identified.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "ground-02",
@@ -2898,7 +2972,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": -2
         },
         {
           "reference": "ground-03",
@@ -2925,7 +3000,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "ground-04",
@@ -2952,7 +3028,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 1
         },
         {
           "reference": "ground-05",
@@ -2979,7 +3056,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 1
         },
         {
           "reference": "ground-06",
@@ -3006,7 +3084,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 2
         },
         {
           "reference": "ground-07",
@@ -3033,7 +3112,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": -54
         },
         {
           "reference": "ground-08",
@@ -3060,7 +3140,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": -22
         },
         {
           "reference": "ground-09",
@@ -3087,7 +3168,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "ground-10",
@@ -3114,7 +3196,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "ground-11",
@@ -3141,7 +3224,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "water-01",
@@ -3168,7 +3252,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "water-02",
@@ -3195,7 +3280,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 1
         },
         {
           "reference": "water-03",
@@ -3222,7 +3308,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 0
         },
         {
           "reference": "water-04",
@@ -3249,7 +3336,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": -17
         },
         {
           "reference": "water-05",
@@ -3276,7 +3364,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": -28
         },
         {
           "reference": "water-06",
@@ -3303,7 +3392,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": 2
         },
         {
           "reference": "water-07",
@@ -3330,7 +3420,8 @@
           },
           "diagnosticMovementRateEPPerRank": 1,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": -33
         },
         {
           "reference": "water-08",
@@ -3356,7 +3447,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Restricted cost footnote, not interpreted as a different speed."
+          "requiredInterpretation": "Restricted cost footnote, not interpreted as a different speed.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "air-01",
@@ -3382,7 +3474,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "air-02",
@@ -3408,7 +3501,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "air-03",
@@ -3434,7 +3528,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "air-04",
@@ -3460,7 +3555,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "air-05",
@@ -3486,7 +3582,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "air-06",
@@ -3512,7 +3609,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "space-01",
@@ -3538,7 +3636,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "space-02",
@@ -3564,7 +3663,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "space-03",
@@ -3590,7 +3690,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "space-04",
@@ -3616,7 +3717,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "exotic-01",
@@ -3642,7 +3744,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Resolve nonnumeric movement using row text."
+          "requiredInterpretation": "Resolve nonnumeric movement using row text.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "exotic-02",
@@ -3668,7 +3771,8 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225.",
+          "singleModeEPMinusPublished": null
         },
         {
           "reference": "exotic-03",
@@ -3694,9 +3798,12 @@
           },
           "diagnosticMovementRateEPPerRank": null,
           "fullReconstructedEP": null,
-          "requiredInterpretation": "Resolve nonnumeric movement using row text."
+          "requiredInterpretation": "Resolve nonnumeric movement using row text.",
+          "singleModeEPMinusPublished": null
         }
-      ]
+      ],
+      "visibleNonMovementFormula": "sizeCostEP + max(0, strength delta) + max(0, defense delta) + max(0, toughness delta).",
+      "oneModeComparison": "The run of 18 illustrative estimates produces 5 over published EP. A mismatch falsifies the single-mode approximation for that row, not the printed cost; resolve size/defense/alternate/feature rules before repricing."
     },
     "headquarters": {
       "printedPages": [
@@ -5040,5 +5147,11 @@
         "owner": 605
       }
     ]
+  },
+  "boundaryStatusPolicy": {
+    "established": "Only the named scoped assertion or inspected path is established, not the complete boundary across the application.",
+    "partial": "Some relevant implementation is cited; its entire path or all required combinations were not established.",
+    "planned": "No current evidence certified here; a named owner must verify or implement it.",
+    "unverified": "The evidence does not establish this state or there is no applicable test in this baseline; do not treat as unsupported by default."
   }
 }
