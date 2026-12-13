@@ -1,0 +1,8 @@
+Exact compact-tray correction in the synthetic Ego fixture. At both 320×240
+and 360×280, the compact tray and tool buttons occupy separate horizontal
+lanes. The compact tray scrolls as one column. Each of the four category
+targets is brought into view, then the browser verifies the actual hit
+target. An emulated touch on Objects enters expanded tray mode with the
+existing priority behavior; recollecting restores the tools. All other
+screens were also rechecked for geometry and recorded interactions.
+These are synthetic browser observations, not physical touch or Firefox.
