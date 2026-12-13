@@ -421,7 +421,7 @@ for (const [width, height, touch] of [
       });
       await tap(objects, touch);
     } else {
-      await tap(`${tray} button[aria-label="Expandir bandeja"]`, touch);
+      await tap(`${tray} button[data-piece-toggle]`, touch);
     }
     await p.waitForFunction(
       (sel) => document.querySelector(sel)?.dataset.trayMode === "expanded",
@@ -437,7 +437,9 @@ for (const [width, height, touch] of [
       assert.ok(
         expanded.buttons.every((b) => !overlaps(b.rect, expanded.tray)),
       );
-    await tap(`${tray} button[aria-label="Recolher bandeja"]`, touch);
+    await tap(`${tray} button[data-piece-toggle]`, touch);
+    await p.waitForFunction((sel) => document.querySelector(sel)?.dataset.trayMode === "closed", tray);
+    await tap(`${tray} button[data-piece-toggle]`, touch);
     await p.waitForFunction(
       (sel) => document.querySelector(sel)?.dataset.trayMode === "compact",
       tray,

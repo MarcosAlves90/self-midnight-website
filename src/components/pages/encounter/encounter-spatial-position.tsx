@@ -93,6 +93,7 @@ import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncount
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import tabletopStyles from "./encounter-tabletop.module.css";
+import { toast } from "@/lib/toast";
 import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
@@ -932,7 +933,6 @@ export function EncounterSpatialPosition({
   const canSelectMapArt = isGm && !placingPiece && mapArt?.tool === null;
   const activeMapTool = placingPiece ? null : mapArt?.tool ?? null;
   const [placingBusy, setPlacingBusy] = useState(false);
-  const [placementFeedback, setPlacementFeedback] = useState<string>();
   const placementPending = useRef(false);
   const [removal, setRemoval] = useState<{ id: string; label: string; version: number; tableId: string; remote?: boolean }>();
   const [removalError, setRemovalError] = useState("");
@@ -1477,20 +1477,19 @@ export function EncounterSpatialPosition({
 
   function cancelPiecePlacement() {
     if (placementPending.current) return;
-    setPlacementFeedback(undefined);
     clearPiecePlacement(true);
   }
 
   function selectTablePiece(piece: TablePiece) {
-    if (!isGm || isApplying || placementPending.current || noteDraft) return;
+    if (!isGm || isApplying || placementPending.current || noteDraft) return false;
     const rect = viewportRef.current?.getBoundingClientRect();
     const initial = rect && getPointerCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    if (!initial) return;
+    if (!initial) return false;
     setPlacingPiece({ ...piece, expectedVersion: encounter.version });
-    setPlacementFeedback(undefined);
     setPlacementCell(initial);
     setPlacementError(undefined);
     viewportRef.current?.focus();
+    return true;
   }
 
   function submitPiecePlacement(pieceId: string, cell: { column: number; row: number }, expectedVersion = placingPiece?.expectedVersion) {
@@ -1499,7 +1498,6 @@ export function EncounterSpatialPosition({
     const position = { x: column * MAP_CELL_FEET, y: row * MAP_CELL_FEET };
     if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
         row < visibleMap.firstRow || row > visibleMap.lastRow || !isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) return;
-    setPlacementFeedback(undefined);
     if (expectedVersion !== encounter.version) {
       setPlacementError("A mesa mudou. Selecione a peça novamente.");
       return;
@@ -1522,13 +1520,11 @@ export function EncounterSpatialPosition({
     placementPending.current = true;
     setPlacingBusy(true);
     setPlacementError(undefined);
-    setPlacementFeedback("Posicionando peça…");
     void tabletopPieces.place(pieceId, position, Object.hasOwn(encounter.state.participants, pieceId), expectedVersion).then(() => {
       clearPiecePlacement();
-      setPlacementFeedback("Peça posicionada.");
+      if (viewportRef.current?.isConnected) toast.success("Peça posicionada.");
     }, (error: unknown) => {
-      setPlacementFeedback(undefined);
-      setPlacementError(error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
+        setPlacementError(error instanceof Error ? error.message : "Não foi possível posicionar a peça.");
     }).finally(() => {
       placementPending.current = false;
       setPlacingBusy(false);
@@ -1739,7 +1735,7 @@ export function EncounterSpatialPosition({
           markerMovePending.current = true;
           try {
             await updateSceneAssets({ type: "move-scene-marker", markerId: id, expectedVersion: version, position: { x: nextX, y: nextY } });
-            setPlacementFeedback("Posição atualizada.");
+            if (viewportRef.current?.isConnected) toast.success("Posição atualizada.");
           } finally { markerMovePending.current = false; }
         });
         return;
@@ -2789,6 +2785,7 @@ export function EncounterSpatialPosition({
 
       <div className="pointer-events-none absolute inset-0">
         <TablePieceTray
+          key={JSON.stringify([encounter.id, currentUserId, isGm])}
           docked={underFloatingControls}
           toggleRef={trayReturnRef}
           source={isGm ? tabletopPieces : undefined}
@@ -2811,7 +2808,6 @@ export function EncounterSpatialPosition({
             ", linha " + placementCell.row + ". " : undefined}
           destinationStatus={destinationStatus}
           error={placementError}
-          placementFeedback={placementFeedback}
           placingBusy={placingBusy}
           onCancel={cancelPiecePlacement}
           disabled={isApplying || placingBusy}

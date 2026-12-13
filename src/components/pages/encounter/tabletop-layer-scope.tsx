@@ -6,6 +6,8 @@ import { getAuth } from "firebase/auth";
 import type { CardAction } from "@/components/ui/custom/card-actions-menu";
 import { getTabletopLayerCommands, normalizeTabletopLayerOrder, reorderTabletopLayer, type TabletopLayerCommand, type TabletopLayerObject, type TabletopLayerOrder } from "@/modules/encounter-state/domain/tabletop-layer-order";
 
+import styles from "./encounter-tabletop.module.css";
+
 type LayerSnapshot = { version: number; order: readonly TabletopLayerObject[]; expected?: string };
 type PendingLayerMove = {
   tableId: string;
@@ -172,7 +174,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
 
   return <LayerContext.Provider value={value}>
     {children}
-    {notice && <div className="pointer-events-none absolute bottom-24 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-xs">
+    {notice && <div className={styles.sceneNotice + " pointer-events-none z-40 rounded-md border bg-background p-2 text-xs"}>
       <p role="alert">{notice}</p>
       {canRetry && <button type="button" data-map-control="true" onClick={refresh}
         className="pointer-events-auto mt-1 min-h-11 rounded-md px-2 font-semibold underline focus-visible:outline-2 focus-visible:outline-primary">

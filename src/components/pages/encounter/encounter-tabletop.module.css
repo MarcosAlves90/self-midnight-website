@@ -419,6 +419,83 @@
   margin-inline: auto;
 }
 
+.piecesDock[data-tray-mode="closed"]:not([data-piece-placing="true"]):not([data-piece-dragging="true"]) {
+  inline-size: 10.75rem;
+  max-inline-size: calc(100% - var(--tabletop-play-clearance) - max(var(--tabletop-end), var(--tabletop-tool-clearance)));
+}
+
+.pieceTrayToggle .pieceTrayTitle {
+  white-space: normal;
+  line-height: 1.1;
+}
+
+.pieceTrayHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.125rem;
+}
+
+.pieceTrayCategories {
+  display: grid;
+  flex: 1 1 11rem;
+  grid-template-columns: repeat(4, minmax(2.75rem, 1fr));
+  gap: 0.125rem;
+}
+
+.pieceTrayBody {
+  max-block-size: min(35svh, max(2.75rem, calc(100svh - var(--tabletop-camera-stack, 6rem) - var(--tabletop-top, 4rem) - 5rem - var(--piece-tray-extra, 0px))));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted-foreground) transparent;
+  padding: 0.25rem 0.5rem 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.piecesDock:has(> [data-piece-mount-tabs]) {
+  --piece-tray-extra: 2.75rem;
+}
+
+.pieceTrayGrid {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.pieceTrayGrid[hidden],
+.pieceTrayBody[hidden] {
+  display: none;
+}
+
+.pieceTray[data-piece-dragging="true"] {
+  max-block-size: 2.875rem;
+  overflow: clip;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@container tabletop-pieces (min-width: 22rem) {
+  .pieceTrayGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container tabletop-pieces (max-width: 30rem) {
+  .pieceTrayToggle .pieceTrayTitle { display: none; }
+  .piecesDock[data-tray-mode="closed"] .pieceTrayToggle .pieceTrayTitle { display: inline; }
+}
+
+@container tabletop-pieces (max-width: 21rem) {
+  .pieceTrayHeader .trayCategoryLabel { display: none; }
+}
+
+@container tabletop-pieces (max-width: 15rem) {
+  .pieceTrayHeader .pieceTrayCategories {
+    flex-basis: 5.75rem;
+    grid-template-columns: repeat(2, minmax(2.75rem, 1fr));
+  }
+}
+
 .trayCategoryLabel {
   max-inline-size: 100%;
   overflow: hidden;
@@ -526,14 +603,6 @@
   }
 }
 
-@container tabletop-pieces (max-width: 19rem) {
-  /* The compact tray shares the width with the play sidebar; keep labels from
-     spilling into adjacent buttons on the narrowest phones. */
-  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* Preserve a scroll route and a usable map on landscape phones and zoomed windows. */
 @media (max-height: 544px) {
   .workspace {
@@ -552,8 +621,8 @@
     max-width: calc(100% - var(--tabletop-play-clearance) - var(--tabletop-end));
   }
 
-  .piecesDock[data-tray-mode="expanded"] > [id="table-pieces-body"] {
-    max-height: clamp(2.75rem, calc(100svh - 14.5rem), 35svh);
+  .piecesDock[data-tray-mode="expanded"] .pieceTrayBody {
+    max-block-size: clamp(2.75rem, calc(100svh - 12rem - var(--piece-tray-extra, 0px)), 35svh);
   }
 }
 
@@ -700,21 +769,13 @@
     overflow-y: auto;
   }
 
-  .piecesDock[data-tray-mode="compact"] > div:has(> button[aria-controls="table-pieces-body"]) {
-    display: grid;
-    justify-items: start;
-  }
-
-  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] {
-    max-block-size: none;
-    overflow: visible;
-  }
-
-  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
-    grid-template-columns: minmax(0, 1fr);
+  .piecesDock[data-tray-mode="compact"] .pieceTrayCategories {
+    grid-template-columns: minmax(2.75rem, 1fr);
+    flex-basis: 100%;
   }
 
   .piecesDock[data-tray-mode="compact"] .trayCategoryLabel {
+    display: inline;
     white-space: normal;
     overflow-wrap: anywhere;
   }

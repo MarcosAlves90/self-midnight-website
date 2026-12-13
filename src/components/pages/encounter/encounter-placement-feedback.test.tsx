@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
+import { ToastContainer } from "react-toastify";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
@@ -46,6 +47,7 @@ it("preserves the pending destination, retries a rejected placement and displays
       </button>
       <EncounterSpatialPosition encounter={loaded[0]} tabletopPieces={source}
         currentUserId="gm" isAdministrator onApplyEvent={async () => {}} />
+      <ToastContainer />
     </>;
   }
   render(<Table />);
@@ -89,7 +91,8 @@ it("preserves the pending destination, retries a rejected placement and displays
     id: piece.id, label: piece.label, initiative: 10, position: { x: 0, y: 0 },
   } }).state;
   await act(async () => resolve({ ...encounter, state: next, version: 2 }));
-  expect(screen.getByText("Peça posicionada.")).toBeTruthy();
+  expect(await screen.findByText("Peça posicionada.")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Peças da mesa" })).queryByText("Peça posicionada.")).toBeNull();
   expect(within(board).getByRole("button", { name: /(?:Mover|Ver) Batedor (?:pelo|no) mapa/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Receber snapshot anterior" }));
   expect(within(board).getByRole("button", { name: /(?:Mover|Ver) Batedor (?:pelo|no) mapa/ })).toBeTruthy();

@@ -86,7 +86,12 @@ async function roll(f,i){
 const tray='[data-tabletop-zone="pieces"]';
 async function trayMode(mode){
   if(!mode)return;
-  const selector=tray+(mode==="expanded"?' button[aria-label="Expandir bandeja"]':' button[aria-controls="table-pieces-body"]');
+  const selector=tray+(baseline?(mode==="expanded"?' button[aria-label="Expandir bandeja"]':' button[aria-controls="table-pieces-body"]'):' button[data-piece-toggle]');
+  if (!baseline && mode === "closed") {
+    await p.focus(selector);
+    await p.keyboard.press("Enter");
+    await wait(s=>document.querySelector(s)?.dataset.trayMode==="expanded",tray);
+  }
   await p.focus(selector);
   await p.keyboard.press("Enter");
   await wait(({tray,mode})=>document.querySelector(tray)?.dataset.trayMode===mode,{tray,mode});

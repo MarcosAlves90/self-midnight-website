@@ -105,7 +105,7 @@ function visibleControl(el: HTMLElement | null | undefined): el is HTMLElement {
 }
 
 export function focusTabletopControl(root: HTMLElement | null, trigger?: HTMLElement | null) {
-  const tray = root?.querySelector<HTMLElement>(slots.pieces + ' button[aria-controls="table-pieces-body"]');
+  const tray = root?.querySelector<HTMLElement>(slots.pieces + ' button[data-piece-toggle]');
   const board = root?.querySelector<HTMLElement>(slots.viewport);
   for (const candidate of [trigger, tray, board]) {
     if (!visibleControl(candidate)) continue;
