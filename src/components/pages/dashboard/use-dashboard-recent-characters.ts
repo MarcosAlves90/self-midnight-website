@@ -44,48 +44,65 @@ export function useDashboardRecentCharacters() {
     }
 
     let current = true;
-    let charactersReady = false;
-    let foldersReady = activeContextId === user?.uid;
-    let pendingCharacters: CharacterDocument[] = [];
-    let pendingFolders: Folder[] = [];
-    const reveal = () => {
-      if (!current || !charactersReady || !foldersReady) return;
+    const ownScope = activeContextId === user?.uid;
+    let characterError = false;
+    let folderError = false;
+    let pendingCharacters: CharacterDocument[] | undefined;
+    let pendingFolders: Folder[] | undefined;
+
+    const visible = (rows: CharacterDocument[]) => {
+      if (ownScope) return rows;
+      if (!pendingFolders || folderError) return [];
       const visibility = buildFolderVisibility(pendingFolders);
-      setCharacters(activeContextId === user?.uid ? pendingCharacters : pendingCharacters.filter(
-        (character) => !character.adminHidden && !visibility.isHidden(character.folderId),
-      ));
+      return rows.filter(
+        (char) => !char.adminHidden && !visibility.isHidden(char.folderId),
+      );
+    };
+
+    const publish = () => {
+      if (!current) return;
+      if (characterError || folderError) {
+        // Retain already admitted rows during a same-scope character
+        // refresh failure, but never publish a failed stream's pending rows.
+        setCharacters((previous) => visible(previous));
+        setError(
+          characterError
+            ? "Erro ao sincronizar personagens"
+            : "Erro ao sincronizar pastas",
+        );
+        setIsLoading(false);
+        return;
+      }
+      if (!pendingCharacters || (!ownScope && !pendingFolders)) return;
+      setCharacters(visible(pendingCharacters));
       setIsLoading(false);
       setError(null);
     };
     const unsubscribeCharacters = listenToRecentCharacters(
       RECENT_DOSSIERS_LIMIT,
-      (recentCharacters) => {
-        pendingCharacters = recentCharacters;
-        charactersReady = true;
-        reveal();
+      (characters) => {
+        pendingCharacters = characters;
+        characterError = false;
+        publish();
       },
       () => {
-        if (!current) return;
-        setError("Erro ao sincronizar personagens");
-        setIsLoading(false);
+        pendingCharacters = undefined;
+        characterError = true;
+        publish();
       },
     );
     const unsubscribeFolders = listenToFolders(
-      (nextFolders) => {
+      (folders) => {
         if (!current) return;
-        pendingFolders = nextFolders;
-        setFolders(nextFolders);
-        foldersReady = true;
-        reveal();
+        pendingFolders = folders;
+        folderError = false;
+        setFolders(folders);
+        publish();
       },
       () => {
-        if (!current) return;
-        if (activeContextId !== user?.uid) {
-          foldersReady = false;
-          setCharacters([]);
-        }
-        setError("Erro ao sincronizar pastas");
-        setIsLoading(false);
+        pendingFolders = undefined;
+        folderError = true;
+        publish();
       },
     );
 

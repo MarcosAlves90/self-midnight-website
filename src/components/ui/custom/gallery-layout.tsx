@@ -24,6 +24,7 @@ interface GalleryLayoutProps {
   extraContent?: React.ReactNode;
   rootLabel?: string;
   controlsPending?: boolean;
+  rootNavigationAvailableWhilePending?: boolean;
 }
 
 export const GalleryLayout = React.memo(function GalleryLayout({
@@ -40,6 +41,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
   extraContent,
   rootLabel = "Todas as pastas",
   controlsPending = false,
+  rootNavigationAvailableWhilePending = false,
 }: GalleryLayoutProps) {
   return (
     <div className="space-y-6">
@@ -78,7 +80,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
         <Button
           variant="ghost"
           size="sm"
-          disabled={controlsPending}
+          disabled={controlsPending && !rootNavigationAvailableWhilePending}
           onClick={() => onFolderClick(null)}
           aria-current={!currentFolderId ? "location" : undefined}
           className={cn(

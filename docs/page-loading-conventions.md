@@ -3,8 +3,8 @@
 Show what is already known. Skeletons are only for unavailable values, artwork or content in an authorized context. Keep a static page shell in the same layout before and after resolution; do not imply access by rendering private names or actionable data before admission.
 
 - Reuse `PageHeading`, the page's layout and the `Skeleton` primitive. Each page-level pending data region uses `LoadingContent`: one meaningful status outside that busy region. Skeletons are decorative and animate only without a reduced-motion preference.
-- Use real, disabled controls when their labels and layout are known but the action depends on unresolved data. Static navigation that points to content already present can remain usable. Do not use fake, focusable buttons.
-- Keep the current authorized payload during same-scope background refresh. Scope route admission, volatile lists and sheet providers by the relevant viewer/owner/character, not just by a document ID. Foreign folder visibility must resolve before rendering a list that depends on it.
+- Use real, disabled controls when their labels and layout are known but the action depends on unresolved data. Static navigation that points to content already present can remain usable. In a foreign Gallery, the Contas root remains an independent way back to the account list, even if the selected owner’s observers fail. Do not use fake, focusable buttons.
+- Keep the current authorized payload during same-scope background refresh. Scope route admission, volatile lists and sheet providers by the relevant viewer/owner/character, not just by a document ID. Foreign folder visibility must resolve before rendering a list that depends on it. A folder update cannot clear a character-stream error; it can still remove previously admitted cards when folder visibility changes.
 - Empty, unavailable, error and retry states are outcomes, not reasons to keep a loading placeholder. Localized details can load without replacing surrounding content. Background saves, inline validation, dialog submission and image loading remain independent.
 
 ## Route inventory

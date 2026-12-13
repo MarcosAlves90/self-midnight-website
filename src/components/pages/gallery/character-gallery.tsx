@@ -388,6 +388,7 @@ function ScopedGallery({ scopePending }: { scopePending: boolean }) {
       }
       searchQuery={searchQuery}
       controlsPending={pending || Boolean(error)}
+      rootNavigationAvailableWhilePending={Boolean(!scopePending && user && isAdmin && isAdminMode && targetUserId)}
       onSearchChange={setSearchQuery}
       currentFolderId={currentFolderId}
       folderPath={folderPath}
