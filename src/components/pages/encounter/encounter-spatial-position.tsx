@@ -10,8 +10,9 @@ import { describeLayerRows, layerRowKey, type LayerDescription, type LayerRow } 
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { TabletopMapText, type VisibleTextSize } from "./tabletop-map-text";
+import { useTabletopTextManifest } from "./use-tabletop-text-manifest";
 import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
-import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { strokePaintGeometry } from "@/lib/tabletop-stroke-geometry";
 import { nearbyExposedStroke } from "./tabletop-stroke-touch-target";
 import { tabletopFontPixels } from "@/lib/tabletop-text-style";
@@ -1199,7 +1200,8 @@ export function EncounterSpatialPosition({
 
   const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
   const artStrokesData = useMapArt<{ strokes: MapArtStroke[] }>(encounter.id, "drawing", !!mapArt);
-  const artTextData = useMapArt<MapArtTextManifest>(encounter.id, "text", !!mapArt);
+  const textManifest = useTabletopTextManifest(encounter.id, currentUserId, !!mapArt);
+  const artTextData = textManifest.data;
   const strokesById = useMemo(() => new Map(artStrokesData?.strokes.map((stroke) => [stroke.id, stroke])), [artStrokesData]);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
@@ -2524,7 +2526,8 @@ export function EncounterSpatialPosition({
             select={selectArtwork} />}
           {mapArt && <TabletopMapText key={encounter.id + ":" + currentUserId} tableId={encounter.id} view={artView} texts={artTextData?.texts ?? []}
             sizes={textSizes} onMeasure={measureMapText}
-            placing={!noteDraft && isGm && activeMapTool === "text"} editing={!noteDraft && canSelectMapArt} canAuthor={isGm} pointerOwnership={artPointerOwnership}
+            placing={!noteDraft && isGm && activeMapTool === "text"} editing={!noteDraft && canSelectMapArt} canAuthor={isGm && textManifest.status !== "denied"} pointerOwnership={artPointerOwnership}
+            manifestStatus={textManifest.status} retryManifest={textManifest.retry}
             stopTool={mapArt.stopTool} selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={selectArtwork} />}
           {placingPiece && placementCell && (

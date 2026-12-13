@@ -6,6 +6,8 @@ export const maxMapStrokes = 100;
 export const maxMapImages = 8;
 export const maxMapTexts = 80;
 export const maxMapTextLength = 240;
+export const mapTextCreateLifetimeMs = 10 * 60_000;
+export const mapTextCreateFutureSkewMs = 2 * 60_000;
 export const mapArtTextWidth = 4;
 export const minMapImageWidth = 0.01;
 export const minMapStrokeWidth = 0.01;
@@ -20,7 +22,7 @@ export const maxMapArtBrushWidth = 16;
 export type MapArtBrush = { color?: string; width: number };
 export const defaultMapArtBrush: MapArtBrush = { width: defaultMapArtBrushWidth };
 export type MapArtStroke = { brush?: MapArtBrush; id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
-export type MapArtText = { id: string; text: string; anchor: MapArtPoint; revision?: number; positionLocked?: true; style?: TabletopLabelStyle };
+export type MapArtText = { id: string; text: string; anchor: MapArtPoint; revision?: number; positionLocked?: true; style?: TabletopLabelStyle; presentation?: "plain" };
 export type MapArtTextManifest = { texts: MapArtText[] };
 export type MapArtTarget = { kind: "stroke" | "image" | "text"; id: string; revision: number };
 export type MapArtPointer = MapArtPoint & { expiresAt: number };
@@ -79,7 +81,7 @@ export function placeStroke(stroke: MapArtStroke, placement: MapArtPlacement): M
 export type MapArtCommand =
   | { type: "pointer"; point: MapArtPoint }
   | { type: "stroke"; stroke: MapArtStroke }
-  | { type: "create-text"; id: string; anchor: MapArtPoint; text: string; style?: TabletopLabelStyle }
+  | { type: "create-text"; id: string; anchor: MapArtPoint; text: string; style?: TabletopLabelStyle; presentation?: "plain"; issuedAt?: number }
   | { type: "edit-text"; target: MapArtTarget & { kind: "text" }; text: string; style?: TabletopLabelStyle }
   | { type: "place-object"; target: MapArtTarget; placement: MapArtPlacement }
   | { type: "delete-object"; target: MapArtTarget }
@@ -127,8 +129,11 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
     const anchor = parseMapArtPoint(command.anchor);
     const text = parseMapArtText(command.text);
     const style = command.style === undefined ? undefined : parseTabletopLabelStyle(command.style);
-    return validArtId(command.id) && anchor && text && style !== null
-      ? { type: command.type, id: command.id, anchor, text, ...(style ? { style } : {}) } : null;
+    const { presentation, issuedAt } = command;
+    return validArtId(command.id) && anchor && text && style !== null && (presentation === undefined || presentation === "plain")
+      && (issuedAt === undefined || (typeof issuedAt === "number" && Number.isSafeInteger(issuedAt) && issuedAt > 0))
+      ? { type: command.type, id: command.id, anchor, text, ...(style ? { style } : {}),
+        ...(presentation ? { presentation } : {}), ...(typeof issuedAt === "number" ? { issuedAt } : {}) } : null;
   }
   if (command.type === "edit-text") {
     const target = parseTarget(command.target);

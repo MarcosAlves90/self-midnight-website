@@ -7,11 +7,11 @@ export async function watchMapArt<T>(
   encounterId: string,
   id: "pointer" | "image" | "drawing" | "text" | "drag",
   update: (value: T | undefined) => void,
-  fail: () => void,
+  fail: (error: unknown) => void,
 ) {
   const { db } = await import("./firebase");
   return onSnapshot(doc(db, "encounters", encounterId, "mapArt", id), { includeMetadataChanges: true },
-    (snapshot) => { if (!snapshot.metadata.fromCache) update(snapshot.data() as T | undefined); }, fail);
+    (snapshot) => { if (!snapshot.metadata.fromCache && (id !== "text" || !snapshot.metadata.hasPendingWrites)) update(snapshot.data() as T | undefined); }, fail);
 }
 
 export async function requestMapArt(

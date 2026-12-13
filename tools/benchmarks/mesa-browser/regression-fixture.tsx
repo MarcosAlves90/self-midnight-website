@@ -136,13 +136,13 @@ if (stickyNotes && storagePrefix) {
   }
 }
 
-type Gate = "preview" | "write" | "snapshot";
+type Gate = "preview" | "write" | "snapshot" | "text-ack";
 type Delivery = { encounter: EncounterDocument } | { drag: DragProjection } | { art: FixtureArtDelivery };
 const listeners = new Set<(data: EncounterDocument) => void>();
 const channel = parameters.has("room") ? new BroadcastChannel("mesa-regression:" + parameters.get("room")) : undefined;
 let lease: DragLease | undefined;
 let drag: DragProjection = { version: 0, settling: [] };
-const queues: Record<Gate, (() => void)[]> = { preview: [], write: [], snapshot: [] };
+const queues: Record<Gate, (() => void)[]> = { preview: [], write: [], snapshot: [], "text-ack": [] };
 const held = new Set<Gate>();
 let requestedDice = 0;
 let diceFaces: number[] = [17, 6];
@@ -245,7 +245,10 @@ observeText((input) => {
       commit?.();
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
-      resolve(Response.json({ ok: true }));
+      const id = input.type === "create-text" ? input.id : input.target.id;
+      through("text-ack", () => resolve(Response.json({
+        ok: true, textReceipt: art.channel === "text" ? art.value.texts.find((item) => item.id === id) : undefined,
+      })));
     } catch (error) { reject(error); }
   }));
 });

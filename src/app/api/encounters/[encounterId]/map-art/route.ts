@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
 import { equalTabletopLabelStyle } from "@/lib/tabletop-text-style";
-import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, maxMapTexts, minMapPointerInterval, parseMapArtCommand, placeStroke, strokeFrame, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, maxMapTexts, mapTextCreateLifetimeMs, mapTextCreateFutureSkewMs, minMapPointerInterval, parseMapArtCommand, placeStroke, strokeFrame, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget, type MapArtText, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
 import { readPrivateTableAccess } from "../../private-table-access";
 
@@ -106,6 +106,7 @@ export async function POST(request: Request, { params }: Context) {
     const pointer = art.doc("pointer"), drawing = art.doc("drawing");
     const textInfo = art.doc("text");
     const imageFile = art.doc("imageFile"), imageInfo = art.doc("image");
+    let textReceipt: MapArtText | undefined;
     const mime = request.headers.get("content-type")?.split(";")[0];
     if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp") {
       await db.runTransaction(async transaction =>
@@ -146,7 +147,7 @@ export async function POST(request: Request, { params }: Context) {
       try { parsed = JSON.parse(raw.toString()); } catch { /* validation below */ }
       const command = parseMapArtCommand(parsed);
       if (!command) throw new EncounterRouteHttpError(400, "Comando de mapa inválido.");
-      await db.runTransaction(async (transaction) => {
+      textReceipt = await db.runTransaction(async (transaction) => {
         await assertAccountNotUnderErasure(db, actor.uid, transaction);
         const snapshot = await transaction.get(table);
         await assertAccess(db, transaction, snapshot, actor, true);
@@ -159,18 +160,33 @@ export async function POST(request: Request, { params }: Context) {
           transaction.set(ref, data);
           if (changed) audit?.markSecondaryWrite();
         };
-        const apply = async () => {
+        const apply = async (): Promise<MapArtText | undefined> => {
         if (command.type === "create-text" || ("target" in command && command.target.kind === "text")) {
           const manifest = (await transaction.get(textInfo)).data() as MapArtTextManifest | undefined;
           const texts = manifest?.texts ?? [];
           if (command.type === "create-text") {
-            if (texts.some(({ id }) => id === command.id)) return;
+            const now = Date.now();
+            if (command.issuedAt !== undefined && (command.issuedAt < now - mapTextCreateLifetimeMs ||
+              command.issuedAt > now + mapTextCreateFutureSkewMs)) {
+              throw new EncounterRouteHttpError(409, "Esta tentativa de criar texto expirou. Abra um novo rascunho.");
+            }
+            const existing = texts.find(({ id }) => id === command.id);
+            if (existing) return existing;
+            const deleted = await transaction.get(art.doc("text-deleted-" + command.id));
+            if (deleted.exists) throw new EncounterRouteHttpError(409, "Este texto já foi removido do mapa.");
             if (texts.length >= maxMapTexts) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de textos. Remova um antes de adicionar outro.");
-            saveArt(textInfo, { texts: [...texts, { id: command.id, text: command.text, anchor: command.anchor, revision: 0, ...(command.style ? { style: command.style } : {}) }] });
-            return;
+            const created: MapArtText = { id: command.id, text: command.text, anchor: command.anchor, revision: 0,
+              ...(command.style ? { style: command.style } : {}), ...(command.presentation ? { presentation: command.presentation } : {}) };
+            saveArt(textInfo, { texts: [...texts, created] });
+            return created;
           }
           const current = currentObject(texts, command.target);
           if (command.type === "delete-object") {
+            // Keep only the opaque identity for delayed/ambiguous create
+            // retries. A retry must never restore an object another GM deleted.
+            transaction.set(art.doc("text-deleted-" + current.id), {
+              textDeletePurgeAt: new Date(Date.now() + 2 * (mapTextCreateLifetimeMs + mapTextCreateFutureSkewMs)),
+            });
             saveArt(textInfo, { texts: texts.filter((entry) => entry !== current) });
             return;
           }
@@ -191,7 +207,7 @@ export async function POST(request: Request, { params }: Context) {
             }
           }
           if (next !== current) saveArt(textInfo, { texts: texts.map((entry) => entry === current ? next : entry) });
-          return;
+          return command.type === "edit-text" ? next : undefined;
         }
         switch (command.type) {
           case "pointer": {
@@ -274,10 +290,11 @@ export async function POST(request: Request, { params }: Context) {
           }
         }
         };
-        await apply();
+        const receipt = await apply();
         audit?.finish();
+        return receipt;
       });
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(textReceipt ? { textReceipt } : {}) });
   } catch (error) { return failure(error); }
 }
