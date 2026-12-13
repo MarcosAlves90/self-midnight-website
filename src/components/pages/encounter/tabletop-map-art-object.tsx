@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasPositionControl, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
@@ -53,7 +53,6 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const grouped = groupState?.grouped.has(memberKey) === true;
   const canMoveIndividually = !positionLocked && !grouped && (groupState?.ready ?? true);
   const menu = useCanvasObjectMenu();
-  const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const [removal, setRemoval] = useState<MapArtTarget>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -300,19 +299,18 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     onSelect: () => onEditText(() => trigger.current?.focus({ preventScroll: true })),
   }] : [], {
     busy,
-    move: !canMoveIndividually ? undefined : () => {
-      const anchor = target;
-      const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
-      setMoveRequest({ position: frame, step: 1, version: anchor.revision,
-        restoreFocus: () => (trigger.current?.isConnected ? trigger.current : viewport)?.focus({ preventScroll: true }),
-        commit: async (position) => {
-          await requestMapArt(tableId, { type: "place-object", target: anchor, placement: { ...position, width: frame.width } });
-        },
-      });
-    },
     positionLock: editing ? { locked: positionLocked === true, toggle: () => void save({ type: "set-object-position-lock", target, locked: !positionLocked }) } : undefined,
     remove: () => setRemoval(target),
   }) : [], layerAction);
+
+  const positionMove: CanvasMoveAdapter | undefined = active && canMoveIndividually && !busy && !preview ? {
+    position: frame, step: 1, version: target.revision,
+    restoreFocus: () => (trigger.current?.isConnected ? trigger.current : frameRef.current?.closest<HTMLElement>("[data-map-viewport]"))
+      ?.focus({ preventScroll: true }),
+    commit: async (position, revision) => {
+      await requestMapArt(tableId, { type: "place-object", target: { ...target, revision }, placement: { ...position, width: frame.width } });
+    },
+  } : undefined;
 
   const cancelPointer = (event: PointerEvent<Surface>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
@@ -372,8 +370,9 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
           <CanvasObjectMenuContents title={menuTitle} actions={actions} />
         </DropdownMenuContent>}
       </DropdownMenu>
-      {moveRequest && <CanvasObjectMoveDialog name={menuTitle.toLowerCase()} move={moveRequest}
-        currentVersion={target.revision} close={() => setMoveRequest(undefined)} />}
+      {positionMove && <CanvasPositionControl name={menuTitle.toLowerCase()} move={positionMove} useSelectionDock
+        className="pointer-events-auto absolute"
+        style={{ left: xAt(isText ? textToolsX + 96 : left + 70), top: yAt(isText ? textToolsY : top + 22) }} />}
       <AlertDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open && !busy) setRemoval(undefined); }}>
         <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
           event.preventDefault();

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
 import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "@/modules/encounter-state";
 import { changeDragLease, parseDragMessage, type DragLease, type DragProjection } from "@/lib/tabletop-drag";
+import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
 import { artAnchor, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
@@ -13,6 +14,7 @@ import "@/app/globals.css";
 if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Local fixture only");
 const parameters = new URLSearchParams(location.search);
 const player = parameters.get("role") === "player";
+const positionControls = parameters.get("positionControls") === "1";
 const room = parameters.get("room");
 const storagePrefix = parameters.get("artReload") === "1" && room && /^[a-f0-9-]{36}$/.test(room)
   ? "mesa-regression-art:" + room + ":" : undefined;
@@ -35,6 +37,15 @@ for (const [id, label, userId, x, y, initiative] of [
 state = { ...state, tabletopAssets: { library: [], markers: [
   { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
 ] } };
+if (positionControls) {
+  const lead = state.participants.lead;
+  state = { ...state, participants: { ...state.participants, lead: { ...lead,
+    characterId: "synthetic-driver", vehicleAssetId: "synthetic-vehicle", vehicleLabel: "Synthetic Rover", vehicleControlMode: "remote",
+    vehiclePosition: { x: -5, y: 15 },
+    vehicleProfile: { kind: "vehicle", size: "large", strength: 4, defense: -1, toughness: 7, features: ["Remote Control"],
+      speed: [{ mode: "ground", effectId: "speed", rank: 2 }] },
+  } } };
+}
 let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
 ] }] };
@@ -121,6 +132,19 @@ async function writeEncounter(command: { type: string }) {
       resolve(canonical);
     } catch (error) { reject(error); }
   }));
+}
+
+async function moveSceneAsset(command: TabletopSceneAssetCommand) {
+  if (player || command.type !== "move-scene-marker" || command.expectedVersion !== canonical.version ||
+      command.markerId !== "note" || !canonical.state.tabletopAssets) throw new Error("Unsupported synthetic marker update");
+  const assets = canonical.state.tabletopAssets;
+  trace.writes.push({ type: command.type, version: canonical.version, position: command.position });
+  canonical = { ...canonical, version: canonical.version + 1, state: { ...canonical.state,
+    tabletopAssets: { ...assets, markers: assets.markers.map(marker =>
+      marker.id === command.markerId ? { ...marker, position: command.position } : marker) },
+  } };
+  trace.canonicalVersion = canonical.version;
+  broadcast({ encounter: canonical });
 }
 
 // Run the production publisher and subscriptions against a bounded in-page transport.
@@ -212,7 +236,8 @@ function Fixture() {
     encounter, onApplyEvent: async (command) => { await writeEncounter(command); }, currentUserId: player ? guest : gm,
     isAdministrator: !player, isApplying: false,
     onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
-    tabletopPieces: { load: async () => [], place: unavailablePreview },
+    tabletopPieces: { load: async () => [], place: unavailablePreview,
+      ...(positionControls && !player ? { updateSceneAssets: moveSceneAsset } : {}) },
     onLoadDamageAttackOptions: unavailablePreview,
     onExecuteDamageAttack: unavailablePreview,
     onLoadCureOptions: unavailablePreview,

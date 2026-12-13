@@ -90,19 +90,28 @@ describe("scene assets UI", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /remover/i })).toBeNull();
   });
-  it("returns keyboard focus to the same placed marker after cancelling a move", async () => {
+  it("uses a separate position control, restores its focus, and keeps a locked marker fixed", async () => {
     const move = vi.fn().mockResolvedValue(undefined);
-    render(<div data-map-viewport="true" tabIndex={0}><SceneMarkerControl version={3} move={move}
-      marker={{ id: "focus-note", kind: "note", color: "yellow", position: { x: 5, y: 5 }, text: "Bilhete de foco" }} /></div>);
-    const marker = screen.getByRole("button", { name: "Anotação: Bilhete de foco" });
-    fireEvent.contextMenu(marker);
-    const master = await screen.findByRole("menuitem", { name: /Mestre/ });
-    master.focus();
-    fireEvent.keyDown(master, { key: "ArrowRight" });
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Mover/ }));
+    const marker = { id: "focus-note", kind: "note", color: "yellow", position: { x: 5, y: 5 }, text: "Bilhete de foco" } as const;
+    const view = render(<div data-map-viewport="true" tabIndex={0}><SceneMarkerControl version={3} move={move} selected
+      marker={marker} /></div>);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Anotação: Bilhete de foco" }));
+    expect(await screen.findByRole("menuitem", { name: "Ler anotação" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /^Mover$/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    const control = screen.getByRole("button", { name: "Ajustar posição de Anotação: Bilhete de foco" });
+    control.focus();
+    fireEvent.click(control);
     fireEvent.click(screen.getByRole("button", { name: "Direita" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    await waitFor(() => expect(document.activeElement).toBe(marker));
+    await waitFor(() => expect(document.activeElement).toBe(control));
     expect(move).not.toHaveBeenCalled();
+
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("button", { name: "Direita" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
+    await waitFor(() => expect(move).toHaveBeenCalledWith({ x: 10, y: 5 }, 3));
+    view.rerender(<SceneMarkerControl version={4} move={move} selected marker={{ ...marker, positionLocked: true }} />);
+    expect(screen.queryByRole("button", { name: /Ajustar posição/ })).toBeNull();
   });
 });

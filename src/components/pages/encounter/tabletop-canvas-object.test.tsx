@@ -11,13 +11,13 @@ vi.hoisted(() => {
 });
 afterEach(cleanup);
 
-it("renders the same ordered master operations for adapters without granting absent capabilities", () => {
+it("keeps position lock and removal but does not offer generic Move in the context menu", () => {
+  const obsoleteAdapter = { move: vi.fn(), remove: vi.fn(), positionLock: { locked: false, toggle: vi.fn() } };
+  expect(canvasObjectActions([], obsoleteAdapter)[0].submenu?.map(({ id }) => id)).toEqual([
+    "toggle-position-lock", "remove-piece",
+  ]);
   expect(canvasObjectActions([])).toEqual([]);
-  const selected = canvasObjectActions([], { move: vi.fn(), remove: vi.fn() });
-  expect(selected[0]).toMatchObject({ label: "Mestre", badge: "Só GM", submenu: [
-    { label: "Mover" }, { label: "Remover da mesa", destructive: true },
-  ] });
-  expect(canvasObjectActions([], { move: vi.fn() })[0].submenu?.map(({ label }) => label)).toEqual(["Mover"]);
+  expect(canvasObjectActions([{ id: "gm-tools", label: "Mestre", submenu: [] }])).toEqual([]);
 });
 
 it("confirms the proposed offset once and refuses a stale target or cancelled move", async () => {
@@ -87,7 +87,7 @@ it("switches from a native token context to art and back without leaving a secon
     </>;
   }
   render(<CanvasObjectMenuScope tableId="test">
-    <CanvasObjectMenu title="Menu da ficha" actions={canvasObjectActions([], { move: vi.fn() })}>
+    <CanvasObjectMenu title="Menu da ficha" actions={canvasObjectActions([], { remove: vi.fn() })}>
       <button type="button">Ficha</button>
     </CanvasObjectMenu>
     <ImageContext />
@@ -142,15 +142,13 @@ it("lists an explicitly supplied lock action in the GM menu without adding movem
 
 it("keeps the lock reachable without a cascading GM submenu on a narrow canvas", () => {
   const toggle = vi.fn();
-  const move = vi.fn();
-  const actions = canvasObjectActions([], { move, positionLock: { locked: false, toggle } });
+  const actions = canvasObjectActions([], { positionLock: { locked: false, toggle } });
   const compact = compactCanvasObjectActions(actions);
-  expect(compact.map(({ id }) => id)).toEqual(["move-piece", "toggle-position-lock"]);
+  expect(compact.map(({ id }) => id)).toEqual(["toggle-position-lock"]);
   expect(compact[0].separatorBefore).toBe(true);
-  expect(compact[1].badge).toBe(actions[0].badge);
-  expect(actions[0].submenu).toHaveLength(2);
-  compact[1].onSelect?.();
+  expect(compact[0].badge).toBe(actions[0].badge);
+  expect(actions[0].submenu).toHaveLength(1);
+  compact[0].onSelect?.();
   expect(toggle).toHaveBeenCalledOnce();
-  expect(move).not.toHaveBeenCalled();
   expect(compactCanvasObjectActions([])).toEqual([]);
 });

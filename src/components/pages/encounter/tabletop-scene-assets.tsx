@@ -9,7 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
-import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasObjectMoveDialog, CanvasPositionLockCue, type CanvasMoveAdapter, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasPositionControl, CanvasPositionLockCue, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -156,7 +156,6 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   const [value, setValue] = useState("");
   const [loadedText, setLoadedText] = useState("");
   const [removalVersion, setRemovalVersion] = useState<number>();
-  const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const markerSurface = useRef<HTMLButtonElement>(null);
   const markerViewport = useRef<HTMLElement | null>(null);
   const setMarkerSurface = useCallback((node: HTMLButtonElement | null) => {
@@ -189,7 +188,6 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   }], {
     busy,
     positionLock: setPositionLock ? { locked: marker.positionLocked === true, toggle: () => void run(() => setPositionLock(!marker.positionLocked, version)) } : undefined,
-    move: move && !marker.positionLocked ? () => setMoveRequest({ position: marker.position, step: 5, version, commit: move }) : undefined,
     remove: remove ? () => {
       setValue(note?.text ?? "");
       setLoadedText(note?.text ?? "");
@@ -218,7 +216,9 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
         {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
-    {(select || move || save || remove || setPositionLock) && <CanvasObjectMenuButton title={label} actions={actions} />}
+    {(select || save || remove || setPositionLock) && <CanvasObjectMenuButton title={label} actions={actions} />}
+    {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
+      move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}
     </div>
     </CanvasObjectMenu>
     {!open && error && <p role="alert" className="rounded-md bg-background px-2 py-1 text-xs text-destructive">{error}</p>}
@@ -255,5 +255,5 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
         </Button>}
       </DialogFooter>
     </DialogContent>
-  </Dialog>{moveRequest && move && <CanvasObjectMoveDialog name={label} move={moveRequest} currentVersion={version} onRestoreFocus={restoreMarkerFocus} close={() => setMoveRequest(undefined)} />}</>;
+  </Dialog></>;
 }

@@ -97,6 +97,24 @@ pinch, locked and grouped guards, cancellation and controls at drop.
 Use the opt-in Vite server on the matching port. This is not hosted permission
 or physical touchscreen proof.
 
+## Selection position controls (#544)
+
+Use the opt-in Vite server at port 19644 (or pass a different port). This
+exercise starts a fictional movement-capable pilot and remote vehicle. It opens
+the actual landscape/compact context menus and verifies that generic Move is
+absent, then selects each art kind, token, remote vehicle and scene note to
+open the separate position control. Only confirmation writes. Exercise
+keyboard activation/focus restoration at desktop width, CDP touch at portrait
+width, and the read-only player view. The separate component cases retain
+vehicle and created-object actions and stale/locked behavior.
+
+```sh
+{
+  printf '%s\n' 'const positionOptions = {"space":11,"port":19644,"evidence":"/tmp/position-control-evidence"};'
+  cat tools/benchmarks/mesa-browser/position-control-ego.mjs
+} | ego-browser nodejs
+```
+
 ## Real local Auth + Firestore (separate Node SDKs)
 
 Use Java 21 and Firebase Tools from the repository. Start fresh disposable

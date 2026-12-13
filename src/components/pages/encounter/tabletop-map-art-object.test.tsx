@@ -152,10 +152,10 @@ it.each([
   const master = await screen.findByRole("menuitem", { name: /Mestre/ });
   expect(screen.queryByRole("menuitem", { name: /Redimensionar/ })).toBeNull();
   fireEvent.keyDown(master, { key: "ArrowRight" });
-  expect(await screen.findByRole("menuitem", { name: /^Mover/ })).toBeTruthy();
-  expect(screen.getByRole("menuitem", { name: /Remover da mesa/ })).toBeTruthy();
+  const remove = await screen.findByRole("menuitem", { name: /Remover da mesa/ });
+  expect(screen.queryByRole("menuitem", { name: /^Mover/ })).toBeNull();
   expect(screen.queryByRole("menuitem", { name: /Redimensionar/ })).toBeNull();
-  fireEvent.keyDown(screen.getByRole("menuitem", { name: /^Mover/ }), { key: "Escape" });
+  fireEvent.keyDown(remove, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(options));
 
@@ -383,4 +383,18 @@ it("does not cancel an active resize when only group membership readiness change
   expect(screen.getByText("1,2,4,8")).toBeTruthy();
   await act(async () => { pressPointer(handle, "pointerup", 14, 30, 60); });
   expect(request).toHaveBeenCalledOnce();
+});
+
+it("uses a dedicated position control outside the artwork menu and restores its focus", async () => {
+  request.mockResolvedValue(new Response());
+  render(object());
+  const trigger = screen.getByRole("button", { name: "Ajustar posição de imagem no mapa" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole("button", { name: "Baixo" }));
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(request).toHaveBeenCalledWith("board", { type: "place-object", target, placement: { x: frame.x, width: frame.width, y: 3 } });
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
