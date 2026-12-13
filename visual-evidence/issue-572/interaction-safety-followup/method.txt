@@ -1,0 +1,5 @@
+Final candidate: 5e0b2399dcf1f75cd8331399aed72259293b9482
+Original review candidate: acc6ecb597df190b896e5eb2cffde0e01e3132ac
+Ego Browser, synthetic fixture and CDP viewport/touch emulation; no real client data or hardware claim.
+On the original review candidate the native drag/release plus double-click in the held write interval opened the editor. At 844x390 the toolbar covered the selected-pieces dock; both Save and Cancel hit checks failed.
+On the final candidate editing is fenced until the released drag settles, one placement is committed, and editing opens at the new anchor after settlement. The expanded toolbar leaves docks usable in landscape and in a keyboard-reduced visual viewport; actual hit tests pass for Save and Cancel. The main two-session test also validates mobile Save after format-panel positioning settles, read-only behavior, and lock handling.
