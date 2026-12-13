@@ -1,0 +1,15 @@
+Ego Browser, loopback synthetic tabletop, exact candidate and baseline
+verified equivalent tree. Desktop 1440×900, second synthetic 1200×800,
+mobile emulation 390×844, minimum and maximum desktop zoom. Baseline
+double-click produced no editor. Candidate double-click places the caret
+inside the exact 192×192 note rectangle, and desktop toolbar starts above.
+Checking object-level colors, bold, italic, alignment, independent
+note and font sizes, single save, unchanged no-op, outside save,
+zoom without accidental write, and second synthetic session plus reload.
+Remote lock changes the active draft to read-only while keeping its text;
+unlock restores the normal editor. CDP touch selects Edit via the HUD
+and commits, and the player fixture cannot edit but can read all 12 lines
+of a clipped note in a nonmodal fallback. Map Text stores its own style
+without a note background. No Firefox, real touchscreen or production data.
+Separately, the loopback Auth/Firestore regression checks actual authorized
+and locked commands, watchers and fresh reads with fictional accounts.
