@@ -37,6 +37,7 @@ export class InventoryWriteError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: "cover-conflict",
   ) {
     super(message);
   }
@@ -116,9 +117,11 @@ function protectedItem(
       (entry) =>
         entry?.role === "owner" &&
         (entry.vehicleAssetId === itemId ||
-          (Array.isArray(entry.groupAssetIds) && entry.groupAssetIds.includes(itemId))),
+          (Array.isArray(entry.groupAssetIds) &&
+            entry.groupAssetIds.includes(itemId))),
     )
-  ) return true;
+  )
+    return true;
   // Keep protecting legacy rows that persisted their projection.
   return assets.some(
     (row) =>
@@ -225,6 +228,12 @@ export async function writeInventoryItem(
     const incoming = mutation.keepManaged
       ? displaced
       : mutation.managedUploadId;
+    if (incoming && incoming !== displaced && actor.uid !== userId)
+      throw new InventoryWriteError(
+        409,
+        "Somente o dono da ficha pode vincular um arquivo novo. Mantenha a imagem atual ou use um link HTTPS.",
+        "cover-conflict",
+      );
     if (incoming && mutation.item?.imageUrl)
       throw new InventoryWriteError(400, "Escolha um único tipo de imagem.");
     const incomingKey = getAccountMediaKey(incoming);
@@ -253,12 +262,12 @@ export async function writeInventoryItem(
         matchOwnedAccountMedia(incoming, record) !== "inventory-item" ||
         (record.inventoryBinding !== undefined &&
           (!sameInventoryMediaBinding(currentBinding, binding) ||
-            displaced !== incoming)) ||
-        (actor.uid !== userId && displaced !== incoming)
+            displaced !== incoming))
       ) {
         throw new InventoryWriteError(
           409,
-          "A imagem não é uma nova imagem desta conta nem deste item.",
+          "Não foi possível vincular a imagem. Selecione o arquivo novamente ou mantenha a imagem atual.",
+          "cover-conflict",
         );
       }
       if (incoming !== displaced) {

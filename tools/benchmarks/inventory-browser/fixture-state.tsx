@@ -1,0 +1,169 @@
+import { useSyncExternalStore } from "react";
+import type { CharacterDocument } from "@/lib/types/character";
+import type { InventoryItemMediaMap } from "@/lib/inventory-media-reference";
+import type { InventoryItemMutation } from "@/lib/inventory-item-write";
+
+if (location.hostname !== "127.0.0.1") throw Error("Loopback fixture only.");
+const query = new URLSearchParams(location.search);
+const room = query.get("room");
+if (!room || !/^[a-f0-9-]{36}$/.test(room))
+  throw Error("Choose a disposable fixture room.");
+const key = "inventory-browser-555:" + room;
+const user = {
+  uid:
+    query.get("role") === "admin"
+      ? "synthetic-administrator"
+      : "synthetic-owner",
+  getIdToken: async () => "synthetic-inventory-browser-token",
+};
+type Stored = {
+  assets: CharacterDocument["assets"];
+  photos: InventoryItemMediaMap;
+  version: number;
+  serial: number;
+};
+const uid = "synthetic-owner";
+const initial: Stored = {
+  assets: [],
+  photos: {},
+  version: 1,
+  serial: 0,
+};
+let board: Stored = JSON.parse(
+  localStorage.getItem(key) ?? JSON.stringify(initial),
+);
+type FixtureCharacter = Pick<
+  CharacterDocument,
+  "id" | "userId" | "version" | "assets" | "powers" | "updatedAt"
+>;
+const doc = (): FixtureCharacter => ({
+  id: "synthetic-inventory",
+  userId: uid,
+  version: board.version,
+  assets: board.assets,
+  powers: [],
+  updatedAt: new Date(0),
+});
+let character = doc();
+const listeners = new Set<() => void>();
+const setSelectedCharacter = (data: FixtureCharacter) => {
+  character = data;
+  listeners.forEach((callback) => callback());
+};
+const subscribe = (callback: () => void) => {
+  listeners.add(callback);
+  return () => {
+    listeners.delete(callback);
+  };
+};
+export const useAuth = () => ({ user });
+export const getClientAuth = () => ({ currentUser: user });
+export const useCharacter = () => ({
+  selectedCharacter: useSyncExternalStore(subscribe, () => character),
+  setSelectedCharacter,
+});
+export const useCharacterSheet = () => ({
+  isReady: true,
+  isSyncing: false,
+  buildReport: undefined,
+});
+export const assertAccountNotUnderErasure = async () => undefined;
+
+const pending = new Map<string, string>();
+const realFetch = window.fetch.bind(window);
+const up = "/api/upload";
+const api = "/api/inventory/synthetic-inventory";
+const trace = {
+  uploads: 0,
+  writes: 0,
+  previewReads: 0,
+  failNextAttachment: false,
+  statuses: [] as number[],
+};
+declare global {
+  interface Window {
+    inventoryFixture: typeof trace;
+  }
+}
+window.inventoryFixture = trace;
+const persist = () => localStorage.setItem(key, JSON.stringify(board));
+const snapshot = () => ({
+  newVersion: board.version,
+  inventoryItemMedia: board.photos,
+});
+window.fetch = async (input, init) => {
+  const path = new URL(
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url,
+    location.href,
+  ).pathname;
+  if (path !== up && path !== api) return realFetch(input, init);
+  const method = init?.method ?? "GET";
+  if (path === up && method === "POST") {
+    trace.uploads++;
+    if (user.uid !== uid) throw Error("Admin UI should never start an upload.");
+    const body = JSON.parse(String(init?.body));
+    if (
+      !body.image.startsWith("data:image/jpeg;base64,") ||
+      body.folder !== "midnight-blue/inventory"
+    )
+      throw Error("Unexpected fixture upload.");
+    const public_id =
+      "midnight-blue/account-media/11111111-2222-4333-8abc-" +
+      String(++board.serial).padStart(12, "0");
+    const secure_url = location.origin + "/fixture-image/" + public_id + ".jpg";
+    pending.set(public_id, secure_url);
+    persist();
+    return Response.json({ ok: true, result: { public_id, secure_url } });
+  }
+  if (path === api && method === "GET") {
+    trace.previewReads++;
+    return Response.json(snapshot());
+  }
+  if (path === api && method === "POST") {
+    trace.writes++;
+    const {
+      baseVersion,
+      mutation,
+    }: { baseVersion: number; mutation: InventoryItemMutation } = JSON.parse(
+      String(init?.body),
+    );
+    if (trace.failNextAttachment && mutation.managedUploadId) {
+      trace.failNextAttachment = false;
+      trace.statuses.push(409);
+      return Response.json(
+        {
+          code: "cover-conflict",
+          error:
+            "Não foi possível vincular a imagem. Selecione o arquivo novamente ou mantenha a imagem atual.",
+        },
+        { status: 409 },
+      );
+    }
+    if (baseVersion !== board.version || !mutation.item)
+      throw Error("Unexpected fixture write.");
+    const { item, itemId, managedUploadId, keepManaged } = mutation;
+    const assets = board.assets ?? [];
+    board = {
+      ...board,
+      version: board.version + 1,
+      assets: assets.some((a) => a.id === itemId)
+        ? assets.map((a) => (a.id === itemId ? item : a))
+        : [...assets, item],
+    };
+    if (!keepManaged) delete board.photos[itemId];
+    if (managedUploadId) {
+      const imageUrl = pending.get(managedUploadId);
+      if (!imageUrl) throw Error("Fixture cover not uploaded.");
+      board.photos[itemId] = { imageUrl, publicId: managedUploadId };
+      pending.delete(managedUploadId);
+    }
+    persist();
+    trace.statuses.push(200);
+    return Response.json(snapshot());
+  }
+  throw Error("Unexpected inventory fixture method " + method);
+};

@@ -49,6 +49,7 @@ import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { isLocalMode } from "@/lib/runtime-mode";
 import {
+  InventoryItemRequestError,
   readInventoryItemImages,
   requestInventoryItemWrite,
 } from "@/lib/inventory-item-client";
@@ -146,6 +147,7 @@ export default function Inventory() {
         selectedCharacter.id,
       ])}
       character={selectedCharacter}
+      actorUid={user.uid}
       onPersisted={setSelectedCharacter}
     />
   );
@@ -153,13 +155,16 @@ export default function Inventory() {
 
 function InventoryEditor({
   character,
+  actorUid,
   onPersisted,
 }: {
   character: CharacterDocument;
+  actorUid: string;
   onPersisted: (character: CharacterDocument) => void;
 }) {
   const { buildReport, isReady, isSyncing } = useCharacterSheet();
   const { id, userId, version } = character;
+  const canUploadImage = isLocalMode || actorUid === userId;
   const sheet = useMemo<InventorySheetSnapshot>(
     () => ({ id, userId, version }),
     [id, userId, version],
@@ -228,6 +233,7 @@ function InventoryEditor({
         submitted.id,
         submitted.version,
         mutation,
+        actorUid,
       );
       newVersion = result.newVersion;
       if (liveSheet.current === submitted)
@@ -371,17 +377,18 @@ function InventoryEditor({
             ? previousAsset?.imageUrl
             : externalInventoryImageUrl(previousAsset?.imageUrl);
           const currentImage = previousUrl ? { imageUrl: previousUrl } : {};
-          const result = await resolveInventoryImage(image, currentImage).catch(
-            (error: unknown) => {
-              if (liveSheet.current)
-                setImageError(
-                  error instanceof Error
-                    ? error.message
-                    : "Não foi possível salvar a imagem.",
-                );
-              return null;
-            },
-          );
+          const result = await resolveInventoryImage(image, currentImage, {
+            canUpload: canUploadImage,
+            expectedUploaderUid: actorUid,
+          }).catch((error: unknown) => {
+            if (liveSheet.current)
+              setImageError(
+                error instanceof Error
+                  ? error.message
+                  : "Não foi possível salvar a imagem.",
+              );
+            return null;
+          });
           if (!result) throw new Error();
           const finalAsset = {
             ...asset,
@@ -411,12 +418,21 @@ function InventoryEditor({
       });
       if (liveSheet.current) setFormOpen(false);
     } catch (error) {
-      if (liveSheet.current)
-        setSaveError(
-          error instanceof Error
-            ? error.message
-            : "Não foi possível salvar o item.",
-        );
+      if (liveSheet.current) {
+        if (
+          image.mode === "upload" &&
+          error instanceof InventoryItemRequestError &&
+          error.code === "cover-conflict"
+        ) {
+          setImageError(error.message);
+        } else {
+          setSaveError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível salvar o item.",
+          );
+        }
+      }
     } finally {
       savingRef.current = false;
       if (liveSheet.current) setSaving(false);
@@ -904,6 +920,7 @@ function InventoryEditor({
 
               <InventoryImageFields
                 draft={image}
+                canUpload={canUploadImage}
                 onChange={(value) => {
                   setImage(value);
                   setImageError("");
