@@ -142,6 +142,31 @@ for (const [actual, expected] of [[border.x,group.left],[border.y,group.top],[bo
 console.log(JSON.stringify({ cameraZoomKeepsBrushPixels: true, groupOutlineUsesInk: true, viewport:"1440x900" }));
 
 await metrics(390, 844, true);
+await open("horizontal",1);
+const thin = await measure();
+const emptyApproach = await page.evaluate(({ p }) => {
+  const viewport = document.querySelector("[data-map-viewport]");
+  for (const dir of [-1,1]) {
+    const x = p.x, y = p.y + dir*15;
+    const hit = document.elementFromPoint(x,y);
+    if (hit && viewport.contains(hit) && !hit.closest("[data-map-control],[data-art-select-key],button")) {
+      window.resizeTouchTargets = [];
+      document.addEventListener("pointerdown", event =>
+        window.resizeTouchTargets.push(!!event.target.closest('[data-art-select-key="stroke:ink"]')), true);
+      return { x,y };
+    }
+  }
+  throw Error("No background adjacent to thin stroke");
+}, { p: thin.contact });
+await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[emptyApproach]});
+await page.cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+await page.waitForSelector(grip);
+const nearOriginal = await page.evaluate(() => ({ count: window.mesaRegression.artWrites.length,
+  nativeInkHit: window.resizeTouchTargets[0] }));
+assert.equal(nearOriginal.count,0);
+assert.equal(nearOriginal.nativeInkHit,false,"native touch must land on empty canvas for this fallback test");
+console.log(JSON.stringify({nearbyEmptyTouchSelectsThinStroke:true,nativeInkHit:false,canonicalWrites:0,viewport:"390x844"}));
+
 await open("diagonal",12);
 const mobile = await measure();
 fit(mobile);

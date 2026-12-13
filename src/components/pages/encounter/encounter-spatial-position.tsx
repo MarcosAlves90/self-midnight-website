@@ -9,6 +9,7 @@ import { TabletopMapText, type VisibleTextSize } from "./tabletop-map-text";
 import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { strokePaintGeometry } from "@/lib/tabletop-stroke-geometry";
+import { nearbyExposedStroke } from "./tabletop-stroke-touch-target";
 import { tabletopFontPixels } from "@/lib/tabletop-text-style";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
@@ -1691,10 +1692,12 @@ export function EncounterSpatialPosition({
       const viewport = viewportRef.current;
       const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
       const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
-      setSelectedArt(key && key === pan.artKey ? { table: encounter.id, key } : undefined);
-      if (viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit)) {
-        groupUi.clearChoices();
-      }
+      const empty = viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit);
+      const touchStroke = empty && viewport && event.pointerType === "touch" && !groupUi.multi && !groupUi.keys.length && !groupUi.selected
+        ? nearbyExposedStroke(viewport, event.clientX, event.clientY) : undefined;
+      const chosen = key && key === pan.artKey ? key : touchStroke;
+      setSelectedArt(chosen ? { table: encounter.id, key: chosen } : undefined);
+      if (empty && !chosen) groupUi.clearChoices();
     }
     stopPanning(event.pointerId);
   };
