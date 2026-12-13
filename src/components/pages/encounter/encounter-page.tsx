@@ -7,7 +7,6 @@ import { EncounterFortuneActions } from "./encounter-fortune-actions";
 import type { FortuneCommand } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
-import { isNoteColor } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isLocalMode } from "@/lib/runtime-mode";
@@ -291,8 +290,6 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         },
       } : {}),
       async place(pieceId, position, existing, expectedVersion) {
-        const noteColor = pieceId.startsWith("note:") ? pieceId.slice("note:".length) : undefined;
-        if (isNoteColor(noteColor)) return update({ type: "place-scene-note", color: noteColor, position, expectedVersion });
         const asset = /^asset:(?:object|mount):([a-zA-Z0-9-]{1,80})$/.exec(pieceId);
         if (asset) return update({ type: "place-scene-asset", assetId: asset[1], position, expectedVersion });
         const candidate = known.get(pieceId);

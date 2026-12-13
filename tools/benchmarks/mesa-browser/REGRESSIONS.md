@@ -155,6 +155,24 @@ stroke rendering. It uses the production dark tokens and explicit contrasting
 light test tokens (Midnight does not currently expose a light theme).
 The final player case verifies that the brush palette is absent.
 
+## Inline sticky notes and text styles (#543)
+
+Use the loopback Vite fixture on port 19643 in a disposable Ego workspace:
+
+```sh
+{
+  printf '%s\n' 'const stickyOptions = {"space":14,"port":19643,"evidence":"/tmp/sticky-notes-evidence"};'
+  cat tools/benchmarks/mesa-browser/sticky-notes-ego.mjs
+} | ego-browser nodejs
+```
+
+Covers keyboard and pointer placement, a disabled-write blank/Escape path,
+square note style and width vs font, failed inline edits preserving drafts,
+text style, measured mixed group bounds, and a second fictional viewer plus
+reload. The touch run uses CDP, not a physical touchscreen. The isolated real
+Auth/Firestore suite also checks the styled map-art command and atomic locked
+scene-note edits through their respective production routes.
+
 ## Real local Auth + Firestore (separate Node SDKs)
 
 Use Java 21 and Firebase Tools from the repository. Start fresh disposable

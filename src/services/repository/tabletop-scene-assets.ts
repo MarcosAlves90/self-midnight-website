@@ -44,7 +44,13 @@ export function applyTabletopSceneAssetCommand(
         throw new TabletopError(409, "Esta casa já tem um marcador.");
       return save(library, markers.map((entry) => entry.id === marker.id ? { ...entry, position } : entry));
     }
-    return save(library, markers.map((entry) => entry.id === marker.id ? { ...entry, text: command.text } : entry));
+    if (marker.kind !== "note") throw new TabletopError(404, "Esta anotação não existe nesta mesa.");
+    const color = command.color ?? marker.color;
+    const style = command.style ?? marker.style;
+    if (command.text === marker.text && color === marker.color &&
+        style?.size === marker.style?.size && style?.fontSize === marker.style?.fontSize) return document;
+    return save(library, markers.map((entry) => entry === marker
+      ? { ...marker, text: command.text, color, ...(style ? { style } : {}) } : entry));
   }
   const markerCellInUse = markers.some(({ position }) => position.x === command.position.x && position.y === command.position.y);
   if (command.type === "place-scene-asset") {
@@ -65,5 +71,5 @@ export function applyTabletopSceneAssetCommand(
   }
   if (markerCellInUse) throw new TabletopError(409, "Esta casa já tem um marcador.");
   if (markers.length >= LIMIT) throw new TabletopError(409, "Esta mesa atingiu o limite de marcadores.");
-  return save(library, [...markers, { id: newId, kind: "note", position: command.position, color: command.color, text: "" }]);
+  return save(library, [...markers, { id: newId, kind: "note", position: command.position, color: command.color, text: command.text ?? "", ...(command.style ? { style: command.style } : {}) }]);
 }

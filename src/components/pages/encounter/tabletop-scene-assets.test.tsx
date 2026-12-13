@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
 
@@ -52,41 +54,93 @@ describe("scene assets UI", () => {
     expect(pick).toHaveBeenCalledWith({ id: "asset:object:column", label: "Coluna" });
   });
 
-  it("keeps the note text in the dialog when a save fails, then lets the GM retry", async () => {
-    const save = vi.fn().mockRejectedValueOnce(new Error("Sem conexão.")).mockResolvedValueOnce(undefined);
-    const marker = { id: "note", kind: "note", color: "green", position: { x: 10, y: 5 }, text: "" } as const;
-    render(<SceneMarkerControl marker={marker} version={8} save={save} />);
-    fireEvent.click(screen.getByRole("button", { name: "Anotação vazia" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Texto" }), { target: { value: "Entrada" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar anotação" }));
+  const note = { id: "note", kind: "note", color: "green", position: { x: 10, y: 5 }, text: "" } as const;
+  const noteView = { originX: 10, originY: 20, cellSize: 25, viewport: { width: 320, height: 600 } };
+  function NoteHarness({ version, commit }: { version: number; commit: ReturnType<typeof vi.fn> }) {
+    const [draft, setDraft] = useState<SceneNoteDraft>();
+    return <>
+      <SceneMarkerControl marker={note} version={version} noteFrame={{ size: 75, fontSize: 14 }}
+        onEdit={() => setDraft({ tableId: "mesa", authorId: "gm", expectedVersion: version,
+          position: note.position, color: note.color, original: note,
+          restoreFocus: () => screen.getByRole("button", { name: "Anotação vazia" }).focus() })} />
+      {draft && <TabletopSceneNoteEditor draft={draft} view={noteView} anchor={{ x: 2, y: 1 }}
+        stale={version !== draft.expectedVersion} close={() => setDraft(undefined)} commit={commit} />}
+    </>;
+  }
+  async function openNote() {
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Anotação vazia" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Editar anotação" }));
+    return screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Texto da anotação" });
+  }
+
+  it("edits an empty legacy square inline and keeps the draft after a rejected write", async () => {
+    const commit = vi.fn().mockRejectedValueOnce(new Error("Sem conexão.")).mockResolvedValueOnce(undefined);
+    render(<NoteHarness version={8} commit={commit} />);
+    const field = await openNote();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "Entrada" } });
+    fireEvent.keyDown(field, { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão.");
-    expect((screen.getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toBe("Entrada");
-    fireEvent.click(screen.getByRole("button", { name: "Salvar anotação" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(save).toHaveBeenLastCalledWith("Entrada", 8);
+    expect(field.value).toBe("Entrada");
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(!field.isConnected).toBe(true));
+    expect(commit).toHaveBeenLastCalledWith({ type: "edit-scene-note", markerId: "note", expectedVersion: 8,
+      text: "Entrada", color: "green", style: { size: 3, fontSize: 16 } });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anotação vazia" }));
   });
 
-  it("requires the GM to review a newer note rather than overwriting it", async () => {
-    const save = vi.fn().mockResolvedValue(undefined);
-    const marker = { id: "note", kind: "note", color: "green", position: { x: 10, y: 5 }, text: "Original" } as const;
-    const { rerender } = render(<SceneMarkerControl marker={marker} version={8} save={save} />);
-    fireEvent.click(screen.getByRole("button", { name: "Anotação: Original" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Texto" }), { target: { value: "Meu rascunho" } });
-    rerender(<SceneMarkerControl marker={{ ...marker, text: "Outra versão" }} version={9} save={save} />);
+  it("keeps the draft readable on revision conflict and does not submit from a stale editor", async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<NoteHarness version={8} commit={commit} />);
+    const field = await openNote();
+    fireEvent.change(field, { target: { value: "Meu rascunho" } });
+    rerender(<NoteHarness version={9} commit={commit} />);
     expect((screen.getByRole("button", { name: "Salvar anotação" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toBe("Meu rascunho");
-    fireEvent.click(screen.getByRole("button", { name: "Carregar versão atual" }));
-    expect((screen.getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toBe("Outra versão");
-    fireEvent.change(screen.getByRole("textbox", { name: "Texto" }), { target: { value: "Revisada" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar anotação" }));
-    await waitFor(() => expect(save).toHaveBeenCalledWith("Revisada", 9));
+    expect(field.value).toBe("Meu rascunho");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("creates one styled square, with independent font and size, only after text confirmation", async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn();
+    const draft = { tableId: "mesa", authorId: "gm", expectedVersion: 8, position: note.position,
+      color: "pink", restoreFocus: vi.fn() } as const;
+    const editor = () => <TabletopSceneNoteEditor draft={draft} view={{ ...noteView, cellSize: 64 }} anchor={{ x: 2, y: 1 }}
+      close={close} stale={false} commit={commit} />;
+    const { unmount } = render(editor());
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Texto da anotação" });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(close).toHaveBeenCalledOnce();
+    expect(commit).not.toHaveBeenCalled();
+    unmount();
+    render(editor());
+    const details = screen.getByText("Estilo da anotação").closest("details")!;
+    details.open = true;
+    const original = field().style.width;
+    fireEvent.change(screen.getByLabelText("Tamanho da anotação"), { target: { value: "4" } });
+    const larger = field().style.width;
+    expect(parseFloat(larger)).toBeGreaterThan(parseFloat(original));
+    fireEvent.change(screen.getByLabelText("Tamanho da fonte"), { target: { value: "24" } });
+    expect(field().style.width).toBe(larger);
+    expect(field().style.fontSize).toBe("24px");
+    fireEvent.click(screen.getByRole("radio", { name: "Azul" }));
+    fireEvent.change(field(), { target: { value: "  Entrada do leste  " } });
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(commit).toHaveBeenCalledOnce();
+    expect(commit).toHaveBeenCalledWith({ type: "place-scene-note", expectedVersion: 8, position: note.position,
+      color: "blue", style: { size: 4, fontSize: 24 }, text: "Entrada do leste" });
   });
 
   it("shows the full note to a player but allows neither saving nor removing it", async () => {
+    const longText = "O grupo pode entrar por aqui.\n" + "Conteúdo integral <literal>. ".repeat(11);
     render(<SceneMarkerControl version={3} marker={{ id: "note", kind: "note", color: "yellow",
-      position: { x: 0, y: 0 }, text: "O grupo pode entrar por aqui." }} />);
+      position: { x: 0, y: 0 }, text: longText }} />);
     fireEvent.click(screen.getByRole("button", { name: /O grupo pode entrar/ }));
-    expect(screen.getByRole("dialog").textContent).toContain("O grupo pode entrar por aqui.");
+    expect(screen.getByRole("dialog").textContent).toContain(longText);
+    expect(screen.getByRole("dialog").querySelector("literal")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /remover/i })).toBeNull();
   });

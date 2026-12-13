@@ -11,6 +11,7 @@ import { createEncounterDocument } from "@/services/repository/encounter-repo";
 import { POST as preview } from "./[encounterId]/drag-preview/route";
 import { POST as event } from "./[encounterId]/events/route";
 import { POST as mapArt } from "./[encounterId]/map-art/route";
+import { POST as tabletop } from "./[encounterId]/tabletop/route";
 
 const projectId = "demo-midnight-browser-549";
 const authHost = "127.0.0.1:19949";
@@ -192,24 +193,65 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
     }, { timeout: 8_000 });
     const id = "inline-note";
     const anchor = { x: 1.25, y: -2.75 };
-    const create = { type: "create-text", id, anchor, text: "Fictional first line\nFictional next line" };
-    const edit = { type: "edit-text", target: { id, kind: "text", revision: 0 }, text: "Revised fictional text" };
+    const create = { type: "create-text", id, anchor, text: "Fictional first line\nFictional next line", style: { fontSize: 18, color: "#86efac" } };
+    const edit = { type: "edit-text", target: { id, kind: "text", revision: 0 }, text: "Revised fictional text", style: { fontSize: 24 } };
     try {
       await bothSee([]);
       await expectStatus(await send(mapArt, host.token, { ...create, text: " " }), 400);
       await expectStatus(await send(mapArt, member.token, create), 403);
       await expectStatus(await send(mapArt, host.token, create), 200);
-      const created = { id, anchor, text: create.text, revision: 0 };
+      const created = { id, anchor, text: create.text, revision: 0, style: create.style };
       await bothSee([created]);
       await expectStatus(await send(mapArt, host.token, create), 200); // Same creation identity is idempotent.
       await bothSee([created]);
       await expectStatus(await send(mapArt, member.token, edit), 403);
       await expectStatus(await send(mapArt, host.token, edit), 200);
       await expectStatus(await send(mapArt, host.token, edit), 409);
-      const updated = { id, anchor, text: edit.text, revision: 1 };
+      const updated = { id, anchor, text: edit.text, revision: 1, style: edit.style };
       await bothSee([updated]);
       const fresh = await signIn(player, "fresh-text-member");
       expect((await getDocFromServer(doc(fresh.db, artPath))).data()).toEqual({ texts: [updated] });
+    } finally { stops.forEach((stop) => stop()); }
+  }, 30_000);
+
+  it("streams one atomic sticky note creation and locked style edit to authorized actors", async () => {
+    const [host, member] = await Promise.all([signIn(gm, "sticky-host"), signIn(player, "sticky-member")]);
+    const read = (db: Firestore) => getDocFromServer(doc(db, tablePath));
+    const original = await read(host.db);
+    const version = Number(original.data()?.version);
+    const observed = new Map<Firestore, { version: number; markers: unknown }>();
+    const errors: unknown[] = [];
+    const stops = [host, member].map(({ db }) => onSnapshot(doc(db, tablePath), (snapshot) => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+      const value = snapshot.data();
+      observed.set(db, { version: value?.version, markers: value?.state.tabletopAssets?.markers });
+    }, (error) => errors.push(error)));
+    const bothSee = (v: number, marker: object) => vi.waitFor(() => {
+      expect(errors).toEqual([]);
+      for (const { db } of [host, member]) {
+        expect(observed.get(db)).toEqual({ version: v, markers: [marker] });
+      }
+    }, { timeout: 8_000 });
+    const create = { type: "place-scene-note", expectedVersion: version, color: "blue",
+      position: { x: 10, y: -15 }, text: "Fictional sticky\nSecond line", style: { size: 3.5, fontSize: 20 } };
+    try {
+      await expectStatus(await send(tabletop, member.token, create), 403);
+      await expectStatus(await send(tabletop, host.token, { ...create, text: "   " }), 400);
+      await expectStatus(await send(tabletop, host.token, create), 200);
+      const markerId = (await read(host.db)).data()?.state.tabletopAssets.markers[0].id as string;
+      const marker = { id: markerId, kind: "note", color: create.color, position: create.position, text: create.text, style: create.style };
+      await bothSee(version + 1, marker);
+      const lock = { type: "set-scene-marker-position-lock", markerId, locked: true, expectedVersion: version + 1 };
+      await expectStatus(await send(tabletop, host.token, lock), 200);
+      const edit = { type: "edit-scene-note", markerId, text: "Edited sticky", color: "pink",
+        style: { size: 4, fontSize: 16 }, expectedVersion: version + 2 };
+      await expectStatus(await send(tabletop, host.token, { ...edit, expectedVersion: version + 1 }), 409);
+      await expectStatus(await send(tabletop, member.token, edit), 403);
+      await expectStatus(await send(tabletop, host.token, edit), 200);
+      const final = { ...marker, positionLocked: true, text: edit.text, color: edit.color, style: edit.style };
+      await bothSee(version + 3, final);
+      const fresh = await signIn(player, "fresh-sticky-member");
+      expect((await read(fresh.db)).data()?.state.tabletopAssets.markers).toEqual([final]);
     } finally { stops.forEach((stop) => stop()); }
   }, 30_000);
 });

@@ -9,7 +9,7 @@ const clamp = (value: number, low: number, high: number) => Math.min(Math.max(va
 
 /** Project a draft's map anchor without changing it when its editor must fit the screen. */
 export function useTabletopInlineEditorPosition(
-  anchor: MapArtPoint, view: MapArtView, active: boolean, mapPlane?: HTMLElement | null,
+  anchor: MapArtPoint, view: MapArtView, active: boolean, mapPlane?: HTMLElement | null, requestedWidth = WIDTH,
 ) {
   const ref = useRef<HTMLFormElement>(null);
   const { originX, originY, cellSize } = view;
@@ -33,7 +33,7 @@ export function useTabletopInlineEditorPosition(
       const y0 = clips ? Math.max(0, visual.offsetTop - bounds.top) : 0;
       const x1 = clips ? Math.min(right, visual.offsetLeft + visual.width - bounds.left) : right;
       const y1 = clips ? Math.min(bottom, visual.offsetTop + visual.height - bounds.top) : bottom;
-      const panelWidth = Math.min(WIDTH, Math.max(1, x1 - x0 - PAD * 2));
+      const panelWidth = Math.min(requestedWidth, Math.max(1, x1 - x0 - PAD * 2));
       const maxHeight = Math.max(1, y1 - y0 - PAD * 2);
       const panelHeight = Math.min(maxHeight, form.scrollHeight > 0 ? form.scrollHeight + 2 : 156);
       const next = {
@@ -57,6 +57,6 @@ export function useTabletopInlineEditorPosition(
       visual?.removeEventListener("resize", update);
       visual?.removeEventListener("scroll", update);
     };
-  }, [active, anchor.x, anchor.y, originX, originY, cellSize, width, height, mapPlane]);
+  }, [active, anchor.x, anchor.y, originX, originY, cellSize, width, height, mapPlane, requestedWidth]);
   return { ref, frame };
 }

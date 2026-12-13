@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
+import { equalTabletopLabelStyle } from "@/lib/tabletop-text-style";
 import { artImages, canPlaceMapArt, imageFrame, mapPointerLifetime, maxMapImageBytes, maxMapImages, maxMapStrokes, maxMapTexts, minMapPointerInterval, parseMapArtCommand, placeStroke, strokeFrame, setMapArtPositionLock, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTarget, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { EncounterRouteHttpError, verifyRequest } from "../encounter-route-support";
 import { readPrivateTableAccess } from "../../private-table-access";
@@ -165,7 +166,7 @@ export async function POST(request: Request, { params }: Context) {
           if (command.type === "create-text") {
             if (texts.some(({ id }) => id === command.id)) return;
             if (texts.length >= maxMapTexts) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de textos. Remova um antes de adicionar outro.");
-            saveArt(textInfo, { texts: [...texts, { id: command.id, text: command.text, anchor: command.anchor, revision: 0 }] });
+            saveArt(textInfo, { texts: [...texts, { id: command.id, text: command.text, anchor: command.anchor, revision: 0, ...(command.style ? { style: command.style } : {}) }] });
             return;
           }
           const current = currentObject(texts, command.target);
@@ -174,8 +175,11 @@ export async function POST(request: Request, { params }: Context) {
             return;
           }
           let next = current;
-          if (command.type === "edit-text" && current.text !== command.text) {
-            next = { ...current, text: command.text, revision: (current.revision ?? 0) + 1 };
+          if (command.type === "edit-text") {
+            const style = command.style ?? current.style;
+            if (current.text !== command.text || !equalTabletopLabelStyle(style, current.style)) {
+              next = { ...current, text: command.text, revision: (current.revision ?? 0) + 1, ...(style ? { style } : {}) };
+            }
           } else if (command.type === "set-object-position-lock") {
             next = setMapArtPositionLock(current, command.locked);
           } else if (command.type === "place-object") {

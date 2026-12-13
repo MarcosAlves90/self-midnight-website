@@ -81,3 +81,19 @@ it("allows only distinct placed references and omits a group if even one member 
     { kind: "participant", id: "a" }, { kind: "text", id: "b" },
   ] }]);
 });
+
+it("uses a styled sticky note's square footprint and preserves styling in a mixed move", () => {
+  const source = board();
+  const assets = source.encounter.state.tabletopAssets!;
+  const marker = assets.markers[0];
+  if (marker.kind !== "note") throw Error("Expected fixture note");
+  const style = { size: 5, fontSize: 20 };
+  source.encounter = { ...source.encounter, state: { ...source.encounter.state, tabletopAssets: {
+    ...assets, markers: [{ ...marker, style }],
+  } } };
+  source.texts = [{ ...source.texts[0], style: { fontSize: 24, color: "#86efac" } }];
+  expect(listGroupableCanvasMembers(source).get("marker:marker")?.artSize).toEqual({ width: 5, height: 5 });
+  const moved = planTabletopGroupMove(source, pick(source, "marker:marker", "text:text"), { columns: -1, rows: 2 });
+  expect(moved.encounter.state.tabletopAssets?.markers[0]).toMatchObject({ position: { x: 0, y: 5 }, style });
+  expect(moved.texts[0]).toMatchObject({ anchor: { x: -2, y: 5 }, style: { fontSize: 24, color: "#86efac" } });
+});

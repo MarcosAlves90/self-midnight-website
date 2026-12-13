@@ -72,3 +72,15 @@ it("requires a text revision for edit and preserves the same lock semantics for 
   expect(canPlaceMapArt(locked, { x: -2, y: 3 })).toBe(true);
   expect(canPlaceMapArt(locked, { x: -1, y: 3 })).toBe(false);
 });
+
+it("accepts bounded label styles while preserving the legacy text command shape", () => {
+  const base = { type: "create-text", id: "styled", anchor: { x: 2, y: -2 }, text: "Entrada" };
+  expect(parseMapArtCommand(base)).toEqual(base);
+  expect(parseMapArtCommand({ ...base, style: { fontSize: 20, color: "#ABCDEF" } })).toEqual({
+    ...base, style: { fontSize: 20, color: "#abcdef" },
+  });
+  for (const style of [{ fontSize: 2000 }, { fontSize: 14, color: "url(something)" },
+    { fontSize: 14, color: "#abc" }, { fontSize: 14, shadow: true }, []]) {
+    expect(parseMapArtCommand({ ...base, style })).toBeNull();
+  }
+});

@@ -45,11 +45,11 @@ export function observeText(handler: (input: TextCommand) => Promise<Response>) 
 
 export function changeFixtureText(input: TextCommand): FixtureArtDelivery {
   if (input.type === "create-text") {
-    if (!texts.some(({ id }) => id === input.id)) texts = [...texts, { id: input.id, text: input.text, anchor: input.anchor, revision: 0 }];
+    if (!texts.some(({ id }) => id === input.id)) texts = [...texts, { id: input.id, text: input.text, anchor: input.anchor, revision: 0, ...(input.style ? { style: input.style } : {}) }];
   } else {
     const target = texts.find(({ id }) => id === input.target.id);
     if (!target || (target.revision ?? 0) !== input.target.revision) throw Error("O texto mudou (409).");
-    texts = texts.map((entry) => entry === target ? { ...target, text: input.text, revision: input.target.revision + 1 } : entry);
+    texts = texts.map((entry) => entry === target ? { ...target, text: input.text, revision: input.target.revision + 1, ...(input.style ? { style: input.style } : {}) } : entry);
   }
   return { channel: "text", value: { texts } };
 }
