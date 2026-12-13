@@ -2283,7 +2283,7 @@ export function EncounterLiveConsole({
         {encounter.tabletop && (
           <div ref={mapArtControlsRef} className={styles.toolRail} role="group"
             aria-label={isEncounterGm ? "Ferramentas do mapa" : "Camadas do mapa"} data-tabletop-zone="tools">
-            <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool}
+            <TabletopMapArtControls key={encounter.id + (isEncounterGm ? ":gm" : ":view")} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool}
               brush={mapArtBrush} setBrush={setMapArtBrush} canEdit={isEncounterGm}
               layerBrowser={{ ref: layersButtonRef, open: layersOpen, toggle: () => {
                 setLayersTableId(encounter.id);

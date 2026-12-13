@@ -60,7 +60,7 @@ export function TabletopLayerPanel({ descriptions, open, close, locate, restoreF
               onClick={() => { if (locate(row)) dismiss(); else setUnavailable(true); }}>
               <span className="grid min-w-0 gap-0.5">
                 {!row.label.startsWith(row.typeLabel + " ") && <span className="text-xs text-muted-foreground">{row.typeLabel}</span>}
-                <span className="[overflow-wrap:anywhere]">{row.label}</span>
+                <span className="line-clamp-2 [overflow-wrap:anywhere]">{row.label}</span>
               </span>
               <LocateFixed className="size-4 shrink-0" aria-hidden="true" />
             </Button>
