@@ -77,15 +77,38 @@ export function AdvantagePopover({
       )
         dismiss();
     };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
+    const handleKeys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // A tooltip elsewhere can consume Escape in document capture. When
+        // focus is inside this surface, one Escape must still dismiss it.
         event.preventDefault();
         dismiss(true);
+        return;
       }
+      if (event.defaultPrevented) return;
+      // A focused non-modal top-layer panel does not consistently own the
+      // browser's keyboard scroll target. Leave nested editors in control.
+      if (
+        event.target !== surface ||
+        surface.scrollHeight <= surface.clientHeight
+      )
+        return;
+      const page = Math.max(1, surface.clientHeight - 24);
+      const positions: Record<string, number> = {
+        Home: 0,
+        End: surface.scrollHeight,
+        PageUp: surface.scrollTop - page,
+        PageDown: surface.scrollTop + page,
+        ArrowUp: surface.scrollTop - 40,
+        ArrowDown: surface.scrollTop + 40,
+      };
+      if (!Object.hasOwn(positions, event.key)) return;
+      event.preventDefault();
+      surface.scrollTop = positions[event.key];
     };
 
     reposition();
-    surface.addEventListener("keydown", handleEscape);
+    surface.addEventListener("keydown", handleKeys);
     if (native) {
       surface.addEventListener("toggle", handleToggle);
       surface.showPopover();
@@ -113,7 +136,7 @@ export function AdvantagePopover({
       surface.removeEventListener("toggle", handleToggle);
       if (native && surface.matches(":popover-open")) surface.hidePopover();
       document.removeEventListener("pointerdown", handlePointer);
-      surface.removeEventListener("keydown", handleEscape);
+      surface.removeEventListener("keydown", handleKeys);
       window.removeEventListener("resize", reposition);
       window.removeEventListener("scroll", reposition, true);
       viewport?.removeEventListener("resize", reposition);

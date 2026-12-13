@@ -116,8 +116,17 @@ it("consults full notes independently from descriptions and restores focus on Es
   const description = screen.getByRole("dialog", { name: "Ataque Preciso" });
   expect(description.textContent).toMatch(/Ignora penalidades/);
   expect(description.textContent).not.toContain("Linha inicial");
-  fireEvent.keyDown(description, { key: "Escape" });
-  expect(document.activeElement).toBe(name);
+  const dismissBackgroundTooltip = (event: KeyboardEvent) => {
+    if (event.key === "Escape") event.preventDefault();
+  };
+  document.addEventListener("keydown", dismissBackgroundTooltip, true);
+  try {
+    fireEvent.keyDown(description, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Ataque Preciso" })).toBeNull();
+    expect(document.activeElement).toBe(name);
+  } finally {
+    document.removeEventListener("keydown", dismissBackgroundTooltip, true);
+  }
 
   const noteTrigger = screen.getByRole("button", {
     name: "Notas de Ataque Preciso",
@@ -126,6 +135,14 @@ it("consults full notes independently from descriptions and restores focus on Es
   const note = screen.getByRole("dialog", { name: "Notas de Ataque Preciso" });
   expect(note.querySelector("p")?.textContent).toBe(longNote);
   expect(within(note).queryByRole("textbox")).toBeNull();
+  Object.defineProperties(note, {
+    clientHeight: { value: 200 },
+    scrollHeight: { value: 420 },
+  });
+  fireEvent.keyDown(note, { key: "PageDown" });
+  expect(note.scrollTop).toBeGreaterThan(0);
+  fireEvent.keyDown(note, { key: "Home" });
+  expect(note.scrollTop).toBe(0);
   fireEvent.pointerDown(screen.getByRole("searchbox"));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(changed).not.toHaveBeenCalled();
@@ -166,9 +183,7 @@ it("adds and clears notes, preserves rank constraints and removes only the edite
     within(settings).getByRole("button", { name: "Remover Ataque Preciso" }),
   );
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(
-    screen.queryByRole("button", { name: "Ataque Preciso" }),
-  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ataque Preciso" })).toBeNull();
   expect(
     screen.getByRole("button", {
       name: "Notas de Vantagem desconhecida: legacy",
