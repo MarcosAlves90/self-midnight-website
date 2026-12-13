@@ -445,7 +445,7 @@
 }
 
 .pieceTrayBody {
-  max-block-size: min(35svh, max(2.75rem, calc(100svh - var(--tabletop-camera-stack, 6rem) - var(--tabletop-top, 4rem) - 5rem)));
+  max-block-size: min(35svh, max(2.75rem, calc(100svh - var(--tabletop-camera-stack, 6rem) - var(--tabletop-top, 4rem) - 5rem - var(--piece-tray-extra, 0px))));
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -453,6 +453,10 @@
   scrollbar-color: var(--muted-foreground) transparent;
   padding: 0.25rem 0.5rem 0.5rem;
   border-top: 1px solid var(--border);
+}
+
+.piecesDock:has(> [data-piece-mount-tabs]) {
+  --piece-tray-extra: 2.75rem;
 }
 
 .pieceTrayGrid {
@@ -618,7 +622,7 @@
   }
 
   .piecesDock[data-tray-mode="expanded"] .pieceTrayBody {
-    max-block-size: clamp(2.75rem, calc(100svh - 12rem), 35svh);
+    max-block-size: clamp(2.75rem, calc(100svh - 12rem - var(--piece-tray-extra, 0px)), 35svh);
   }
 }
 

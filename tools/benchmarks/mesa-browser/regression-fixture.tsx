@@ -109,6 +109,11 @@ if (sidebarFixture && parameters.has("sidebarCombat")) {
     weaponObjectId: "synthetic-weapon-object", round: state.round, allowedVersion: layerOrder?.version() ?? 1,
   } };
 }
+if (trayLibrary) {
+  state = applyEncounterEvent(state, { type: "add-participant", participant: {
+    id: "manual-wall", label: "Parede manual", kind: "object", initiative: 0,
+  } }).state;
+}
 const session = layerListing ? setPersonalForm(applySessionEvent(createSessionState(), {
   type: "register-participant", participantId: "lead", kind: "character",
 }).state, "lead", { powerId: "fixture-morph", effectId: "morfar", rank: 1, maintainedRound: 1,
@@ -489,6 +494,10 @@ const pieceTrayFixture: NonNullable<ComponentProps<typeof EncounterLiveConsole>[
     return { pieces: list.slice(start, start + 22), nextCursor: !start && list.length > 22 ? "page-2" : undefined };
   },
   async place(id, position, existing, expectedVersion) {
+    await new Promise<void>((resolve, reject) => through("write", () => {
+      if (trace.failWrite) reject(new Error("Posição recusada no fixture."));
+      else resolve();
+    }));
     if (expectedVersion !== canonical.version) throw Error("A mesa mudou.");
     if (id.startsWith("asset:")) {
       await writeStickyNotes({ type: "place-scene-asset", assetId: id.split(":")[2], position, expectedVersion });

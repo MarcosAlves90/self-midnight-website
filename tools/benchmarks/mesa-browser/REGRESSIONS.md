@@ -594,3 +594,10 @@ native pointer-driven drag/drop, and simulated touch placement. It verifies
 that the source can disappear after a drop without leaving the tray stranded.
 Separately run the existing dock-clearance harness for priority, focus
 restoration, overlaps and visible map controls.
+
+The review edge-case runner `piece-tray-review-ego.mjs` verifies a sheet query
+cannot hide manual objects, a fresh replay restores deeper paginated scroll
+after leaving Characters or sheet mounts, and a delayed native drop keeps the
+single pending message visible until the synthetic API rejects it. Set
+`trayReviewOptions={space,actor,port,evidence}`; use `original:true` only
+against the initially reviewed source with the same transport fixture.

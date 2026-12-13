@@ -80,6 +80,10 @@ type RequestResult = PiecePage & {
 
 function usePiecePages(source: TablePieceSource | undefined, category: TablePieceCategory, query: string, active: boolean) {
   const scope = useMemo(() => ({ source, category, query, active }), [source, category, query, active]);
+  // The real source's first-page call rebuilds its placement-identity map.
+  // Remember only page depth (not rows or old cursor tokens) and replay fresh
+  // pages before restoring scroll when returning from another query/category.
+  const history = useMemo(() => new Map<string, number>(), [source]);
   const [result, setResult] = useState<RequestResult>();
   const action = useRef<((cursor?: string, wait?: number) => void) | null>(null);
 
@@ -91,33 +95,42 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
         pieces: currentCategory === "characters" ? await source.load() : (await source.load()).map((piece) => ({ ...piece, category: currentCategory })),
       });
     const abort = new AbortController();
+    const key = JSON.stringify([category, query]);
     let pending = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let pieces: readonly TablePiece[] = [];
+    let pages = 0;
     function load(cursor?: string, wait = 0) {
       if (pending || abort.signal.aborted) return;
       pending = true;
-      const run = () => {
+      const run = async () => {
         if (abort.signal.aborted) return;
-        setResult((previous) => ({
-          scope, status: "loading",
-          ...((cursor && previous?.scope === scope) ? { pieces: previous.pieces, nextCursor: cursor } : { pieces: [] }),
-        }));
-        void Promise.resolve().then(() => {
-          abort.signal.throwIfAborted();
-          return loader(category, query, cursor, abort.signal);
-        }).then((page) => {
-          if (!abort.signal.aborted) setResult((previous) => ({
-            ...page, scope, status: "ready",
-            pieces: mergePages(cursor && previous?.scope === scope ? previous.pieces : [], page.pieces),
-            nextCursor: page.nextCursor === cursor ? undefined : page.nextCursor,
-          }));
-        }).catch(() => {
-          if (!abort.signal.aborted) setResult((previous) => ({
-            scope, status: "error", pieces: previous?.scope === scope ? previous.pieces : [], failedCursor: cursor,
-          }));
-        }).finally(() => { pending = false; });
+        if (!cursor) { pieces = []; pages = 0; }
+        const wanted = Math.max(pages + 1, history.get(key) ?? 1);
+        setResult({ scope, status: "loading", pieces, nextCursor: cursor });
+        let next = cursor;
+        const visited = new Set<string>();
+        try {
+          do {
+            if (next) visited.add(next);
+            const page = await loader(category, query, next, abort.signal);
+            abort.signal.throwIfAborted();
+            pieces = mergePages(pieces, page.pieces);
+            pages++;
+            next = page.nextCursor && !visited.has(page.nextCursor) ? page.nextCursor : undefined;
+          } while (next && pages < wanted);
+          history.delete(key);
+          history.set(key, pages);
+          if (history.size > 32) {
+            const oldest = history.keys().next().value;
+            if (oldest !== undefined) history.delete(oldest);
+          }
+          setResult({ scope, status: "ready", pieces, nextCursor: next });
+        } catch {
+          if (!abort.signal.aborted) setResult({ scope, status: "error", pieces, failedCursor: next });
+        } finally { pending = false; }
       };
-      if (wait > 0) timer = setTimeout(run, wait);
+      if (wait > 0) timer = setTimeout(() => void run(), wait);
       else void Promise.resolve().then(run);
     }
     action.current = load;
@@ -127,7 +140,7 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
       clearTimeout(timer);
       action.current = null;
     };
-  }, [active, category, query, scope, source]);
+  }, [active, category, query, scope, source, history]);
 
   return {
     result: result?.scope === scope ? result : undefined,
@@ -168,12 +181,13 @@ export function TablePieceTray({
   const scrollPositions = useRef(new Map<string, number>());
   const restored = useRef(false);
   const unique = useId();
-  const effective = selected || dragging ? "closed" : mode;
+  const placing = !!selected || placingBusy;
+  const effective = placing || dragging ? "closed" : mode;
   const expanded = effective === "expanded";
   const browseSheets = category === "characters" || (category === "mounts" && mountSheets);
   const queryField = category === "mounts" ? "mounts" : "characters";
   const query = queries[queryField];
-  const needle = fold(query);
+  const needle = browseSheets ? fold(query) : "";
   const browseKey = category + (mountSheets && category === "mounts" ? ":sheets" : "") + (browseSheets ? ":" + needle : "");
   const catalog = usePiecePages(source, category, source?.loadPage ? needle : "", !!source && browseSheets && (expanded || source === armedSource));
   const { result } = catalog;
@@ -225,7 +239,9 @@ export function TablePieceTray({
   for (const { label } of groupMap.values()) matchingNames.set(label, (matchingNames.get(label) ?? 0) + 1);
   const groups = [...groupMap].sort(([, a], [, b]) => byName(a.label, b.label) ||
     (a.code ?? "").localeCompare(b.code ?? ""));
-  const placed = present.filter((piece) => matches(piece) && !piece.positioned);
+  // The Fichas search does not hide manual pieces in Simples or Objetos.
+  const placed = present.filter((piece) => matches(piece) && !piece.positioned &&
+    (category !== "mounts" || !mountSheets));
   if (!source && !present.length) return null;
 
   const drag: PlacementControls["drag"] = (event, piece) => {
@@ -267,7 +283,7 @@ export function TablePieceTray({
   };
   const returnToToggle = () => trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
   return (
-    <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={effective} data-piece-dragging={dragging || undefined} data-piece-placing={!!selected || undefined} onDragEnd={() => finishDrag()}
+    <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={effective} data-piece-dragging={dragging || undefined} data-piece-placing={placing || undefined} onDragEnd={() => finishDrag()}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || (!selected && !expanded)) return;
         event.preventDefault();
@@ -284,15 +300,20 @@ export function TablePieceTray({
         (docked ? styles.piecesDock : "inset-x-3 bottom-[4.75rem] max-w-[36rem] sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]")}>
       <div ref={trayDisclosure} className={styles.pieceTrayHeader}>
         <Button ref={toggleRef} type="button" variant="ghost" data-piece-toggle=""
-          className={selected ? "sr-only" : "min-h-11 min-w-11 shrink-0 gap-1.5 px-2 " + styles.pieceTrayToggle} disabled={!!selected}
-          title={effective === "expanded" ? "Fechar bandeja" : effective === "compact" && source ? "Abrir biblioteca" : "Mostrar categorias"}
-          aria-label="Peças da mesa" aria-controls={effective === "compact" && source ? unique + "-categories" : unique + "-pieces-body"} aria-expanded={effective !== "closed"}
+          className={placing ? "sr-only" : "min-h-11 min-w-11 shrink-0 gap-1.5 px-2 " + styles.pieceTrayToggle} disabled={placing}
+          title={effective === "expanded" || !source && effective === "compact" ? "Fechar bandeja" : effective === "compact" ? "Abrir biblioteca" : source ? "Mostrar categorias" : "Mostrar peças"}
+          aria-label="Peças da mesa" aria-controls={unique + "-pieces-body"} aria-describedby={unique + "-mode"}
+          aria-expanded={expanded || (!source && effective === "compact")}
           onClick={toggle}>
           <Layers3 aria-hidden="true" />
           <span className={styles.pieceTrayTitle}>Peças da mesa</span>
           {effective === "expanded" ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
         </Button>
-        {source && (mode !== "closed" || dragging) && !selected && (
+        <span id={unique + "-mode"} className="sr-only">
+          {effective === "closed" ? source ? "Fechada. Ative para mostrar categorias." : "Fechada. Ative para mostrar peças."
+            : expanded || !source ? "Aberta. Ative para fechar." : "Modo compacto. Ative para abrir a biblioteca."}
+        </span>
+        {source && (mode !== "closed" || dragging) && !placing && (
           <div id={unique + "-categories"} role="group" aria-label="Categorias de peças" data-piece-categories="" className={styles.pieceTrayCategories}>
             {categories.map(({ id, label, Icon }) => (
               <Button key={id} type="button" variant={expanded && category === id ? "secondary" : "ghost"}
@@ -307,7 +328,7 @@ export function TablePieceTray({
           </div>
         )}
         <div role="status" aria-live="polite" aria-atomic="true"
-          className={selected ? "min-w-0 flex-1 px-2 text-xs" : "sr-only"}>
+          className={placing ? "min-w-0 flex-1 px-2 text-xs" : "sr-only"}>
           {selected && <p className="truncate font-medium" title={selected.label}>Posicionar: {selected.label}</p>}
           {!placingBusy && <span className="sr-only">{destinationLabel}</span>}
           <p className="truncate text-muted-foreground" title={destinationStatus}>
@@ -318,23 +339,22 @@ export function TablePieceTray({
       </div>
       {selected && !placingBusy && <p className="sr-only">Escolha uma casa para colocar {selected.label}. No teclado, use as setas e Enter.</p>}
       {error && <p role="alert" className="px-2 pb-1 text-xs text-destructive">{error}</p>}
+      {source && category === "mounts" && (expanded || dragging && mode === "expanded") &&
+        <div data-piece-mount-tabs="" className="flex flex-wrap gap-1 border-t border-border px-2" role="group" aria-label="Tipos de montaria">
+          <Button type="button" className="min-h-11" variant={!mountSheets ? "secondary" : "ghost"}
+            aria-pressed={!mountSheets} onClick={() => { rememberScroll(); setMountSheets(false); }}>Simples</Button>
+          <Button type="button" className="min-h-11" variant={mountSheets ? "secondary" : "ghost"}
+            aria-pressed={mountSheets} onClick={() => { rememberScroll(); setMountSheets(true); setArmedSource(source); }}>Fichas</Button>
+        </div>}
       <div id={unique + "-pieces-body"} ref={content} data-piece-content=""
         hidden={!dragging && !expanded && (!!source || effective === "closed")} onScroll={(event) => {
           if (expanded && restored.current) scrollPositions.current.set(browseKey, event.currentTarget.scrollTop);
         }}
         className={styles.pieceTrayBody}>
         {source && (expanded || dragging && mode === "expanded") && <div id={unique + "-category"} className="space-y-2">
-          {category === "mounts" && <>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Tipos de montaria">
-              <Button type="button" className="min-h-11" variant={!mountSheets ? "secondary" : "ghost"}
-                aria-pressed={!mountSheets} onClick={() => { rememberScroll(); setMountSheets(false); }}>Simples</Button>
-              <Button type="button" className="min-h-11" variant={mountSheets ? "secondary" : "ghost"}
-                aria-pressed={mountSheets} onClick={() => { rememberScroll(); setMountSheets(true); setArmedSource(source); }}>Fichas</Button>
-            </div>
-            {mountSheets && <p className="px-1 text-xs text-muted-foreground">
-              Posiciona a ficha no mapa sem vincular um cavaleiro ou alterar suas regras.
-            </p>}
-          </>}
+          {category === "mounts" && mountSheets && <p className="px-1 text-xs text-muted-foreground">
+            Posiciona a ficha no mapa sem vincular um cavaleiro ou alterar suas regras.
+          </p>}
           {renderCustom && !(category === "mounts" && mountSheets) && <CustomTrayCategory render={renderCustom} category={category} actions={{ pick, drag }} />}
           {!browseSheets && !renderCustom && category !== "mounts" && !placed.length &&
             <p className="px-1 py-1 text-xs">Nenhuma peça disponível nesta categoria.</p>}

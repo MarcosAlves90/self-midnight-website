@@ -32,7 +32,7 @@ describe("table piece tray", () => {
   it("collapses an expanded dock with Escape and keeps its focus on the toggle", async () => {
     const view = mount();
     const toggle = screen.getByRole("button", { name: "Peças da mesa" });
-    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    if (toggle.closest("[data-tray-mode]")?.getAttribute("data-tray-mode") === "closed") fireEvent.click(toggle);
     fireEvent.click(toggle);
     const search = screen.getByRole("textbox", { name: "Buscar peças" });
     search.focus();
@@ -46,7 +46,7 @@ describe("table piece tray", () => {
   it.each([false, true])("temporarily retracts the catalog during keyboard placement and handles Escape (saving: %s)", async (placingBusy) => {
     const view = mount();
     const toggle = screen.getByRole("button", { name: "Peças da mesa" });
-    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    if (toggle.closest("[data-tray-mode]")?.getAttribute("data-tray-mode") === "closed") fireEvent.click(toggle);
     fireEvent.click(toggle);
     expect(screen.getByRole("textbox", { name: "Buscar peças" })).toBeTruthy();
     view.rerender(<TablePieceTray {...view.props} selected={options[0]} placingBusy={placingBusy} />);
@@ -245,6 +245,86 @@ describe("table piece tray", () => {
     expect(tray.dataset.pieceDragging).toBeUndefined();
     expect(tray.dataset.trayMode).toBe("closed");
     expect(view.onSelect).not.toHaveBeenCalled();
+  });
+
+  it("does not apply the sheet filter to unpositioned objects or simple mounts", async () => {
+    const view = mount(vi.fn(async () => [{ id: "ficha", label: "Ficha" }]));
+    view.rerender(<TablePieceTray {...view.props} present={[
+      { id: "wall", label: "Parede", category: "objects", positioned: false, placeable: true },
+      { id: "horse", label: "Cavalo", category: "mounts", positioned: false, placeable: true },
+    ]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    await screen.findByRole("button", { name: "Posicionar Ficha" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar peças" }), { target: { value: "não combina" } });
+    fireEvent.click(screen.getByRole("button", { name: "Objetos" }));
+    expect(screen.getByRole("button", { name: "Posicionar Parede" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Montarias" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar peças" }), { target: { value: "também não combina" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simples" }));
+    expect(screen.getByRole("button", { name: "Posicionar Cavalo" })).toBeTruthy();
+  });
+
+  it("replays fresh paginated rows before restoring a revisited character or mount catalog", async () => {
+    const view = mount();
+    const loadPage = vi.fn(async (category: string, _query: string, cursor?: string) => {
+      const page = cursor ? "segunda" : "primeira";
+      return { pieces: [{ id: page, label: page, category: category === "mounts" ? "mounts" as const : "characters" as const }],
+        nextCursor: cursor ? undefined : category + "-page-2" };
+    });
+    const source = { ...view.props.source, loadPage };
+    view.rerender(<TablePieceTray {...view.props} source={source} />);
+    for (const [category, away] of [["Personagens", "Objetos"], ["Montarias", "Simples"]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: category }));
+      if (category === "Montarias") fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Carregar mais fichas" }));
+      await screen.findByRole("button", { name: "Posicionar segunda" });
+      fireEvent.click(screen.getByRole("button", { name: away }));
+      fireEvent.click(screen.getByRole("button", { name: category === "Montarias" ? "Fichas" : category }));
+      expect(await screen.findByRole("button", { name: "Posicionar segunda" })).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: "Posicionar primeira" })).toHaveLength(1);
+    }
+    expect(loadPage.mock.calls.map(([category, , cursor]) => [category, cursor])).toEqual([
+      ["characters", undefined], ["characters", "characters-page-2"],
+      ["characters", undefined], ["characters", "characters-page-2"],
+      ["mounts", undefined], ["mounts", "mounts-page-2"],
+      ["mounts", undefined], ["mounts", "mounts-page-2"],
+    ]);
+  });
+
+  it("reports one visible pending status even when drop did not create a keyboard selection", () => {
+    const view = mount();
+    view.rerender(<TablePieceTray {...view.props} placingBusy />);
+    const tray = screen.getByRole("region", { name: "Peças da mesa" });
+    const status = within(tray).getByRole("status");
+    expect(status.className).not.toContain("sr-only");
+    expect(within(tray).getAllByText("Posicionando peça…")).toHaveLength(1);
+    expect(tray.dataset.piecePlacing).toBe("true");
+    expect(within(tray).queryByRole("button", { name: "Cancelar" })).toBeNull();
+    view.rerender(<TablePieceTray {...view.props} error="Posição recusada." />);
+    expect(within(tray).getByRole("alert").textContent).toBe("Posição recusada.");
+  });
+
+  it("describes the next disclosure action and keeps the same controlled target in all modes", () => {
+    const view = mount();
+    const toggle = screen.getByRole("button", { name: "Peças da mesa" });
+    const controls = toggle.getAttribute("aria-controls")!;
+    const body = document.getElementById(controls)!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(body.hidden).toBe(true);
+    expect(document.getElementById(toggle.getAttribute("aria-describedby")!)?.textContent).toContain("abrir a biblioteca");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(body.hidden).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-controls")).toBe(controls);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(toggle.getAttribute("aria-describedby")!)?.textContent).toContain("mostrar categorias");
+    view.rerender(<TablePieceTray {...view.props} source={undefined} />);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle.getAttribute("aria-describedby")!)?.textContent).toContain("fechar");
+    expect(screen.getByLabelText("Já na mesa")).toBeTruthy();
   });
 
 });
