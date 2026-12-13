@@ -7,3 +7,10 @@ measurement does not claim zero global CLS or mimic a production network.
 Narrow case requests reduced motion. Browser only: Chromium via Ego, no
 physical device, Firefox or direct screen-reader speech. Authorization and
 late data behavior are covered by separate controlled component tests.
+
+Two source review findings tested separately with controlled jsdom observers:
+(1) the scoped Contas exit remains available on foreign-folder failure without
+publishing stale rows; (2) folder completion cannot publish failed pending rows
+or clear an independent character-stream error. The initial red suite
+reproduced both before correction. The local-mode route images do not exercise
+foreign hosted permissions or asynchronous folder outages.
