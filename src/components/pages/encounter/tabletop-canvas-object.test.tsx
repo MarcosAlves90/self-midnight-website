@@ -213,3 +213,20 @@ it("does not revive an open menu if all actions were revoked and then restored",
   rerender(content(true));
   expect(screen.queryByRole("menu")).toBeNull();
 });
+
+it("does not take focus from the next control after dismissing a context menu", async () => {
+  const dismissed = vi.fn();
+  render(<>
+    <CanvasObjectMenu title="Objeto" onCloseAutoFocus={dismissed} actions={[{ id: "read", label: "Ler", icon: Wrench, onSelect: vi.fn() }]}>
+      <button type="button">Objeto no mapa</button>
+    </CanvasObjectMenu>
+    <button type="button">Próximo controle</button>
+  </>);
+  const next = screen.getByRole("button", { name: "Próximo controle" });
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Objeto no mapa" }));
+  fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+  next.focus();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  await waitFor(() => expect(dismissed).toHaveBeenCalledOnce());
+  expect(document.activeElement).toBe(next);
+});

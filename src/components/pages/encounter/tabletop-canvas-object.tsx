@@ -271,11 +271,16 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
       onCloseAutoFocus={(event) => {
         owner.onCloseAutoFocus(event);
         onCloseAutoFocus?.(event);
+        const target = returnTo.current;
+        returnTo.current = null;
         if (event.defaultPrevented) return;
         event.preventDefault();
-        const target = returnTo.current;
+        const doc = target?.ownerDocument ?? document;
+        const active = doc.activeElement;
+        // Radix can report dismissal after a newer control has received focus.
+        // Do not take focus back from the next interaction.
+        if (active && active !== doc.body && !active.closest("[data-canvas-context-menu]")) return;
         (target?.isConnected ? target : focusFallback?.())?.focus({ preventScroll: true });
-        returnTo.current = null;
       }}>
       <ActionMenuItems title={title} actions={responsiveActions} kind="dropdown" />
     </DropdownMenuContent>}
