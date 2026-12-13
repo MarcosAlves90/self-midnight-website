@@ -50,6 +50,13 @@ describe("manual defense bonus editor", () => {
     fireEvent.blur(input);
     expect(commit.mock.calls).toEqual([[-2]]);
     expect(screen.getByText("Ajuste excepcional").tagName).toBe("SUMMARY");
+    const explanation = screen.getByText(
+      /Bônus excepcional de Resistência: não compra graduações/,
+    );
+    expect(explanation.closest("details")).toBeNull();
+    expect(input.getAttribute("aria-describedby")?.split(" ")).toContain(
+      explanation.id,
+    );
   });
 
   it("rejects decimal/malformed/out-of-range edits and restores the current value", () => {

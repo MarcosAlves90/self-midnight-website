@@ -244,16 +244,22 @@ function DefenseCard({
               )}
               {details}
               {adjustmentHelpId && (
-                <details className="text-xs text-muted-foreground">
-                  <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
-                    Ajuste de Resistência que conta em PP
-                  </summary>
-                  <p id={adjustmentHelpId} className="mt-1">
-                    Pela regra padrão, use Vigor, Proteção ou Rolamento
-                    Defensivo para aumentar a Resistência. O valor neste campo
-                    foge dessa regra e conta no orçamento de pontos de poder.
-                  </p>
-                </details>
+                <>
+                  <span id={adjustmentHelpId} className="sr-only">
+                    O ajuste excepcional de Resistência neste campo conta no
+                    orçamento de pontos de poder.
+                  </span>
+                  <details className="text-xs text-muted-foreground">
+                    <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
+                      Ajuste de Resistência que conta em PP
+                    </summary>
+                    <p className="mt-1">
+                      Pela regra padrão, use Vigor, Proteção ou Rolamento
+                      Defensivo para aumentar a Resistência. O valor neste campo
+                      foge dessa regra e conta no orçamento de pontos de poder.
+                    </p>
+                  </details>
+                </>
               )}
             </TableCell>
           </TableRow>

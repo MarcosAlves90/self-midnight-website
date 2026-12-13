@@ -96,16 +96,21 @@ export function ManualDefenseBonus({
     </p>
   );
   const explanation = exceptional && (
-    <details className="text-xs text-muted-foreground">
-      <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
-        {value !== 0 ? "Ajuste excepcional ativo" : "Ajuste excepcional"}
-      </summary>
-      <p id={explanationId} className="mt-1">
-        Resistência normalmente vem de Vigor, Proteção e Rolamento Defensivo.
-        Use este bônus manual apenas como exceção: não compra graduações e não
-        gasta PP.
-      </p>
-    </details>
+    <>
+      <span id={explanationId} className="sr-only">
+        Bônus excepcional de Resistência: não compra graduações e não gasta PP.
+      </span>
+      <details className="text-xs text-muted-foreground">
+        <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
+          {value !== 0 ? "Ajuste excepcional ativo" : "Ajuste excepcional"}
+        </summary>
+        <p className="mt-1">
+          Resistência normalmente vem de Vigor, Proteção e Rolamento Defensivo.
+          Use este bônus manual apenas como exceção: não compra graduações e não
+          gasta PP.
+        </p>
+      </details>
+    </>
   );
 
   return children(

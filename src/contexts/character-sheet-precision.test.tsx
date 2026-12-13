@@ -1537,7 +1537,8 @@ it.each([0, 2])("allows custom Toughness from %i direct ranks with clear guidanc
 
   fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
   expect(toughness.disabled).toBe(false);
-  const guidance = view.getByText(/Pela regra padrão, use Vigor/);
+  const guidance = view.getByText(/O ajuste excepcional de Resistência neste campo conta/);
+  expect(view.getByText(/Pela regra padrão, use Vigor/).closest("details")?.open).toBe(false);
   expect(toughness.getAttribute("aria-describedby")).toBe(guidance.id);
 
   fireEvent.change(toughness, { target: { value: "3" } });
