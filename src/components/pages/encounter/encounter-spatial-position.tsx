@@ -1,8 +1,10 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
+import { TabletopLayerPanel } from "./tabletop-layer-panel";
+import { describeLayerRows, layerRowKey, type LayerDescription, type LayerRow } from "./tabletop-layer-labels";
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
 import { TabletopMapText, type VisibleTextSize } from "./tabletop-map-text";
@@ -159,6 +161,7 @@ export interface EncounterSpatialPositionProps {
   mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: (returnFocus?: boolean) => void };
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
+  layersControl?: { open: boolean; close: () => void; trigger: import("react").RefObject<HTMLButtonElement | null> };
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
   tabletopPieces?: TablePieceSource;
   onRemoveTabletopPiece?: (participantId: string, expectedVersion: number) => Promise<void>;
@@ -722,6 +725,7 @@ export function EncounterSpatialPosition({
   mapArt,
   underFloatingControls = false,
   settingsDock,
+  layersControl,
   mapSettingsControl,
   tabletopPieces,
   onRemoveTabletopPiece,
@@ -889,9 +893,16 @@ export function EncounterSpatialPosition({
     useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
   const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
-  const [canvasPicker, setCanvasPicker] = useState<{ tableId: string; entries: CanvasListedEntry[] }>();
+  const [canvasPicker, setCanvasPicker] = useState<{ tableId: string }>();
   const pickerFocus = useRef<HTMLElement | null>(null);
   const pickerTarget = useRef<Pick<CanvasListedEntry, "kind" | "id"> | null>(null);
+  const layerFocusTarget = useRef<LayerRow | null>(null);
+  const [locatedLayer, setLocatedLayer] = useState<{ tableId: string; key: string }>();
+  useEffect(() => {
+    if (!locatedLayer) return;
+    const clear = setTimeout(() => setLocatedLayer(undefined), 1600);
+    return () => clearTimeout(clear);
+  }, [locatedLayer]);
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
   const trayReturnRef = useRef<HTMLButtonElement>(null);
@@ -1253,70 +1264,104 @@ export function EncounterSpatialPosition({
     if (member.kind === "participant" && member.revision === encounter.version) renderedWithGroups.add(member.id);
   }
 
-  function canvasInventory(mounted: CanvasMountedEntry[]): CanvasListedEntry[] {
-    const entries = new Map(mounted.map(({ kind, id, label }) => [kind + ":" + id, { kind, id, label } as CanvasListedEntry]));
-    function add(kind: CanvasListedEntry["kind"], id: string, label: string, location: CanvasListedEntry["location"]) {
-      const key = kind + ":" + id;
-      entries.set(key, { kind, id, label: entries.get(key)?.label ?? label, location });
-    }
-    for (const [id, cell] of positioned) {
-      const participant = encounter.state.participants[id];
-      const form = getSessionPersonalForm(encounter.session, id);
-      if (participant) add("participant", id, form?.effectId === "morfar" ? form.alternateAppearance : participant.label, { column: cell.column + cell.occupiedCells / 2, row: cell.row + cell.occupiedCells / 2 });
-    }
+  const needLayerDetails = layersControl?.open || canvasPicker?.tableId === encounter.id || locatedLayer?.tableId === encounter.id;
+  const layerRows = useMemo(() => {
+    if (!needLayerDetails) return [];
+    const images = new Map(artImages(artImagesData).map((art) => [art.id, art]));
+    const texts = new Map(artTextData?.texts.map((art) => [art.id, art]));
+    const assets = encounter.state.tabletopAssets;
+    const markers = new Map(assets?.markers.map((marker) => [marker.id, marker]));
+    const assetNames = new Map(assets?.library.map(({ id, label }) => [id, label]));
     const atCell = (position: EncounterPosition) => {
       const { column, row } = getPositionCell(position);
       return { column: column + 0.5, row: row + 0.5 };
     };
-    for (const participant of remoteVehicleParticipants) if (participant.vehiclePosition)
-      add("remote-vehicle", participant.id, participant.vehicleLabel ?? "Veículo remoto de " + participant.label, atCell(participant.vehiclePosition));
-    const assetLabels = new Map(sceneAssets?.library.map(({ id, label }) => [id, label]));
-    for (const marker of sceneAssets?.markers ?? [])
-      add("marker", marker.id, marker.kind === "note" ? marker.text || "Anotação" :
-        (assetLabels.get(marker.assetId) ?? "Montaria"), atCell(marker.position));
-    for (const art of artImages(artImagesData)) {
-      const { x, y, width, height } = imageFrame(art);
-      add("image", art.id, "Imagem no mapa", { column: x + width / 2, row: y + height / 2 });
+    const worldCenter = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
+      ({ column: x + width / 2, row: y + height / 2 });
+    const descriptions: LayerDescription[] = [];
+    for (const target of layerInventory) {
+      switch (target.kind) {
+        case "participant": {
+          const participant = participants[target.id];
+          const cell = positioned.get(target.id);
+          if (!participant || !cell) break;
+          const apparent = getSessionPersonalForm(encounter.session, target.id);
+          descriptions.push({ ...target, typeLabel: participant.kind === "object" ? "Objeto criado" : "Token",
+            label: apparent?.effectId === "morfar" ? apparent.alternateAppearance : participant.label,
+            location: { column: cell.column + cell.occupiedCells / 2, row: cell.row + cell.occupiedCells / 2 } });
+          break;
+        }
+        case "remote-vehicle": {
+          const participant = participants[target.id];
+          if (!participant?.vehiclePosition) break;
+          const apparent = getSessionPersonalForm(encounter.session, target.id);
+          descriptions.push({ ...target,
+            // Vehicle labels may embed the unmasked driver's identity.
+            label: apparent?.effectId === "morfar" ? undefined :
+              participant.vehicleLabel ?? ("Veículo de " + participant.label),
+            location: atCell(participant.vehiclePosition) });
+          break;
+        }
+        case "marker": {
+          const marker = markers.get(target.id);
+          if (!marker) break;
+          descriptions.push({ ...target, typeLabel: marker.kind === "note" ? "Post-it" : "Peça de cena",
+            label: marker.kind === "note" ? marker.text : assetNames.get(marker.assetId), location: atCell(marker.position) });
+          break;
+        }
+        case "image": {
+          const art = images.get(target.id);
+          if (art) descriptions.push({ ...target, location: worldCenter(imageFrame(art)) });
+          break;
+        }
+        case "stroke": {
+          const art = strokesById.get(target.id);
+          if (art) descriptions.push({ ...target, location: worldCenter(strokePaintGeometry(art, strokeFrame(art), 1).frame) });
+          break;
+        }
+        case "text": {
+          const text = texts.get(target.id);
+          if (text) descriptions.push({ ...target, label: text.text, location: { column: text.anchor.x, row: text.anchor.y } });
+          break;
+        }
+      }
     }
-    for (const art of artStrokesData?.strokes ?? []) {
-      const { x, y, width, height } = strokeFrame(art);
-      add("stroke", art.id, "Desenho no mapa", { column: x + width / 2, row: y + height / 2 });
-    }
-    for (const { id, text, anchor } of artTextData?.texts ?? [])
-      add("text", id, text, { column: anchor.x, row: anchor.y });
-    return [...entries.values()];
-  }
+    return describeLayerRows(descriptions);
+  }, [artImagesData, artTextData, encounter.session, encounter.state.tabletopAssets, layerInventory, needLayerDetails, participants, positioned, strokesById]);
+  const layerRowsByKey = useMemo(() => new Map(layerRows.map(row => [layerRowKey(row), row])), [layerRows]);
+  const located = locatedLayer?.tableId === encounter.id ? layerRowsByKey.get(locatedLayer.key) : undefined;
 
   function openCanvasPicker(trigger: HTMLElement) {
     if (!canSelectMapArt || artPointerOwnership.hasOwner() || tokenDragRef.current || !viewportRef.current) return;
     pickerFocus.current = trigger;
     pickerTarget.current = null;
-    setCanvasPicker({ tableId: encounter.id, entries: canvasInventory(canvasMountedEntries(viewportRef.current)) });
+    setCanvasPicker({ tableId: encounter.id });
+  }
+
+  function locateCanvasObject(entry: CanvasListedEntry, readOnlyAllowed = false) {
+    const viewport = viewportRef.current;
+    if ((!readOnlyAllowed && !canSelectMapArt) || !viewport || placingPiece || activeMapTool ||
+        artPointerOwnership.hasOwner() || tokenDragRef.current) return false;
+    const current = layerRowsByKey.get(layerRowKey(entry));
+    if (!current) return false;
+    if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
+    else if (canSelectMapArt) setSelectedArt({ table: encounter.id, key: layerRowKey(current) });
+    const { column, row } = current.location;
+    const cameraX = visibleMap.originX + column * visibleMap.cellSize;
+    const cameraY = visibleMap.originY + row * visibleMap.cellSize;
+    const { width, height } = viewport.getBoundingClientRect();
+    if (cameraX < 24 || cameraX > width - 24 || cameraY < 24 || cameraY > height - 24) {
+      // Locate by panning only; keep zoom and all canonical scene positions.
+      setCamera((previous) => ({ ...previous, offsetX: -column * BASE_CELL_SIZE * previous.zoom,
+        offsetY: -row * BASE_CELL_SIZE * previous.zoom }));
+    }
+    setLocatedLayer({ tableId: encounter.id, key: layerRowKey(current) });
+    return true;
   }
 
   function chooseCanvasObject(entry: CanvasListedEntry) {
-    const viewport = viewportRef.current;
-    if (!canSelectMapArt || canvasPicker?.tableId !== encounter.id || !viewport || artPointerOwnership.hasOwner()) return false;
-    const matches = ({ kind, id }: CanvasListedEntry) => kind === entry.kind && id === entry.id;
-    const mountedEntries = canvasMountedEntries(viewport);
-    const current = canvasInventory(mountedEntries).find(matches);
-    if (!current) return false;
-    if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
-    else setSelectedArt({ table: encounter.id, key: current.kind + ":" + current.id });
-    if (current.location) {
-      const { column, row } = current.location;
-      const cameraX = visibleMap.originX + column * visibleMap.cellSize;
-      const cameraY = visibleMap.originY + row * visibleMap.cellSize;
-      const { width, height } = viewport.getBoundingClientRect();
-      if (cameraX < 24 || cameraX > width - 24 || cameraY < 24 || cameraY > height - 24) {
-        // Locate by panning only, without changing zoom or any placed object's coordinates.
-        setCamera((previous) => ({ ...previous,
-          offsetX: -column * BASE_CELL_SIZE * previous.zoom,
-          offsetY: -row * BASE_CELL_SIZE * previous.zoom,
-        }));
-      }
-    }
-    pickerTarget.current = { kind: current.kind, id: current.id };
+    if (canvasPicker?.tableId !== encounter.id || !locateCanvasObject(entry)) return false;
+    pickerTarget.current = { kind: entry.kind, id: entry.id };
     setCanvasPicker(undefined);
     if (settingsDock?.open) settingsDock.close();
     return true;
@@ -2310,7 +2355,7 @@ export function EncounterSpatialPosition({
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
     >
-      {canSelectMapArt && canvasPicker?.tableId === encounter.id && <CanvasObjectPicker entries={canvasPicker.entries}
+      {canSelectMapArt && canvasPicker?.tableId === encounter.id && <CanvasObjectPicker entries={layerRows}
         close={() => setCanvasPicker(undefined)} choose={chooseCanvasObject} restoreFocus={() => {
           const target = pickerTarget.current;
           const anchor = pickerFocus.current;
@@ -2398,6 +2443,10 @@ export function EncounterSpatialPosition({
         >
           {orderedLayers && backdrop}
           {orderedLayers && <TabletopLayerGrid style={gridStyle} />}
+          {located && <span aria-hidden="true" data-layer-located="true"
+            className="pointer-events-none absolute z-[30] size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary shadow-[0_0_0_2px_var(--background)]"
+            style={{ left: visibleMap.originX + located.location.column * visibleMap.cellSize,
+              top: visibleMap.originY + located.location.row * visibleMap.cellSize }} />}
           {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm && activeMapTool !== "text" ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
@@ -3325,6 +3374,17 @@ export function EncounterSpatialPosition({
   );
   const mapWithPositionDock = <CanvasPositionDockContext.Provider key={encounter.id} value={actionDock}>{map}
     {notePlane ? createPortal(noteEditor, notePlane) : noteEditor}
+    {orderedLayers && layersControl && <TabletopLayerPanel open={layersControl.open} descriptions={layerRows}
+      close={layersControl.close} locate={(entry) => {
+        if (!locateCanvasObject(entry, true)) return false;
+        layerFocusTarget.current = entry;
+        return true;
+      }} restoreFocus={() => {
+        const entry = layerFocusTarget.current;
+        layerFocusTarget.current = null;
+        if (entry) focusCanvasEntry(entry);
+        else (layersControl.trigger.current ?? viewportRef.current)?.focus({ preventScroll: true });
+      }} />}
   </CanvasPositionDockContext.Provider>;
   return orderedLayers ? <TabletopGroupArtContext.Provider value={groupArtScope}>
     <TabletopArtDragContext.Provider value={artDragScope}>

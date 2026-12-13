@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { setPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "@/modules/encounter-state";
 import { changeDragLease, parseDragMessage, type DragLease, type DragProjection } from "@/lib/tabletop-drag";
 import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
@@ -16,12 +18,17 @@ import "@/app/globals.css";
 if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Local fixture only");
 const parameters = new URLSearchParams(location.search);
 const player = parameters.get("role") === "player";
-const positionControls = parameters.get("positionControls") === "1";
+const layerListing = parameters.has("layerList");
+const positionControls = parameters.get("positionControls") === "1" || layerListing;
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
-const layerOrder = parameters.has("layerTiming") && room ? layerOrderFixture(room) : undefined;
+const layerOrder = (parameters.has("layerTiming") || layerListing) && room ? layerOrderFixture(room, layerListing) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
+if (layerListing) restoreFixtureArt({ channel: "text", value: { texts: [
+  { id: "caption", text: "Synthetic caption", anchor: { x: 1, y: -1 }, revision: 0 },
+  { id: "distant-label", text: "Texto distante " + "M".repeat(76), anchor: { x: 100, y: -64 }, revision: 0 },
+] } });
 
 const storagePrefix = parameters.get("artReload") === "1" && room && /^[a-f0-9-]{36}$/.test(room)
   ? "mesa-regression-art:" + room + ":" : undefined;
@@ -38,7 +45,7 @@ for (const [id, label, userId, x, y, initiative] of [
   ["group-b", "Group B", guest, -5, 5, 5],
 ] as const) {
   state = applyEncounterEvent(state, { type: "add-participant",
-    participant: { id, label, userId, initiative, position: { x, y } },
+    participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label, userId, initiative, position: { x, y } },
   }).state;
 }
 state = { ...state, tabletopAssets: { library: [], markers: [
@@ -47,12 +54,28 @@ state = { ...state, tabletopAssets: { library: [], markers: [
 if (positionControls) {
   const lead = state.participants.lead;
   state = { ...state, participants: { ...state.participants, lead: { ...lead,
-    characterId: "synthetic-driver", vehicleAssetId: "synthetic-vehicle", vehicleLabel: "Synthetic Rover", vehicleControlMode: "remote",
+    characterId: "synthetic-driver", vehicleAssetId: "synthetic-vehicle", vehicleLabel: layerListing ? "Original Private Rover" : "Synthetic Rover", vehicleControlMode: "remote",
     vehiclePosition: { x: -5, y: 15 },
     vehicleProfile: { kind: "vehicle", size: "large", strength: 4, defense: -1, toughness: 7, features: ["Remote Control"],
       speed: [{ mode: "ground", effectId: "speed", rank: 2 }] },
   } } };
 }
+if (layerListing) {
+  state = applyEncounterEvent(state, { type: "add-participant", participant: {
+    id: "unplaced-private-item", label: "Unplaced Source Record", userId: guest, initiative: 0,
+  } }).state;
+  state = applyEncounterEvent(state, { type: "add-participant", participant: {
+    id: "created-object", label: "Barreira visível", kind: "object", initiative: 0, position: { x: 15, y: 5 },
+  } }).state;
+  // An ordinary Create object paints a layer but is not an initiative or group member.
+  state = { ...state, initiativeOrder: state.initiativeOrder.filter((id) => id !== "created-object"),
+    sustainedObjectEffects: [{ kind: "created", actorId: "lead", objectId: "created-object",
+      powerId: "fixture-create", maintainedRound: 1, effectToughness: 4, volumeRank: 2 }] };
+}
+const session = layerListing ? setPersonalForm(applySessionEvent(createSessionState(), {
+  type: "register-participant", participantId: "lead", kind: "character",
+}).state, "lead", { powerId: "fixture-morph", effectId: "morfar", rank: 1, maintainedRound: 1,
+  alternateAppearance: "Máscara visível" }) : undefined;
 let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
   ...(parameters.has("groupedResize") ? [{ kind: "stroke" as const, id: "ink" }] : []),
@@ -64,7 +87,7 @@ function currentGroups() {
 }
 let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserIds: [guest],
   title: "Synthetic mixed tabletop", tabletop: true, status: "active", state, version: layerOrder?.version() ?? 1,
-  createdAt: new Date(0), updatedAt: new Date(0),
+  createdAt: new Date(0), updatedAt: new Date(0), ...(session ? { session } : {}),
 };
 
 if (stickyNotes && storagePrefix) {
@@ -89,6 +112,7 @@ const trace = {
   writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
   previews: [] as string[],
   groupWrites: [] as string[],
+  layerReads: 0,
   layerWrites: [] as { action: string; requestedAt: number; committedAt?: number; status?: number }[],
   canvasTimings: [] as { kind: "group" | "text" | "drawing"; requestedAt: number; committedAt?: number }[],
   artWrites: [] as { target: string; x: number; y: number }[],
@@ -251,6 +275,7 @@ window.fetch = async (input, init) => {
   if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected synthetic encounter route");
   const path = url.pathname.slice(prefix.length);
   if (path === "layer-order" && layerOrder && init?.method === "GET") {
+    trace.layerReads++;
     if (trace.failLayerReadOnce) {
       trace.failLayerReadOnce = false;
       return Response.json({}, { status: 503 });

@@ -844,7 +844,7 @@ export function EncounterLiveConsole({
   mapsButtonRef,
   onViewTableList,
 }: EncounterLiveConsoleProps) {
-  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | null>(null);
+  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | "layers" | null>(null);
   const dice = useTabletopDice({ tableId: encounter.id, version: encounter.version, getToken: tabletopDiceToken,
     settingsOpen: dockPanel === "session", mayManage: isAdministrator });
   const applyWithDice = async (event: EncounterEventCommand) => {
@@ -865,6 +865,9 @@ export function EncounterLiveConsole({
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
   const mapArtControlsRef = useRef<HTMLDivElement>(null);
+  const layersButtonRef = useRef<HTMLButtonElement>(null);
+  const [layersTableId, setLayersTableId] = useState<string>();
+  const layersOpen = dockPanel === "layers" && layersTableId === encounter.id;
   const [brushSettings, setBrushSettings] = useState<{ tableId: string; brush: MapArtBrush }>();
   const mapArtBrush = brushSettings?.tableId === encounter.id ? brushSettings.brush : defaultMapArtBrush;
   const setMapArtBrush = (brush: MapArtBrush) => setBrushSettings({ tableId: encounter.id, brush });
@@ -2277,10 +2280,15 @@ export function EncounterLiveConsole({
           </div>
           {playRailCollapsed && <span ref={playRailFocusHintRef} aria-hidden="true" className={styles.compactFocusHint} />}
         </aside>
-        {encounter.tabletop && isEncounterGm && (
-          <div ref={mapArtControlsRef} className={styles.toolRail} role="group" aria-label="Ferramentas do mapa" data-tabletop-zone="tools">
+        {encounter.tabletop && (
+          <div ref={mapArtControlsRef} className={styles.toolRail} role="group"
+            aria-label={isEncounterGm ? "Ferramentas do mapa" : "Camadas do mapa"} data-tabletop-zone="tools">
             <TabletopMapArtControls key={encounter.id} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool}
-              brush={mapArtBrush} setBrush={setMapArtBrush} />
+              brush={mapArtBrush} setBrush={setMapArtBrush} canEdit={isEncounterGm}
+              layerBrowser={{ ref: layersButtonRef, open: layersOpen, toggle: () => {
+                setLayersTableId(encounter.id);
+                openDockPanel(layersOpen ? null : "layers");
+              } }} />
           </div>
         )}
         <div ref={setPanelDock} className={styles.panelDock} data-position="camera" />
@@ -2309,6 +2317,7 @@ export function EncounterLiveConsole({
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",
               toggle: () => openDockPanel(dockPanel === "map" ? null : "map") }}
             settingsDock={{ slot: panelDock, open: dockPanel === "map", close: closeDockPanel }}
+            layersControl={{ trigger: layersButtonRef, open: layersOpen, close: () => setDockPanel(null) }}
             key={encounter.id}
             encounter={encounter}
             currentUserId={currentUserId}
