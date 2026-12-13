@@ -173,23 +173,24 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   const confirmRemove = removalVersion !== undefined;
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
-  const [mountFrame, setMountFrame] = useState({ width: SCENE_MARKER_WIDTH_PX, height: SCENE_MARKER_HEIGHT_PX });
+  const [measuredFrame, setMeasuredFrame] = useState<{ width: number; height: number }>();
   useLayoutEffect(() => {
     const surface = markerSurface.current;
-    if (!marker.positionLocked || note || !surface) return;
+    if (!marker.positionLocked || !surface) return;
     const measure = () => {
       const { width, height } = surface.getBoundingClientRect();
       if (width > 0 && height > 0) {
-        setMountFrame((frame) => frame.width === width && frame.height === height ? frame : { width, height });
+        setMeasuredFrame((frame) => frame?.width === width && frame.height === height ? frame : { width, height });
       }
     };
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
     observer?.observe(surface, { box: "border-box" });
     return () => observer?.disconnect();
-  }, [marker.positionLocked, note]);
+  }, [marker.positionLocked]);
   const noteSize = noteFrame?.size ?? 96;
-  const indicatorFrame = note ? { width: noteSize, height: noteSize } : mountFrame;
+  const indicatorFrame = measuredFrame ?? (note ? { width: noteSize, height: noteSize }
+    : { width: SCENE_MARKER_WIDTH_PX, height: SCENE_MARKER_HEIGHT_PX });
   const label = note ? (note.text ? "Anotação: " + note.text : "Anotação vazia") : (mountLabel ?? "Montaria");
   const color = note ? NOTE_PRESENTATION[note.color] : undefined;
   function openDetails() {

@@ -473,8 +473,8 @@ already presents a named lock glyph in its existing selection control, so it
 does not duplicate the badge over selection/resize controls. Scene-object
 participants use the regular token renderer. The tray remains outside the
 placed-object convention. Geometry may be a tight painted frame for drawings
-or text; mount labels use the measured button bounds, not the neighboring
-action controls.
+or text. Notes and mount labels measure their rendered buttons, including
+any transition during layout, rather than the neighboring action controls.
 
 
 Run `indicator-layout-ego.mjs` with the local Vite regression server and a
