@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import {
+  act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -196,4 +198,31 @@ it("adds and clears notes, preserves rank constraints and removes only the edite
   expect(
     screen.queryByRole("textbox", { name: "Buscar vantagens" }),
   ).toBeNull();
+});
+
+it("keeps a long touch press informational and opens details on a subsequent tap", () => {
+  vi.useFakeTimers();
+  try {
+    render(<Example />);
+    const trigger = screen.getByRole("button", {
+      name: "Notas de Ataque Preciso",
+    });
+    const pointerDown = createEvent.pointerDown(trigger);
+    const pointerUp = createEvent.pointerUp(trigger);
+    Object.defineProperty(pointerDown, "pointerType", { value: "touch" });
+    Object.defineProperty(pointerUp, "pointerType", { value: "touch" });
+    fireEvent(trigger, pointerDown);
+    act(() => vi.advanceTimersByTime(550));
+    fireEvent(trigger, pointerUp);
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(1600));
+    fireEvent.click(trigger);
+    expect(
+      screen.getByRole("dialog", { name: "Notas de Ataque Preciso" }),
+    ).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

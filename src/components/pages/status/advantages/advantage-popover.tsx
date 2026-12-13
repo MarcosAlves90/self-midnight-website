@@ -147,7 +147,7 @@ export function AdvantagePopover({
   return (
     <>
       <Tooltip open={open ? false : undefined}>
-        <TooltipTrigger asChild>
+        <TooltipTrigger asChild onClick={() => setOpen(!open)}>
           <button
             type="button"
             ref={anchor}
@@ -156,7 +156,6 @@ export function AdvantagePopover({
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-controls={open ? id : undefined}
-            onClick={() => setOpen(!open)}
           >
             {trigger}
           </button>
