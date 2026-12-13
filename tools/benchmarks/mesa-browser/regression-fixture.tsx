@@ -19,11 +19,12 @@ if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Lo
 const parameters = new URLSearchParams(location.search);
 const player = parameters.get("role") === "player";
 const layerListing = parameters.has("layerList");
+const heavyLayerListing = layerListing && parameters.has("heavyLayers");
 const positionControls = parameters.get("positionControls") === "1" || layerListing;
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
-const layerOrder = (parameters.has("layerTiming") || layerListing) && room ? layerOrderFixture(room, layerListing) : undefined;
+const layerOrder = (parameters.has("layerTiming") || layerListing) && room ? layerOrderFixture(room, layerListing, heavyLayerListing) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
 if (layerListing) restoreFixtureArt({ channel: "text", value: { texts: [
   { id: "caption", text: "Synthetic caption", anchor: { x: 1, y: -1 }, revision: 0 },
@@ -50,6 +51,10 @@ for (const [id, label, userId, x, y, initiative] of [
 }
 state = { ...state, tabletopAssets: { library: [], markers: [
   { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
+  ...Array.from({ length: heavyLayerListing ? 16 : 0 }, (_, index) => ({
+    id: "cover-" + index, kind: "note" as const, color: "pink" as const, text: "Cover " + index,
+    position: { x: 5, y: 5 }, style: { size: 4, fontSize: 12 },
+  })),
 ] } };
 if (positionControls) {
   const lead = state.participants.lead;

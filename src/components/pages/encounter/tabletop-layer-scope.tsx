@@ -18,7 +18,7 @@ type PendingLayerMove = {
 type Layers = {
   /** Back-to-front viewer projection shared by the canvas and any layer list. */
   order: TabletopLayerOrder;
-  listStatus: "loading" | "ready" | "unavailable";
+  listStatus: "loading" | "ready" | "stale" | "unavailable";
   refresh: () => void;
   index: (target: TabletopLayerObject) => number | undefined;
   actions: (target: TabletopLayerObject) => CardAction | undefined;
@@ -124,7 +124,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
   const expected = fresh && current && current.version >= version ? current.expected : undefined;
   const canRetry = readFailure?.tableId === tableId && (!current || !fresh || current.version < version) &&
     (snapshot?.tableId !== tableId || snapshot.requestId < readFailure.requestId);
-  const listStatus = current ? "ready" : canRetry ? "unavailable" : "loading";
+  const listStatus = canRetry ? (current ? "stale" : "unavailable") : (current ? "ready" : "loading");
   const notice = canRetry ? "Não foi possível consultar a ordem atual." : error?.tableId === tableId ? error.message : undefined;
   const move = useCallback(async (target: TabletopLayerObject, command: TabletopLayerCommand) => {
     if (!isGm || submission.current || !current || !expected) return;

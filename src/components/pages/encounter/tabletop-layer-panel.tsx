@@ -18,7 +18,9 @@ export function TabletopLayerPanel({ descriptions, open, close, locate, restoreF
   const heading = useRef<HTMLHeadingElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   const dismiss = () => { setUnavailable(false); close(); };
-  const entries = open && layer?.listStatus === "ready" ? orderLayerRows(layer.order, descriptions) : [];
+  const stale = layer?.listStatus === "stale";
+  const ready = stale || layer?.listStatus === "ready";
+  const entries = open && layer && ready ? orderLayerRows(layer.order, descriptions) : [];
 
   return <Dialog open={open} onOpenChange={(next) => { if (!next) dismiss(); }}>
     <DialogContent showCloseButton={false} data-tabletop-layers-panel="true"
@@ -38,11 +40,14 @@ export function TabletopLayerPanel({ descriptions, open, close, locate, restoreF
       </div>
       <div className="min-h-0 min-w-0 overflow-auto overscroll-contain p-1">
         {unavailable && <p role="status" className="mb-2 text-sm text-muted-foreground">Não foi possível localizar este objeto agora.</p>}
-        {layer?.listStatus === "unavailable" ? <div className="grid justify-items-start gap-2">
-          <p role="status" className="text-sm text-muted-foreground">Não foi possível carregar as camadas.</p>
+        {layer && (stale || layer.listStatus === "unavailable") && <div className="mb-2 grid justify-items-start gap-2">
+          <p role="status" className="text-sm text-muted-foreground">{stale
+            ? "Não foi possível atualizar as camadas. A última ordem conhecida continua visível."
+            : "Não foi possível carregar as camadas."}</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={layer.refresh}>Buscar camadas novamente</Button>
-        </div> : layer?.listStatus !== "ready" ? <p role="status" className="text-sm text-muted-foreground">Carregando camadas…</p>
-        : entries.length === 0 ? <p role="status" className="text-sm text-muted-foreground">Não há objetos colocados no mapa.</p>
+        </div>}
+        {!layer || layer.listStatus === "loading" ? <p role="status" className="text-sm text-muted-foreground">Carregando camadas…</p>
+        : !ready ? null : entries.length === 0 ? <p role="status" className="text-sm text-muted-foreground">Não há objetos colocados no mapa.</p>
         : <ol className="grid gap-1.5" aria-label="Camadas da frente para o fundo" onKeyDown={(event) => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
               !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;

@@ -17,10 +17,11 @@ const fixtureInventory: readonly TabletopLayerObject[] = [
 ];
 // Same-origin storage lets the fictional tabs reproduce one committed order and
 // reloads. It is not an implementation of authentication or Firestore timing.
-export function layerOrderFixture(key: string, listing = false) {
+export function layerOrderFixture(key: string, listing = false, heavy = false) {
   const inventory: readonly TabletopLayerObject[] = listing ? [...fixtureInventory,
     { kind: "remote-vehicle", id: "lead" }, { kind: "text", id: "distant-label" },
-    { kind: "participant", id: "created-object" }] : fixtureInventory;
+    { kind: "participant", id: "created-object" },
+    ...Array.from({ length: heavy ? 16 : 0 }, (_, index) => ({ kind: "marker" as const, id: "cover-" + index }))] : fixtureInventory;
   const storage = "mesa-regression-layers:" + key;
   const initial: LayerState = { version: 1, order: inventory };
   const load = (): LayerState => JSON.parse(localStorage.getItem(storage) ?? "null") ?? initial;

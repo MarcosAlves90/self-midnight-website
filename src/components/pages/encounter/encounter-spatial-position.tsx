@@ -2443,10 +2443,6 @@ export function EncounterSpatialPosition({
         >
           {orderedLayers && backdrop}
           {orderedLayers && <TabletopLayerGrid style={gridStyle} />}
-          {located && <span aria-hidden="true" data-layer-located="true"
-            className="pointer-events-none absolute z-[30] size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary shadow-[0_0_0_2px_var(--background)]"
-            style={{ left: visibleMap.originX + located.location.column * visibleMap.cellSize,
-              top: visibleMap.originY + located.location.row * visibleMap.cellSize }} />}
           {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm && activeMapTool !== "text" ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
@@ -2682,6 +2678,10 @@ export function EncounterSpatialPosition({
         </div>
         <div ref={setInteractiveLayer} className="pointer-events-none absolute inset-0 z-[36]" />
         {mapArt && interactiveLayer && createPortal(<>
+          {located && <span aria-hidden="true" data-layer-located="true"
+            className="pointer-events-none absolute z-[28] size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary shadow-[0_0_0_2px_var(--background)]"
+            style={{ left: visibleMap.originX + located.location.column * visibleMap.cellSize,
+              top: visibleMap.originY + located.location.row * visibleMap.cellSize }} />}
           <TabletopGroupOverlay groups={groupFrames} selected={groupUi.selected?.id}
             choiceFrames={groupUi.keys.flatMap((key) => memberFrame(key) ?? [])} canEdit={groupUi.canEdit}
             touchToggle={groupUi.touchToggle} multi={groupUi.multi} count={groupUi.keys.length} locked={groupUi.locked} busy={groupUi.busy}
