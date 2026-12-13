@@ -362,6 +362,13 @@
   margin-inline: auto;
 }
 
+.trayCategoryLabel {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sceneNotice {
   position: absolute;
   inset: auto auto max(var(--tabletop-camera-stack), calc(var(--tabletop-tray-clearance, 0px) + var(--tabletop-gap))) var(--tabletop-start);

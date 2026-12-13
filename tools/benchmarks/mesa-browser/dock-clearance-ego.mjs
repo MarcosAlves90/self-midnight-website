@@ -55,6 +55,10 @@ async function inspect(label,state){
     assert.deepEqual(measured.overlaps,[],label+" "+state+" intersects");
     assert.equal(measured.handle,true,label+" "+state+" image grip is not hittable");
     if(measured.areas.group)assert(await hit('[data-tabletop-group-controls] button'),label+" group action is not hittable");
+    assert(await p.evaluate(()=>[...document.querySelectorAll('[aria-label="Categorias de peças"] button')].every(btn=>{
+      const box=btn.getBoundingClientRect(),text=btn.querySelector("span")?.getBoundingClientRect();
+      return (!text||text.left>=box.left-1&&text.right<=box.right+1)&&btn.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    })),label+" tray category label or hit target exceeds its slot");
     assert.equal(measured.writes,0);
     for(const [name,b] of Object.entries(measured.areas)){
       const [w,h]=label.split("x").map(Number);

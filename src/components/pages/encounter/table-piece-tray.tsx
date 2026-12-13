@@ -237,9 +237,10 @@ export function TablePieceTray({
             {categories.map(({ id, label, Icon }) => (
               <Button key={id} type="button" variant={expanded && category === id ? "secondary" : "ghost"}
                 className="min-h-11 min-w-0 flex-col gap-0.5 px-1 py-1 text-[11px]" disabled={disabled || !!selected}
-                aria-expanded={expanded && category === id} aria-controls={expanded && category === id ? "table-pieces-category" : undefined}
+                title={label} aria-expanded={expanded && category === id} aria-controls={expanded && category === id ? "table-pieces-category" : undefined}
                 onClick={() => open(id)}>
-                <Icon className="size-4 shrink-0" aria-hidden="true" /> {label}
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span className={styles.trayCategoryLabel}>{label}</span>
               </Button>
             ))}
           </div>
