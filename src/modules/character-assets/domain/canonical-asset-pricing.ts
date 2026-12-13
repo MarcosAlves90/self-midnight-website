@@ -35,7 +35,7 @@ type UnpricedReason =
 
 type CanonicalAssetPrice =
   | { status: "unpriced"; unit: "EP" | "PP"; reason: UnpricedReason }
-  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" }
+  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" | "protection-component" }
   | {
       status: "derived";
       unit: "PP";
@@ -127,6 +127,13 @@ export function deriveCanonicalAssetPrice(
     const preset = asset.profile?.kind === "armor" || asset.profile?.kind === "weapon"
       ? asset.profile.sessionPreset
       : undefined;
+    // Handbook p.221: ordinary, unconditional Protection is one EP per
+    // rank. This is an authoring price, not an operational preset grant.
+    if (!preset && asset.profile?.kind === "armor" &&
+        (asset.profile.category === "archaic" || asset.profile.category === "modern") &&
+        typeof asset.profile.protectionRank === "number" && positiveRank(asset.profile.protectionRank) &&
+        asset.profile.activeDefenseBonus === undefined && !asset.profile.impervious && !asset.profile.limitedTo)
+      return { status: "derived", unit: "EP", points: asset.profile.protectionRank, source: "protection-component" };
     if (!preset || !Object.hasOwn(SESSION_EQUIPMENT_PRESETS, preset))
       return unpriced("EP", "unrecognized-equipment");
     const points = SESSION_EQUIPMENT_PRESETS[preset].pointCost;

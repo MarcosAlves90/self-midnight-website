@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { parseCanonicalPowerSelection } from "@/lib/canonical-power-selection";
+import { planCanonicalAssetEdit } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { InventoryItemMediaMap } from "@/lib/inventory-media-reference";
 import type { InventoryItemWriteRequest } from "@/lib/inventory-item-client";
@@ -19,11 +21,13 @@ const user = {
 type Stored = {
   assets: CharacterDocument["assets"];
   photos: InventoryItemMediaMap;
+  powers?: CharacterDocument["powers"];
   version: number;
   serial: number;
 };
 const uid = "synthetic-owner";
 const pricing = query.get("pricing") === "1";
+const authoring = query.get("authoring") === "1";
 const power: CharacterDocument["powers"][number] = {
   id: "barreira", name: "Barreira sintética", rank: 5, descriptors: [],
   effects: [{ id: "protecao", name: "Proteção", description: "", category: "defesa",
@@ -51,7 +55,7 @@ const doc = (): FixtureCharacter => ({
   userId: uid,
   version: board.version,
   assets: board.assets,
-  powers: pricing ? [power] : [],
+  powers: board.powers ?? (pricing ? [power] : []),
   updatedAt: new Date(0),
 });
 let character = doc();
@@ -77,6 +81,7 @@ export const useCharacterSheet = () => ({
   isSyncing: false,
   buildReport: undefined,
 });
+export const useOptionalCharacterSheet = () => undefined;
 export const assertAccountNotUnderErasure = async () => undefined;
 
 const pending = new Map<string, string>();
@@ -87,6 +92,8 @@ const trace = {
   uploads: 0,
   writes: 0,
   previewReads: 0,
+  libraryWrites: 0,
+  linkedPowerIds: [] as string[],
   failNextAttachment: false,
   statuses: [] as number[],
   canonicalQuotes: [] as Array<{ unit: string; points: number }>,
@@ -97,6 +104,15 @@ declare global {
   }
 }
 window.inventoryFixture = trace;
+const failUnexpectedLibraryWrite = async () => {
+  trace.libraryWrites++;
+  throw Error("Inventory draft must not write a library entry or power cover.");
+};
+export const PowerService = {
+  savePowerToLibrary: failUnexpectedLibraryWrite,
+  uploadPowerCover: failUnexpectedLibraryWrite,
+  rollbackImage: failUnexpectedLibraryWrite,
+};
 const persist = () => localStorage.setItem(key, JSON.stringify(board));
 const snapshot = () => ({
   newVersion: board.version,
@@ -157,20 +173,32 @@ window.fetch = async (input, init) => {
     if (baseVersion !== board.version || !mutation.item)
       throw Error("Unexpected fixture write.");
     const { item, itemId, managedUploadId, keepManaged } = mutation;
-    if (mutation.canonical) {
-      if (!pricing || mutation.canonical.quote.unit !== "PP" ||
-          mutation.canonical.quote.points !== 4 || item.pointCost !== 4)
-        throw Error("The preview and submitted quote must agree.");
-      trace.canonicalQuotes.push(mutation.canonical.quote);
-    }
     const assets = board.assets ?? [];
-    board = {
-      ...board,
-      version: board.version + 1,
-      assets: assets.some((a) => a.id === itemId)
-        ? assets.map((a) => (a.id === itemId ? item : a))
-        : [...assets, item],
-    };
+    const canonical = mutation.canonical;
+    let powers = board.powers ?? (pricing ? [power] : []);
+    let next = assets.some((a) => a.id === itemId)
+      ? assets.map((a) => (a.id === itemId ? item : a))
+      : [...assets, item];
+    if (canonical) {
+      if (authoring) {
+        const draft = canonical.powerChange && parseCanonicalPowerSelection(canonical.powerChange.power);
+        if (canonical.powerChange && !draft) throw Error("Invalid synthetic power selection.");
+        const plan = planCanonicalAssetEdit({
+          assets, powers, powerLevel: 10, extraPoints: 0, attributes: [], skills: [],
+          advantages: [{ id: "synthetic-equipment", advantageId: "equipamento", ranks: 5 }],
+          defenses: { aparar: 0, esquiva: 0, resistencia: 0, fortitude: 0, vontade: 0 },
+        }, item, canonical.quote, draft ? { type: "add", power: draft } : undefined);
+        if (plan.status !== "ready") throw Error("The synthetic authored quote failed: " + plan.reason);
+        powers = plan.powers;
+        next = plan.assets;
+        trace.linkedPowerIds = [...(plan.asset.linkedPowerIds ?? [])];
+      } else if (!pricing || canonical.quote.unit !== "PP" ||
+          canonical.quote.points !== 4 || item.pointCost !== 4) {
+        throw Error("The preview and submitted quote must agree.");
+      }
+      trace.canonicalQuotes.push(canonical.quote);
+    }
+    board = { ...board, version: board.version + 1, powers, assets: next };
     if (!keepManaged) delete board.photos[itemId];
     if (managedUploadId) {
       const imageUrl = pending.get(managedUploadId);

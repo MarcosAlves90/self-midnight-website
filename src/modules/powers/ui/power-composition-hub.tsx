@@ -50,6 +50,7 @@ import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
 type BuilderStep = "base" | "effects" | "alternatives" | "review";
 
 interface PowerCompositionHubProps {
+  hideCover?: boolean;
   deviceSettings?: ReactNode;
   previewPower: Power;
   name: string;
@@ -111,6 +112,7 @@ export const PowerCompositionHub = memo(
     onUpdateAlternative,
     onSwapAlternativeWithPrimary,
     image,
+    hideCover,
     onImageChange,
     pendingImageFile,
     onPendingImageChange,
@@ -306,6 +308,7 @@ export const PowerCompositionHub = memo(
                   onNotesChange={onNotesChange}
                   customDescriptors={customDescriptors}
                   image={image}
+                  hideCover={hideCover}
                   onImageChange={onImageChange}
                   pendingImageFile={pendingImageFile}
                   onPendingImageChange={onPendingImageChange}

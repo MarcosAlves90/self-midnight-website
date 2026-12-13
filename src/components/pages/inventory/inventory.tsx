@@ -45,6 +45,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { InventoryHeading } from "./inventory-heading";
 import { Textarea } from "@/components/ui/textarea";
+import { CustomDescriptorsProvider } from "@/contexts/CustomDescriptorsContext";
+import { PowerBuilderModal } from "@/modules/powers/ui/power-builder-modal";
+import type { Power } from "@/modules/powers/domain/types";
+import { parseCanonicalPowerSelection, selectInventoryPower, type CanonicalPowerSelection } from "@/lib/canonical-power-selection";
+import { planCanonicalAssetEdit } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { isLocalMode } from "@/lib/runtime-mode";
@@ -74,6 +79,7 @@ import type {
   EquipmentVehicleSize,
 } from "@/modules/character-assets";
 import {
+  calculateEquipmentPointBreakdown,
   getHeadquartersSizeEquipmentCost,
   getVehicleSizeBaseline,
 } from "@/modules/character-assets/domain/asset-budget";
@@ -216,10 +222,14 @@ function InventoryEditor({
     mutation?: InventoryItemWriteRequest,
   ) => {
     let newVersion: number;
+    const powerInput = mutation?.canonical?.powerChange;
+    const addedPower = powerInput && parseCanonicalPowerSelection(powerInput.power);
+    if (powerInput && !addedPower) throw new Error("Poder do rascunho não pôde ser confirmado.");
+    const nextPowers = addedPower ? [...character.powers, addedPower] : character.powers;
     if (isLocalMode) {
       const result = await repository.updateCharacter(
         submitted.id,
-        { assets: nextAssets },
+        { assets: nextAssets, ...(addedPower ? { powers: nextPowers } : {}) },
         { baseVersion: submitted.version },
       );
       if (!result.success)
@@ -249,6 +259,7 @@ function InventoryEditor({
       onPersisted({
         ...character,
         assets: nextAssets,
+        powers: nextPowers,
         version: newVersion,
         updatedAt: new Date(),
       });
@@ -273,6 +284,11 @@ function InventoryEditor({
   const [draft, setDraft] = useState<AssetDraft>(() => createEmptyAssetDraft());
   const [errors, setErrors] = useState<AssetDraftErrors>({});
   const [useCalculatedPrice, setUseCalculatedPrice] = useState(false);
+  const [narrativeMode, setNarrativeMode] = useState(false);
+  const [showDeviceBuilder, setShowDeviceBuilder] = useState(false);
+  const [showGearBuilder, setShowGearBuilder] = useState(false);
+  const [builderError, setBuilderError] = useState("");
+  const [stagedPower, setStagedPower] = useState<{ power: Power; wire: CanonicalPowerSelection; previousLinks: string[] }>();
   const stableAssetId = useRef<string | undefined>(undefined);
   const operation = useRef<{ payload: string; id: string } | undefined>(undefined);
 
@@ -334,16 +350,41 @@ function InventoryEditor({
   const spent = equipmentBudget?.spent ?? 0;
   const allowance = equipmentBudget?.allowance ?? 0;
 
-  const candidatePrice = formOpen && !isLocalMode ? deriveCanonicalAssetPrice({
+  const pricePowers = stagedPower ? [...powers, stagedPower.power] : powers;
+  const candidatePrice = formOpen && (!isLocalMode || stagedPower) ? deriveCanonicalAssetPrice({
     id: editingId ?? stableAssetId.current ?? "draft-inventory",
     kind: draft.kind,
     name: draft.name,
     pointCost: Number(draft.pointCost),
     linkedPowerIds: draft.kind === "device" ? draft.linkedPowerIds : undefined,
     profile: draft.kind === "equipment" ? draft.preservedProfile : undefined,
-  }, { assets, powers }) : undefined;
+  }, { assets, powers: pricePowers }) : undefined;
   const calculated = candidatePrice?.status === "derived" ? candidatePrice : undefined;
-  const canonicalDevice = useCalculatedPrice && calculated?.unit === "PP" ? calculated : undefined;
+  const beforeEquipment = buildReport?.equipmentBudget.remaining ??
+    calculateEquipmentPointBreakdown(character.advantages ?? [], assets).remaining;
+  const oldEquipment = assets.find(({ id, kind }) => id === editingId && kind === "equipment")?.pointCost ?? 0;
+  const quoteEquipmentRemaining = calculated?.unit === "EP"
+    ? beforeEquipment + oldEquipment - calculated.points : undefined;
+  const priceOptIn = useCalculatedPrice || Boolean(stagedPower);
+  const canonicalDevice = priceOptIn && calculated?.unit === "PP" ? calculated : undefined;
+  const powerBudgetInput = () => ({
+    powerLevel: character.status?.powerLevel ?? 10,
+    extraPoints: character.status?.extraPoints ?? 0,
+    awardedPowerPoints: character.awardedPowerPoints,
+    constructProfile: character.constructProfile,
+    attributes: character.attributes ?? [],
+    defenses: character.defenses ?? { aparar: 0, esquiva: 0, resistencia: 0, vontade: 0, fortitude: 0 },
+    skills: character.skills ?? [],
+    advantages: character.advantages ?? [],
+    powers,
+    assets,
+  });
+  const draftPlan = stagedPower && canonicalDevice ? planCanonicalAssetEdit(
+    powerBudgetInput(),
+    { id: editingId ?? stableAssetId.current ?? "draft-inventory", kind: "device", name: draft.name.trim(),
+      pointCost: canonicalDevice.points, linkedPowerIds: [stagedPower.power.id] },
+    { unit: "PP", points: canonicalDevice.points }, { type: "add", power: stagedPower.power },
+  ) : undefined;
   const priceDiscrepancies = useMemo(() => isLocalMode ? 0 :
     diagnoseInventoryPrices({ assets, powers }).filter(({ diagnosis }) =>
       diagnosis.status === "discrepancy").length, [assets, powers]);
@@ -352,6 +393,11 @@ function InventoryEditor({
 
   const resetForm = () => {
     setUseCalculatedPrice(false);
+    setNarrativeMode(false);
+    setStagedPower(undefined);
+    setShowDeviceBuilder(false);
+    setShowGearBuilder(false);
+    setBuilderError("");
     stableAssetId.current = createClientAssetId();
     operation.current = undefined;
     setEditingId(null);
@@ -377,11 +423,15 @@ function InventoryEditor({
       });
       return;
     }
-    if (useCalculatedPrice && !calculated) {
+    if (priceOptIn && !calculated) {
       setSaveError("Este item não tem um custo calculável. Revise os vínculos ou desmarque o custo calculado.");
       return;
     }
-    const priced = useCalculatedPrice ? calculated : undefined;
+    const priced = priceOptIn ? calculated : undefined;
+    if (stagedPower && draftPlan?.status !== "ready") {
+      setSaveError("Revise o custo, os vínculos ou o limite de NP antes de salvar o poder com o dispositivo.");
+      return;
+    }
     const effectiveDraft: AssetDraft = priced ? {
       ...draft,
       pointCost: String(priced.points),
@@ -389,7 +439,9 @@ function InventoryEditor({
         deviceRemovability: priced.removability,
         deviceIndestructible: priced.indestructible,
       } : {}),
-    } : draft;
+    } : narrativeMode ? { ...draft, pointCost: "0", linkedPowerIds: [],
+      preservedProfile: undefined, vehicleProfile: null, headquartersProfile: null,
+      alternateVehicleBaseAssetId: "", alternateVehicleFullPointCost: "" } : draft;
     const nextErrors = validateAssetDraft(
       effectiveDraft,
       assets,
@@ -438,12 +490,13 @@ function InventoryEditor({
           const keepManaged = image.mode === "keep";
           const removeImage = image.mode === "remove";
           const managedUploadId = result.image.managedUploadId;
-          const payload = priced ? JSON.stringify([finalAsset, keepManaged, removeImage, managedUploadId, priced.unit, priced.points]) : undefined;
+          const payload = priced ? JSON.stringify([finalAsset, keepManaged, removeImage, managedUploadId, priced.unit, priced.points, stagedPower?.wire]) : undefined;
           if (payload !== undefined && operation.current?.payload !== payload)
             operation.current = { payload, id: createClientAssetId() };
           const canonical = priced && operation.current ? {
             operationId: operation.current.id,
             quote: { unit: priced.unit, points: priced.points },
+            ...(stagedPower ? { powerChange: { type: "add" as const, power: stagedPower.wire } } : {}),
           } : undefined;
           return {
             assets: editingId
@@ -497,6 +550,9 @@ function InventoryEditor({
     setSaveError("");
     setFormOpen(true);
     setUseCalculatedPrice(false);
+    setNarrativeMode(asset.kind === "equipment" && asset.pointCost === 0 && !asset.profile);
+    setStagedPower(undefined);
+    setBuilderError("");
     operation.current = undefined;
     setEditingId(asset.id);
     setDraft(assetToDraft(asset));
@@ -539,6 +595,61 @@ function InventoryEditor({
       savingRef.current = false;
       if (liveSheet.current) setSaving(false);
     }
+  };
+
+  const stageBuiltPower = (built: Power): boolean => {
+    const wire = selectInventoryPower(built);
+    const normalized = wire && parseCanonicalPowerSelection(wire);
+    const original = normalized && deriveCanonicalAssetPrice({
+      id: editingId ?? stableAssetId.current ?? "draft-inventory",
+      kind: "device", name: draft.name, pointCost: 0, linkedPowerIds: [built.id],
+    }, { assets, powers: [...powers, built] });
+    const candidate = normalized && deriveCanonicalAssetPrice({
+      id: editingId ?? stableAssetId.current ?? "draft-inventory",
+      kind: "device", name: draft.name, pointCost: 0, linkedPowerIds: [normalized.id],
+    }, { assets, powers: [...powers, normalized] });
+    if (!wire || !normalized || original?.status !== "derived" || candidate?.status !== "derived" ||
+        original.points !== candidate.points) {
+      setBuilderError("Esta combinação ainda não tem um preço confirmado para criar pelo Inventário.");
+      return false;
+    }
+    setStagedPower({
+      power: normalized,
+      wire,
+      previousLinks: stagedPower?.previousLinks ?? draft.linkedPowerIds,
+    });
+    setDraft((prev) => ({ ...prev, name: prev.name || normalized.name, linkedPowerIds: [normalized.id] }));
+    setErrors((prev) => ({ ...prev, linkedPowerIds: undefined }));
+    setBuilderError("");
+    setSaveError("");
+    return true;
+  };
+
+  const stageGearComponent = (built: Power): boolean => {
+    const wire = selectInventoryPower(built);
+    const normalized = wire && parseCanonicalPowerSelection(wire);
+    if (!normalized || normalized.effects.length !== 1 || normalized.effects[0].id !== "protecao" ||
+        normalized.modifiers.length || normalized.alternatives?.length) {
+      setBuilderError("Somente Proteção simples, sem modificadores ou condições, tem preço confirmado como componente de equipamento.");
+      return false;
+    }
+    const rank = normalized.effectOptions?.protecao?.rank ?? normalized.rank;
+    setDraft((previous) => ({
+      ...previous, name: previous.name || normalized.name, pointCost: String(rank),
+      vehicleProfile: null, headquartersProfile: null,
+      alternateVehicleBaseAssetId: "", alternateVehicleFullPointCost: "",
+      preservedProfile: { kind: "armor", category: "archaic", protectionRank: rank },
+      descriptors: [...new Set([
+        ...previous.descriptors.split(",").map((tag) => tag.trim()).filter(Boolean),
+        ...normalized.descriptors, ...(normalized.effectDescriptors?.protecao ?? []),
+      ])].join(", "),
+      notes: [previous.notes, normalized.notes, normalized.effectOptions?.protecao?.description]
+        .filter((value, index, values) => value?.trim() && values.indexOf(value) === index).join("\n"),
+    }));
+    setUseCalculatedPrice(!isLocalMode);
+    setErrors((previous) => ({ ...previous, profile: undefined, pointCost: undefined }));
+    setBuilderError("");
+    return true;
   };
 
   const togglePower = (powerId: string) => {
@@ -912,9 +1023,14 @@ function InventoryEditor({
                   <Label htmlFor="asset-kind">Tipo</Label>
                   <NativeSelect
                     id="asset-kind"
-                    value={draft.kind}
+                    value={narrativeMode ? "narrative" : draft.kind}
                     onChange={(event) => {
-                      const kind = event.target.value as CharacterAssetKind;
+                      const choice = event.target.value;
+                      const narrative = choice === "narrative";
+                      const kind = narrative ? "equipment" : choice as CharacterAssetKind;
+                      setNarrativeMode(narrative);
+                      setStagedPower(undefined);
+                      setUseCalculatedPrice(false);
                       setDraft((previous) => ({
                         ...previous,
                         kind,
@@ -946,6 +1062,7 @@ function InventoryEditor({
                   >
                     <option value="equipment">Equipamento</option>
                     <option value="device">Dispositivo</option>
+                    <option value="narrative">Item narrativo (sem custo)</option>
                   </NativeSelect>
                 </div>
                 <div className="space-y-2">
@@ -960,11 +1077,11 @@ function InventoryEditor({
                     min="0"
                     step="1"
                     value={
-                      useCalculatedPrice && calculated ? String(calculated.points) :
+                      narrativeMode ? "0" : priceOptIn && calculated ? String(calculated.points) :
                       draft.alternateVehicleBaseAssetId ? "1" : draft.pointCost
                     }
                     disabled={Boolean(
-                      useCalculatedPrice || draft.alternateVehicleBaseAssetId ||
+                      narrativeMode || priceOptIn || draft.alternateVehicleBaseAssetId ||
                       draft.preservedProfile?.sessionPreset,
                     )}
                     onChange={(event) =>
@@ -981,7 +1098,7 @@ function InventoryEditor({
                 </div>
               </div>
 
-              {(calculated || useCalculatedPrice) && (
+              {(calculated || priceOptIn) && !stagedPower && !narrativeMode && (
                 <div className="space-y-1 rounded-md border p-3">
                   <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
                     <Checkbox checked={useCalculatedPrice}
@@ -998,6 +1115,11 @@ function InventoryEditor({
                         : `${calculated.points} ${calculated.unit === "EP" ? "PE" : "PP"} calculados. O custo informado fica como está até você optar por aplicar.`
                       : "O perfil ou os vínculos atuais não têm um custo calculável."}
                   </p>
+                  {quoteEquipmentRemaining !== undefined && (
+                    <p className="text-sm text-muted-foreground">
+                      Saldo de PE ao aplicar: {beforeEquipment} → {quoteEquipmentRemaining}.
+                    </p>
+                  )}
                   {calculated?.unit === "PP" && (
                     <p className="text-sm text-muted-foreground">
                       O poder já conta no orçamento de PP da ficha. Este vínculo não cobra PP novamente.
@@ -1043,7 +1165,19 @@ function InventoryEditor({
                 />
               </details>
 
-              {draft.kind === "equipment" && (
+              {!narrativeMode && (
+                <p className="text-xs text-muted-foreground">
+                  {draft.kind === "device"
+                    ? "Dispositivos usam os PP do poder vinculado. Opções sem preço confirmado exigem revisão, não liberam efeitos automaticamente."
+                    : "Equipamentos usam PE. Um custo manual registra a decisão da mesa; não torna o perfil automaticamente executável."}
+                </p>
+              )}
+              {narrativeMode && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Item de história, sem custo em PE e sem conceder efeitos na mesa.
+                </p>
+              )}
+              {draft.kind === "equipment" && !narrativeMode && (
                 <details
                   open={
                     profileChoice !== "none" ||
@@ -1057,7 +1191,13 @@ function InventoryEditor({
                     Opções de equipamento
                   </summary>
                   <div className="space-y-2">
-                    <Label htmlFor="asset-profile-kind">Perfil</Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="asset-profile-kind">Perfil</Label>
+                      <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                        setBuilderError("");
+                        setShowGearBuilder(true);
+                      }}>Compor componente de proteção</Button>
+                    </div>
                     <NativeSelect
                       id="asset-profile-kind"
                       value={profileChoice}
@@ -1070,7 +1210,9 @@ function InventoryEditor({
                       {draft.preservedProfile &&
                         !draft.preservedProfile.sessionPreset && (
                           <option value="preserved">
-                            Perfil existente ({draft.preservedProfile.kind})
+                            {draft.preservedProfile.kind === "armor"
+                              ? `Proteção · ${draft.preservedProfile.protectionRank ?? 0}`
+                              : `Perfil existente (${draft.preservedProfile.kind})`}
                           </option>
                         )}
                       <option value="vehicle">Veículo</option>
@@ -1205,7 +1347,45 @@ function InventoryEditor({
                   <legend className="text-sm font-medium">
                     Poderes concedidos
                   </legend>
-                  {powers.length === 0 ? (
+                  {actorUid === userId && (
+                    <div className="flex flex-wrap gap-2">
+                      {!stagedPower && (
+                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => {
+                          setDraft((previous) => ({
+                            ...previous, name: previous.name || "Traje equipado",
+                            notes: previous.notes || "Componentes planejados: proteção, mobilidade e ferramentas. Compre e configure os efeitos separadamente.",
+                          }));
+                        }}>Usar estrutura de traje</Button>
+                      )}
+                      <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                        setBuilderError("");
+                        setShowDeviceBuilder(true);
+                      }}>
+                        {stagedPower ? "Editar poder do rascunho" : "Compor poder do dispositivo"}
+                      </Button>
+                      {stagedPower && (
+                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => {
+                          const links = stagedPower.previousLinks;
+                          setStagedPower(undefined);
+                          setDraft((prev) => ({ ...prev, linkedPowerIds: links }));
+                        }}>Remover poder do rascunho</Button>
+                      )}
+                    </div>
+                  )}
+                  {stagedPower ? (
+                    <div className="rounded-md border p-3 text-sm">
+                      <p className="font-medium">{stagedPower.power.name}</p>
+                      <p className="text-muted-foreground">{stagedPower.power.effects.map(({ name }) => name).join(", ")}.</p>
+                      <p className="text-muted-foreground">O poder só será criado ao salvar o item.</p>
+                      {draftPlan?.status === "ready" ? (
+                        <p role="status">Preço: {canonicalDevice?.points} PP. Saldo de PP: {
+                          buildReport?.budget.remaining ?? draftPlan.budget.remaining + (canonicalDevice?.points ?? 0)
+                        } → {draftPlan.budget.remaining}. Saldo de PE: {
+                          buildReport?.equipmentBudget.remaining ?? draftPlan.equipment.remaining
+                        } → {draftPlan.equipment.remaining}.</p>
+                      ) : <p role="status" className="text-destructive">Revise o custo e o limite de NP do rascunho.</p>}
+                    </div>
+                  ) : powers.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       Crie um poder antes de registrar um dispositivo.
                     </p>
@@ -1269,6 +1449,23 @@ function InventoryEditor({
           </form>
         </DialogContent>
       </Dialog>
+      {formOpen && showGearBuilder && draft.kind === "equipment" && !narrativeMode && (
+        <CustomDescriptorsProvider>
+          <PowerBuilderModal mode="inventory-draft" draftTarget="equipment"
+            draftError={builderError} onClose={() => setShowGearBuilder(false)} onSave={stageGearComponent} />
+        </CustomDescriptorsProvider>
+      )}
+      {formOpen && showDeviceBuilder && draft.kind === "device" && (
+        <CustomDescriptorsProvider>
+          <PowerBuilderModal
+            mode="inventory-draft"
+            editingPower={stagedPower?.power}
+            draftError={builderError}
+            onClose={() => setShowDeviceBuilder(false)}
+            onSave={stageBuiltPower}
+          />
+        </CustomDescriptorsProvider>
+      )}
     </div>
   );
 }

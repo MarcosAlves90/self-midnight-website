@@ -22,7 +22,10 @@ import { toast } from "@/lib/toast";
 
 interface PowerBuilderModalProps {
   onClose: () => void;
-  onSave: (power: Power) => void;
+  onSave: (power: Power) => void | boolean;
+  mode?: "sheet" | "inventory-draft";
+  draftError?: string;
+  draftTarget?: "device" | "equipment";
   editingPower?: Power;
 }
 
@@ -30,8 +33,12 @@ function PowerBuilderModalContent({
   onClose,
   onSave,
   editingPower,
+  mode = "sheet",
+  draftError,
+  draftTarget = "device",
 }: PowerBuilderModalProps) {
   const isEditing = !!editingPower;
+  const isDraft = mode === "inventory-draft";
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -81,6 +88,18 @@ function PowerBuilderModalContent({
       !name.trim()
     )
       return;
+
+    if (isDraft) {
+      // Inventory owns the only persistence boundary for this mode. Building
+      // or cancelling a draft never touches sheet, library or managed media.
+      try {
+        const draft = { ...previewPower, id: editingPower?.id || crypto.randomUUID() };
+        if (onSave(draft) !== false) onClose();
+      } catch {
+        toast.error("Não foi possível preparar o poder no rascunho.");
+      }
+      return;
+    }
 
     saving.current = true;
     setIsSaving(true);
@@ -164,7 +183,10 @@ function PowerBuilderModalContent({
         <DialogHeader className="flex-row items-start justify-between gap-3 border-b px-3 py-2 text-left sm:px-5 sm:py-3">
           <div className="min-w-0 space-y-1 self-center">
             <DialogTitle>
-              {isEditing ? "Editar poder" : "Novo poder"}
+              {isDraft
+                ? draftTarget === "equipment" ? "Compor componente de proteção"
+                  : (isEditing ? "Editar poder do dispositivo" : "Compor poder do dispositivo")
+                : (isEditing ? "Editar poder" : "Novo poder")}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Defina a base, configure os efeitos e revise o custo antes de
@@ -188,6 +210,7 @@ function PowerBuilderModalContent({
           <div className="min-h-0 min-w-0">
             <PowerCompositionHub
               previewPower={previewPower}
+              hideCover={isDraft}
               name={name}
               onNameChange={setName}
               primaryArrangementName={primaryArrangementName}
@@ -216,7 +239,7 @@ function PowerBuilderModalContent({
               image={image}
               onImageChange={setImage}
               deviceSettings={
-                <RemovablePricingControls
+                draftTarget === "equipment" ? undefined : <RemovablePricingControls
                   power={previewPower}
                   onChange={setRemovability}
                 />
@@ -241,6 +264,10 @@ function PowerBuilderModalContent({
           </aside>
         </div>
 
+        {isDraft && draftTarget === "equipment" && !draftError && (
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">O custo confirmado aqui é só para Proteção simples, sem condições ou modificadores.</p>
+        )}
+        {draftError && <p role="alert" className="border-t px-4 py-2 text-sm text-destructive">{draftError}</p>}
         <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:flex sm:px-5 sm:py-3">
           <Button
             type="button"
@@ -260,7 +287,7 @@ function PowerBuilderModalContent({
             {isSaving && (
               <Loader2 className="animate-spin" aria-hidden="true" />
             )}
-            {isSaving ? "Salvando…" : "Salvar poder"}
+            {isSaving ? "Salvando…" : isDraft ? "Usar no rascunho" : "Salvar poder"}
           </Button>
         </DialogFooter>
       </DialogContent>

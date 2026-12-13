@@ -64,6 +64,7 @@ vi.mock("@/contexts/CharacterContext", () => ({
 
 vi.mock("@/contexts/CharacterSheetContext", () => ({
   useCharacterSheet: () => ({ isReady: true, isSyncing: false }),
+  useOptionalCharacterSheet: () => undefined,
 }));
 
 vi.mock("@/services/repository/lazy-character-repo", () => ({
@@ -80,6 +81,10 @@ vi.mock("./inventory-media", async (importOriginal) => {
     cleanupInventoryMedia: fixture.discard,
   };
 });
+
+vi.mock("@/services/power-service", () => ({ PowerService: {
+  savePowerToLibrary: vi.fn(), uploadPowerCover: vi.fn(), rollbackImage: vi.fn(),
+} }));
 
 import Inventory from "./inventory";
 import { InventoryItemRequestError } from "@/lib/inventory-item-client";
@@ -285,4 +290,99 @@ describe("inventory editor save lifecycle", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(fixture.select).not.toHaveBeenCalled();
   });
+});
+
+
+async function addBuilderEffect(dialog: ReturnType<typeof within>, search: string, label: string) {
+  fireEvent.click(dialog.getByRole("button", { name: "Adicionar efeito" }));
+  const catalog = within(screen.getByRole("dialog", { name: "Catálogo de efeitos" }));
+  fireEvent.change(catalog.getByLabelText("Buscar efeitos"), { target: { value: search } });
+  fireEvent.click(await catalog.findByRole("button", { name: "Adicionar " + label }));
+}
+
+describe("shared builder from Inventory", () => {
+  it("cancels only the child draft, then stages two effects and commits them with the Device", async () => {
+    fixture.local = false;
+    fixture.upload.mockResolvedValue({ image: {} });
+    fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {}, committedVersion: 5 });
+    render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    let inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
+    fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Traje sintético" } });
+    fireEvent.change(inventory.getByLabelText("Tipo"), { target: { value: "device" } });
+    const trigger = inventory.getByRole("button", { name: "Compor poder do dispositivo" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    let builder = within(screen.getByRole("dialog", { name: "Compor poder do dispositivo" }));
+    fireEvent.click(builder.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(inventory.getByLabelText("Nome", { exact: true })).toHaveProperty("value", "Traje sintético");
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger);
+    builder = within(screen.getByRole("dialog", { name: "Compor poder do dispositivo" }));
+    fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Núcleo sintético" } });
+    fireEvent.click(builder.getByRole("button", { name: "Efeitos" }));
+    await addBuilderEffect(builder, "protecao", "Proteção");
+    await addBuilderEffect(builder, "salto", "Salto");
+    fireEvent.click(builder.getByRole("button", { name: "Usar no rascunho" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Compor poder do dispositivo" })).toBeNull());
+    inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
+    expect(inventory.getByText(/Proteção, Salto/)).toBeTruthy();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
+    await waitFor(() => expect(fixture.writeHosted).toHaveBeenCalledTimes(1));
+    const submitted = fixture.writeHosted.mock.calls[0][3];
+    expect(submitted.canonical.powerChange).toMatchObject({
+      type: "add", power: { name: "Núcleo sintético", effectIds: ["protecao", "salto"] },
+    });
+    expect(submitted.item.linkedPowerIds).toEqual([submitted.canonical.powerChange.power.id]);
+  });
+
+  it("creates narrative assets as zero-cost items without a linked or operational effect", async () => {
+    fixture.local = false;
+    fixture.upload.mockResolvedValue({ image: {} });
+    fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {} });
+    render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    const inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
+    fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Lembrança fictícia" } });
+    fireEvent.change(inventory.getByLabelText("Tipo"), { target: { value: "narrative" } });
+    expect(inventory.getByText(/sem custo em PE/)).toBeTruthy();
+    expect(inventory.queryByText("Opções de equipamento")).toBeNull();
+    fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
+    await waitFor(() => expect(fixture.writeHosted).toHaveBeenCalledTimes(1));
+    const submitted = fixture.writeHosted.mock.calls[0][3];
+    expect(submitted.item).toMatchObject({ kind: "equipment", pointCost: 0 });
+    expect(submitted.item.profile).toBeUndefined();
+    expect(submitted.item.linkedPowerIds).toBeUndefined();
+    expect(submitted.canonical).toBeUndefined();
+  });
+  it("prices a Protection component without creating any sheet power or marking it operational", async () => {
+    fixture.local = false;
+    fixture.upload.mockResolvedValue({ image: {} });
+    fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {}, committedVersion: 5 });
+    render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    const inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
+    fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Proteção sintética" } });
+    fireEvent.click(inventory.getByText("Opções de equipamento"));
+    fireEvent.click(inventory.getByRole("button", { name: "Compor componente de proteção" }));
+    const builder = within(screen.getByRole("dialog", { name: "Compor componente de proteção" }));
+    fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Proteção leve" } });
+    fireEvent.click(builder.getByRole("button", { name: "Efeitos" }));
+    await addBuilderEffect(builder, "protecao", "Proteção");
+    fireEvent.click(builder.getByRole("button", { name: "Usar no rascunho" }));
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    expect(inventory.getByText("Proteção · 1")).toBeTruthy();
+    fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
+    await waitFor(() => expect(fixture.writeHosted).toHaveBeenCalledTimes(1));
+    const submitted = fixture.writeHosted.mock.calls[0][3];
+    expect(submitted.item).toMatchObject({ kind: "equipment", pointCost: 1,
+      profile: { kind: "armor", protectionRank: 1 } });
+    expect(submitted.item.profile.sessionPreset).toBeUndefined();
+    expect(submitted.canonical.quote).toEqual({ unit: "EP", points: 1 });
+    expect(submitted.canonical.powerChange).toBeUndefined();
+  });
+
 });

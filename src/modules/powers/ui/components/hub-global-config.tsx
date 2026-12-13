@@ -21,6 +21,7 @@ import { DescriptorScopeEditor } from "./descriptor-scope-editor";
 import { PowerImageUpload } from "./power-image-upload";
 
 interface HubGlobalConfigProps {
+  hideCover?: boolean;
   selectedDescriptors: string[];
   onDescriptorsChange: (descriptors: string[]) => void;
   isArray: boolean;
@@ -42,6 +43,7 @@ export const HubGlobalConfig = memo(
     onNotesChange,
     customDescriptors,
     image,
+    hideCover,
     onImageChange,
     pendingImageFile,
     onPendingImageChange,
@@ -54,16 +56,16 @@ export const HubGlobalConfig = memo(
         <CardHeader className="px-4">
           <CardTitle>Identidade do poder</CardTitle>
           <CardDescription>
-            Acrescente uma capa, descritores ou notas, se quiser.
+            {hideCover ? "Acrescente descritores ou notas, se quiser." : "Acrescente uma capa, descritores ou notas, se quiser."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 px-4">
-          <PowerImageUpload
+          {!hideCover && <PowerImageUpload
             image={image}
             onImageChange={onImageChange}
             pendingImageFile={pendingImageFile}
             onPendingImageChange={onPendingImageChange}
-          />
+          />}
           <Collapsible
             open={showAdvanced}
             onOpenChange={setShowAdvanced}
