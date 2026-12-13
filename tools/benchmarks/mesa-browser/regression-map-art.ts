@@ -27,6 +27,21 @@ let texts = [text];
 type StrokeCommand = Extract<MapArtCommand, { type: "stroke" }>;
 let writeStroke: ((input: StrokeCommand) => Promise<Response>) | undefined;
 
+export function setResizeFixtureStroke(shape: string, width: number) {
+  const geometry = {
+    horizontal: [[0, 0], [1, 0], [2, 0]],
+    vertical: [[0, 0], [0, 1], [0, 2]],
+    diagonal: [[0, 0], [1, 0.7], [2, 1.4]],
+    closed: [[0, 0], [2, 0], [2, 1.4], [0, 1.4], [0, 0]],
+    point: [[0, 0], [0, 0]],
+  } as const;
+  const points = Object.hasOwn(geometry, shape) ? geometry[shape as keyof typeof geometry] : undefined;
+  if (!points || ![1, 12].includes(width)) throw Error("Invalid synthetic stroke specimen");
+  strokes = [{ id: "ink", points: points.map(([x, y]) => ({ x: x - 1.5, y: y - 1.5 })),
+    brush: { width, color: "#fbbf24" }, revision: 0 }];
+  publishFixtureArt({ channel: "drawing", value: { strokes } });
+}
+
 export function observeStroke(handler: (input: StrokeCommand) => Promise<Response>) {
   writeStroke = handler;
 }

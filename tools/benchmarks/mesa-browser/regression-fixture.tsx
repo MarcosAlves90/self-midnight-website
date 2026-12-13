@@ -7,7 +7,7 @@ import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-s
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
+import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
@@ -18,6 +18,9 @@ const player = parameters.get("role") === "player";
 const positionControls = parameters.get("positionControls") === "1";
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
+const resizeShape = parameters.get("resizeShape");
+if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
+
 const storagePrefix = parameters.get("artReload") === "1" && room && /^[a-f0-9-]{36}$/.test(room)
   ? "mesa-regression-art:" + room + ":" : undefined;
 if (storagePrefix) for (const name of ["image", "drawing", "text"]) {

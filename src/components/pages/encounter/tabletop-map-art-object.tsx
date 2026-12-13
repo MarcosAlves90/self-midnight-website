@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
-import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
+import { minMapImageWidth, minMapStrokeWidth, parseMapArtPoint, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
 import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasPositionControl, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
@@ -29,11 +29,12 @@ type ArtContextEvent = { preventDefault(): void; stopPropagation(): void };
 type ShowArtContextMenu = (event: ArtContextEvent) => void;
 type ArtMoveHandlers = Pick<DOMAttributes<Surface>, "onClick" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture">;
 
-export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
+export function EditableMapArt({ tableId, view, target, frame, paintedFrame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
   tableId: string;
   view: MapArtView;
   target: MapArtTarget;
   frame: MapArtFrame;
+  paintedFrame?: (placement: MapArtFrame) => MapArtFrame;
   editing: boolean;
   selected: boolean;
   select: () => void;
@@ -66,7 +67,8 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
   const staleRemoval = removal && (removal.id !== target.id || removal.kind !== target.kind || removal.revision !== target.revision);
   const isText = target.kind === "text";
-  const label = isText ? "texto" : target.kind === "stroke" ? "desenho" : "imagem";
+  const isStroke = target.kind === "stroke";
+  const label = isText ? "texto" : isStroke ? "desenho" : "imagem";
   useEffect(() => {
     if (!preview || busy || preview.revision !== target.revision || gesture.current) return;
     // The transaction succeeded but a disconnected snapshot can lag. Do not lock editing forever.
@@ -78,12 +80,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const display = !positionLocked && groupOffset?.revision === target.revision
     ? { ...frame, x: frame.x + groupOffset.offset.columns, y: frame.y + groupOffset.offset.rows }
     : preview?.revision === target.revision ? preview.frame : sharedPosition ? { ...frame, ...sharedPosition } : frame;
-  const left = view.originX + display.x * view.cellSize;
-  const top = view.originY + display.y * view.cellSize;
-  const width = display.width * view.cellSize;
-  const height = display.height * view.cellSize;
+  const visibleFrame = paintedFrame?.(display) ?? display;
+  const left = view.originX + visibleFrame.x * view.cellSize;
+  const top = view.originY + visibleFrame.y * view.cellSize;
+  const width = visibleFrame.width * view.cellSize;
+  const height = visibleFrame.height * view.cellSize;
   const active = editing && selected;
-  const minWidth = target.kind === "image" ? minMapImageWidth : 0.25;
+  const minWidth = target.kind === "image" ? minMapImageWidth : minMapStrokeWidth;
   const onScreen = !view.viewport || (left < view.viewport.width && top < view.viewport.height && left + width > 0 && top + height > 0);
   const clampAnchor = (coord: number, extent?: number) => extent === undefined ? coord : Math.max(22, Math.min(extent - 22, coord));
   const xAt = (coord: number) => clampAnchor(coord, view.viewport?.width) - left - 22;
@@ -119,6 +122,16 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const overlapsTray = trayBox && resizerX + 22 >= trayBox.left && resizerX - 22 <= trayBox.right &&
     resizerY + 22 >= trayBox.top && resizerY - 22 <= trayBox.bottom;
   const safeResizerY = overlapsTray ? trayBox.top - 23 : resizerY;
+  // Keep the 44 px controls outside the ink, even when several handles would
+  // otherwise cover an entire thin or half-size stroke.
+  const strokeToolsX = view.viewport
+    ? Math.max(sideInset, Math.min(view.viewport.width - sideInset - 96, left + 22))
+    : left + 22;
+  const strokePreferredY = top >= 52 ? top - 26 : top + height + 26;
+  const strokeOverlapsTray = trayBox && strokeToolsX + 118 >= trayBox.left && strokeToolsX - 22 <= trayBox.right &&
+    strokePreferredY + 22 >= trayBox.top && strokePreferredY - 22 <= trayBox.bottom;
+  const strokeToolsY = strokeOverlapsTray ? top - 26 : strokePreferredY;
+
   const cancel = useCallback((id?: number) => {
     const current = gesture.current;
     if (!current || (id !== undefined && current.id !== id)) return;
@@ -223,6 +236,15 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     }
   }
 
+  function canonicalPreview(placement: MapArtFrame) {
+    if (target.kind !== "stroke") return placement;
+    const anchor = parseMapArtPoint(placement);
+    if (!anchor) return;
+    const width = Math.round(placement.width * 1e4) / 1e4;
+    if (anchor.x === frame.x && anchor.y === frame.y && width === frame.width) return frame;
+    return { ...anchor, width, height: frame.height * width / frame.width };
+  }
+
   function next(event: PointerEvent<Surface>) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId || start.revision !== target.revision ||
@@ -231,12 +253,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     const dy = (event.clientY - start.clientY) / start.view.cellSize;
     if (Math.hypot(dx, dy) * start.view.cellSize < 3) return frame;
     if (start.operation === "move") {
-      return { ...frame, x: frame.x + dx, y: frame.y + dy };
+      return canonicalPreview({ ...frame, x: frame.x + dx, y: frame.y + dy });
     }
     // Projection onto the diagonal keeps the original proportions and works for near-vertical strokes.
     const scale = Math.max(minWidth / frame.width, Math.min(4096 / frame.width,
       1 + (dx * frame.width + dy * frame.height) / (frame.width ** 2 + frame.height ** 2)));
-    return { ...frame, width: frame.width * scale, height: frame.height * scale };
+    return canonicalPreview({ ...frame, width: frame.width * scale, height: frame.height * scale });
   }
 
   function move(event: PointerEvent<Surface>) {
@@ -274,10 +296,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (event.repeat || pointerOwnership?.hasOwner() || gesture.current || request.current || preview?.revision === target.revision) return;
     select();
     const step = event.shiftKey ? 1 : 0.25;
-    const width = Math.min(4096, Math.max(minWidth, frame.width + step * (dx || dy)));
-    const updated = operation === "move" ? { ...frame, x: frame.x + dx * step, y: frame.y + dy * step }
-      : { ...frame, width, height: width * frame.height / frame.width };
-    if (frame.x === updated.x && frame.y === updated.y && frame.width === updated.width) return;
+    const direction = dx || dy;
+    const strokeStep = event.shiftKey ? 2 : 1.125;
+    const desiredWidth = target.kind === "stroke" ? frame.width * Math.pow(strokeStep, direction) : frame.width + step * direction;
+    const width = Math.min(4096, Math.max(minWidth, desiredWidth));
+    const updated = canonicalPreview(operation === "move" ? { ...frame, x: frame.x + dx * step, y: frame.y + dy * step }
+      : { ...frame, width, height: width * frame.height / frame.width });
+    if (!updated || (frame.x === updated.x && frame.y === updated.y && frame.width === updated.width)) return;
     setPreview({ revision: target.revision, frame: updated });
     void save({ type: "place-object", target, placement: updated });
   }
@@ -344,7 +369,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       onContextMenu={showMenu}>
       {editing && <button type="button" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
-        style={active ? { left: xAt(isText ? textToolsX : left + 22), top: yAt(isText ? textToolsY : top + 22) } : undefined}
+        style={active ? { left: xAt(isStroke ? strokeToolsX : isText ? textToolsX : left + 22), top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top + 22) } : undefined}
         onFocus={selectWhenIdle}
         title={positionLocked ? "Posição travada" : grouped ? "Esta peça se move com o grupo" : !canMoveIndividually
           ? "Aguarde os grupos da mesa carregarem" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
@@ -353,7 +378,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       </button>}
       {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"
-        style={{ left: xAt(left + width), top: yAt(safeResizerY) }}
+        style={{ left: xAt(isStroke ? strokeToolsX + 48 : left + width), top: yAt(isStroke ? strokeToolsY : safeResizerY) }}
         title="Arraste ou use as setas para redimensionar"
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
@@ -365,7 +390,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       }}>
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary" style={active ? {
-            left: xAt(isText ? textToolsX + 48 : left + width), top: yAt(isText ? textToolsY : top - 22),
+            left: xAt(isStroke ? strokeToolsX + 96 : isText ? textToolsX + 48 : left + width), top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top - 22),
           } : undefined}
             className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}
             aria-label={isText ? "Opções do texto" : "Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
