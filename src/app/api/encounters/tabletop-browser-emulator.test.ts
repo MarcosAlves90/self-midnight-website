@@ -196,24 +196,33 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
     }, { timeout: 8_000 });
     const id = "inline-note";
     const anchor = { x: 1.25, y: -2.75 };
-    const create = { type: "create-text", id, anchor, text: "Fictional first line\nFictional next line", style: { fontSize: 18, color: "#86efac" } };
+    const create = { type: "create-text", id, anchor, presentation: "plain", issuedAt: Date.now(), text: "Fictional first line\nFictional next line", style: { fontSize: 18, color: "#86efac" } };
     const edit = { type: "edit-text", target: { id, kind: "text", revision: 0 }, text: "Revised fictional text", style: { fontSize: 24 } };
     try {
       await bothSee([]);
       await expectStatus(await send(mapArt, host.token, { ...create, text: " " }), 400);
       await expectStatus(await send(mapArt, member.token, create), 403);
-      await expectStatus(await send(mapArt, host.token, create), 200);
-      const created = { id, anchor, text: create.text, revision: 0, style: create.style };
+      const accepted = await send(mapArt, host.token, create);
+      await expectStatus(accepted.clone(), 200);
+      const created = { id, anchor, text: create.text, revision: 0, style: create.style, presentation: "plain" };
+      expect(await accepted.json()).toMatchObject({ ok: true, textReceipt: created });
       await bothSee([created]);
       await expectStatus(await send(mapArt, host.token, create), 200); // Same creation identity is idempotent.
+      await expectStatus(await send(mapArt, host.token, { ...create, text: "Unsaved newer draft" }), 409);
+      await expectStatus(await send(mapArt, host.token, { ...create, style: { fontSize: 32 } }), 409);
       await bothSee([created]);
       await expectStatus(await send(mapArt, member.token, edit), 403);
       await expectStatus(await send(mapArt, host.token, edit), 200);
       await expectStatus(await send(mapArt, host.token, edit), 409);
-      const updated = { id, anchor, text: edit.text, revision: 1, style: edit.style };
+      const updated = { ...created, text: edit.text, revision: 1, style: edit.style };
       await bothSee([updated]);
       const fresh = await signIn(player, "fresh-text-member");
       expect((await getDocFromServer(doc(fresh.db, artPath))).data()).toEqual({ texts: [updated] });
+      await expectStatus(await send(mapArt, host.token, { ...create, issuedAt: Date.now() - 11 * 60_000 }), 409);
+      await expectStatus(await send(mapArt, host.token, { type: "delete-object", target: { ...edit.target, revision: 1 } }), 200);
+      await bothSee([]);
+      await expectStatus(await send(mapArt, host.token, create), 409);
+      await bothSee([]);
     } finally { stops.forEach((stop) => stop()); }
   }, 30_000);
 

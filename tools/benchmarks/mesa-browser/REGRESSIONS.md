@@ -558,3 +558,25 @@ and keyboard or touch selection. It opens brush options, the image menu and
 Layers without turning either menu into a mode, verifies focus return, then
 expands and collapses the tray. At the two narrowest landscapes, it scrolls
 the compact tray and verifies each category hit before activating Objects. Synthetic local UI only; no claim of hosted or physical-touch testing.
+
+## Map-text delivery handoff (#573)
+
+Run `text-handoff-ego.mjs` using two agent-owned tabs in a disposable Ego
+space and the regression dev server. Set
+`textHandoffOptions={space,actor,peer,port,evidence}` before the runner; use
+`baseline:true` only against the parent source that showed the missing frame.
+The synthetic fixture holds the writer's snapshot while a second authorized
+viewer receives it, then reverses the order by holding the text response.
+Check that actor-only acknowledged paint is explicitly pending, there is no
+double paint, and the committed object remains after the second viewer reloads.
+The same run checks the edit handoff and the transparent styling for new text
+without restyling a legacy label. This is not evidence about a hosted incident.
+Auth and Firestore emulator tests separately cover real route receipts,
+authoritative revision, denied writes and a delayed create after deletion.
+
+The follow-up also places pending text over an opaque ranked image, drops a
+create response before retry with changed input (with and without snapshot
+delivery), and emits a cache-only metadata transition. An unchanged retry
+remains idempotent; a different submission keeps its draft and reports a
+conflict. Cache-only delivery never replaces verified content or claims it is
+fresh. A later authoritative snapshot restores normal status.

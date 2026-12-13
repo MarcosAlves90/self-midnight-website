@@ -9,7 +9,7 @@ import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-s
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
+import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, reconnectFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { layerOrderFixture } from "./regression-layer-order";
 import { fixtureAccount, syntheticToken } from "./regression-auth";
@@ -136,13 +136,13 @@ if (stickyNotes && storagePrefix) {
   }
 }
 
-type Gate = "preview" | "write" | "snapshot";
+type Gate = "preview" | "write" | "snapshot" | "text-ack";
 type Delivery = { encounter: EncounterDocument } | { drag: DragProjection } | { art: FixtureArtDelivery };
 const listeners = new Set<(data: EncounterDocument) => void>();
 const channel = parameters.has("room") ? new BroadcastChannel("mesa-regression:" + parameters.get("room")) : undefined;
 let lease: DragLease | undefined;
 let drag: DragProjection = { version: 0, settling: [] };
-const queues: Record<Gate, (() => void)[]> = { preview: [], write: [], snapshot: [] };
+const queues: Record<Gate, (() => void)[]> = { preview: [], write: [], snapshot: [], "text-ack": [] };
 const held = new Set<Gate>();
 let requestedDice = 0;
 let diceFaces: number[] = [17, 6];
@@ -164,6 +164,9 @@ const trace = {
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
+  loseNextTextAck: false,
+  disconnectFixtureText,
+  reconnectFixtureText,
   failLayerReadOnce: false,
   rejectLayerWriteOnce: false,
   pending: (gate: Gate) => queues[gate].length,
@@ -245,7 +248,15 @@ observeText((input) => {
       commit?.();
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
-      resolve(Response.json({ ok: true }));
+      const id = input.type === "create-text" ? input.id : input.target.id;
+      if (trace.loseNextTextAck) {
+        trace.loseNextTextAck = false;
+        reject(new TypeError("Simulated dropped text response."));
+        return;
+      }
+      through("text-ack", () => resolve(Response.json({
+        ok: true, textReceipt: art.channel === "text" ? art.value.texts.find((item) => item.id === id) : undefined,
+      })));
     } catch (error) { reject(error); }
   }));
 });

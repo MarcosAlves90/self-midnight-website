@@ -11,8 +11,12 @@ vi.hoisted(() => {
 });
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tabletop-map-art-client", () => ({ requestMapArt: request }));
-beforeEach(() => request.mockReset());
+beforeEach(() => { request.mockReset(); });
 afterEach(cleanup);
+function acceptCreate() {
+  request.mockImplementation(async (_table, { id, anchor, text, style, presentation }) =>
+    Response.json({ textReceipt: { id, anchor, text, style, presentation, revision: 0 } }));
+}
 
 const view = { originX: 10, originY: 20, cellSize: 25, viewport: { width: 320, height: 600 } };
 const locateSurface = () => screen.getByRole("group", { name: /Texto no mapa. Clique/ });
@@ -40,7 +44,7 @@ it("opens with Enter at the viewport center, writes nothing on cancel, and resto
 });
 
 it("saves once with Ctrl+Enter at the exact map point and trims only on save", async () => {
-  request.mockResolvedValue({});
+  acceptCreate();
   render(<TabletopMapText tableId="board" view={view} texts={[]}
     placing editing={false} canAuthor stopTool={vi.fn()} select={vi.fn()} />);
   const surface = locateSurface();
@@ -51,7 +55,7 @@ it("saves once with Ctrl+Enter at the exact map point and trims only on save", a
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(request).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledWith("board", {
-    type: "create-text", id: expect.any(String), anchor: { x: 2.44, y: 2.32 }, text: "Entrada",
+    type: "create-text", id: expect.any(String), anchor: { x: 2.44, y: 2.32 }, text: "Entrada", presentation: "plain", issuedAt: expect.any(Number),
   }, expect.any(AbortSignal));
 });
 
@@ -189,4 +193,105 @@ it("cancels rather than parking on Escape from the placement surface", () => {
   rerender(scene(true));
   expect((start() as HTMLTextAreaElement).value).toBe("");
   expect(request).not.toHaveBeenCalled();
+});
+
+it("keeps acknowledged text at its map anchor until the manifest catches up, then never resurrects it", async () => {
+  acceptCreate();
+  const defaults = { tableId: "board", view, placing: true, editing: false, canAuthor: true,
+    stopTool: vi.fn(), select: vi.fn() };
+  const { container, rerender } = render(<TabletopMapText {...defaults} texts={[]} />);
+  const surface = locateSurface();
+  mockBounds(surface);
+  fireEvent.click(surface, { clientX: 81, clientY: 98 });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Entrada visível" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  const pending = await waitFor(() => {
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const pending = container.querySelector<HTMLElement>("[data-map-pending-text]");
+    expect(pending?.textContent).toBe("Entrada visível");
+    return pending!;
+  });
+  expect([pending.style.left, pending.style.top]).toEqual(["71px", "78px"]);
+  expect(pending.dataset.mapTextLabel).toBeUndefined();
+  const [, create] = request.mock.calls[0];
+  rerender(<TabletopMapText {...defaults} texts={[{ id: create.id, anchor: create.anchor, text: create.text, revision: 0 }]} />);
+  expect(container.querySelector("[data-map-pending-text]")).toBeNull();
+  expect(container.querySelectorAll("[data-map-text-label]")).toHaveLength(1);
+  rerender(<TabletopMapText {...defaults} texts={[]} />);
+  expect(screen.queryByText("Entrada visível")).toBeNull();
+});
+
+it("does not replay an ambiguously acknowledged create that appeared before being deleted", async () => {
+  let fail!: (reason: Error) => void;
+  request.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  const defaults = { tableId: "board", view, placing: true, editing: false, canAuthor: true,
+    stopTool: vi.fn(), select: vi.fn() };
+  const { container, rerender } = render(<TabletopMapText {...defaults} texts={[]} />);
+  mockBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Confirmado antes da resposta" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  const [, create] = request.mock.calls[0];
+  const canonical = { id: create.id, anchor: create.anchor, text: create.text, revision: 0 };
+  rerender(<TabletopMapText {...defaults} texts={[canonical]} />);
+  expect(container.querySelector("[data-map-text-label]")?.className).toContain("invisible");
+  rerender(<TabletopMapText {...defaults} texts={[]} />);
+  fail(new TypeError("Dropped response"));
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  expect(container.querySelector("[data-map-pending-text]")).toBeNull();
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("does not carry acknowledged pending text to another board or a revoked author", async () => {
+  acceptCreate();
+  const defaults = { tableId: "board", view, placing: true, editing: false, canAuthor: true,
+    stopTool: vi.fn(), select: vi.fn(), texts: [] };
+  const { container, rerender } = render(<TabletopMapText {...defaults} />);
+  mockBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Privado ao escopo" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(container.querySelector("[data-map-pending-text]")).toBeTruthy());
+  rerender(<TabletopMapText {...defaults} canAuthor={false} />);
+  expect(container.querySelector("[data-map-pending-text]")).toBeNull();
+  rerender(<TabletopMapText {...defaults} tableId="new-board" />);
+  expect(container.querySelector("[data-map-pending-text]")).toBeNull();
+});
+
+
+it("preserves newer draft content when its creation was already observed with different content", async () => {
+  request.mockRejectedValueOnce(new TypeError("Lost ack"));
+  const defaults = { tableId: "board", view, placing: true, editing: false, canAuthor: true,
+    stopTool: vi.fn(), select: vi.fn() };
+  const { rerender } = render(<TabletopMapText {...defaults} texts={[]} />);
+  mockBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "A confirmado" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  await screen.findByRole("alert");
+  const [, create] = request.mock.calls[0];
+  rerender(<TabletopMapText {...defaults} texts={[{ id: create.id, anchor: create.anchor, text: create.text, revision: 0 }]} />);
+  fireEvent.change(field, { target: { value: "B não salvo" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("outro conteúdo"));
+  expect(request).toHaveBeenCalledOnce();
+  expect((field as HTMLTextAreaElement).value).toBe("B não salvo");
+});
+
+it.each([{ ok: true }, { textReceipt: { id: "invalid", revision: 1 } }])("does not represent an unverified response as acknowledged", async (body) => {
+  request.mockResolvedValue(Response.json(body));
+  const { container } = render(<TabletopMapText tableId="board" view={view} texts={[]}
+    placing editing={false} canAuthor stopTool={vi.fn()} select={vi.fn()} />);
+  mockBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Sem confirmação" } });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("não confirmou"));
+  expect((field as HTMLTextAreaElement).value).toBe("Sem confirmação");
+  expect(container.querySelector("[data-map-pending-text]")).toBeNull();
 });
