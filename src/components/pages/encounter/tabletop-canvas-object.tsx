@@ -218,8 +218,8 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
     onOpenChange?.(shown);
   }, [onOpenChange, shown]);
   function surfaceFocus(target: EventTarget | null, surface: Element | null) {
-    const eligible = target instanceof HTMLElement ? target.closest<HTMLElement>("button,[tabindex]") : null;
-    if (eligible && surface?.contains(eligible)) return eligible;
+    const eligible = target instanceof Element ? target.closest("button,[tabindex]") : null;
+    if (eligible instanceof HTMLElement && surface?.contains(eligible)) return eligible;
     return surface instanceof HTMLElement && surface.tabIndex >= 0 ? surface : null;
   }
   function open(opening: CanvasMenuOpening, focus: HTMLElement | null, point?: { x: number; y: number }) {

@@ -35,7 +35,18 @@ async function right(sel){
   const {x,y}=await point(p,sel);
   await p.mouse.click(x,y,{button:"right",label:"Open placed object menu"});
 }
-async function touch(type,touchPoints){await p.cdp("Input.dispatchTouchEvent",{type,touchPoints});}
+// Reuse a CDP contact ID only while that contact is down. Chromium can
+// coalesce a later touchStart with the preceding contact if IDs are recycled.
+let nextContactId=10;
+const currentContacts=new Map();
+async function touch(type,touchPoints){
+  const points=touchPoints.map(({id,...rest})=>{
+    if(!currentContacts.has(id))currentContacts.set(id,nextContactId++);
+    return {...rest,id:currentContacts.get(id)};
+  });
+  await p.cdp("Input.dispatchTouchEvent",{type,touchPoints:points});
+  if(type==="touchEnd"||type==="touchCancel")currentContacts.clear();
+}
 async function actions(){
   try { await p.waitForSelector(menu,{timeout:5000}); } catch (err) {
     console.error("Missing menu", await p.evaluate(()=>({active:document.activeElement?.outerHTML.slice(0,260), hud:[...document.querySelectorAll("[data-canvas-menu-button]")].map(e=>e.getAttribute("aria-label")), recent:window.lastMenuInput?.slice(-20)})));
@@ -111,15 +122,51 @@ await p.keyboard.press("Escape");
 await p.waitForSelector('[data-map-text-editor]',{state:"hidden"});
 assert.equal(await writes(),0);
 console.log(JSON.stringify({scenario:"owner handoff and editing",singleMenu:true,editorHasFocus:true,blockedWhileEditing:true,writes:0}));
-// A player can read the scene note but must not gain GM commands through the shared shell.
+// Explicitly hit an SVG child; focus belongs to the enclosing button, not body.
+const groupButton=fixtures[7][2], groupSvg=groupButton+" svg";
+await p.evaluate(s=>{document.querySelector(s).style.pointerEvents="auto";},groupSvg);
+await right(groupSvg);
+assert.deepEqual(await actions(),["Desagrupar"]);
+await close(groupButton);
+console.log(JSON.stringify({scenario:"SVG child",mouse:true,restoredExactButton:true}));
+
+// A player can select and read the scene note but not change it.
 await openBoard(1440,900,false,"&role=player");
-await right(fixtures[4][1]);
+const noteButton=fixtures[4][1];
+const noteClick=await point(p,noteButton);
+await p.mouse.click(noteClick.x,noteClick.y,{label:"Select read only note"});
+await p.waitForSelector(hud);
+assert.equal(await p.evaluate(()=>document.querySelectorAll('[data-canvas-menu-button="hud"]').length),1);
+assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-position-trigger]").length),0);
+await p.focus(hud);
+await p.keyboard.press("Enter");
 assert.deepEqual(await actions(),["Ler anotação"]);
-await close(fixtures[4][2]);
+await close(hud);
+await right(noteButton);
+assert.deepEqual(await actions(),["Ler anotação"]);
+await close(noteButton);
 await right(fixtures[1][1]);
 assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
 assert.equal(await writes(),0);
-console.log(JSON.stringify({scenario:"player role",readNoteOnly:true,noArtMenuForPlayer:true,writes:0}));
+console.log(JSON.stringify({scenario:"player role",readNoteOnly:true,visibleHud:true,noArtMenuForPlayer:true,writes:0}));
+
+await openBoard(390,844,true,"&role=player");
+const readNote=await point(p,noteButton);
+await touch("touchStart",[{...readNote,id:1}]);await touch("touchEnd",[]);
+await p.waitForSelector(hud);
+const readHud=await point(p,hud);
+await touch("touchStart",[{...readHud,id:1}]);await touch("touchEnd",[]);
+assert.deepEqual(await actions(),["Ler anotação"]);
+await close(hud);
+const longNote=await point(p,noteButton);
+await touch("touchStart",[{...longNote,id:1}]);
+assert.deepEqual(await actions(),["Ler anotação"]);
+await touch("touchEnd",[]);
+assert.deepEqual(await actions(),["Ler anotação"]);
+await shot("390-player-note-actions");
+await close(noteButton);
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"player note touch",tapShowsHud:true,hudAndHoldParity:true,readOnly:true,writes:0}));
 await openBoard(390,844,true);
 for(const [kind,surface,required] of [fixtures[1],fixtures[4],fixtures[7]].map(([k,s,,r])=>[k,s,k==="image"?"Travar posição":r])){
   const pos=await point(p,surface);
@@ -136,6 +183,41 @@ for(const [kind,surface,required] of [fixtures[1],fixtures[4],fixtures[7]].map((
   await close(hud);
   console.log(JSON.stringify({kind,viewport:"390x844",touch:"CDP",holdActions:held,hudParity:true,touchReleasePreservesMenu:true}));
 }
+const groupedMember='[data-encounter-participant-id="group-a"]';
+const member=await point(p,groupedMember);
+await touch("touchStart",[{...member,id:2}]);
+assert.ok((await actions()).some(a=>a.includes("Travar posição")));
+await touch("touchEnd",[]);
+assert.ok((await actions()).some(a=>a.includes("Travar posição")));
+await shot("390-grouped-member-actions");
+await close(groupedMember);
+// The ordinary tap on that member must still select the group, not the token.
+const groupTap=await point(p,groupedMember);
+await touch("touchStart",[{...groupTap,id:2}]);await touch("touchEnd",[]);
+await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",groupButton,{timeout:5500});
+const toggle='[data-tabletop-group-controls] button[aria-pressed]';
+const togglePoint=await point(p,toggle);
+await touch("touchStart",[{...togglePoint,id:2}]);await touch("touchEnd",[]);
+await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",toggle,{timeout:5500});
+const image=await point(p,fixtures[1][1]);
+await touch("touchStart",[{...image,id:2}]);
+assert.ok((await actions()).some(a=>a.includes("Travar posição")));
+await touch("touchEnd",[]);
+assert.ok((await actions()).some(a=>a.includes("Travar posição")));
+await close();
+assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-group-member-selected]").length),0);
+const disarm=await point(p,toggle);
+await touch("touchStart",[{...disarm,id:2}]);await touch("touchEnd",[]);
+await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="false",toggle,{timeout:5500});
+await p.evaluate(s=>{document.querySelector(s).style.pointerEvents="auto";},groupSvg);
+const icon=await point(p,groupSvg);
+await touch("touchStart",[{...icon,id:2}]);
+assert.deepEqual(await actions(),["Desagrupar"]);
+await touch("touchEnd",[]);
+await close(groupButton);
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"group arbitration",heldMemberGetsOwnActions:true,normalTapSelectsGroup:true,
+  armedHoldOpensWithoutPickingOrDragging:true,svgTouchRestoresButton:true,writes:0}));
 assert.equal(await writes(),0);
 const start=await point(p,fixtures[1][1]);
 await touch("touchStart",[{...start,id:3}]);

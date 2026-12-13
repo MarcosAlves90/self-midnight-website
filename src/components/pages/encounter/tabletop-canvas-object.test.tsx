@@ -230,3 +230,14 @@ it("does not take focus from the next control after dismissing a context menu", 
   await waitFor(() => expect(dismissed).toHaveBeenCalledOnce());
   expect(document.activeElement).toBe(next);
 });
+
+it("returns focus to a placed button when a nested SVG path opened the context menu", async () => {
+  const { container } = render(
+    <CanvasObjectMenu title="Grupo" actions={[{ id: "read", label: "Ler", icon: Wrench, onSelect: vi.fn() }]}>
+      <div><button type="button">Grupo no mapa<svg aria-hidden="true"><path d="M0,0 L1,1" /></svg></button></div>
+    </CanvasObjectMenu>
+  );
+  fireEvent.contextMenu(container.querySelector("path")!);
+  fireEvent.keyDown(await screen.findByRole("menu", { name: "Grupo" }), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Grupo no mapa" })));
+});

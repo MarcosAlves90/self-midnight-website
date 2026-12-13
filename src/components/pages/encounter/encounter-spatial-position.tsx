@@ -15,7 +15,7 @@ import { nearbyExposedStroke } from "./tabletop-stroke-touch-target";
 import { tabletopFontPixels } from "@/lib/tabletop-text-style";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
-import { TabletopGroupArtContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
+import { isTabletopGroupTouch, TabletopGroupArtContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { resolveTabletopGmSheetPerspective } from "@/lib/tabletop-account-client";
@@ -1205,7 +1205,8 @@ export function EncounterSpatialPosition({
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
   // A watcher can remove selected art while a token or vehicle remains selected.
-  const artDockActive = canSelectMapArt && selectedArt?.table === encounter.id &&
+  const readOnlyMarkerSelected = !canSelectMapArt && selectedArt?.table === encounter.id && selectedArt.key.startsWith("marker:");
+  const artDockActive = (canSelectMapArt || readOnlyMarkerSelected) && selectedArt?.table === encounter.id &&
     layerInventory.some(({ kind, id }) => kind + ":" + id === selectedArt.key);
   const groupBoard = useMemo(() => ({
     encounter, images: artImages(artImagesData), strokes: artStrokesData?.strokes ?? [], texts: artTextData?.texts ?? [],
@@ -1532,7 +1533,7 @@ export function EncounterSpatialPosition({
     if (event.pointerType === "touch" && event.isPrimary === false && panRef.current) {
       panRef.current.multipleTouches = true;
     }
-    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
+    if (isTabletopGroupTouch(event.nativeEvent) || event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || placingPiece || panRef.current || tokenDragRef.current || event.button !== 0 || isMapInteractionTarget(event.target)) return;
     panRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -1553,7 +1554,7 @@ export function EncounterSpatialPosition({
     startCell: { column: number; row: number },
     target: CanvasGridTarget,
   ) => {
-    if (event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current ||
+    if (isTabletopGroupTouch(event.nativeEvent) || event.isPrimary === false || artPointerOwnership.hasOwner() || activeMapTool || panRef.current ||
         tokenDragRef.current || isCurrentGridPreview(pendingGridDrop) || event.button !== 0 || !isAdministrator || isApplying || placingPiece) return false;
     event.preventDefault();
     event.stopPropagation();
@@ -1752,13 +1753,13 @@ export function EncounterSpatialPosition({
       return;
     }
     const pan = panRef.current;
-    if (canSelectMapArt && pan?.pointerId === event.pointerId && !pan.travelled &&
+    if ((canSelectMapArt || readOnlyMarkerSelected) && pan?.pointerId === event.pointerId && !pan.travelled &&
         Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) < 4) {
       const viewport = viewportRef.current;
       const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
       const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
       const empty = viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit);
-      const touchStroke = empty && viewport && groupArtScope.ready && event.pointerType === "touch" &&
+      const touchStroke = canSelectMapArt && empty && viewport && groupArtScope.ready && event.pointerType === "touch" &&
         !groupUi.multi && !groupUi.keys.length && !groupUi.selected
         ? nearbyExposedStroke(viewport, event.clientX, event.clientY) : undefined;
       if (touchStroke && groupUi.selectGroupForMember(touchStroke)) {
@@ -1847,7 +1848,7 @@ export function EncounterSpatialPosition({
       clearTokenDrag(tokenDragRef.current.pointerId);
       return;
     }
-    if (mapArt && canSelectMapArt && selectedArt?.table === encounter.id && event.key === "Escape" && !event.defaultPrevented) {
+    if (mapArt && (canSelectMapArt || readOnlyMarkerSelected) && selectedArt?.table === encounter.id && event.key === "Escape" && !event.defaultPrevented) {
       const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
       if (!insidePopup) {
         event.preventDefault();
@@ -2530,7 +2531,10 @@ export function EncounterSpatialPosition({
             }}>
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
                 selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
-                select={canSelectMapArt ? () => { if (!artPointerOwnership.hasOwner()) selectArtwork("marker:" + marker.id); } : undefined}
+                readOnly={!isGm}
+                select={canSelectMapArt || !isGm ? () => {
+                  if (!artPointerOwnership.hasOwner()) selectArtwork("marker:" + marker.id);
+                } : undefined}
                 noteFrame={noteStyle ? { size: noteStyle.size * visibleMap.cellSize,
                   fontSize: tabletopFontPixels(noteStyle.fontSize, visibleMap.cellSize) } : undefined}
                 onPointerDown={canSelectMapArt && updateSceneAssets && !marker.positionLocked &&
@@ -2558,9 +2562,9 @@ export function EncounterSpatialPosition({
                   ? (position, expectedVersion) => updateSceneAssets({
                   type: "move-scene-marker", markerId: marker.id, position, expectedVersion,
                 }) : undefined}
-                remove={updateSceneAssets && ((expectedVersion) => updateSceneAssets({
+                remove={isGm && updateSceneAssets ? (expectedVersion) => updateSceneAssets({
                   type: "remove-scene-marker", markerId: marker.id, expectedVersion,
-                }))} />
+                }) : undefined} />
             </TabletopLayerPlane>;
           })}
           {Array.from(renderedWithGroups, (participantId) => {

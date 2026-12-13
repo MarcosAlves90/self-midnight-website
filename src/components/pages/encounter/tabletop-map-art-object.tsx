@@ -13,7 +13,7 @@ import type { MapArtView } from "./tabletop-map-art-layer";
 import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { dragDropLifetimeMs, sameDragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
-import { TabletopGroupArtContext } from "./use-tabletop-group-interaction";
+import { isTabletopGroupTouch, TabletopGroupArtContext } from "./use-tabletop-group-interaction";
 
 export type MapArtPointerOwnership = {
   claim: (pointerId: number) => (() => void) | null;
@@ -218,7 +218,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   }
 
   function begin(event: PointerEvent<Surface>, operation: Operation, direct = false) {
-    if ((operation === "move" && !canMoveIndividually) || event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
+    if (isTabletopGroupTouch(event.nativeEvent) || (operation === "move" && !canMoveIndividually) || event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
     const release = pointerOwnership?.claim(event.pointerId);
     if (release === null) return;
     event.stopPropagation();

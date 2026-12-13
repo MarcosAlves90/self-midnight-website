@@ -4,6 +4,7 @@ import { useState } from "react";
 import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
+import { CanvasObjectMenuScope, CanvasPositionDockContext } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -168,4 +169,35 @@ describe("scene assets UI", () => {
     view.rerender(<SceneMarkerControl version={4} move={move} selected marker={{ ...marker, positionLocked: true }} />);
     expect(screen.queryByRole("button", { name: /Ajustar posição/ })).toBeNull();
   });
+});
+
+it("selects a read-only note without opening a dialog and exposes the same read action in the HUD", async () => {
+  const note = { id: "reader-note", kind: "note", color: "yellow", text: "Texto", position: { x: 0, y: 0 } } as const;
+  function Player({ extras = false }: { extras?: boolean }) {
+    const [selected, select] = useState(false);
+    const [dock, setDock] = useState<HTMLDivElement | null>(null);
+    return <CanvasObjectMenuScope tableId="reader" showObjectActionButtons={extras}>
+      <CanvasPositionDockContext.Provider value={dock}>
+        <div ref={setDock} />
+        <SceneMarkerControl marker={note} version={5} readOnly selected={selected} select={() => select(true)} />
+      </CanvasPositionDockContext.Provider>
+    </CanvasObjectMenuScope>;
+  }
+  const { rerender } = render(<Player />);
+  const surface = screen.getByRole("button", { name: "Anotação: Texto" });
+  expect(screen.queryByRole("button", { name: /Abrir ações/ })).toBeNull();
+  fireEvent.click(surface);
+  expect(surface.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Mais ações/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir ações: Anotação: Texto" }));
+  expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Ler anotação"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Ler anotação" }));
+  expect(await screen.findByRole("dialog", { name: "Anotação" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /remover|editar/i })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Fechar", exact: true }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  rerender(<Player extras />);
+  fireEvent.click(screen.getByRole("button", { name: "Mais ações: Anotação: Texto" }));
+  expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Ler anotação"]);
 });

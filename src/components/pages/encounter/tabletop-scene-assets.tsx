@@ -139,7 +139,7 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, move, remove, setPositionLock, onRemoved, select, selected, onPointerDown }: {
+export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, move, remove, setPositionLock, onRemoved, select, selected, readOnly = false, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
@@ -151,6 +151,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   onRemoved?: () => void;
   select?: () => void;
   selected?: boolean;
+  readOnly?: boolean;
   onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -208,7 +209,12 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
       <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label + (marker.positionLocked ? ", posição travada" : "")}
         aria-keyshortcuts="Shift+F10 ContextMenu" aria-pressed={select ? Boolean(selected) : undefined}
         onPointerDown={marker.positionLocked ? undefined : onPointerDown}
-        onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
+        onClick={select ? (event) => {
+          // A read-only viewer first selects the marker and can use its Actions
+          // HUD. Activating the already selected marker still reads it directly.
+          if (!readOnly || !selected) event.preventDefault();
+          select();
+        } : undefined}
         className={(note ? "h-auto items-start justify-start overflow-hidden whitespace-pre-wrap break-words rounded-sm p-2 text-left font-medium leading-snug [overflow-wrap:anywhere]"
           : "h-auto justify-start px-2 text-xs") + " relative shadow-md" +
           (onPointerDown && !marker.positionLocked ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}

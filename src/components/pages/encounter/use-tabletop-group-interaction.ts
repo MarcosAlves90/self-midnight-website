@@ -26,6 +26,11 @@ const serverPointerCapabilities = () => 0;
 type GroupArtState = { offsets: ReadonlyMap<string, ArtworkShift>; grouped: ReadonlyMap<string, string>; ready: boolean };
 export const TabletopGroupArtContext = createContext<GroupArtState | undefined>(undefined);
 
+// Touch needs to reach the hit object's menu recognizer even when this contact
+// belongs to grouping. Mark the native event so no pan or individual drag starts.
+const groupClaimedTouches = new WeakSet<globalThis.PointerEvent>();
+export const isTabletopGroupTouch = (event: globalThis.PointerEvent) => groupClaimedTouches.has(event);
+
 const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
 
 function memberKey(target: EventTarget | null): string | undefined {
@@ -149,7 +154,8 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     const armed = multi && kind !== "mouse";
     if (!shouldPick(memberKey(event.target), event.shiftKey, armed)) return;
     // Select on click, not pointerdown; never start an individual piece drag.
-    event.stopPropagation();
+    if (kind === "touch") groupClaimedTouches.add(event.nativeEvent);
+    else event.stopPropagation();
   }
 
   function clickCapture(event: MouseEvent<HTMLDivElement>) {
