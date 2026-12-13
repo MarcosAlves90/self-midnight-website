@@ -362,3 +362,22 @@ describe("createEncounterSession", () => {
     });
   });
 });
+
+it("checks admission against gross equipment prices independently of campaign display projections", () => {
+  const vehicle: CharacterAsset = {
+    id: "vehicle", name: "Veículo de treino", kind: "equipment", pointCost: 8,
+    profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0, speed: [] },
+    campaignVehicleCostShare: {
+      campaignId: "training", vehicleAssetId: "vehicle", groupAssetIds: ["vehicle"],
+      canonicalEquipmentCost: 8, contributionPoints: 3,
+    },
+  };
+  const snapshot = (ranks: number) => createCharacterEncounterSessionRegistration("hero", {
+    ...character({ assets: [vehicle] }),
+    advantages: [{ id: "equipment", advantageId: "equipamento", ranks }],
+  });
+  const smaller = snapshot(1);
+  expect(smaller.equipmentBudgetVerified).toBeUndefined();
+  expect(smaller.equipmentAssets).toEqual([vehicle]);
+  expect(snapshot(2).equipmentBudgetVerified).toBe(true);
+});

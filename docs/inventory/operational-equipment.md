@@ -6,7 +6,9 @@ assisted; opening or editing an older item does not silently reprice it.
 Readiness and lifecycle continue to belong to the current session and GM
 workflow. For new capabilities the admission snapshot verifies the Equipment
 allowance; manual prices, overspent sheets or legacy snapshots without this
-proof do not activate custom gear. The three prior presets remain compatible.
+proof do not activate custom gear. Only gross stored prices enter this check; projection-only campaign share
+fields cannot lower the amount at admission. Campaign vehicle financing and
+its independent ledger remain unchanged. The three prior presets remain compatible.
 Those changes do not alter the purchased inventory. New GM controls
 include the observed encounter revision; an obsolete revision is refused.
 

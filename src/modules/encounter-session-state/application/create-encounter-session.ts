@@ -64,7 +64,13 @@ export function createCharacterEncounterSessionRegistration(
   const equipment = (() => {
     if (!equipmentAssets?.length || !Array.isArray(character.advantages)) return;
     try {
-      return calculateEquipmentPointBreakdown(character.advantages, character.assets);
+      // Admission receives ordinary stored assets, not a verified campaign
+      // ledger. Use only their gross acquired cost here; display-only funding
+      // metadata has no authority to certify combat capabilities.
+      if (equipmentAssets.some(({ pointCost }) => !Number.isSafeInteger(pointCost) || pointCost < 0)) return;
+      const ordinaryAssets = equipmentAssets.map(({ id, name, kind, pointCost }) => ({ id, name, kind, pointCost }));
+      const budget = calculateEquipmentPointBreakdown(character.advantages, ordinaryAssets);
+      if (Number.isSafeInteger(budget.spent) && Number.isSafeInteger(budget.allowance)) return budget;
     } catch {
       // A legacy sheet with unreadable cost metadata can still join. It cannot
       // grant a new equipment capability until its spending can be verified.
