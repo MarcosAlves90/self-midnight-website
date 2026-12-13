@@ -1,0 +1,2130 @@
+{
+  "schemaVersion": 1,
+  "appBaseline": "e6b908de49ef10b76d75fe1411f6906ba7090a79",
+  "rules": {
+    "edition": "Mutants & Masterminds Deluxe Hero’s Handbook, 3e",
+    "chapter": "Gadgets & Gear",
+    "printedPages": "209–233",
+    "pdfOffset": 1
+  },
+  "statusPolicy": {
+    "automatic": "Require positive and negative executable evidence from authoring and storage through projection/command and relevant lifecycle and authorization. Unit or isolated fixture evidence never implicitly promotes a whole row.",
+    "partial": "Some implemented boundaries are proven. An empty boundary denotes unproven or missing evidence, not absence from the entire repository.",
+    "assisted": "A GM/presentation/manual decision is necessary for the named capability.",
+    "unsupported": "No corresponding general operation in audited paths. Known narrow exceptions must remain documented."
+  },
+  "sourcePaths": {
+    "editor": "src/components/pages/inventory/inventory.tsx",
+    "form": "src/components/pages/inventory/inventory-form.ts",
+    "schema": "src/modules/character-assets/domain/types.ts",
+    "budget": "src/modules/character-assets/domain/asset-budget.ts",
+    "inventoryRoute": "src/app/api/inventory/[characterId]/route.ts",
+    "inventoryTests": "src/components/pages/inventory/inventory-save.interaction.test.tsx",
+    "routeTests": "src/app/api/inventory/[characterId]/route.test.ts",
+    "power": "src/modules/powers/domain/power-cost.ts",
+    "powerTests": "src/modules/powers/domain/power-cost.test.ts",
+    "sessionGear": "src/modules/character-assets/domain/session-equipment.ts",
+    "deviceLife": "src/modules/asset-uses/domain/device-lifecycle.ts",
+    "deviceRoute": "src/app/api/encounters/[encounterId]/devices/route.ts",
+    "arrayDeviceLinks": "src/modules/asset-uses/domain/array-device-links.ts",
+    "onHand": "src/modules/asset-uses/domain/execute-equipment-on-hand.ts",
+    "gearLife": "src/modules/equipment-lifecycle/domain/equipment-lifecycle.ts",
+    "repair": "src/modules/equipment-repair/application/prepare-equipment-repair-check.ts",
+    "transfer": "src/modules/narrative-items/domain/narrative-item-transfer.ts",
+    "presenceTests": "src/modules/session-state/domain/equipment-on-hand.test.ts",
+    "gearLifeTests": "src/modules/equipment-lifecycle/domain/equipment-lifecycle.test.ts",
+    "deviceTests": "src/modules/asset-uses/domain/device-lifecycle.test.ts",
+    "vehicleCost": "src/modules/vehicle-sharing/domain/vehicle-cost-share.ts",
+    "vehicleRoute": "src/app/api/campaigns/[campaignId]/vehicles/route.ts",
+    "vehicleMovement": "src/modules/encounter-state/domain/vehicle-movement.ts",
+    "vehicleTests": "src/modules/character-assets/domain/vehicle-features.test.ts",
+    "vehicleLedgerTests": "src/modules/vehicle-sharing/domain/vehicle-cost-share.test.ts",
+    "hq": "src/modules/campaigns/domain/headquarters.ts",
+    "hqRoute": "src/app/api/campaigns/[campaignId]/headquarters/route.ts",
+    "hqEditor": "src/components/pages/campaign/campaign-headquarters-panel.tsx",
+    "hqTests": "src/app/api/campaigns/[campaignId]/headquarters/route.test.ts",
+    "invention": "src/modules/advantages/domain/invention-project.ts",
+    "inventionPlan": "src/modules/advantages/domain/invention-work-plan.ts",
+    "inventionRoute": "src/app/api/encounters/[encounterId]/inventions/route.ts",
+    "inventionTests": "src/modules/encounter-session-state/application/execute-invention.test.ts",
+    "construct": "src/modules/constructs/domain/construct-profile.ts",
+    "constructCommand": "src/modules/encounter-session-state/domain/execute-encounter-construct-command.ts",
+    "constructRepair": "src/modules/session-state/domain/construct-damage-repair.ts",
+    "constructTests": "src/modules/constructs/domain/construct-profile.test.ts",
+    "auditTests": "src/modules/character-assets/domain/chapter-7-baseline.test.ts"
+  },
+  "capabilities": [
+    {
+      "id": "E01",
+      "title": "Declared Equipment cost and EP pool",
+      "printedPages": "24–26, 201, 213",
+      "status": "partial",
+      "owners": [
+        598,
+        599
+      ],
+      "inv": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7,
+        10,
+        48,
+        49
+      ],
+      "questions": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "boundaries": {
+        "editor": [
+          "editor",
+          "form"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "inventoryRoute"
+        ],
+        "cost": [
+          "budget"
+        ],
+        "projection": [],
+        "command": [],
+        "lifecycle": [],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "auditTests",
+          "routeTests"
+        ]
+      },
+      "gap": "The allowance and ledger aggregate are executable. Authored cost is declared; profile-derived pricing, migration and cross-record integrity are not certified."
+    },
+    {
+      "id": "D01",
+      "title": "Linked Device authoring and separate ownership",
+      "printedPages": "201–202, 209–211",
+      "status": "partial",
+      "owners": [
+        598,
+        599
+      ],
+      "inv": [
+        2,
+        8,
+        9,
+        11,
+        45,
+        46,
+        47
+      ],
+      "questions": [
+        2,
+        3,
+        4,
+        5,
+        23
+      ],
+      "boundaries": {
+        "editor": [
+          "editor",
+          "form"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "inventoryRoute"
+        ],
+        "cost": [
+          "budget",
+          "power"
+        ],
+        "projection": [
+          "arrayDeviceLinks"
+        ],
+        "command": [
+          "deviceRoute"
+        ],
+        "lifecycle": [
+          "deviceLife"
+        ],
+        "persistence": [
+          "inventoryRoute",
+          "deviceRoute"
+        ],
+        "tests": [
+          "auditTests",
+          "powerTests",
+          "deviceTests"
+        ]
+      },
+      "gap": "The Device form links a pre-existing power. The power engine prices Removable; the Device row can report an unrelated PP amount, so linkage alone does not prove a reconciled charge."
+    },
+    {
+      "id": "D02",
+      "title": "Loss/recovery, Removable classes and Indestructible",
+      "printedPages": "201–202, 209–212",
+      "status": "partial",
+      "owners": [
+        598,
+        602
+      ],
+      "inv": [
+        25,
+        26,
+        29,
+        30,
+        33
+      ],
+      "questions": [
+        3,
+        11,
+        12,
+        13,
+        14,
+        24
+      ],
+      "boundaries": {
+        "editor": [
+          "form"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "deviceRoute"
+        ],
+        "cost": [
+          "power"
+        ],
+        "projection": [
+          "arrayDeviceLinks",
+          "deviceLife"
+        ],
+        "command": [
+          "deviceRoute"
+        ],
+        "lifecycle": [
+          "deviceLife"
+        ],
+        "persistence": [
+          "deviceRoute"
+        ],
+        "tests": [
+          "powerTests",
+          "deviceTests"
+        ]
+      },
+      "gap": "Existing Device suppression/recovery must be preserved. Temporary acquisition, redeploy, loss and repair do not share a proven end-to-end contract for all effect consumers."
+    },
+    {
+      "id": "D03",
+      "title": "Enhanced gear and fictional costume/battlesuit descriptors",
+      "printedPages": "209–211",
+      "status": "assisted",
+      "owners": [
+        599,
+        600,
+        603
+      ],
+      "inv": [
+        12,
+        18,
+        19
+      ],
+      "questions": [
+        8,
+        9,
+        22
+      ],
+      "boundaries": {
+        "editor": [
+          "editor",
+          "form"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget"
+        ],
+        "cost": [
+          "power"
+        ],
+        "projection": [
+          "arrayDeviceLinks"
+        ],
+        "command": [],
+        "lifecycle": [
+          "deviceLife"
+        ],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "powerTests"
+        ]
+      },
+      "gap": "A stored descriptor neither grants an effect nor implies a runtime capability. Personal/situational distinctions are a GM ruling."
+    },
+    {
+      "id": "E02",
+      "title": "Operational ranged preset and two protection presets",
+      "printedPages": "217–221",
+      "status": "partial",
+      "owners": [
+        600,
+        603
+      ],
+      "inv": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        20
+      ],
+      "questions": [
+        6,
+        7,
+        8,
+        9,
+        22
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "sessionGear"
+        ],
+        "cost": [
+          "sessionGear"
+        ],
+        "projection": [
+          "sessionGear"
+        ],
+        "command": [
+          "sessionGear"
+        ],
+        "lifecycle": [
+          "gearLife"
+        ],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "auditTests",
+          "gearLifeTests"
+        ]
+      },
+      "gap": "The three exact profiles are recognized. This baseline does not certify all authorization, reload and second-viewer boundaries for each preset, nor any lookalike or arbitrary profile."
+    },
+    {
+      "id": "E03",
+      "title": "General equipment and catalog tables beyond fixed presets",
+      "printedPages": "214–221, 224, 231",
+      "status": "unsupported",
+      "owners": [
+        600,
+        603
+      ],
+      "inv": [
+        12,
+        18,
+        19,
+        21,
+        22
+      ],
+      "questions": [
+        6,
+        7,
+        8,
+        9,
+        22,
+        25
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "sessionGear"
+        ],
+        "cost": [
+          "budget",
+          "power"
+        ],
+        "projection": [],
+        "command": [
+          "sessionGear"
+        ],
+        "lifecycle": [],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "auditTests"
+        ]
+      },
+      "gap": "Freeform or structured storage can exist while execution is rejected. No generic Chapter 7 catalog or sheet-to-session runtime for every table row."
+    },
+    {
+      "id": "A01",
+      "title": "Alternate equipment and utility belt funding",
+      "printedPages": "127–129, 213, 216, 230",
+      "status": "unsupported",
+      "owners": [
+        601
+      ],
+      "inv": [
+        23,
+        24
+      ],
+      "questions": [
+        10,
+        15,
+        16,
+        24
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget"
+        ],
+        "cost": [
+          "budget",
+          "vehicleCost"
+        ],
+        "projection": [],
+        "command": [
+          "vehicleRoute"
+        ],
+        "lifecycle": [],
+        "persistence": [
+          "inventoryRoute",
+          "vehicleRoute"
+        ],
+        "tests": [
+          "vehicleLedgerTests",
+          "powerTests"
+        ]
+      },
+      "gap": "Vehicle-specific alternate relationships and power arrays are existing narrow paths, not a general group. No double-discount or duplicate use certification."
+    },
+    {
+      "id": "L01",
+      "title": "On-hand equipment, readiness and availability",
+      "printedPages": "213–214",
+      "status": "partial",
+      "owners": [
+        600,
+        602
+      ],
+      "inv": [
+        25,
+        27,
+        28,
+        31,
+        32
+      ],
+      "questions": [
+        6,
+        11,
+        12,
+        14,
+        24
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "sessionGear"
+        ],
+        "cost": [
+          "budget"
+        ],
+        "projection": [
+          "onHand",
+          "sessionGear"
+        ],
+        "command": [
+          "onHand",
+          "sessionGear"
+        ],
+        "lifecycle": [
+          "gearLife"
+        ],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "presenceTests",
+          "gearLifeTests",
+          "auditTests"
+        ]
+      },
+      "gap": "On-hand state and narrow equipment operations exist. Switching, loss, transfer, fatigue and scene lifetime do not share a fully verified authoring-to-runtime contract."
+    },
+    {
+      "id": "L02",
+      "title": "Damage, replacement, repairs and jury-rig",
+      "printedPages": "201–202, 212–214, 233",
+      "status": "partial",
+      "owners": [
+        602
+      ],
+      "inv": [
+        29,
+        30,
+        31,
+        33,
+        34,
+        51
+      ],
+      "questions": [
+        11,
+        12,
+        13,
+        14,
+        24
+      ],
+      "boundaries": {
+        "editor": [],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "gearLife",
+          "repair"
+        ],
+        "cost": [],
+        "projection": [
+          "sessionGear"
+        ],
+        "command": [
+          "repair"
+        ],
+        "lifecycle": [
+          "gearLife",
+          "repair",
+          "deviceLife"
+        ],
+        "persistence": [
+          "deviceRoute"
+        ],
+        "tests": [
+          "gearLifeTests",
+          "deviceTests",
+          "presenceTests"
+        ]
+      },
+      "gap": "Existing rules and authorization are foundations. Validate all projected bonuses and repair transitions, including duplicate commands and second-viewer reconciliation, before broad certification."
+    },
+    {
+      "id": "L03",
+      "title": "Loans, possession, availability and scene-local adjudication",
+      "printedPages": "209–210, 213–214",
+      "status": "assisted",
+      "owners": [
+        602
+      ],
+      "inv": [
+        28,
+        31,
+        32,
+        51
+      ],
+      "questions": [
+        11,
+        12,
+        14,
+        24
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "transfer"
+        ],
+        "cost": [
+          "budget"
+        ],
+        "projection": [
+          "onHand"
+        ],
+        "command": [
+          "transfer"
+        ],
+        "lifecycle": [
+          "gearLife"
+        ],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "presenceTests",
+          "routeTests"
+        ]
+      },
+      "gap": "Ownership and present availability are distinct. Scene loans, setting restrictions, consumables and GM-granted temporary options must not become permanent ownership or unpurchased effects."
+    },
+    {
+      "id": "V01",
+      "title": "Vehicle size, movement modes, features, remote and deployment",
+      "printedPages": "221–225",
+      "status": "partial",
+      "owners": [
+        604
+      ],
+      "inv": [
+        35,
+        36
+      ],
+      "questions": [
+        15,
+        16,
+        23,
+        24
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "vehicleRoute"
+        ],
+        "cost": [
+          "budget",
+          "vehicleCost"
+        ],
+        "projection": [
+          "vehicleMovement"
+        ],
+        "command": [
+          "vehicleRoute",
+          "vehicleMovement"
+        ],
+        "lifecycle": [],
+        "persistence": [
+          "inventoryRoute",
+          "vehicleRoute"
+        ],
+        "tests": [
+          "auditTests",
+          "vehicleTests",
+          "vehicleLedgerTests"
+        ]
+      },
+      "gap": "Size baselines, supported movements, passenger and remote routes exist. Feature strings and non-ground builds are not inherently priced/executable; source examples may include details not present in the headline table."
+    },
+    {
+      "id": "V02",
+      "title": "Vehicle shares and alternate deployment",
+      "printedPages": "213, 221–225, 230",
+      "status": "partial",
+      "owners": [
+        601,
+        604
+      ],
+      "inv": [
+        37
+      ],
+      "questions": [
+        15,
+        16,
+        24,
+        25
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "vehicleRoute"
+        ],
+        "cost": [
+          "vehicleCost"
+        ],
+        "projection": [
+          "vehicleMovement"
+        ],
+        "command": [
+          "vehicleRoute"
+        ],
+        "lifecycle": [],
+        "persistence": [
+          "vehicleRoute"
+        ],
+        "tests": [
+          "vehicleLedgerTests"
+        ]
+      },
+      "gap": "Existing ledger and alternate deployment are foundations. No certification for automatic reprice, all alternate modes or concurrent funding on a complete build."
+    },
+    {
+      "id": "H01",
+      "title": "HQ size, Toughness, features and operations",
+      "printedPages": "226–230",
+      "status": "partial",
+      "owners": [
+        605
+      ],
+      "inv": [
+        38
+      ],
+      "questions": [
+        17,
+        23,
+        24,
+        25
+      ],
+      "boundaries": {
+        "editor": [
+          "hqEditor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "hq",
+          "hqRoute"
+        ],
+        "cost": [
+          "hq",
+          "budget"
+        ],
+        "projection": [],
+        "command": [
+          "hqRoute"
+        ],
+        "lifecycle": [],
+        "persistence": [
+          "hqRoute",
+          "inventoryRoute"
+        ],
+        "tests": [
+          "auditTests",
+          "hqTests"
+        ]
+      },
+      "gap": "A bounded minimum and communications-related workflow exist. Free-text features do not prove Parameterized Features, Power Level checks or complete operation."
+    },
+    {
+      "id": "H02",
+      "title": "Shared/alternate HQ and published samples",
+      "printedPages": "230–231",
+      "status": "unsupported",
+      "owners": [
+        605
+      ],
+      "inv": [
+        39
+      ],
+      "questions": [
+        16,
+        17,
+        24,
+        25
+      ],
+      "boundaries": {
+        "editor": [
+          "hqEditor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "hq"
+        ],
+        "cost": [
+          "hq",
+          "budget"
+        ],
+        "projection": [],
+        "command": [],
+        "lifecycle": [],
+        "persistence": [
+          "hqRoute"
+        ],
+        "tests": [
+          "hqTests"
+        ]
+      },
+      "gap": "Ordinary HQ records and access are not general shared financing or an alternate group. Published feature and sample review remains separate from executable pricing."
+    },
+    {
+      "id": "I01",
+      "title": "Temporary inventions and jury-rig options",
+      "printedPages": "211–212",
+      "status": "partial",
+      "owners": [
+        606
+      ],
+      "inv": [
+        40,
+        41
+      ],
+      "questions": [
+        18,
+        19,
+        23,
+        24
+      ],
+      "boundaries": {
+        "editor": [
+          "editor"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "invention",
+          "inventionPlan"
+        ],
+        "cost": [
+          "power",
+          "inventionPlan"
+        ],
+        "projection": [],
+        "command": [
+          "inventionRoute"
+        ],
+        "lifecycle": [
+          "invention"
+        ],
+        "persistence": [
+          "inventionRoute"
+        ],
+        "tests": [
+          "inventionTests",
+          "powerTests"
+        ]
+      },
+      "gap": "Project calculations and session routes exist; inventory workshop, supported recipe parity, timed effects and permanent acquisition are distinct unverified boundaries."
+    },
+    {
+      "id": "I02",
+      "title": "Ritual/artificer projects and availability",
+      "printedPages": "212",
+      "status": "partial",
+      "owners": [
+        606
+      ],
+      "inv": [
+        42
+      ],
+      "questions": [
+        19,
+        20,
+        23,
+        24
+      ],
+      "boundaries": {
+        "editor": [],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "invention",
+          "inventionPlan"
+        ],
+        "cost": [
+          "power",
+          "inventionPlan"
+        ],
+        "projection": [],
+        "command": [
+          "inventionRoute"
+        ],
+        "lifecycle": [
+          "invention"
+        ],
+        "persistence": [
+          "inventionRoute"
+        ],
+        "tests": [
+          "inventionTests"
+        ]
+      },
+      "gap": "Do not conflate ritual/work-plan paths with technology or permanent Equipment. Secret outcomes and temporary effects require separate integration evidence."
+    },
+    {
+      "id": "C01",
+      "title": "Construct and companion profiles, commands and repair",
+      "printedPages": "231–233",
+      "status": "partial",
+      "owners": [
+        607
+      ],
+      "inv": [
+        43,
+        44
+      ],
+      "questions": [
+        21,
+        24,
+        25
+      ],
+      "boundaries": {
+        "editor": [],
+        "schema": [
+          "construct"
+        ],
+        "validation": [
+          "construct"
+        ],
+        "cost": [
+          "construct"
+        ],
+        "projection": [
+          "construct"
+        ],
+        "command": [
+          "constructCommand"
+        ],
+        "lifecycle": [
+          "constructRepair"
+        ],
+        "persistence": [],
+        "tests": [
+          "constructTests"
+        ]
+      },
+      "gap": "These are a dedicated character/entity domain, not ordinary EP inventory. Character financing, absent abilities, command ownership and repair must stay within their existing domains."
+    },
+    {
+      "id": "U01",
+      "title": "Inventory behavior, compatibility and provenance",
+      "printedPages": "209, 213–214",
+      "status": "partial",
+      "owners": [
+        598,
+        599,
+        608
+      ],
+      "inv": [
+        34,
+        46,
+        47,
+        48,
+        49,
+        50,
+        52
+      ],
+      "questions": [
+        4,
+        5,
+        22,
+        23,
+        24,
+        25
+      ],
+      "boundaries": {
+        "editor": [
+          "editor",
+          "form"
+        ],
+        "schema": [
+          "schema"
+        ],
+        "validation": [
+          "budget",
+          "inventoryRoute"
+        ],
+        "cost": [
+          "budget"
+        ],
+        "projection": [],
+        "command": [],
+        "lifecycle": [],
+        "persistence": [
+          "inventoryRoute"
+        ],
+        "tests": [
+          "inventoryTests",
+          "routeTests"
+        ]
+      },
+      "gap": "Editor safeguards and table/card media round-trip are verified in synthetic cases, not evidence for real combat or pricing. Unsupported items must not look operational."
+    }
+  ],
+  "caseSource": "The descriptions below are the working baseline inferred from the published parent/child issue references. They are not quotations from the unavailable original 2026-12-13 audit report. Owners and related boundaries remain traceable.",
+  "caseIndex": [
+    {
+      "id": "Q01",
+      "label": "Equipment allowance; a Device is not charged EP",
+      "owner": "#598",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "Q02",
+      "label": "Device linkage, declared PP and no duplicate charges",
+      "owner": "#598",
+      "rows": [
+        "E01",
+        "D01"
+      ]
+    },
+    {
+      "id": "Q03",
+      "label": "Removable discount and Indestructible pricing",
+      "owner": "#598",
+      "rows": [
+        "E01",
+        "D01",
+        "D02"
+      ]
+    },
+    {
+      "id": "Q04",
+      "label": "Canonical validation, stale version and legacy integrity",
+      "owner": "#598",
+      "rows": [
+        "E01",
+        "D01",
+        "U01"
+      ]
+    },
+    {
+      "id": "Q05",
+      "label": "Integrity migration and valid/invalid reference round-trip",
+      "owner": "#598",
+      "rows": [
+        "D01",
+        "U01"
+      ]
+    },
+    {
+      "id": "Q06",
+      "label": "Core operational presets: equipment creation and session use",
+      "owner": "#600",
+      "rows": [
+        "E02",
+        "E03",
+        "L01"
+      ]
+    },
+    {
+      "id": "Q07",
+      "label": "Ranged equipment negatives, readiness and unsupported profiles",
+      "owner": "#600",
+      "rows": [
+        "E02",
+        "E03"
+      ]
+    },
+    {
+      "id": "Q08",
+      "label": "Armor, protection variants and catalog eligibility",
+      "owner": "#600",
+      "rows": [
+        "D03",
+        "E02",
+        "E03"
+      ]
+    },
+    {
+      "id": "Q09",
+      "label": "NP/PP, modifiers and execution boundaries",
+      "owner": "#600",
+      "rows": [
+        "D03",
+        "E02",
+        "E03"
+      ]
+    },
+    {
+      "id": "Q10",
+      "label": "Alternate Equipment pricing and exclusive switching",
+      "owner": "#601",
+      "rows": [
+        "A01"
+      ]
+    },
+    {
+      "id": "Q11",
+      "label": "On-hand state and gear availability",
+      "owner": "#602",
+      "rows": [
+        "D02",
+        "L01",
+        "L02",
+        "L03"
+      ]
+    },
+    {
+      "id": "Q12",
+      "label": "Damage, loss, temporary possession and scope",
+      "owner": "#602",
+      "rows": [
+        "D02",
+        "L01",
+        "L02",
+        "L03"
+      ]
+    },
+    {
+      "id": "Q13",
+      "label": "Repair/replacement, failure and jury-rig",
+      "owner": "#602",
+      "rows": [
+        "D02",
+        "L02"
+      ]
+    },
+    {
+      "id": "Q14",
+      "label": "Readiness, restrictions and benefit restoration",
+      "owner": "#602",
+      "rows": [
+        "D02",
+        "L01",
+        "L02",
+        "L03"
+      ]
+    },
+    {
+      "id": "Q15",
+      "label": "Vehicle baseline, traits and movement modes",
+      "owner": "#604",
+      "rows": [
+        "A01",
+        "V01",
+        "V02"
+      ]
+    },
+    {
+      "id": "Q16",
+      "label": "Shared vehicle and alternate funding/reload",
+      "owner": "#604",
+      "rows": [
+        "A01",
+        "V01",
+        "V02",
+        "H02"
+      ]
+    },
+    {
+      "id": "Q17",
+      "label": "Headquarters traits, features and financing",
+      "owner": "#605",
+      "rows": [
+        "H01",
+        "H02"
+      ]
+    },
+    {
+      "id": "Q18",
+      "label": "Invention design/construction work-plan and risks",
+      "owner": "#606",
+      "rows": [
+        "I01"
+      ]
+    },
+    {
+      "id": "Q19",
+      "label": "Temporary use, conditions and recurrence",
+      "owner": "#606",
+      "rows": [
+        "I01",
+        "I02"
+      ]
+    },
+    {
+      "id": "Q20",
+      "label": "Ritual/artificer integration and authoritative results",
+      "owner": "#606",
+      "rows": [
+        "I02"
+      ]
+    },
+    {
+      "id": "Q21",
+      "label": "Construct funding, command and repair",
+      "owner": "#607",
+      "rows": [
+        "C01"
+      ]
+    },
+    {
+      "id": "Q22",
+      "label": "Responsive inventory, catalog and explicit capability feedback",
+      "owner": "#608",
+      "rows": [
+        "D03",
+        "E02",
+        "E03",
+        "U01"
+      ]
+    },
+    {
+      "id": "Q23",
+      "label": "Editor, derived summaries and links across surfaces",
+      "owner": "#608",
+      "rows": [
+        "D01",
+        "V01",
+        "H01",
+        "I01",
+        "I02",
+        "U01"
+      ]
+    },
+    {
+      "id": "Q24",
+      "label": "Permission, concurrency, lifecycle and second viewer",
+      "owner": "#602/#608",
+      "rows": [
+        "D02",
+        "A01",
+        "L01",
+        "L02",
+        "L03",
+        "V01",
+        "V02",
+        "H01",
+        "H02",
+        "I01",
+        "I02",
+        "C01",
+        "U01"
+      ]
+    },
+    {
+      "id": "Q25",
+      "label": "Regression, legacy compatibility and closed-feature parity",
+      "owner": "#608",
+      "rows": [
+        "E03",
+        "V02",
+        "H01",
+        "H02",
+        "C01",
+        "U01"
+      ]
+    }
+  ],
+  "findingIndex": [
+    {
+      "id": "INV-01",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-02",
+      "rows": [
+        "D01"
+      ]
+    },
+    {
+      "id": "INV-03",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-04",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-05",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-06",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-07",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-08",
+      "rows": [
+        "D01"
+      ]
+    },
+    {
+      "id": "INV-09",
+      "rows": [
+        "D01"
+      ]
+    },
+    {
+      "id": "INV-10",
+      "rows": [
+        "E01"
+      ]
+    },
+    {
+      "id": "INV-11",
+      "rows": [
+        "D01"
+      ]
+    },
+    {
+      "id": "INV-12",
+      "rows": [
+        "D03",
+        "E03"
+      ]
+    },
+    {
+      "id": "INV-13",
+      "rows": [
+        "E02"
+      ]
+    },
+    {
+      "id": "INV-14",
+      "rows": [
+        "E02"
+      ]
+    },
+    {
+      "id": "INV-15",
+      "rows": [
+        "E02"
+      ]
+    },
+    {
+      "id": "INV-16",
+      "rows": [
+        "E02"
+      ]
+    },
+    {
+      "id": "INV-17",
+      "rows": [
+        "E02"
+      ]
+    },
+    {
+      "id": "INV-18",
+      "rows": [
+        "D03",
+        "E03"
+      ]
+    },
+    {
+      "id": "INV-19",
+      "rows": [
+        "D03",
+        "E03"
+      ]
+    },
+    {
+      "id": "INV-20",
+      "rows": [
+        "E02"
+      ]
+    },
+    {
+      "id": "INV-21",
+      "rows": [
+        "E03"
+      ]
+    },
+    {
+      "id": "INV-22",
+      "rows": [
+        "E03"
+      ]
+    },
+    {
+      "id": "INV-23",
+      "rows": [
+        "A01"
+      ]
+    },
+    {
+      "id": "INV-24",
+      "rows": [
+        "A01"
+      ]
+    },
+    {
+      "id": "INV-25",
+      "rows": [
+        "D02",
+        "L01"
+      ]
+    },
+    {
+      "id": "INV-26",
+      "rows": [
+        "D02"
+      ]
+    },
+    {
+      "id": "INV-27",
+      "rows": [
+        "L01"
+      ]
+    },
+    {
+      "id": "INV-28",
+      "rows": [
+        "L01",
+        "L03"
+      ]
+    },
+    {
+      "id": "INV-29",
+      "rows": [
+        "D02",
+        "L02"
+      ]
+    },
+    {
+      "id": "INV-30",
+      "rows": [
+        "D02",
+        "L02"
+      ]
+    },
+    {
+      "id": "INV-31",
+      "rows": [
+        "L01",
+        "L02",
+        "L03"
+      ]
+    },
+    {
+      "id": "INV-32",
+      "rows": [
+        "L01",
+        "L03"
+      ]
+    },
+    {
+      "id": "INV-33",
+      "rows": [
+        "D02",
+        "L02"
+      ]
+    },
+    {
+      "id": "INV-34",
+      "rows": [
+        "L02",
+        "U01"
+      ]
+    },
+    {
+      "id": "INV-35",
+      "rows": [
+        "V01"
+      ]
+    },
+    {
+      "id": "INV-36",
+      "rows": [
+        "V01"
+      ]
+    },
+    {
+      "id": "INV-37",
+      "rows": [
+        "V02"
+      ]
+    },
+    {
+      "id": "INV-38",
+      "rows": [
+        "H01"
+      ]
+    },
+    {
+      "id": "INV-39",
+      "rows": [
+        "H02"
+      ]
+    },
+    {
+      "id": "INV-40",
+      "rows": [
+        "I01"
+      ]
+    },
+    {
+      "id": "INV-41",
+      "rows": [
+        "I01"
+      ]
+    },
+    {
+      "id": "INV-42",
+      "rows": [
+        "I02"
+      ]
+    },
+    {
+      "id": "INV-43",
+      "rows": [
+        "C01"
+      ]
+    },
+    {
+      "id": "INV-44",
+      "rows": [
+        "C01"
+      ]
+    },
+    {
+      "id": "INV-45",
+      "rows": [
+        "D01"
+      ]
+    },
+    {
+      "id": "INV-46",
+      "rows": [
+        "D01",
+        "U01"
+      ]
+    },
+    {
+      "id": "INV-47",
+      "rows": [
+        "D01",
+        "U01"
+      ]
+    },
+    {
+      "id": "INV-48",
+      "rows": [
+        "E01",
+        "U01"
+      ]
+    },
+    {
+      "id": "INV-49",
+      "rows": [
+        "E01",
+        "U01"
+      ]
+    },
+    {
+      "id": "INV-50",
+      "rows": [
+        "U01"
+      ]
+    },
+    {
+      "id": "INV-51",
+      "rows": [
+        "L02",
+        "L03"
+      ]
+    },
+    {
+      "id": "INV-52",
+      "rows": [
+        "U01"
+      ]
+    }
+  ],
+  "exampleDiagnostics": {
+    "provenance": "Printed pages of the Deluxe Hero’s Handbook. Ordinals follow printed table order or the named column. Diagnostics are numeric transformations of visible traits, not copied catalogs or runtime validation.",
+    "vehicles": {
+      "printedPages": [
+        222,
+        224,
+        225
+      ],
+      "owner": 604,
+      "limitation": "Defense score is first converted to a modifier; negative deltas are source discrepancies, not discounts. Non-movement EP excludes loadouts and features. The ground/water diagnostic assumes one movement mode costing 1 EP per rank; it is not a complete price.",
+      "rows": [
+        {
+          "reference": "ground-01",
+          "publishedEP": 10,
+          "sizeCostEP": 0,
+          "traitDeltas": {
+            "strength": 1,
+            "defense": 0,
+            "toughness": 3
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 6,
+          "singleModeDiagnosticEP": 10
+        },
+        {
+          "reference": "ground-02",
+          "publishedEP": 10,
+          "sizeCostEP": 1,
+          "traitDeltas": {
+            "strength": 1,
+            "defense": -1,
+            "toughness": 1
+          },
+          "visibleNonMovementEP": 3,
+          "unallocatedEP": 7,
+          "singleModeDiagnosticEP": 8
+        },
+        {
+          "reference": "ground-03",
+          "publishedEP": 11,
+          "sizeCostEP": 1,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -1,
+            "toughness": 2
+          },
+          "visibleNonMovementEP": 5,
+          "unallocatedEP": 6,
+          "singleModeDiagnosticEP": 11
+        },
+        {
+          "reference": "ground-04",
+          "publishedEP": 6,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 2,
+          "unallocatedEP": 4,
+          "singleModeDiagnosticEP": 7
+        },
+        {
+          "reference": "ground-05",
+          "publishedEP": 7,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 1,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 3,
+          "unallocatedEP": 4,
+          "singleModeDiagnosticEP": 8
+        },
+        {
+          "reference": "ground-06",
+          "publishedEP": 8,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 3
+          },
+          "visibleNonMovementEP": 5,
+          "unallocatedEP": 3,
+          "singleModeDiagnosticEP": 10
+        },
+        {
+          "reference": "ground-07",
+          "publishedEP": 65,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -2,
+            "toughness": 3
+          },
+          "visibleNonMovementEP": 7,
+          "unallocatedEP": 58,
+          "singleModeDiagnosticEP": 11
+        },
+        {
+          "reference": "ground-08",
+          "publishedEP": 35,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 4,
+            "defense": -2,
+            "toughness": 3
+          },
+          "visibleNonMovementEP": 9,
+          "unallocatedEP": 26,
+          "singleModeDiagnosticEP": 13
+        },
+        {
+          "reference": "ground-09",
+          "publishedEP": 8,
+          "sizeCostEP": 3,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 3,
+          "unallocatedEP": 5,
+          "singleModeDiagnosticEP": 8
+        },
+        {
+          "reference": "ground-10",
+          "publishedEP": 9,
+          "sizeCostEP": 3,
+          "traitDeltas": {
+            "strength": 1,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 5,
+          "singleModeDiagnosticEP": 9
+        },
+        {
+          "reference": "ground-11",
+          "publishedEP": 10,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -2,
+            "toughness": 1
+          },
+          "visibleNonMovementEP": 5,
+          "unallocatedEP": 5,
+          "singleModeDiagnosticEP": 10
+        },
+        {
+          "reference": "water-01",
+          "publishedEP": 8,
+          "sizeCostEP": 0,
+          "traitDeltas": {
+            "strength": 1,
+            "defense": 0,
+            "toughness": 2
+          },
+          "visibleNonMovementEP": 3,
+          "unallocatedEP": 5,
+          "singleModeDiagnosticEP": 8
+        },
+        {
+          "reference": "water-02",
+          "publishedEP": 8,
+          "sizeCostEP": 1,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -1,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 3,
+          "unallocatedEP": 5,
+          "singleModeDiagnosticEP": 9
+        },
+        {
+          "reference": "water-03",
+          "publishedEP": 9,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 5,
+          "singleModeDiagnosticEP": 9
+        },
+        {
+          "reference": "water-04",
+          "publishedEP": 27,
+          "sizeCostEP": 3,
+          "traitDeltas": {
+            "strength": 1,
+            "defense": -2,
+            "toughness": 1
+          },
+          "visibleNonMovementEP": 5,
+          "unallocatedEP": 22,
+          "singleModeDiagnosticEP": 10
+        },
+        {
+          "reference": "water-05",
+          "publishedEP": 38,
+          "sizeCostEP": 4,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": 0,
+            "toughness": 1
+          },
+          "visibleNonMovementEP": 5,
+          "unallocatedEP": 33,
+          "singleModeDiagnosticEP": 10
+        },
+        {
+          "reference": "water-06",
+          "publishedEP": 10,
+          "sizeCostEP": 5,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": 2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 7,
+          "unallocatedEP": 3,
+          "singleModeDiagnosticEP": 12
+        },
+        {
+          "reference": "water-07",
+          "publishedEP": 46,
+          "sizeCostEP": 5,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": 2,
+            "toughness": 1
+          },
+          "visibleNonMovementEP": 8,
+          "unallocatedEP": 38,
+          "singleModeDiagnosticEP": 13
+        },
+        {
+          "reference": "water-08",
+          "publishedEP": 30,
+          "sizeCostEP": 4,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": 0,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 26,
+          "sourceFootnoteOrNonNumericSpeed": true,
+          "singleModeDiagnosticEP": 9
+        },
+        {
+          "reference": "air-01",
+          "publishedEP": 16,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 2,
+          "unallocatedEP": 14
+        },
+        {
+          "reference": "air-02",
+          "publishedEP": 45,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 2
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 41
+        },
+        {
+          "reference": "air-03",
+          "publishedEP": 19,
+          "sizeCostEP": 3,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 3,
+          "unallocatedEP": 16
+        },
+        {
+          "reference": "air-04",
+          "publishedEP": 18,
+          "sizeCostEP": 4,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": 0,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 14
+        },
+        {
+          "reference": "air-05",
+          "publishedEP": 66,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -2,
+            "toughness": 1
+          },
+          "visibleNonMovementEP": 5,
+          "unallocatedEP": 61
+        },
+        {
+          "reference": "air-06",
+          "publishedEP": 59,
+          "sizeCostEP": 4,
+          "traitDeltas": {
+            "strength": -3,
+            "defense": 0,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 55
+        },
+        {
+          "reference": "space-01",
+          "publishedEP": 28,
+          "sizeCostEP": 4,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": 0,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 4,
+          "unallocatedEP": 24
+        },
+        {
+          "reference": "space-02",
+          "publishedEP": 56,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": -2,
+            "toughness": 2
+          },
+          "visibleNonMovementEP": 6,
+          "unallocatedEP": 50
+        },
+        {
+          "reference": "space-03",
+          "publishedEP": 79,
+          "sizeCostEP": 4,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": 0,
+            "toughness": 2
+          },
+          "visibleNonMovementEP": 8,
+          "unallocatedEP": 71
+        },
+        {
+          "reference": "space-04",
+          "publishedEP": 93,
+          "sizeCostEP": 5,
+          "traitDeltas": {
+            "strength": 2,
+            "defense": 2,
+            "toughness": 3
+          },
+          "visibleNonMovementEP": 12,
+          "unallocatedEP": 81
+        },
+        {
+          "reference": "exotic-01",
+          "publishedEP": 8,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 2,
+          "unallocatedEP": 6,
+          "sourceFootnoteOrNonNumericSpeed": true
+        },
+        {
+          "reference": "exotic-02",
+          "publishedEP": 10,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 3,
+            "defense": -2,
+            "toughness": 3
+          },
+          "visibleNonMovementEP": 8,
+          "unallocatedEP": 2
+        },
+        {
+          "reference": "exotic-03",
+          "publishedEP": 8,
+          "sizeCostEP": 2,
+          "traitDeltas": {
+            "strength": 0,
+            "defense": -2,
+            "toughness": 0
+          },
+          "visibleNonMovementEP": 2,
+          "unallocatedEP": 6,
+          "sourceFootnoteOrNonNumericSpeed": true
+        }
+      ]
+    },
+    "headquarters": {
+      "printedPages": [
+        226,
+        231
+      ],
+      "owner": 605,
+      "limitation": "Structure only; total residual may include features or alternate footprint treatments that must be priced separately.",
+      "rows": [
+        {
+          "reference": "left-01",
+          "publishedEP": 10,
+          "size": "medium",
+          "toughnessAboveBaseline": 2,
+          "structureBeforeFeaturesEP": 2,
+          "unallocatedEP": 8
+        },
+        {
+          "reference": "left-02",
+          "publishedEP": 28,
+          "size": "awesome",
+          "toughnessAboveBaseline": 14,
+          "structureBeforeFeaturesEP": 13,
+          "unallocatedEP": 15
+        },
+        {
+          "reference": "left-03",
+          "publishedEP": 25,
+          "size": "colossal",
+          "toughnessAboveBaseline": 14,
+          "structureBeforeFeaturesEP": 12,
+          "unallocatedEP": 13
+        },
+        {
+          "reference": "left-04",
+          "publishedEP": 12,
+          "size": "medium",
+          "toughnessAboveBaseline": 4,
+          "structureBeforeFeaturesEP": 3,
+          "unallocatedEP": 9
+        },
+        {
+          "reference": "right-01",
+          "publishedEP": 16,
+          "size": "gargantuan",
+          "toughnessAboveBaseline": 8,
+          "structureBeforeFeaturesEP": 8,
+          "unallocatedEP": 8
+        },
+        {
+          "reference": "right-02",
+          "publishedEP": 17,
+          "size": "large",
+          "toughnessAboveBaseline": 4,
+          "structureBeforeFeaturesEP": 4,
+          "unallocatedEP": 13
+        },
+        {
+          "reference": "right-03",
+          "publishedEP": 19,
+          "size": "huge",
+          "toughnessAboveBaseline": 4,
+          "structureBeforeFeaturesEP": 5,
+          "unallocatedEP": 14
+        },
+        {
+          "reference": "right-04",
+          "publishedEP": 19,
+          "size": "huge",
+          "toughnessAboveBaseline": 8,
+          "structureBeforeFeaturesEP": 7,
+          "unallocatedEP": 12
+        },
+        {
+          "reference": "right-05",
+          "publishedEP": 22,
+          "size": "large",
+          "toughnessAboveBaseline": 6,
+          "structureBeforeFeaturesEP": 5,
+          "unallocatedEP": 17
+        }
+      ]
+    },
+    "constructs": {
+      "printedPages": [
+        231,
+        232,
+        233
+      ],
+      "owner": 607,
+      "limitation": "Subtotal reconciliation only; does not validate individual builds, absent traits, control, deployment or repair.",
+      "rows": [
+        {
+          "reference": "example-01",
+          "publishedPP": 4,
+          "publishedSubtotals": {
+            "abilities": -30,
+            "powers": 33,
+            "skills": 0,
+            "defenses": 1,
+            "advantages": 0
+          },
+          "reconstructedSubtotalSumPP": 4
+        },
+        {
+          "reference": "example-02",
+          "publishedPP": 25,
+          "publishedSubtotals": {
+            "abilities": -24,
+            "powers": 46,
+            "skills": 2,
+            "defenses": 1,
+            "advantages": 0
+          },
+          "reconstructedSubtotalSumPP": 25
+        },
+        {
+          "reference": "example-03",
+          "publishedPP": 57,
+          "publishedSubtotals": {
+            "abilities": -30,
+            "powers": 87,
+            "skills": 0,
+            "defenses": 0,
+            "advantages": 0
+          },
+          "reconstructedSubtotalSumPP": 57
+        }
+      ]
+    }
+  }
+}
