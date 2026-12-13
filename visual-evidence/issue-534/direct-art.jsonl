@@ -1,0 +1,6 @@
+{"viewport":"1440x900","input":"native mouse","synthetic":true,"kind":"image","foregroundOverlap":false,"delta":80,"committedWrites":1,"reload":true}
+{"viewport":"1440x900","input":"native mouse","synthetic":true,"kind":"stroke","foregroundOverlap":true,"delta":80,"committedWrites":1,"reload":true}
+{"viewport":"1440x900","input":"native mouse","synthetic":true,"kind":"text","foregroundOverlap":false,"delta":80,"committedWrites":1,"reload":true}
+{"viewport":"390x844","input":"CDP touch emulation","synthetic":true,"kind":"image","foregroundOverlap":false,"delta":-48,"committedWrites":1,"reload":true}
+{"viewport":"390x844","input":"CDP touch emulation","synthetic":true,"kind":"stroke","foregroundOverlap":true,"delta":-48,"committedWrites":1,"reload":true}
+{"viewport":"390x844","input":"CDP touch emulation","synthetic":true,"kind":"text","foregroundOverlap":false,"delta":-48,"committedWrites":1,"reload":true}
