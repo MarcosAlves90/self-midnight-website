@@ -10,3 +10,9 @@ and group controls to the overlap contract. The exact adjacent clearance run
 initially timed out selecting an image. The rerun waits two painted frames
 and explicitly activates that same image control with Enter; no source or
 fixture changed. This is disclosed rather than counting an uninterrupted run.
+Before the review correction, a 1-to-128 transition exposed the new dock
+at the old receipt placement in a DOM mutation sample (opacity 1; intersects
+the expanded tray). This shows a DOM exposure window, not a captured painted
+overlap. The corrected dock starts at opacity 0 for the new identity and is
+revealed only after its matching workspace placement. The 128-to-1 path is
+similarly gated. Both sizes later match the exact supplied faces.
