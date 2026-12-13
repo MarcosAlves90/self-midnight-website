@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { d20Frame, isD20Face } from "@/modules/tabletop-dice/d20-mesh";
+import { DICE_MOTION_MS, type TabletopDiceStageProps } from "./tabletop-dice-timing";
 
 const TILE = 56;
 const MAX_ANIMATED_DICE = 6;
-const ANIMATION_MS = 680;
 
 function drawDice(ctx: CanvasRenderingContext2D, faces: readonly number[], progress: number, columns: number) {
   const rows = Math.ceil(faces.length / columns);
@@ -54,13 +54,15 @@ function drawDice(ctx: CanvasRenderingContext2D, faces: readonly number[], progr
 
 /** The presentation owns no game state and allocates no WebGL context, media
  * assets, network calls, or randomness. Failure leaves the regular result alone. */
-export default function TabletopDiceStage({ faces }: { faces: readonly number[] }) {
+export default function TabletopDiceStage({ faces, onSettled }: TabletopDiceStageProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const first = faces.slice(0, MAX_ANIMATED_DICE);
   const key = first.join(",");
   const valid = faces.length > 0 && faces.every(isD20Face);
   const columns = Math.min(3, first.length || 1);
   const rows = Math.ceil(first.length / columns);
+  const dense = faces.length > 48;
+  const displayTile = dense ? 33 : TILE;
   useEffect(() => {
     const element = canvas.current;
     if (!element || !valid) return;
@@ -85,24 +87,27 @@ export default function TabletopDiceStage({ faces }: { faces: readonly number[] 
         panel?.removeAttribute("data-dice-live");
         return;
       }
-      const progress = Math.min(1, Math.max(0, (now - start) / ANIMATION_MS));
+      const progress = Math.min(1, Math.max(0, (now - start) / DICE_MOTION_MS));
       drawDice(ctx, values, progress, columns);
       if (progress < 1) frame = window.requestAnimationFrame(draw);
+      else onSettled?.();
     };
     frame = window.requestAnimationFrame(draw);
     return () => { window.cancelAnimationFrame(frame); panel?.removeAttribute("data-dice-live"); };
-  }, [columns, key, rows, valid]);
+  }, [columns, key, rows, valid, onSettled]);
   if (!valid) return null;
 
   return (
-    <div aria-hidden="true" className="pointer-events-none invisible flex max-w-full flex-col data-[dice-live=true]:visible items-center rounded-xl border border-amber-200/25 bg-slate-950/85 p-1 shadow-md motion-reduce:hidden">
-      <canvas ref={canvas} width={columns * TILE} height={rows * TILE}
-        style={{ width: columns * TILE, height: rows * TILE, maxWidth: "100%", objectFit: "contain" }} />
+    <div aria-hidden="true" className={"pointer-events-none invisible flex max-w-full items-center justify-center rounded-lg border border-border/80 bg-card/95 p-1 text-card-foreground shadow-md data-[dice-live=true]:visible motion-reduce:hidden " +
+      (dense ? "flex-row flex-wrap" : "flex-col")}>
+      <canvas ref={canvas} className="shrink-0" width={columns * TILE} height={rows * TILE}
+        style={{ width: columns * displayTile, height: rows * displayTile, maxWidth: "100%", objectFit: "contain" }} />
       {faces.length > MAX_ANIMATED_DICE ? (
-        <div data-static-dice className="flex max-w-[min(18rem,calc(100vw_-_5rem))] flex-wrap justify-center gap-0.5 px-1 pt-1">
+        <div data-static-dice className={"flex flex-wrap justify-center px-1 pt-1 " + (dense ? "max-w-[17rem] gap-px" : "max-w-64 gap-0.5")}>
           {faces.slice(MAX_ANIMATED_DICE).map((face, index) => (
             <span key={index} data-die-face={face}
-              className="grid h-4 w-4 shrink-0 place-items-center rounded-sm border border-amber-200/30 bg-slate-800 text-[10px] font-semibold leading-none tabular-nums text-amber-50">
+              className={"grid shrink-0 place-items-center rounded-sm border border-border bg-muted font-semibold leading-none tabular-nums text-foreground " +
+                (dense ? "size-3 text-[9px]" : "size-4 text-[10px]")}>
               {face}
             </span>
           ))}

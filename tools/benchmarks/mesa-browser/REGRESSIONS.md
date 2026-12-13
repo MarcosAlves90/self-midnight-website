@@ -423,3 +423,23 @@ and focus restoration from dialogs. Extras preserves outside-click focus,
 returns keyboard focus on Escape, and hands off focus to the selected dialog. With the tray expanded, verify resizing to a short viewport
 keeps the open dialog available and returns focus to the tray instead of the
 hidden sidebar. Touch input is Chromium emulation, not physical hardware.
+
+## Dice presentation timing and clearance (#547)
+
+Run the loopback fixture in a disposable Ego space:
+
+```sh
+{
+  printf '%s\n' 'const diceOptions = {"space":21,"port":19713,"evidence":"/tmp/mesa-dice"};'
+  cat tools/benchmarks/mesa-browser/dice-presentation-ego.mjs
+} | ego-browser nodejs
+```
+
+The fixture measures the first and last Canvas paints and the removal of the
+stage. Test closed, compact and expanded trays at desktop, 320 px, 390 px and
+short landscape, with 1, 3, 25 and 128 authorized faces. Only six dice may use
+Canvas; all remaining faces are static. Assert no control intersections,
+input interception, or Tabletop writes. Also test consecutive, private and
+opted-out receipts, reduced motion, and disconnect during the reading window. Swap one die for 128 and back
+while the tray is expanded; a replacement waits for its own safe placement.
+This is synthetic transport; the route/privacy tests remain separate.

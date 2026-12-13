@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { focusTabletopControl, placeWorkspaceDice, placeWorkspaceRect, type WorkspaceBox } from "./tabletop-workspace-layout";
 
 function clear(rect: WorkspaceBox, other: WorkspaceBox) {
@@ -20,6 +20,7 @@ describe("shared tabletop dock clearance", () => {
     const occupied = [box(12, 12, 70, 267), box(78, 342, 252, 490), box(106, 498, 308, 556),
       box(260, 108, 320, 491), box(161, 68, 252, 158)];
     const result = placeWorkspaceDice({ width: 122, height: 66 }, { width: 320, height: 568 }, occupied);
+    assert(result);
     expect(result.scale).toBe(1);
     const dice = box(result.x, result.y, result.x + 122, result.y + 66);
     expect(dice.top).toBeGreaterThan(150);
@@ -60,9 +61,16 @@ describe("shared tabletop dock clearance", () => {
     const occupied = [box(0, 0, 116, 264), box(124, 324, 240, 478), box(94, 486, 296, 544),
       box(248, 96, 308, 479), box(149, 56, 240, 146)];
     const result = placeWorkspaceDice({ width: 122, height: 66 }, { width: 296, height: 544 }, occupied);
+    assert(result);
     expect(result.scale).toBeLessThan(1);
     const dice = box(result.x, result.y, result.x + 122 * result.scale, result.y + 66 * result.scale);
     expect(occupied.every((dock) => clear(dice, dock))).toBe(true);
+  });
+
+  it("omits the optional dice stage rather than covering the only control area", () => {
+    const viewport = { width: 320, height: 568 };
+    const busy = [box(0, 0, 320, 560)];
+    expect(placeWorkspaceDice({ width: 112, height: 66 }, viewport, busy)).toBeUndefined();
   });
 
   it("restores focus to the tray instead of an inert rail and to the map if no tray remains", () => {

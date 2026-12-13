@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import type { DiceSettingsCommand, TableDiceSettings } from "@/modules/tabletop-dice/settings";
+import { DICE_READING_MS, DICE_STAGE_TIMEOUT_MS, type TabletopDiceStageProps } from "./tabletop-dice-timing";
 
 type Receipt = { id: string; faces: number[] };
 type Packet = { after: string; eligible: boolean; receipts: Receipt[] };
 type GetToken = () => Promise<string>;
-type DiceStage = ComponentType<{ faces: readonly number[] }>;
+type DiceStage = ComponentType<TabletopDiceStageProps>;
+type VisibleRoll = { receipt: Receipt; Stage: DiceStage; onSettled: () => void };
 const READER_HEARTBEAT_MS = 4_500;
-const DISPLAY_MS = 1_600;
+const RENDERER_FRESHNESS_MS = 2_000;
 
 export function useTabletopDice({
   tableId, version, getToken, settingsOpen, mayManage,
@@ -16,7 +18,7 @@ export function useTabletopDice({
   const [settings, setSettings] = useState<TableDiceSettings>();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [shown, setShown] = useState<{ receipt: Receipt; Stage: DiceStage }>();
+  const [shown, setShown] = useState<VisibleRoll>();
   const [reduced, setReduced] = useState(true);
   const pullRef = useRef<() => void>(null);
   const ownRollRef = useRef<((faces: readonly number[]) => void) | null>(null);
@@ -106,18 +108,23 @@ export function useTabletopDice({
     let inFlight: AbortController | undefined;
     let pending = false;
     let hide: number | undefined;
+    let shownGeneration: number | undefined;
     let visibleGeneration = 0;
     let nextLocal = 0;
     let ownRead: AbortController | undefined;
     const seen = new Set<string>();
+    const clearPresentation = () => {
+      shownGeneration = undefined;
+      window.clearTimeout(hide);
+      setShown(undefined);
+    };
     const reset = () => {
       inFlight?.abort();
       ownRead?.abort();
       visibleGeneration++;
       after = undefined;
       pending = false;
-      window.clearTimeout(hide);
-      setShown(undefined);
+      clearPresentation();
     };
     const visible = () => current && document.visibilityState === "visible" && navigator.onLine !== false;
     const show = async (receipt: Receipt, signal: AbortSignal) => {
@@ -125,10 +132,21 @@ export function useTabletopDice({
       const receivedAt = performance.now();
       const { default: Stage } = await import("./tabletop-dice-stage");
       if (!visible() || signal.aborted || generation !== visibleGeneration ||
-          performance.now() - receivedAt > 2_000) return;
+          performance.now() - receivedAt > RENDERER_FRESHNESS_MS) return;
+      shownGeneration = generation;
       window.clearTimeout(hide);
-      setShown({ receipt, Stage });
-      hide = window.setTimeout(() => setShown(undefined), DISPLAY_MS);
+      const dismiss = () => { if (shownGeneration === generation) clearPresentation(); };
+      let settled = false;
+      const onSettled = () => {
+        if (settled || shownGeneration !== generation || !visible()) return;
+        settled = true;
+        window.clearTimeout(hide);
+        hide = window.setTimeout(dismiss, DICE_READING_MS);
+      };
+      setShown({ receipt, Stage, onSettled });
+      // Drop a stage that never reaches its final frame (for example no Canvas
+      // context). A paint that finishes normally starts its own reading window.
+      hide = window.setTimeout(dismiss, DICE_STAGE_TIMEOUT_MS);
     };
     // Use only a face explicitly returned to this caller by an ordinary action.
     // Check live presentation eligibility without uploading that private face.
@@ -159,7 +177,7 @@ export function useTabletopDice({
         if (!current || controller.signal.aborted) return;
         after = packet.after;
         if (!packet.eligible) {
-          setShown(undefined);
+          clearPresentation();
           return;
         }
         // While busy, preserve regular outcomes and animate only the latest
@@ -186,13 +204,12 @@ export function useTabletopDice({
     void pull();
     return () => {
       current = false;
-      setShown(undefined);
+      clearPresentation();
       pullRef.current = null;
       ownRollRef.current = null;
       ownRead?.abort();
       inFlight?.abort();
       window.clearInterval(timer);
-      window.clearTimeout(hide);
       document.removeEventListener("visibilitychange", reconnect);
       window.removeEventListener("online", reconnect);
       window.removeEventListener("offline", reset);

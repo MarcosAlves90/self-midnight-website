@@ -131,6 +131,7 @@ let drag: DragProjection = { version: 0, settling: [] };
 const queues: Record<Gate, (() => void)[]> = { preview: [], write: [], snapshot: [] };
 const held = new Set<Gate>();
 let requestedDice = 0;
+let diceFaces: number[] = [17, 6];
 const trace = {
   writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
   previews: [] as string[],
@@ -158,7 +159,15 @@ const trace = {
     const jobs = queues[gate].splice(0);
     for (const job of newestFirst ? jobs.reverse() : jobs) job();
   },
-  rollDice: () => { requestedDice++; },
+  rollDice: (faces?: number[]) => {
+    diceFaces = faces ? [...faces] : [17, 6];
+    requestedDice++;
+    if (faces) {
+      // A synthetic authorized action result, not a write from the browser UI.
+      canonical = { ...canonical, version: canonical.version + 1 };
+      broadcast({ encounter: canonical });
+    }
+  },
   removeImageSnapshot: () => {
     if (!positionControls) throw Error("Not a position control scenario");
     broadcast({ art: { channel: "image", value: { images: [] } } });
@@ -390,12 +399,13 @@ window.fetch = async (input, init) => {
     broadcast({ encounter: canonical });
     return Response.json({ ...groups, createdId });
   }
-  if (path === "dice-settings") return Response.json({ viewerEnabled: true, ownSharing: true });
+  if (path === "dice-settings") return Response.json({ viewerEnabled: !parameters.has("diceOptOut"), ownSharing: true });
   if (path === "dice-receipts") {
     trace.diceReceiptReads++;
     const after = String(requestedDice);
     const ready = requestedDice > Number(url.searchParams.get("after") ?? 0);
-    return Response.json({ after, eligible: true, receipts: ready ? [{ id: "fixture-" + after, faces: [17, 6] }] : [] });
+    return Response.json({ after, eligible: true, receipts: ready && !parameters.has("dicePrivate")
+      ? [{ id: "fixture-" + after, faces: diceFaces }] : [] });
   }
   if (path !== "drag-preview" || init?.method !== "POST" || typeof init.body !== "string" || player)
     throw new Error("Unexpected request in fixture: " + path);
