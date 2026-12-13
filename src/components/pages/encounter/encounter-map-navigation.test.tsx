@@ -355,6 +355,19 @@ describe("maps and session", () => {
     await waitFor(() => expect(document.activeElement).toBe(actions));
   });
 
+  it("restores a turn panel's focus to the tray when the initiating rail is inert", async () => {
+    const table = resistanceFixture();
+    render(<EncounterLiveConsole {...consoleProps()} encounter={table} currentUserId="owner-1" />);
+    const rail = screen.getByRole("complementary", { name: "Jogo da mesa" });
+    const trigger = within(rail).getByRole("button", { name: "Mostrar ações do turno" });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "Ações do turno" });
+    rail.setAttribute("inert", "");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    const tray = screen.getByRole("button", { name: "Peças da mesa" });
+    await waitFor(() => expect(document.activeElement).toBe(tray));
+  });
+
   it("shows the compact own-turn cue for the GM's NPC without taking the guest's turn", () => {
     const gm = { ...consoleProps(), currentUserId: "gm", isAdministrator: true };
     let state = createEncounterState("map-test");

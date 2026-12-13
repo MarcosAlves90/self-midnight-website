@@ -886,6 +886,7 @@ export function EncounterLiveConsole({
   };
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
+  const playExtrasOutside = useRef(false);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
   const handoffMenu = (openPanel: () => void) => {
     menuHandoff.current = openPanel;
@@ -1850,46 +1851,37 @@ export function EncounterLiveConsole({
           }}
         >
           <div className={styles.playStatus} data-tabletop-zone="scene">
-            <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] font-medium text-muted-foreground" role="status">
-                <span className={playRailCollapsed ? "sr-only" : "block"} data-play-phase>{phaseLabel}</span>
-                {playRailCollapsed && (
-                  <span
-                    className={styles.compactPhase}
-                    data-own-turn={turnIsYours || undefined}
-                    title={[phaseLabel, turnIsYours ? "Sua vez" : turnLabel].filter(Boolean).join(" · ")}
-                    aria-hidden="true"
-                  >
-                    {encounter.state.started ? <CircleDot /> : <Map />}
-                  </span>
-                )}
-                {turnLabel && (
-                  <span className={playRailCollapsed ? "sr-only" : "block truncate"} data-play-active-turn title={turnLabel}>
-                    {playRailCollapsed && turnIsYours ? `Sua vez · ${turnLabel}` : turnLabel}
-                  </span>
-                )}
-              </div>
-              <h1 id="encounter-title-heading" className={playRailCollapsed ? "sr-only" : styles.playTitle} title={encounter.title}>
-                {encounter.title}
-              </h1>
-              {attentionLabels.length > 0 && (
-                <p data-play-reply-cue="true" className={playRailCollapsed ? "sr-only" : "break-words text-xs font-medium text-primary"}>
-                  {activityLabel}
-                </p>
-              )}
-              <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
-                {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" /><span className={playRailCollapsed ? "sr-only" : undefined}>Salvando alterações.</span></>}
-              </div>
-            </div>
             <Button ref={playRailToggleRef} type="button" variant="ghost" className={styles.playToggle}
               aria-expanded={!playRailCollapsed} aria-controls={playControlsId}
               aria-label={playRailCollapsed ? "Expandir barra da mesa" : "Recolher barra da mesa"}
               title={playRailCollapsed ? "Expandir barra da mesa" : "Recolher barra da mesa"}
-              onClick={togglePlayRail}
-            >
+              onClick={togglePlayRail}>
               {playRailCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-              <span aria-hidden="true">{playRailCollapsed ? "Expandir" : "Recolher"}</span>
+              <span className={styles.playDestinationLabel} aria-hidden="true">Recolher</span>
             </Button>
+            <div className={styles.playSummary}>
+              <div className={styles.playPhase} role="status">
+                <span className={styles.playPhaseIcon} data-own-turn={turnIsYours || undefined}
+                  title={[phaseLabel, turnIsYours ? "Sua vez" : turnLabel].filter(Boolean).join(" · ")} aria-hidden="true">
+                  {encounter.state.started ? <CircleDot /> : <Map />}
+                </span>
+                <span className={styles.playStatusText} data-play-phase>{phaseLabel}</span>
+                {turnLabel && <span className={styles.playStatusText + " " + styles.playTurnLabel} data-play-active-turn title={turnLabel}>
+                  {turnIsYours ? `Sua vez · ${turnLabel}` : turnLabel}
+                </span>}
+              </div>
+              <h1 id="encounter-title-heading" className={styles.playTitle + " " + styles.playStatusText} title={encounter.title}>
+                {encounter.title}
+              </h1>
+              {attentionLabels.length > 0 && <p data-play-reply-cue="true"
+                className={styles.playStatusText + " break-words text-xs font-medium text-primary"}>
+                {activityLabel}
+              </p>}
+              <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
+                {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" />
+                  <span className={styles.playStatusText}>Salvando alterações.</span></>}
+              </div>
+            </div>
             <div ref={setPlayPanelDock} className={styles.playPanelDock} />
           </div>
           {error && !sessionOpen && !(preparationOpen && !combatStarted) && (
@@ -1901,8 +1893,7 @@ export function EncounterLiveConsole({
                 <Button ref={rosterButtonRef} type="button" variant="ghost" className={styles.dockButton}
                   aria-label="Participantes" title="Participantes" aria-haspopup="dialog" aria-expanded={dockPanel === "roster"}
                   onClick={() => openDockPanel("roster")}>
-                  <Users aria-hidden="true" /><span className={styles.controlLabel}>Participantes</span>
-                  <span data-play-compact aria-hidden="true">Pessoas</span>
+                  <Users aria-hidden="true" /><span className={styles.playDestinationLabel}>Participantes</span>
                 </Button>
             )}
             <Button ref={activityTriggerRef} type="button" variant="ghost" className={styles.dockButton}
@@ -1910,8 +1901,7 @@ export function EncounterLiveConsole({
               aria-label={String(activityLabel)} aria-haspopup="dialog" aria-expanded={dockPanel === "activity"}>
               <Bell aria-hidden="true" />
               {attentionLabels.length > 0 && <span aria-hidden="true" className={styles.activityCount}>{attentionLabels.length}</span>}
-              <span className={styles.controlLabel} aria-hidden="true">Atividade</span>
-              <span data-play-compact aria-hidden="true">Avisos</span>
+              <span className={styles.playDestinationLabel} aria-hidden="true">Atividade</span>
             </Button>
             <Sheet open={dockPanel === "activity"} onOpenChange={(open) => !open && setDockPanel(null)}>
               <SheetContent side="left" closeLabel="Fechar atividade" className={styles.railSheet + " w-full overflow-y-auto sm:max-w-md"}
@@ -1996,8 +1986,7 @@ export function EncounterLiveConsole({
                     aria-label={isAdministrator ? "Preparar combate" : "Ver iniciativa"}
                     title={isAdministrator ? "Preparar combate · Mestre" : "Ver iniciativa"}>
                     <Flag aria-hidden="true" />
-                    <span className={styles.controlLabel}>{isAdministrator ? "Preparar combate" : "Ver iniciativa"}</span>
-                    <span data-play-compact aria-hidden="true">{isAdministrator ? "Combate" : "Ordem"}</span>
+                    <span className={styles.playDestinationLabel}>{isAdministrator ? "Preparar combate" : "Ver iniciativa"}</span>
                   </Button>
                 </SheetTrigger>
               )}
@@ -2043,7 +2032,7 @@ export function EncounterLiveConsole({
           floating
           rail
           onPanelOpen={() => setDockPanel(null)}
-          onFocusFallback={() => playRailToggleRef.current?.focus()}
+          onFocusFallback={() => focusTabletopControl(workspaceRef.current, playRailToggleRef.current)}
           initiativeTools={isEncounterGm && onEndTabletopCombat && (
             <EndTabletopCombat
               started={encounter.state.started}
@@ -2286,11 +2275,22 @@ export function EncounterLiveConsole({
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button ref={extrasMenuRef} type="button" variant="ghost" className={styles.dockButton} aria-label="Extras da mesa" title="Extras da mesa">
-                  <Ellipsis aria-hidden="true" /><span className={styles.controlLabel}>Extras</span>
-                  <span data-play-compact aria-hidden="true">Mais</span>
+                  <Ellipsis aria-hidden="true" /><span className={styles.playDestinationLabel}>Extras</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="right" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
+              <DropdownMenuContent align="start" side="right" sideOffset={8} collisionPadding={12}
+                onInteractOutside={() => { playExtrasOutside.current = true; }}
+                onCloseAutoFocus={(event) => {
+                  const outside = playExtrasOutside.current;
+                  playExtrasOutside.current = false;
+                  const trigger = extrasMenuRef.current;
+                  if (menuHandoff.current) onMenuClose(event);
+                  // Keep Radix's non-modal outside focus and regular Escape behavior.
+                  // Only provide a fallback when the closing menu has lost its trigger.
+                  else if (!outside && (!trigger?.isConnected || trigger.closest("[inert],[hidden]"))) {
+                    restoreToolbarFocus(event, trigger);
+                  }
+                }}
                 className="data-[state=closed]:animate-none">
                 <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("session"))}>
                   <Layers aria-hidden="true" /> Sessão da mesa
@@ -2306,7 +2306,7 @@ export function EncounterLiveConsole({
           </div>
         </div>
           </div>
-          {playRailCollapsed && <span ref={playRailFocusHintRef} aria-hidden="true" className={styles.compactFocusHint} />}
+          <span ref={playRailFocusHintRef} aria-hidden="true" className={styles.compactFocusHint} />
         </aside>
         {encounter.tabletop && (
           <div ref={mapArtControlsRef} className={styles.toolRail} role="group"
