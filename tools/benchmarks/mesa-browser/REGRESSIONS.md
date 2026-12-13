@@ -237,3 +237,33 @@ fresh SDK instance, and replays a genuine captured older projection after the
 confirmed one. Ordering is induced at the consumer, not blamed on Firestore.
 No DOM, mock ID-token verifier, production credentials or shared tabletop data
 are involved in this path. Stop the emulators after the run.
+
+## Layer order and adjacent canvas handoffs (#538)
+
+Start the synthetic console with `MESA_REGRESSION=1 MESA_BENCH_PORT=19638`
+as above. Point `MIDNIGHT_SOURCE` at an unchanged checkout to measure the
+baseline using the same fixture; keep its port and Vite cache separate.
+Use two tabs in a disposable Ego space:
+
+```sh
+{
+  printf '%s\n' 'const layerTimingOptions={"space":16,"port":19638};'
+  cat tools/benchmarks/mesa-browser/layer-timing-ego.mjs
+} | ego-browser nodejs
+{
+  printf '%s\n' 'const handoffOptions={"space":16,"port":19638};'
+  cat tools/benchmarks/mesa-browser/canvas-handoff-timing-ego.mjs
+} | ego-browser nodejs
+```
+
+For the old runtime, pass `"baseline":true` and that server's port to the
+layer runner. Record the SHA of each runtime with the results. The first
+runner opens production menu widgets, holds each synthetic request for at least
+500 ms, and checks the same drawing's painted z-index in the acting tab, the
+read-only peer and a reload. Two GM views demonstrate opposite local
+projections, one commit, a stale 409 and convergence without an automatic
+retry. The second runner labels separately the local draft/trail and the
+first durable group, text or drawing DOM. Timestamps use DOM mutations and the
+simulated commit, not browser compositing, physical touch, server throughput or
+production latency. Firestore/Auth route tests separately verify access,
+the expected token and exactly one journal entry for accepted concurrent moves.

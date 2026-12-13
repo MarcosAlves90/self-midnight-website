@@ -11,6 +11,7 @@ import { createEncounterDocument } from "@/services/repository/encounter-repo";
 import { POST as preview } from "./[encounterId]/drag-preview/route";
 import { POST as event } from "./[encounterId]/events/route";
 import { POST as mapArt } from "./[encounterId]/map-art/route";
+import { GET as layers, POST as reorderLayer } from "./[encounterId]/layer-order/route";
 import { POST as tabletop } from "./[encounterId]/tabletop/route";
 
 const projectId = "demo-midnight-browser-549";
@@ -21,6 +22,7 @@ const tableId = "synthetic-browser-table-" + run;
 const password = "synthetic-browser-549";
 const gm = "fictional-gm-" + run;
 const player = "fictional-player-" + run;
+const secondGm = "fictional-second-gm-" + run;
 const outsider = "fictional-outsider-" + run;
 const lead = "fictional-token";
 const tablePath = "encounters/" + tableId;
@@ -44,11 +46,11 @@ async function signIn(uid: string, label = uid) {
 }
 type Route = (request: Request, context: { params: Promise<{ encounterId: string }> }) => Promise<Response>;
 
-function send(handler: Route, token: string, payload: object) {
+function send(handler: Route, token: string, payload: object, id = tableId) {
   return handler(new Request("http://localhost/fixture", {
     method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  }), { params: Promise.resolve({ encounterId: tableId }) });
+  }), { params: Promise.resolve({ encounterId: id }) });
 }
 async function expectStatus(response: Response, expected: number) {
   expect(response.status, await response.clone().text()).toBe(expected);
@@ -61,9 +63,9 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
     const auth = getAdminAuth();
     const db = getAdminDb();
     db.settings({ ignoreUndefinedProperties: true });
-    for (const uid of [gm, player, outsider]) {
+    for (const uid of [gm, secondGm, player, outsider]) {
       await auth.createUser({ uid, email: uid + "@fixture.invalid", password });
-      if (uid === gm) await auth.setCustomUserClaims(uid, { admin: true });
+      if (uid === gm || uid === secondGm) await auth.setCustomUserClaims(uid, { admin: true });
       await db.doc("users/" + uid).set({ displayName: uid });
     }
     const table = createEncounterDocument({ title: "Local synthetic board", tabletop: true, participants: [
@@ -283,5 +285,86 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       const fresh = await signIn(player, "fresh-stroke-member");
       expect((await getDocFromServer(doc(fresh.db, path))).data()).toEqual({ strokes: [saved] });
     } finally { stops.forEach((stop) => stop()); }
+  }, 30_000);
+
+  it("reconciles authenticated layer edits, fencing a second GM and journaling each accepted move once", async () => {
+    const oldAudit = process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED;
+    process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED = "true";
+    const watchers: Array<() => void> = [];
+    try {
+      const id = tableId + "-layers";
+      const path = "encounters/" + id;
+      const [host, second, member] = await Promise.all([signIn(gm, "layers-host"),
+        signIn(secondGm, "layers-second"), signIn(player, "layers-member")]);
+      const db = getAdminDb();
+      const base = createEncounterDocument({ title: "Synthetic layer test", tabletop: true, participants: [
+        { participantId: lead, characterId: "fictional-sheet", userId: gm, label: "Lead", initiative: 10 },
+        { participantId: "other", characterId: "fictional-peer-sheet", userId: player, label: "Peer", initiative: 5 },
+      ] }, id, gm);
+      let state = applyEncounterEvent(base.state, { type: "set-position", participantId: lead, position: initial }).state;
+      state = applyEncounterEvent(state, { type: "set-position", participantId: "other", position: destination }).state;
+      const ink = { kind: "stroke", id: "layer-ink" };
+      const text = { kind: "text", id: "layer-text" };
+      const image = { kind: "image", id: "layer-image" };
+      await Promise.all([
+        db.doc(path).set({ ...base, state }),
+        db.doc(path + "/mapArt/image").set({ images: [{ id: image.id, width: 200, height: 140, revision: 0 }] }),
+        db.doc(path + "/mapArt/drawing").set({ strokes: [{ id: ink.id, points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], revision: 0 }] }),
+        db.doc(path + "/mapArt/text").set({ texts: [{ id: text.id, text: "Fixture", anchor: initial, revision: 0 }] }),
+      ]);
+      const read = async (token: string) => {
+        const response = await layers(new Request("http://localhost/fixture", { headers: { Authorization: "Bearer " + token } }),
+          { params: Promise.resolve({ encounterId: id }) });
+        await expectStatus(response, 200);
+        return await response.json() as { version: number; expected?: string; order: Array<{ kind: string; id: string }> };
+      };
+      const observe = new Map<Firestore, number>();
+      const errors: unknown[] = [];
+      for (const { db } of [host, member]) watchers.push(onSnapshot(doc(db, path), (snapshot) => {
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) observe.set(db, snapshot.data()?.version);
+      }, (error) => errors.push(error)));
+      const before = await read(host.token);
+      const otherBefore = await read(second.token);
+      expect(before.order).toHaveLength(5);
+      expect(before.expected).toMatch(/^[a-f0-9]{64}$/);
+      expect(otherBefore.expected).toBe(before.expected);
+      await expectStatus(await send(reorderLayer, member.token, { target: ink, command: "to-front", expected: before.expected }, id), 404);
+      const opposite = { target: ink, command: "to-back", expected: before.expected };
+      const head = { target: ink, command: "to-front", expected: before.expected };
+      const outcomes = await Promise.all([
+        send(reorderLayer, host.token, head, id),
+        send(reorderLayer, second.token, opposite, id),
+      ]);
+      expect(outcomes.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const winner = outcomes[0].ok ? gm : secondGm;
+      await expectStatus(await send(reorderLayer, host.token, head, id), 409);
+      const committed = await read(host.token);
+      expect(committed.version).toBe(before.version + 1);
+      expect(outcomes[0].ok ? committed.order.at(-1) : committed.order[0]).toEqual(ink);
+      const ids = committed.order.map(({ id }) => id);
+      expect(ids).toHaveLength(5);
+      await vi.waitFor(() => {
+        expect(errors).toEqual([]);
+        expect(observe.get(host.db)).toBe(committed.version);
+        expect(observe.get(member.db)).toBe(committed.version);
+      }, { timeout: 8_000 });
+      const newMember = await signIn(player, "new-layer-member");
+      expect(await read(newMember.token)).toEqual({ version: committed.version, order: committed.order });
+      const audit = db.doc(path).collection("tabletopAudit");
+      const entries = async () => (await audit.get()).docs.map((entry) => entry.data()).filter((entry) => entry.kind === "canvas-layer-order");
+      expect(await entries()).toMatchObject([{ operation: "action", actor: { id: winner, role: "gm" },
+        objects: [ink], committedTableVersion: committed.version }]);
+      await db.doc(path + "/mapArt/drawing").set({ strokes: [] });
+      await expectStatus(await send(reorderLayer, host.token,
+        { target: ink, command: "forward", expected: committed.expected }, id), 409);
+      const afterDelete = await read(host.token);
+      expect(afterDelete.order).toEqual(committed.order.filter(({ id }) => id !== ink.id));
+      expect(afterDelete.expected).not.toBe(committed.expected);
+      expect(await entries()).toHaveLength(1);
+    } finally {
+      watchers.forEach((stop) => stop());
+      if (oldAudit === undefined) delete process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED;
+      else process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED = oldAudit;
+    }
   }, 30_000);
 });
