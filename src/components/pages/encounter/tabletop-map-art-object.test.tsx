@@ -31,17 +31,39 @@ function object(revision = 0, editing = true, projection = view, kind: "image" |
 it("moves and proportionately resizes a selected image using the keyboard", async () => {
   request.mockResolvedValue({});
   const { rerender } = render(object());
-  fireEvent.keyDown(screen.getByRole("button", { name: "Selecionar e mover imagem" }), { key: "ArrowLeft" });
+  const keyboardTarget = screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  expect(keyboardTarget.classList.contains("pointer-events-none")).toBe(true);
+  expect(keyboardTarget.childElementCount).toBe(0);
+  keyboardTarget.focus();
+  fireEvent.keyDown(keyboardTarget, { key: "ArrowLeft" });
   await waitFor(() => expect(request).toHaveBeenCalledWith("board", {
     type: "place-object", target, placement: { ...frame, x: 0.75 },
   }));
   expect(screen.getByText("0.75,2,3,6")).toBeTruthy();
+  expect(document.activeElement).toBe(keyboardTarget);
   rerender(object(1));
   await waitFor(() => expect(screen.getByText("1,2,3,6")).toBeTruthy());
   fireEvent.keyDown(screen.getByRole("button", { name: "Redimensionar imagem" }), { key: "ArrowDown" });
   expect(screen.getByText("1,2,3.25,6.5")).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith("board", { type: "place-object", target: { ...target, revision: 1 },
     placement: { ...frame, width: 3.25, height: 6.5 } });
+});
+
+it("uses full-cell Shift movement without losing focus or repeating a pending write", async () => {
+  let settle!: () => void;
+  request.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve; }));
+  render(object());
+  const focus = screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  focus.focus();
+  fireEvent.keyDown(focus, { key: "ArrowDown", shiftKey: true });
+  expect(request).toHaveBeenCalledWith("board", { type: "place-object", target, placement: { ...frame, y: 3 } });
+  expect(document.activeElement).toBe(focus);
+  expect(focus.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.keyDown(focus, { key: "ArrowDown", shiftKey: true });
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => settle());
+  expect(focus.hasAttribute("aria-disabled")).toBe(false);
+  expect(document.activeElement).toBe(focus);
 });
 
 it("shows a failed update and retains authoritative position", async () => {
@@ -67,8 +89,8 @@ function pressPointer(element: Element, type: string, pointerId: number, x: numb
 
 it("ignores unrelated pointer up, cancel and lost capture during the originating gesture", async () => {
   request.mockResolvedValue({});
-  render(object());
-  const move = screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  const { container } = render(object());
+  const move = container.querySelector<HTMLElement>("[data-map-art-image-surface]")!;
   move.setPointerCapture = vi.fn();
   move.hasPointerCapture = vi.fn((id: number) => id === 7);
   move.releasePointerCapture = vi.fn();
@@ -87,28 +109,28 @@ it("ignores unrelated pointer up, cancel and lost capture during the originating
 });
 
 it("does not commit a pointer from an edit mode left and re-entered, after blur, or after a camera change", () => {
-  const { rerender } = render(object());
-  const button = () => screen.getByRole("button", { name: "Selecionar e mover imagem" });
-  pressPointer(button(), "pointerdown", 7, 10, 10);
-  pressPointer(button(), "pointermove", 7, 50, 10);
+  const { rerender, container } = render(object());
+  const surface = () => container.querySelector<HTMLElement>("[data-map-art-image-surface]")!;
+  pressPointer(surface(), "pointerdown", 7, 10, 10);
+  pressPointer(surface(), "pointermove", 7, 50, 10);
   rerender(object(0, false));
   rerender(object());
-  pressPointer(button(), "pointerup", 7, 70, 10);
-  pressPointer(button(), "pointerdown", 8, 10, 10);
-  pressPointer(button(), "pointermove", 8, 50, 10);
+  pressPointer(surface(), "pointerup", 7, 70, 10);
+  pressPointer(surface(), "pointerdown", 8, 10, 10);
+  pressPointer(surface(), "pointermove", 8, 50, 10);
   fireEvent(window, new Event("blur"));
-  pressPointer(button(), "pointerup", 8, 70, 10);
-  pressPointer(button(), "pointerdown", 9, 10, 10);
-  pressPointer(button(), "pointermove", 9, 50, 10);
+  pressPointer(surface(), "pointerup", 8, 70, 10);
+  pressPointer(surface(), "pointerdown", 9, 10, 10);
+  pressPointer(surface(), "pointermove", 9, 50, 10);
   rerender(object(0, true, { ...view, cellSize: 60 }));
-  pressPointer(button(), "pointerup", 9, 70, 10);
+  pressPointer(surface(), "pointerup", 9, 70, 10);
   expect(request).not.toHaveBeenCalled();
   expect(screen.getByText("1,2,3,6")).toBeTruthy();
 });
 
 it("does not delete a newer object when an older version is already in the removal dialog", async () => {
   const { rerender } = render(object());
-  fireEvent.contextMenu(screen.getByRole("button", { name: "Selecionar e mover imagem" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Selecionar e mover imagem" }), { key: "ContextMenu" });
   fireEvent.keyDown(await screen.findByRole("menuitem", { name: /Mestre/ }), { key: "ArrowRight" });
   fireEvent.click(await screen.findByRole("menuitem", { name: /Remover da mesa/ }));
   const confirm = await screen.findByRole<HTMLButtonElement>("button", { name: "Confirmar remoção" });
@@ -123,11 +145,11 @@ it("does not delete a newer object when an older version is already in the remov
 it("claims shared board input for the first pointer and releases it only on its own cancellation", () => {
   const release = vi.fn();
   const pointerOwnership = { claim: vi.fn(() => release), hasOwner: vi.fn(() => false) };
-  render(
+  const { container } = render(
     <EditableMapArt tableId="board" view={view} target={target} frame={frame} editing selected select={() => undefined}
       pointerOwnership={pointerOwnership}>{({ x }) => <code>{x}</code>}</EditableMapArt>,
   );
-  const grip = screen.getByRole("button", { name: "Selecionar e mover imagem" });
+  const grip = container.querySelector<HTMLElement>("[data-map-art-image-surface]")!;
   pressPointer(grip, "pointerdown", 9, 10, 10, false);
   expect(pointerOwnership.claim).not.toHaveBeenCalled();
   pressPointer(grip, "pointerdown", 7, 10, 10);
@@ -173,13 +195,29 @@ it.each([
   });
 });
 
-it("shows the position lock inside selected art's control and separately for guests", () => {
+it("keeps the undocked precision, options and resize targets separate for a thin stroke", () => {
+  render(<EditableMapArt tableId="board" view={{ ...view, originY: 0 }} target={{ ...target, kind: "stroke" }}
+    frame={{ x: 1, y: 0, width: 3, height: 0.25 }} editing selected select={vi.fn()}>{() => null}</EditableMapArt>);
+  const buttons = [
+    screen.getByRole("button", { name: "Redimensionar desenho" }),
+    screen.getByRole("button", { name: "Opções da marcação" }),
+    screen.getByRole("button", { name: "Ajustar posição de desenho no mapa" }),
+  ];
+  const left = buttons.map(button => Number.parseFloat(button.style.left));
+  expect(left[1] - left[0]).toBeGreaterThanOrEqual(44);
+  expect(left[2] - left[1]).toBeGreaterThanOrEqual(44);
+});
+
+it("shows the same noninteractive position lock for selected art and guests", () => {
   const locked = (editing: boolean) => <EditableMapArt tableId="board" view={view} target={target} frame={frame}
     editing={editing} selected positionLocked select={() => undefined}>{() => null}</EditableMapArt>;
   const { rerender } = render(locked(true));
   const selection = screen.getByRole("button", { name: "Selecionar imagem" });
-  expect(within(selection).getByRole("img", { name: "Posição travada" })).toBeTruthy();
-  expect(screen.getAllByRole("img", { name: "Posição travada" })).toHaveLength(1);
+  expect(within(selection).queryByRole("img", { name: "Posição travada" })).toBeNull();
+  const badge = screen.getByRole("img", { name: "Posição travada" });
+  expect(badge.closest("[data-canvas-art-indicator]")).toBeTruthy();
+  fireEvent.keyDown(selection, { key: "ArrowRight" });
+  expect(request).not.toHaveBeenCalled();
   rerender(locked(false));
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.getByRole("img", { name: "Posição travada" })).toBeTruthy();
@@ -208,12 +246,13 @@ function trackedDrop(kind: "image" | "stroke" | "text") {
     <TabletopArtDragContext.Provider value={{ enabled: true, previews: [] }}>
       <EditableMapArt tableId="board" view={projection} target={{ ...target, kind, revision }} frame={frame}
         editing={editing} selected={selected} select={() => {}}>
-        {({ x }) => <output aria-label="Posição visual">{x}</output>}
+        {({ x }, menu, drag) => <output data-test-art-painted="" {...(kind === "image" ? {} : drag)}
+          {...menu} aria-label="Posição visual">{x}</output>}
       </EditableMapArt>
     </TabletopArtDragContext.Provider>
     </TabletopGroupArtContext.Provider>;
   const rendered = render(scene());
-  const handle = screen.getByRole("button", { name: /Selecionar e mover/ });
+  const handle = rendered.container.querySelector(kind === "image" ? "[data-map-art-image-surface]" : "[data-test-art-painted]")!;
   pressPointer(handle, "pointerdown", 7, 10, 10);
   pressPointer(handle, "pointermove", 7, 40, 10);
   expect(screen.getByLabelText("Posição visual").textContent).toBe("2");

@@ -154,8 +154,9 @@ async function approachThinStroke(contact) {
     throw Error("No background adjacent to thin stroke");
   }, { p: contact });
 }
+let touchId=20;
 async function tap(point) {
-  await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+  await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...point,id:++touchId}]});
   await page.cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
 }
 const thin = await measure();
@@ -191,8 +192,7 @@ console.log(JSON.stringify({nearbyEmptyTouchAndDirectInkSelectSameSavedGroup:tru
 await open("diagonal",12);
 const mobile = await measure();
 fit(mobile);
-await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{ x: mobile.contact.x, y: mobile.contact.y }]});
-await page.cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+await tap(mobile.contact);
 await page.waitForSelector(grip);
 const handle = await page.evaluate(sel => {
   const rect = document.querySelector(sel).getBoundingClientRect();
@@ -201,8 +201,8 @@ const handle = await page.evaluate(sel => {
   return {x,y};
 },grip);
 await page.evaluate(() => window.mesaRegression.hold("write"));
-await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[handle]});
-await page.cdp("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:handle.x-mobile.spanX/2,y:handle.y-mobile.spanY/2}]});
+await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...handle,id:++touchId}]});
+await page.cdp("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:handle.x-mobile.spanX/2,y:handle.y-mobile.spanY/2,id:touchId}]});
 await page.cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
 const mobileSaved = await compareSaved(mobile,0.5);
 await screenshot("390-diagonal-touch");

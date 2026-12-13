@@ -262,7 +262,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
         onEditText={draft || note.positionLocked || pendingEdit ? undefined : edit}>
         {({ x, y }, menuHandlers, drag) => <MeasuredMapText noteId={note.id} onMeasure={onMeasure} data-map-text-label={pendingEdit ? undefined : note.id}
           data-map-pending-text={pendingEdit?.id} aria-hidden={pendingEdit ? true : undefined} data-art-select-key={editable ? key : undefined}
-          className={(painted.presentation === "plain" ? plainText : legacyText) + " absolute w-max " + (directEditing ? "invisible " : "") + (editable ? "pointer-events-auto " + (drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer") : "pointer-events-none") +
+          className={(painted.presentation === "plain" ? plainText : legacyText) + " absolute w-max " + (directEditing ? "invisible " : "") + (editable ? "pointer-events-auto " + (drag?.onPointerDown ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer") : "pointer-events-none") +
             (editable && selected === key ? " ring-2 ring-primary/70" : "") + (pendingEdit ? " outline outline-dashed outline-primary/70" : "")}
           {...drag} style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize, maxWidth: width, fontSize, ...tabletopTextPresentation(painted.style) }}
 
