@@ -1,0 +1,6 @@
+The mobile brush-resize runner initially hit the handle's provisional
+coordinates before the new selected-object HUD and group slot settled.
+CDP diagnostics showed the pointer reached the canvas, not the grip.
+The same application SHA passed on the rerun when measuring after three
+animation frames and using distinct CDP contact IDs. No application or
+fixture behavior changed between those runs.
