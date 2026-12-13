@@ -1,0 +1,4 @@
+{"scenario":"catalog-filter-scope","objectFound":true,"simpleAssetStillAvailable":true}
+{"scenario":"revisit-paginated-catalog","mounts":false,"before":559,"after":559,"reads":[{"category":"characters","query":""},{"category":"characters","query":"","cursor":"page-2"},{"category":"characters","query":""},{"category":"characters","query":"","cursor":"page-2"}],"restoredDeepRow":true}
+{"scenario":"revisit-paginated-catalog","mounts":true,"before":583,"after":583,"reads":[{"category":"mounts","query":""},{"category":"mounts","query":"","cursor":"page-2"},{"category":"mounts","query":""},{"category":"mounts","query":"","cursor":"page-2"}],"restoredDeepRow":true}
+{"scenario":"delayed-native-drop","visiblePending":true,"rejectedWithoutCommit":true}
