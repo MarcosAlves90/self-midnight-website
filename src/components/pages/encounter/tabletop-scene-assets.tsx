@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
 import { Box, NotebookPen, Pencil, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -9,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
-import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasPositionDockContext, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasSelectionToolbar, CanvasPositionDockContext, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
 import { markerLockClearance, type CanvasIndicatorBounds } from "./canvas-indicator-layout";
 import { tabletopTextPresentation } from "@/lib/tabletop-text-style";
@@ -284,9 +283,12 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     </DialogTrigger>
     {lock && <CanvasMapIndicators {...indicatorFrame} topInset={lock.topInset} cues={["positionLock"]} ownerNamesCues />}
     </div>
-    {selected && !inlineEditing && actionDock && createPortal(<CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />, actionDock)}
+    {selected && !inlineEditing && <CanvasSelectionToolbar name={label} move={move && !marker.positionLocked && !busy ?
+      { position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus } : undefined}>
+      {actions.length > 0 && <CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />}
+    </CanvasSelectionToolbar>}
     {selected && !inlineEditing && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
-    {selected && !inlineEditing && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
+    {selected && !inlineEditing && !actionDock && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label}
       move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}
     </div>
     </CanvasObjectMenu>

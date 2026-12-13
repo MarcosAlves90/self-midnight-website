@@ -428,9 +428,27 @@
   display: none;
 }
 
-.selectionDock > div {
-  border-inline-start: 0;
-  padding-inline-start: 0;
+.selectionToolbar {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.selectionToolbarLabel {
+  min-inline-size: 0;
+  max-inline-size: 10rem;
+  padding-inline: 0.5rem 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-size: 0.75rem;
+}
+
+@container (max-width: 30rem) {
+  .selectionToolbar [data-canvas-menu-button="hud"] > span { display: none; }
 }
 
 .piecesDock {

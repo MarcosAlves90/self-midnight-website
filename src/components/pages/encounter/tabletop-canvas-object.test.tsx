@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Wrench } from "lucide-react";
 import { afterEach, expect, it, vi } from "vitest";
-import { canvasMountedEntries, canvasObjectActions, compactCanvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, CanvasSelectedActionButton, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, compactCanvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, CanvasSelectedActionButton, CanvasSelectionToolbar, CanvasPositionDockContext, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -166,18 +166,45 @@ it("uses one accessible action list and restores the exact keyboard or HUD opene
   </CanvasObjectMenuScope>);
   const surface = screen.getByRole("button", { name: "Anotação no mapa" });
   const hud = screen.getByRole("button", { name: "Ações da anotação" });
-  for (const key of ["ContextMenu", "F10", "button"]) {
+  for (const key of ["pointer", "ContextMenu", "F10", "button"]) {
     const opener = key === "button" ? hud : surface;
     opener.focus();
     if (key === "button") fireEvent.click(opener);
+    else if (key === "pointer") fireEvent.contextMenu(opener, { button: 2, clientX: 0, clientY: 0 });
     else fireEvent.keyDown(opener, { key, shiftKey: key === "F10" });
     const menu = await screen.findByRole("menu", { name: "Anotação" });
     expect(hud.getAttribute("aria-controls")).toBe(menu.id);
+    expect(menu.getAttribute("data-canvas-menu-origin")).toBe(key === "pointer" ? "context" : key === "button" ? "button" : "keyboard");
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["Ler"]);
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(opener));
   }
   expect(select).not.toHaveBeenCalled();
+});
+
+it("keeps one dock row, orders the available actions, and removes it when no actions remain", () => {
+  const dock = document.createElement("div");
+  document.body.append(dock);
+  const move = { position: { x: 0, y: 0 }, step: 1, version: 2, commit: vi.fn() };
+  const scene = (name: string, canMove: boolean, canRead: boolean) =>
+    <CanvasPositionDockContext.Provider value={dock}>
+      <CanvasSelectionToolbar name={name} move={canMove ? move : undefined}>
+        {canRead && <button type="button">Ler peça</button>}
+      </CanvasSelectionToolbar>
+    </CanvasPositionDockContext.Provider>;
+  const { rerender, unmount } = render(scene("Título integral da peça", true, true));
+  expect(dock.children).toHaveLength(1);
+  expect(screen.getByRole("group", { name: "Peça selecionada: Título integral da peça" })).toBe(dock.firstChild);
+  expect([...dock.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent))
+    .toEqual(["Ajustar posição de Título integral da peça", "Ler peça"]);
+  rerender(scene("Peça de outro jogador", false, true));
+  expect(dock.children).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /Ajustar posição/ })).toBeNull();
+  expect(dock.textContent).not.toContain("Título integral");
+  rerender(scene("Sem ações", false, false));
+  expect(dock.children).toHaveLength(0);
+  unmount();
+  dock.remove();
 });
 
 it("does not turn nested text inputs, position controls or an inactive board into context triggers", () => {

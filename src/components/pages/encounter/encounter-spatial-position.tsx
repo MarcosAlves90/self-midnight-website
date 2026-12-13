@@ -1,6 +1,6 @@
 "use client";
 
-import { CANVAS_EMBEDDED_ACTION_SIZE, canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasSelectedActionButton, CanvasTrayMenu, useShowCanvasObjectActionButtons, CanvasPositionControl, CanvasPositionDockContext, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { CANVAS_EMBEDDED_ACTION_SIZE, canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasSelectedActionButton, CanvasSelectionToolbar, CanvasTrayMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
 import type { CanvasIndicatorBounds } from "./canvas-indicator-layout";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
@@ -452,7 +452,6 @@ function EncounterToken({
   onAidTarget,
   onCloseObjectTarget,
   socialActions,
-  actionDock,
   details,
   onCureTarget,
   onWakeHearing,
@@ -489,7 +488,6 @@ function EncounterToken({
   onAidTarget?: () => void;
   onCloseObjectTarget?: () => void;
   socialActions?: readonly CardAction[];
-  actionDock?: HTMLDivElement | null;
   details?: { layer: HTMLDivElement; anchor: { x: number; y: number }; viewport: CanvasViewport };
   onCureTarget?: () => void;
   onWakeHearing?: () => void;
@@ -693,13 +691,9 @@ function EncounterToken({
         )}
         {showTokenAction &&
           <CanvasSelectedActionButton embedded label={"Mais ações de " + participant.label} className="absolute left-full top-0" />}
-        {(actions.length > 0 || positionMove) && !tray && actionDock && isSelected && createPortal((
-          <div className="flex min-w-0 items-center border-l border-border/70 pl-1">
-            <span className="hidden max-w-28 truncate pl-2 text-xs text-slate-100 sm:inline" title={participant.label}>{participant.label}</span>
-            {positionMove && <CanvasPositionControl name={participant.label} move={positionMove} disabled={isApplying} />}
-            {actions.length > 0 && <CanvasSelectedActionButton label={"Abrir ações de " + participant.label} />}
-          </div>
-        ), actionDock)}
+        {!tray && isSelected && <CanvasSelectionToolbar name={participant.label} move={positionMove} disabled={isApplying}>
+          {actions.length > 0 && <CanvasSelectedActionButton label={"Abrir ações de " + participant.label} />}
+        </CanvasSelectionToolbar>}
       </div>
     </Menu>
   );
@@ -2271,7 +2265,6 @@ export function EncounterSpatialPosition({
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
       socialActions,
-      actionDock: remoteDockActive || artDockActive || groupUi.selected ? null : actionDock,
       ...(controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => chooseOwnPerspective(participant.id),
       } : {}),
@@ -2769,12 +2762,10 @@ export function EncounterSpatialPosition({
                     height={visibleMap.cellSize * 0.72} cues={["positionLock"]} ownerNamesCues />}
                   {showObjectActionButtons && selectedRemote && available.length > 0 &&
                     <CanvasSelectedActionButton embedded label="Mais ações do veículo" className="absolute left-full top-0" />}
-                  {(available.length > 0 || moveRemote) && selectedRemote && actionDock && createPortal((
-                    <div className="flex items-center border-l border-border/70 pl-1">
-                      {moveRemote && <CanvasPositionControl name={participant.vehicleLabel ?? "veículo remoto"} move={moveRemote} disabled={isApplying} />}
-                      {available.length > 0 && <CanvasSelectedActionButton label={"Abrir ações do veículo de " + participant.label} />}
-                    </div>
-                  ), actionDock)}
+                  {selectedRemote && <CanvasSelectionToolbar name={participant.vehicleLabel ?? "Veículo remoto"}
+                    positionName={participant.vehicleLabel ?? "veículo remoto"} move={moveRemote} disabled={isApplying}>
+                    {available.length > 0 && <CanvasSelectedActionButton label={"Abrir ações do veículo de " + participant.label} />}
+                  </CanvasSelectionToolbar>}
                 </TabletopLayerPlane>}
               </TabletopLayerTokenMenu>
             );

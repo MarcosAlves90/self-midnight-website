@@ -397,7 +397,10 @@ Use a disposable Ego workspace with one tab and the same opt-in loopback server:
 Checks menu and focus parity on the fictional tabletop for placed tokens, map
 art, notes, mounts, remote vehicles and groups; verifies the default HUD, one
 menu owner, no unintended write on hold, editor handoff, and drag/pinch
-arbitration. Touch is Chromium emulation, not a physical device. Keep the
+arbitration. For #578 it also verifies a single horizontal selection row,
+precision before actions when both apply, and invocation-specific menu anchors
+(pointer, focused surface, toolbar control and held touch). Touch is Chromium
+emulation, not a physical device. Keep the
 personal preference and exact-position regressions as separate checks.
 
 ## Shared workspace dock clearance (#550)
