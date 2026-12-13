@@ -1,0 +1,3 @@
+{"scenario":"ack-before-snapshot","anchor":{"x":6,"y":1.09},"handoff":{"pending":"Fictional acknowledged text","visibleBox":{"x":1040,"y":359.75,"width":256,"height":64.5625,"visible":"visible"},"confirmed":false},"peerPainted":true}
+{"scenario":"snapshot-before-ack","editorRetainedUntilAcknowledged":true,"noDuplicatePaint":true,"peerReload":true}
+{"scenario":"edit-ack-before-snapshot","displayedUpdatedWhileWaiting":true,"writes":3}
