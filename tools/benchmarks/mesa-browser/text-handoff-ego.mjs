@@ -100,3 +100,71 @@ if (!baseline) {
   assert.equal(await page.evaluate((s) => !!document.querySelector(s), pending), false);
   console.log(JSON.stringify({ scenario: "edit-ack-before-snapshot", displayedUpdatedWhileWaiting: true, writes: (await writes()).length }));
 }
+
+if (!baseline) {
+  const backdrop = "[data-map-art-image]";
+  await page.waitForSelector(backdrop);
+  const spot = await page.evaluate(s => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { x: r.x + 14, y: r.y + 10 };
+  }, backdrop);
+  await page.click('button[aria-label="Texto"]');
+  await page.mouse.click(spot.x, spot.y, { label: "Place a map text above the opaque backdrop" });
+  await wait(s => document.activeElement?.matches(s), field);
+  await page.fill(field, "Foreground text");
+  await gate("snapshot", "hold");
+  await page.keyboard.press("Control+Enter");
+  await waitGate("snapshot");
+  await closed();
+  const ranks = await page.evaluate(({ backdrop, pending }) => {
+    let image = document.querySelector(backdrop), item = document.querySelector(pending);
+    const rank = (element) => {
+      for (let node = element; node && !node.matches("[data-map-grid]"); node = node.parentElement) {
+        const z = getComputedStyle(node).zIndex;
+        if (z !== "auto") return Number(z);
+      }
+      return 0;
+    };
+    const r = image.getBoundingClientRect(), p = item.getBoundingClientRect();
+    return { backgroundRank: rank(image), pendingRank: rank(item), overBackdrop: p.x > r.x && p.y > r.y && p.right < r.right && p.bottom < r.bottom };
+  }, { backdrop, pending });
+  assert.equal(ranks.overBackdrop, true);
+  assert.ok(ranks.pendingRank > ranks.backgroundRank && ranks.backgroundRank > 0);
+  await save("ack-over-opaque-backdrop");
+  await gate("snapshot", "release");
+  await wait(s => !document.querySelector(s), pending);
+  console.log(JSON.stringify({ scenario: "opaque-backdrop-layer", ...ranks }));
+
+  for (const observeBeforeRetry of [false, true]) {
+    const before = (await writes()).length;
+    await begin(observeBeforeRetry ? "Observed A" : "Not yet observed A");
+    await gate("snapshot", "hold");
+    await page.evaluate(() => { window.mesaRegression.loseNextTextAck = true; });
+    await page.keyboard.press("Control+Enter");
+    await waitGate("snapshot");
+    const original = (await writes())[before];
+    await other.waitForSelector(label(original.id));
+    await wait(() => document.querySelector('[data-map-text-toolbar] [role="alert"]')?.textContent.includes("dropped"));
+    if (observeBeforeRetry) {
+      await gate("snapshot", "release");
+      await wait(s => !!document.querySelector(s), label(original.id));
+    }
+    await page.fill(field, "New unsaved draft B");
+    await page.keyboard.press("Control+Enter");
+    await wait(() => document.querySelector('[data-map-text-toolbar] [role="alert"]')?.textContent.includes("outro conteúdo"));
+    assert.equal(await page.evaluate(s => document.querySelector(s)?.value, field), "New unsaved draft B");
+    assert.equal((await writes()).length, before + (observeBeforeRetry ? 1 : 2));
+    if (!observeBeforeRetry) await gate("snapshot", "release");
+    await page.keyboard.press("Escape");
+    await closed();
+    assert.equal(await page.evaluate(s => document.querySelector(s)?.textContent, label(original.id)), original.text);
+    console.log(JSON.stringify({ scenario: "dropped-response-changed-draft", observeBeforeRetry, draftRetainedByConflict: true }));
+  }
+  await page.evaluate(() => window.mesaRegression.disconnectFixtureText());
+  await wait(() => [...document.querySelectorAll('[role="alert"]')].some(el => el.textContent.includes("não estão atualizados")));
+  assert.equal(await page.evaluate(s => !!document.querySelector(s), label(create.id)), true);
+  await save("verified-text-stale");
+  await page.evaluate(() => window.mesaRegression.reconnectFixtureText());
+  await wait(() => ![...document.querySelectorAll('[role="alert"]')].some(el => el.textContent.includes("não estão atualizados")));
+  console.log(JSON.stringify({ scenario: "cache-only-transition", verifiedPaintRetained: true, staleClearedByVerifiedSnapshot: true }));
+}

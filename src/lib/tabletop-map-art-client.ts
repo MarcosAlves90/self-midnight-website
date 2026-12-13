@@ -8,10 +8,14 @@ export async function watchMapArt<T>(
   id: "pointer" | "image" | "drawing" | "text" | "drag",
   update: (value: T | undefined) => void,
   fail: (error: unknown) => void,
+  cacheOnly?: () => void,
 ) {
   const { db } = await import("./firebase");
   return onSnapshot(doc(db, "encounters", encounterId, "mapArt", id), { includeMetadataChanges: true },
-    (snapshot) => { if (!snapshot.metadata.fromCache && (id !== "text" || !snapshot.metadata.hasPendingWrites)) update(snapshot.data() as T | undefined); }, fail);
+    (snapshot) => {
+      if (snapshot.metadata.fromCache) { cacheOnly?.(); return; }
+      if (id !== "text" || !snapshot.metadata.hasPendingWrites) update(snapshot.data() as T | undefined);
+    }, fail);
 }
 
 export async function requestMapArt(

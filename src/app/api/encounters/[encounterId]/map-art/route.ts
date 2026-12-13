@@ -171,7 +171,13 @@ export async function POST(request: Request, { params }: Context) {
               throw new EncounterRouteHttpError(409, "Esta tentativa de criar texto expirou. Abra um novo rascunho.");
             }
             const existing = texts.find(({ id }) => id === command.id);
-            if (existing) return existing;
+            if (existing) {
+              if (existing.text !== command.text || existing.anchor.x !== command.anchor.x ||
+                existing.anchor.y !== command.anchor.y || !equalTabletopLabelStyle(existing.style, command.style)) {
+                throw new EncounterRouteHttpError(409, "O texto já foi salvo com outro conteúdo. Copie seu rascunho e edite o texto no mapa.");
+              }
+              return existing;
+            }
             const deleted = await transaction.get(art.doc("text-deleted-" + command.id));
             if (deleted.exists) throw new EncounterRouteHttpError(409, "Este texto já foi removido do mapa.");
             if (texts.length >= maxMapTexts) throw new EncounterRouteHttpError(409, "A mesa já atingiu o limite de textos. Remova um antes de adicionar outro.");

@@ -41,8 +41,12 @@ export function useTabletopTextManifest(tableId: string, viewerId: string, enabl
         return { scope, data, status: denied ? "denied" : data ? "stale" : "unavailable" };
       });
     };
+    const cacheOnly = () => {
+      if (!live) return;
+      setState((old) => old?.scope === scope && old.status === "ready" ? { ...old, status: "stale" } : old);
+    };
     deadline = setTimeout(() => fail({ code: "deadline-exceeded" }), firstSnapshotTimeoutMs);
-    void watchMapArt<MapArtTextManifest>(tableId, "text", accept, fail).then((unsubscribe) => {
+    void watchMapArt<MapArtTextManifest>(tableId, "text", accept, fail, cacheOnly).then((unsubscribe) => {
       if (live) stop = unsubscribe;
       else unsubscribe();
     }).catch(fail);

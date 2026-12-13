@@ -5,7 +5,7 @@ import { useTabletopTextManifest } from "./use-tabletop-text-manifest";
 import type { MapArtTextManifest } from "@/lib/tabletop-map-art";
 
 type Watch = {
-  table: string; update: (data?: MapArtTextManifest) => void; fail: (error: unknown) => void; stop: () => void;
+  table: string; update: (data?: MapArtTextManifest) => void; fail: (error: unknown) => void; cacheOnly: () => void; stop: () => void;
 };
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -15,9 +15,9 @@ vi.hoisted(() => {
 });
 const streams = vi.hoisted(() => [] as Watch[]);
 vi.mock("@/lib/tabletop-map-art-client", () => ({
-  watchMapArt: vi.fn(async (table: string, _kind: string, update: Watch["update"], fail: Watch["fail"]) => {
+  watchMapArt: vi.fn(async (table: string, _kind: string, update: Watch["update"], fail: Watch["fail"], cacheOnly: Watch["cacheOnly"]) => {
     const stop = vi.fn();
-    streams.push({ table, update, fail, stop });
+    streams.push({ table, update, fail, cacheOnly, stop });
     return stop;
   }),
 }));
@@ -56,4 +56,18 @@ it("clears denied data immediately and never transfers snapshots to a new viewer
   expect(result.current.data).toBeUndefined();
   rerender({ table: "one", viewer: "b", enabled: true });
   expect(result.current).toMatchObject({ status: "loading", data: undefined });
+});
+
+
+it("marks a cache-only transition stale without reading cached data; a verified event restores freshness", async () => {
+  streams.length = 0;
+  const { result } = renderHook(() => useTabletopTextManifest("table", "viewer", true));
+  const stream = streams[0];
+  await act(() => stream.cacheOnly());
+  expect(result.current).toMatchObject({ status: "loading", data: undefined });
+  await act(() => stream.update(texts));
+  await act(() => stream.cacheOnly());
+  expect(result.current).toMatchObject({ status: "stale", data: texts });
+  await act(() => stream.update({ texts: [] }));
+  expect(result.current).toMatchObject({ status: "ready", data: { texts: [] } });
 });

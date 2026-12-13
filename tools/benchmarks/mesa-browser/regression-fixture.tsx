@@ -9,7 +9,7 @@ import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-s
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
+import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, reconnectFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { layerOrderFixture } from "./regression-layer-order";
 import { fixtureAccount, syntheticToken } from "./regression-auth";
@@ -164,6 +164,9 @@ const trace = {
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
+  loseNextTextAck: false,
+  disconnectFixtureText,
+  reconnectFixtureText,
   failLayerReadOnce: false,
   rejectLayerWriteOnce: false,
   pending: (gate: Gate) => queues[gate].length,
@@ -246,6 +249,11 @@ observeText((input) => {
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
       const id = input.type === "create-text" ? input.id : input.target.id;
+      if (trace.loseNextTextAck) {
+        trace.loseNextTextAck = false;
+        reject(new TypeError("Simulated dropped text response."));
+        return;
+      }
       through("text-ack", () => resolve(Response.json({
         ok: true, textReceipt: art.channel === "text" ? art.value.texts.find((item) => item.id === id) : undefined,
       })));

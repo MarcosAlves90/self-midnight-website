@@ -573,3 +573,10 @@ The same run checks the edit handoff and the transparent styling for new text
 without restyling a legacy label. This is not evidence about a hosted incident.
 Auth and Firestore emulator tests separately cover real route receipts,
 authoritative revision, denied writes and a delayed create after deletion.
+
+The follow-up also places pending text over an opaque ranked image, drops a
+create response before retry with changed input (with and without snapshot
+delivery), and emits a cache-only metadata transition. An unchanged retry
+remains idempotent; a different submission keeps its draft and reports a
+conflict. Cache-only delivery never replaces verified content or claims it is
+fresh. A later authoritative snapshot restores normal status.

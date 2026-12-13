@@ -1,3 +1,4 @@
+import { equalTabletopLabelStyle } from "@/lib/tabletop-text-style";
 import { imageFrame, parseMapArtCommand, strokeFrame, type MapArtCommand,
   type MapArtImage, type MapArtStroke, type MapArtText } from "@/lib/tabletop-map-art";
 import type { DragProjection } from "@/lib/tabletop-drag";
@@ -16,6 +17,7 @@ export type FixtureArtDelivery =
   | { channel: "text"; value: { texts: MapArtText[] } };
 type Channel = "pointer" | "image" | "drawing" | "text" | "drag";
 const listeners = new Map<Channel, Set<(value: unknown) => void>>();
+const cacheListeners = new Set<() => void>();
 const snapshots = new Map<Channel, unknown>([
   ["image", { images: [image] }],
   ["drawing", { strokes: [stroke] }],
@@ -62,7 +64,12 @@ export function observeText(handler: (input: TextCommand) => Promise<Response>) 
 
 export function changeFixtureText(input: TextCommand): FixtureArtDelivery {
   if (input.type === "create-text") {
-    if (!texts.some(({ id }) => id === input.id)) texts = [...texts, { id: input.id, text: input.text, anchor: input.anchor, revision: 0, ...(input.style ? { style: input.style } : {}), ...(input.presentation ? { presentation: input.presentation } : {}) }];
+    const existing = texts.find(({ id }) => id === input.id);
+    if (existing && (existing.text !== input.text || existing.anchor.x !== input.anchor.x ||
+      existing.anchor.y !== input.anchor.y || !equalTabletopLabelStyle(existing.style, input.style))) {
+      throw Error("O texto já foi salvo com outro conteúdo. Copie seu rascunho e edite o texto no mapa.");
+    }
+    if (!existing) texts = [...texts, { id: input.id, text: input.text, anchor: input.anchor, revision: 0, ...(input.style ? { style: input.style } : {}), ...(input.presentation ? { presentation: input.presentation } : {}) }];
   } else {
     const target = texts.find(({ id }) => id === input.target.id);
     if (!target || (target.revision ?? 0) !== input.target.revision) throw Error("O texto mudou (409).");
@@ -119,14 +126,24 @@ export function publishDrag(value: DragProjection) {
   for (const listen of listeners.get("drag") ?? []) listen(value);
 }
 
-export async function watchMapArt<T>(id: string, channel: Channel, update: (value: T | undefined) => void) {
+export function disconnectFixtureText() {
+  for (const listen of cacheListeners) listen();
+}
+
+export function reconnectFixtureText() {
+  for (const listen of listeners.get("text") ?? []) listen(snapshots.get("text"));
+}
+
+export async function watchMapArt<T>(id: string, channel: Channel, update: (value: T | undefined) => void,
+  _fail?: (error: unknown) => void, cacheOnly?: () => void) {
   if (id !== tableId) throw new Error("Unexpected fixture table");
   const subscribers = listeners.get(channel) ?? new Set();
   listeners.set(channel, subscribers);
   const listen = (value: unknown) => update(value as T | undefined);
   subscribers.add(listen);
+  if (channel === "text" && cacheOnly) cacheListeners.add(cacheOnly);
   listen(snapshots.get(channel));
-  return () => { subscribers.delete(listen); };
+  return () => { subscribers.delete(listen); if (cacheOnly) cacheListeners.delete(cacheOnly); };
 }
 
 export async function requestMapArt(id: string, input: File | MapArtCommand | string) {

@@ -9,17 +9,33 @@ import { EditableMapArt, type MapArtPointerOwnership } from "./tabletop-map-art-
 import { useTabletopLayer } from "./tabletop-layer-scope";
 import { TabletopInlineTextEditor } from "./tabletop-inline-text-editor";
 import { TabletopTextFormatting } from "./tabletop-text-formatting";
-import { defaultTabletopFontSize, equalTabletopLabelStyle, tabletopFontPixels, tabletopTextPresentation, type TabletopLabelStyle } from "@/lib/tabletop-text-style";
+import { defaultTabletopFontSize, equalTabletopLabelStyle, parseTabletopLabelStyle, tabletopFontPixels, tabletopTextPresentation, type TabletopLabelStyle } from "@/lib/tabletop-text-style";
 
 const textDeliveryTimeoutMs = 20_000;
 
 type PendingText = MapArtText & { acceptedAt: number; replaces?: number };
 
-async function readTextReceipt(response: Response, fallback: MapArtText): Promise<MapArtText> {
-  const receipt: unknown = await response.json?.().then((body) => body?.textReceipt).catch(() => undefined);
-  if (!receipt || typeof receipt !== "object" || !("id" in receipt) || receipt.id !== fallback.id) return fallback;
-  // The authenticated endpoint emits the result of its completed transaction.
-  return receipt as MapArtText;
+const unverifiedSave = "O servidor não confirmou este texto. Aguarde a sincronização antes de tentar novamente.";
+const createConflict = "O texto já foi salvo com outro conteúdo. Copie seu rascunho e edite o texto no mapa.";
+
+async function readTextReceipt(response: Response, id: string): Promise<MapArtText> {
+  const body: unknown = await response.json?.().catch(() => undefined);
+  const receipt = body && typeof body === "object" && "textReceipt" in body ? body.textReceipt : undefined;
+  if (!receipt || typeof receipt !== "object") throw new Error(unverifiedSave);
+  const value = receipt as Record<string, unknown>;
+  const anchor = parseMapArtPoint(value.anchor), text = parseMapArtText(value.text);
+  const style = value.style === undefined ? undefined : parseTabletopLabelStyle(value.style);
+  if (value.id !== id || !anchor || !text || typeof value.revision !== "number" ||
+    !Number.isSafeInteger(value.revision) || value.revision < 0 || style === null ||
+    (value.presentation !== undefined && value.presentation !== "plain") ||
+    (value.positionLocked !== undefined && value.positionLocked !== true)) throw new Error(unverifiedSave);
+  return { id, anchor, text, revision: value.revision, ...(style ? { style } : {}),
+    ...(value.presentation === "plain" ? { presentation: "plain" } : {}),
+    ...(value.positionLocked === true ? { positionLocked: true } : {}) };
+}
+
+function sameTextSubmission(a: MapArtText, b: MapArtText) {
+  return a.text === b.text && a.anchor.x === b.anchor.x && a.anchor.y === b.anchor.y && equalTabletopLabelStyle(a.style, b.style);
 }
 
 type Editor = { id: string; anchor: MapArtPoint; restoreFocus: (returnFocus?: boolean) => void; original?: MapArtText };
@@ -65,7 +81,8 @@ export function TabletopMapText(props: MapTextProps) {
 }
 
 function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selected, select, pointerOwnership, sizes, onMeasure, manifestStatus, retryManifest }: MapTextProps) {
-  const overlay = useTabletopLayer()?.overlay;
+  const layers = useTabletopLayer();
+  const overlay = layers?.overlay;
   // Only the editor moves above the workspace HUD; the map remains interactive elsewhere.
   const editorPlane = overlay?.closest("[data-encounter-workspace]") ?? overlay;
   const surface = useRef<HTMLDivElement>(null);
@@ -74,9 +91,15 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
   const [awaiting, setAwaiting] = useState<readonly PendingText[]>([]);
   const [deliveryTimedOut, setDeliveryTimedOut] = useState(false);
   const issuedCreate = useRef<{ id: string; at: number } | undefined>(undefined);
-  const observedCreate = useRef<string | undefined>(undefined);
+  const observedCreate = useRef<MapArtText | undefined>(undefined);
+  const observedEdit = useRef<MapArtText | undefined>(undefined);
   useLayoutEffect(() => {
-    if (draft && !draft.original && texts.some(({ id }) => id === draft.id)) observedCreate.current = draft.id;
+    if (!draft) return;
+    const verified = texts.find(({ id }) => id === draft.id);
+    if (verified && !draft.original) observedCreate.current = verified;
+    else if (verified && draft.original && (verified.revision ?? 0) > (draft.original.revision ?? 0)) {
+      observedEdit.current = verified;
+    }
   }, [draft, texts]);
   const pending = useMemo(() => awaiting.filter((item) => {
     const canonical = texts.find(({ id }) => item.id === id);
@@ -166,37 +189,54 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
     commit={async (text, style, signal) => {
       if (draft.original) {
         const replaces = draft.original.revision ?? 0;
-        const response = await requestMapArt(tableId, {
-          type: "edit-text", target: { kind: "text", id: draft.id, revision: replaces },
-          text, ...(style ? { style } : {}),
-        }, signal);
-        const accepted = await readTextReceipt(response, { ...draft.original, text, ...(style ? { style } : {}), revision: replaces + 1 });
+        const submitted = { ...draft.original, text, ...(style ? { style } : {}) };
+        let accepted;
+        try {
+          const response = await requestMapArt(tableId, {
+            type: "edit-text", target: { kind: "text", id: draft.id, revision: replaces },
+            text, ...(style ? { style } : {}),
+          }, signal);
+          accepted = await readTextReceipt(response, draft.id);
+        } catch (error) {
+          const verified = observedEdit.current;
+          if (verified?.id === draft.id && sameTextSubmission(verified, submitted)) return;
+          throw error;
+        }
+        if (!sameTextSubmission(accepted, submitted)) throw new Error(unverifiedSave);
         if (!signal.aborted && (accepted.revision ?? 0) > replaces) {
           setAwaiting((old) => [...old, { ...accepted, replaces, acceptedAt: Date.now() }]);
         }
         return;
       }
-      const item = { id: draft.id, anchor: draft.anchor, text, presentation: "plain" as const, ...(style ? { style } : {}) };
-      // A snapshot may prove creation before the transport succeeds, or even
-      // before it reports an ambiguous failure. Never replay a seen identity
-      // after a later snapshot removes that object.
-      if (observedCreate.current === item.id) return;
+      const item: MapArtText = { id: draft.id, anchor: draft.anchor, text, presentation: "plain", ...(style ? { style } : {}) };
+      // Verified snapshots may prove an earlier attempt succeeded despite a
+      // lost response. A newer draft must not be mistaken for that submission.
+      const observed = () => observedCreate.current?.id === item.id ? observedCreate.current : undefined;
+      const already = observed();
+      if (already) {
+        if (!sameTextSubmission(already, item)) throw new Error(createConflict);
+        return;
+      }
       if (issuedCreate.current?.id !== item.id) issuedCreate.current = { id: item.id, at: Date.now() };
-      let accepted = item as MapArtText;
+      let accepted;
       try {
         const response = await requestMapArt(tableId, { type: "create-text", ...item, issuedAt: issuedCreate.current.at }, signal);
-        accepted = await readTextReceipt(response, item);
+        accepted = await readTextReceipt(response, item.id);
       } catch (error) {
-        if (observedCreate.current === item.id) return;
-        throw error;
+        const verified = observed();
+        if (!verified) throw error;
+        if (!sameTextSubmission(verified, item)) throw new Error(createConflict);
+        return;
       }
-      if (!signal.aborted && observedCreate.current !== item.id) setAwaiting((old) => [...old, { ...accepted, acceptedAt: Date.now() }]);
+      if (!sameTextSubmission(accepted, item)) throw new Error(createConflict);
+      if (!signal.aborted && !observed()) setAwaiting((old) => [...old, { ...accepted, acceptedAt: Date.now() }]);
     }} />;
   return <>
-    {pending.filter(({ replaces }) => replaces === undefined).map((item) => <div key={item.id} data-map-pending-text={item.id} aria-hidden="true"
+    {pending.filter(({ replaces }) => replaces === undefined).map((item, index) => <div key={item.id} data-map-pending-text={item.id} aria-hidden="true"
       className={plainText + " pointer-events-none absolute w-max outline outline-dashed outline-primary/70"}
       style={{ left: view.originX + item.anchor.x * view.cellSize, top: view.originY + item.anchor.y * view.cellSize,
         maxWidth: width, fontSize: item.style ? tabletopFontPixels(item.style.fontSize, view.cellSize) : legacyFontSize,
+        zIndex: layers ? (layers.order.length + index + 1) * 2 : undefined,
         ...tabletopTextPresentation(item.style) }}>{item.text}</div>)}
     {pending.length > 0 && <span role="status" className="sr-only">Aguardando a sincronização do texto no mapa.</span>}
     {texts.map((note) => {

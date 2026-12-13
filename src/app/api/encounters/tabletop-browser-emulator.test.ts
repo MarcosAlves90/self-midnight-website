@@ -208,6 +208,8 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       expect(await accepted.json()).toMatchObject({ ok: true, textReceipt: created });
       await bothSee([created]);
       await expectStatus(await send(mapArt, host.token, create), 200); // Same creation identity is idempotent.
+      await expectStatus(await send(mapArt, host.token, { ...create, text: "Unsaved newer draft" }), 409);
+      await expectStatus(await send(mapArt, host.token, { ...create, style: { fontSize: 32 } }), 409);
       await bothSee([created]);
       await expectStatus(await send(mapArt, member.token, edit), 403);
       await expectStatus(await send(mapArt, host.token, edit), 200);
