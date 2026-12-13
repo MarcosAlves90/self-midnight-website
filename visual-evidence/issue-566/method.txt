@@ -1,0 +1,13 @@
+Ego Browser, local Status character route and fictional sheet only.
+Desktop 1440, tablet 768, mobile emulation 390 and 320 CSS pixels.
+Before: purchased 40×20/radius 4, manual 72×32/radius 8. After: both
+36 px high with radius 8 and the same width for the given viewport
+(64 desktop/tablet, 58.69 at 390, 45.39 at 320). All five column
+baselines match and the page width stays in bounds. Both Resistance
+disclosures and rejected +10000 leave primary row widths/heights
+unchanged; +2 is preserved. Valid +9999, Escape restoring last valid
+value, and total cell/page width were checked at 1440 and 320.
+Chromium accessibility tree at 320 exposes separate PP and non-PP
+descriptions while help is closed. No spoken screen-reader, hosted
+data, physical touch or Firefox tested. Local persistence and rule
+regressions are covered separately by the integration and domain suite.
