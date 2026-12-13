@@ -1,0 +1,30 @@
+{"phase":"before","viewport":"1440x900","n":0,"width":1425,"documentWidth":1425,"sectionHeight":156,"sectionWidth":501,"rows":0,"scroller":null,"footer":null}
+{"phase":"before","viewport":"1440x900","n":1,"width":1425,"documentWidth":1425,"sectionHeight":590,"sectionWidth":501,"rows":1,"scroller":null,"footer":null}
+{"phase":"before","viewport":"1440x900","n":8,"width":1425,"documentWidth":1425,"sectionHeight":1530,"sectionWidth":501,"rows":8,"scroller":null,"footer":null}
+{"phase":"before","viewport":"1440x900","n":20,"width":1425,"documentWidth":1425,"sectionHeight":2763,"sectionWidth":501,"rows":20,"scroller":null,"footer":null}
+{"phase":"before","viewport":"1440x900","n":50,"width":1425,"documentWidth":1425,"sectionHeight":5956,"sectionWidth":501,"rows":50,"scroller":null,"footer":null}
+{"phase":"before","viewport":"390x844","n":0,"width":390,"documentWidth":390,"sectionHeight":156,"sectionWidth":332,"rows":0,"scroller":null,"footer":null}
+{"phase":"before","viewport":"390x844","n":1,"width":390,"documentWidth":390,"sectionHeight":901,"sectionWidth":332,"rows":1,"scroller":null,"footer":null}
+{"phase":"before","viewport":"390x844","n":8,"width":390,"documentWidth":390,"sectionHeight":2209,"sectionWidth":332,"rows":8,"scroller":null,"footer":null}
+{"phase":"before","viewport":"390x844","n":20,"width":390,"documentWidth":390,"sectionHeight":3947,"sectionWidth":332,"rows":20,"scroller":null,"footer":null}
+{"phase":"before","viewport":"390x844","n":50,"width":390,"documentWidth":390,"sectionHeight":8526,"sectionWidth":332,"rows":50,"scroller":null,"footer":null}
+{"phase":"after","viewport":"1440x900","n":0,"width":1425,"documentWidth":1425,"sectionHeight":234,"sectionWidth":501,"rows":0,"scroller":{"body":114,"content":114,"width":501,"scrollWidth":501},"footer":"Total em vantagens0"}
+{"phase":"after","viewport":"768x1024","n":0,"width":753,"documentWidth":753,"sectionHeight":234,"sectionWidth":391,"rows":0,"scroller":{"body":114,"content":114,"width":391,"scrollWidth":391},"footer":"Total em vantagens0"}
+{"phase":"after","viewport":"390x844","n":0,"width":375,"documentWidth":375,"sectionHeight":234,"sectionWidth":317,"rows":0,"scroller":{"body":114,"content":114,"width":317,"scrollWidth":317},"footer":"Total em vantagens0"}
+{"phase":"after","viewport":"320x660","n":0,"width":305,"documentWidth":305,"sectionHeight":234,"sectionWidth":247,"rows":0,"scroller":{"body":114,"content":114,"width":247,"scrollWidth":247},"footer":"Total em vantagens0"}
+{"phase":"after","viewport":"1440x900","n":1,"width":1425,"documentWidth":1425,"sectionHeight":230,"sectionWidth":501,"rows":1,"scroller":{"body":110,"content":110,"width":501,"scrollWidth":501},"footer":"Total em vantagens2"}
+{"phase":"after","viewport":"768x1024","n":1,"width":753,"documentWidth":753,"sectionHeight":230,"sectionWidth":391,"rows":1,"scroller":{"body":110,"content":110,"width":391,"scrollWidth":391},"footer":"Total em vantagens2"}
+{"phase":"after","viewport":"390x844","n":1,"width":375,"documentWidth":375,"sectionHeight":259,"sectionWidth":317,"rows":1,"scroller":{"body":139,"content":139,"width":317,"scrollWidth":317},"footer":"Total em vantagens2"}
+{"phase":"after","viewport":"320x660","n":1,"width":305,"documentWidth":305,"sectionHeight":259,"sectionWidth":247,"rows":1,"scroller":{"body":139,"content":139,"width":247,"scrollWidth":247},"footer":"Total em vantagens2"}
+{"phase":"after","viewport":"1440x900","n":8,"width":1425,"documentWidth":1425,"sectionHeight":440,"sectionWidth":501,"rows":8,"scroller":{"body":320,"content":369,"width":486,"scrollWidth":486},"footer":"Total em vantagens9"}
+{"phase":"after","viewport":"768x1024","n":8,"width":753,"documentWidth":753,"sectionHeight":440,"sectionWidth":391,"rows":8,"scroller":{"body":320,"content":369,"width":376,"scrollWidth":376},"footer":"Total em vantagens9"}
+{"phase":"after","viewport":"390x844","n":8,"width":375,"documentWidth":375,"sectionHeight":440,"sectionWidth":317,"rows":8,"scroller":{"body":320,"content":603,"width":302,"scrollWidth":302},"footer":"Total em vantagens9"}
+{"phase":"after","viewport":"320x660","n":8,"width":305,"documentWidth":305,"sectionHeight":440,"sectionWidth":247,"rows":8,"scroller":{"body":320,"content":603,"width":232,"scrollWidth":232},"footer":"Total em vantagens9"}
+{"phase":"after","viewport":"1440x900","n":20,"width":1425,"documentWidth":1425,"sectionHeight":440,"sectionWidth":501,"rows":20,"scroller":{"body":320,"content":813,"width":486,"scrollWidth":486},"footer":"Total em vantagens21"}
+{"phase":"after","viewport":"768x1024","n":20,"width":753,"documentWidth":753,"sectionHeight":440,"sectionWidth":391,"rows":20,"scroller":{"body":320,"content":813,"width":376,"scrollWidth":376},"footer":"Total em vantagens21"}
+{"phase":"after","viewport":"390x844","n":20,"width":375,"documentWidth":375,"sectionHeight":440,"sectionWidth":317,"rows":20,"scroller":{"body":320,"content":1399,"width":302,"scrollWidth":302},"footer":"Total em vantagens21"}
+{"phase":"after","viewport":"320x660","n":20,"width":305,"documentWidth":305,"sectionHeight":440,"sectionWidth":247,"rows":20,"scroller":{"body":320,"content":1399,"width":232,"scrollWidth":232},"footer":"Total em vantagens21"}
+{"phase":"after","viewport":"1440x900","n":50,"width":1425,"documentWidth":1425,"sectionHeight":440,"sectionWidth":649,"rows":50,"scroller":{"body":320,"content":1923,"width":634,"scrollWidth":634},"footer":"Total em vantagens51"}
+{"phase":"after","viewport":"768x1024","n":50,"width":753,"documentWidth":753,"sectionHeight":440,"sectionWidth":391,"rows":50,"scroller":{"body":320,"content":1923,"width":376,"scrollWidth":376},"footer":"Total em vantagens51"}
+{"phase":"after","viewport":"390x844","n":50,"width":375,"documentWidth":375,"sectionHeight":440,"sectionWidth":317,"rows":50,"scroller":{"body":320,"content":3389,"width":302,"scrollWidth":302},"footer":"Total em vantagens51"}
+{"phase":"after","viewport":"320x660","n":50,"width":305,"documentWidth":305,"sectionHeight":440,"sectionWidth":247,"rows":50,"scroller":{"body":320,"content":3389,"width":232,"scrollWidth":232},"footer":"Total em vantagens51"}

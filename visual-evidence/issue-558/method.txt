@@ -1,0 +1,18 @@
+Real Next.js Status route in local mode, in Ego Browser on Black Water, using
+synthetic player records only. The same test counts (0, 1, 8, 20, and 50) and
+synthetic multiline content were used for both versions. Baseline 1440 and 390;
+candidate 1440, 768, 390 and 320, with desktop and narrow screenshots, plus
+Chromium touch emulation for the long-note screenshot. Scrollbar gutter varies
+by device emulation mode and is included in reported widths.
+
+sectionHeight is the full Advantages section, not just the scroll region.
+The candidate list grows to at most 320 px on these viewports. Desktop/full
+height for 8/20/50: 1530/2763/5956 px baseline, 440/440/440 px candidate. At
+390 width: 2209/3947/8526 px baseline, 440/440/440 px candidate.
+
+Actual browser input confirmed hover, keyboard End and Escape with another
+tooltip active, focus restoration, outside dismissal, persistence across
+reload, and removal of the indicator on empty notes. CDP touch input verified
+long press stays informational, touch tap opens the full note, and an overlay
+closes when its anchor scrolls out of the list. No production or real account
+state, physical touch, Firefox, or spoken assistive technology was exercised.

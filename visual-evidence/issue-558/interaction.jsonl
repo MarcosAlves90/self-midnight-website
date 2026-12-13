@@ -1,0 +1,5 @@
+{"case":"desktop hover","description":true}
+{"case":"keyboard full note, overflow, End, Escape and restored focus","title":"Notas de Ataque Preciso","containsFinal":true,"height":312.6875,"scrollHeight":575,"left":974.6875,"top":579.3125,"bottom":892,"right":1326.6875,"width":1440,"viewportHeight":900,"focus":true}
+{"case":"updated note persisted after reload; outside click and independent budget","persisted":true}
+{"case":"clear note and indicator in locked presentation","cleared":true}
+{"case":"mobile native touch tap and long press, full content, dismiss when anchor scrolled out","title":"Notas de Ataque Preciso","containsFinal":true,"height":269.53125,"scrollHeight":556,"left":30,"top":566.46875,"bottom":836,"right":382,"width":390,"viewportHeight":844,"focus":true}
