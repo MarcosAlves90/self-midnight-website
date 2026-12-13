@@ -5,6 +5,8 @@
   --tabletop-end: max(var(--tabletop-gutter), env(safe-area-inset-right, 0px));
   --tabletop-top: max(var(--tabletop-gutter), env(safe-area-inset-top, 0px));
   --tabletop-gap: 0.5rem;
+  --tabletop-play-top: var(--tabletop-top);
+  --tabletop-app-navigation-size: 3rem;
   --tabletop-tool-width: 3.375rem;
   --tabletop-tool-clearance: calc(var(--tabletop-tool-width) + var(--tabletop-gap) + env(safe-area-inset-right, 0px));
   --tabletop-camera-stack: calc(var(--tabletop-bottom) + var(--tabletop-camera-height, 3.625rem) + var(--tabletop-gap));
@@ -12,6 +14,25 @@
   --play-width: 7.25rem;
   --compact-play-width: 3.625rem;
   --tabletop-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.workspace[data-immersive-tabletop] {
+  --tabletop-play-top: calc(var(--tabletop-top) + var(--tabletop-app-navigation-height, var(--tabletop-app-navigation-size)) + var(--tabletop-gap));
+}
+
+.applicationNavigation {
+  position: absolute;
+  z-index: 2;
+  inset: var(--tabletop-top) auto auto var(--tabletop-start);
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.0625rem;
+  pointer-events: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 26%);
 }
 
 .floatingDock {
@@ -165,9 +186,9 @@
 .playRail {
   position: absolute;
   z-index: 1;
-  inset: var(--tabletop-top) auto auto var(--tabletop-start);
+  inset: var(--tabletop-play-top) auto auto var(--tabletop-start);
   inline-size: min(var(--play-width), calc(100cqi - 8.5rem));
-  max-block-size: calc(100% - var(--tabletop-top) - var(--tabletop-bottom));
+  max-block-size: calc(100% - var(--tabletop-play-top) - var(--tabletop-bottom));
   display: flex;
   flex-direction: column;
 }

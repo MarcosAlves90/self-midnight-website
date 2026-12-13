@@ -170,6 +170,12 @@
   }
 }
 
+/* Only an opened tabletop replaces the dashboard breadcrumb with its
+   measured navigation dock. The list and all other routes keep the header. */
+[data-dashboard-scroll-layout]:has([data-encounter-workspace][data-immersive-tabletop]) > [data-dashboard-breadcrumb] {
+  display: none;
+}
+
 /* A live tabletop owns the remaining dashboard viewport; other routes scroll normally. */
 [data-dashboard-scroll-layout]:has([data-encounter-workspace]) {
   height: 100dvh;

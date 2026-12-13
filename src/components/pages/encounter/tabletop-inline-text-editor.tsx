@@ -75,6 +75,7 @@ export function TabletopInlineTextEditor<Style>({
   const composing = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const text = parseText(value);
+  const dirty = original === undefined ? !!value.trim() : value !== original || !sameStyle(style, initialStyle);
   const visible = useRef(active);
   const requested = fieldSize(style, value);
   const { editor, controls, frame } = useTabletopDirectEditorPosition(
@@ -178,7 +179,8 @@ export function TabletopInlineTextEditor<Style>({
       // Camera adjustments are useful while editing a very small object.
       if (
         event.target instanceof Element &&
-        event.target.closest('[data-tabletop-zone="camera"]')
+        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-exit]') ||
+          document.querySelector('[data-tabletop-exit][role="alertdialog"]'))
       )
         return;
       void save(true);
@@ -194,6 +196,8 @@ export function TabletopInlineTextEditor<Style>({
       data-map-control="true"
       data-map-text-editor="true"
       data-map-text-active={active ? "" : undefined}
+      data-tabletop-draft-dirty={dirty || undefined}
+      data-tabletop-write-pending={busy || undefined}
       className="pointer-events-none absolute z-40 select-text"
       style={{
         left: frame?.left,

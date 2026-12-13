@@ -601,3 +601,16 @@ after leaving Characters or sheet mounts, and a delayed native drop keeps the
 single pending message visible until the synthetic API rejects it. Set
 `trayReviewOptions={space,actor,port,evidence}`; use `original:true` only
 against the initially reviewed source with the same transport fixture.
+
+## Immersive tabletop navigation (#576)
+
+Use `immersive-navigation-ego.mjs` with
+`immersiveOptions={space,actor,peer,port,evidence}` and the local regression
+server. An optional `immersiveNavigation=1` fixture mounts the real sidebar
+provider/trigger and a dashboard-shaped shell; its list and alternate route
+are fictional. It tests header height and map growth, upper-left target bounds,
+desktop and mobile menu interactions, play-rail separation, list/query/focus
+restoration, and an independent viewer. Leaving with a changed text draft
+requires explicit confirmation; cancel leaves the draft intact, and navigating
+does not submit a write. Use `baseline:true` on the parent source for the old
+header measurement.

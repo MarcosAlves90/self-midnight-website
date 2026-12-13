@@ -2480,6 +2480,7 @@ export function EncounterSpatialPosition({
         aria-label="Área interativa do mapa"
         aria-describedby="encounter-map-keyboard"
         data-map-viewport="true"
+        data-tabletop-write-pending={placingBusy || undefined}
         data-map-table={encounter.id}
         tabIndex={0}
         onPointerDownCapture={groupUi.pointerCapture}
