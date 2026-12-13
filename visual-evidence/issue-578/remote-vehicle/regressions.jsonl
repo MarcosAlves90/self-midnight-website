@@ -1,0 +1,25 @@
+{"kind":"token","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"image","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"stroke","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"text","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Editar texto","MestreSó GM"]}
+{"kind":"note","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Editar anotação","Ver anotação completa","MestreSó GM"]}
+{"kind":"mount","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Ver montaria","MestreSó GM"]}
+{"kind":"remote","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"group","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Desagrupar"]}
+{"scenario":"owner handoff and editing","singleMenu":true,"editorHasFocus":true,"blockedWhileEditing":true,"writes":0}
+{"scenario":"opt-in grouped marker and remote-to-art handoff","noteAndMountButtons":true,"ordinaryClickSelectsGroup":true,"oneActiveEllipsis":true,"writes":0}
+{"scenario":"SVG child","mouse":true,"restoredExactButton":true}
+{"scenario":"player role","readNoteOnly":true,"visibleHud":true,"noArtMenuForPlayer":true,"writes":0}
+{"scenario":"player note touch","tapShowsHud":true,"hudAndHoldParity":true,"readOnly":true,"writes":0}
+{"kind":"image","viewport":"390x844","touch":"CDP","holdActions":["Travar posiçãoSó GM","Remover da mesaSó GM","CamadasSó GM"],"hudParity":true,"touchReleasePreservesMenu":true}
+{"kind":"note","viewport":"390x844","touch":"CDP","holdActions":["Editar anotação","Ver anotação completa","Travar posiçãoSó GM","Remover da mesaSó GM","CamadasSó GM"],"hudParity":true,"touchReleasePreservesMenu":true}
+{"kind":"group","viewport":"390x844","touch":"CDP","holdActions":["Desagrupar"],"hudParity":true,"touchReleasePreservesMenu":true}
+{"scenario":"group arbitration","heldMemberGetsOwnActions":true,"normalTapSelectsGroup":true,"armedHoldOpensWithoutPickingOrDragging":true,"svgTouchRestoresButton":true,"writes":0}
+{"scenario":"competing gestures","stationaryHoldOpens":true,"dragDoesNotOpen":true,"pinchDoesNotOpen":true,"sceneWrites":0}
+{"scenario":"landscape","viewport":"844x390","touch":"CDP","menuInBounds":true,"writes":0}
+{"scenario":"opt-in grouped mount touch","holdAndEmbeddedParity":true,"normalTapSelectsGroup":true,"writes":0}
+{"scenario":"scene object and narrow locked artwork","objectName":true,"menuParity":true,"lockedNoMove":true,"width":320,"writes":0}
+{"scenario":"cursor-tool-cursor","selected":"Synthetic Bike","tools":["draw","text","pointer"],"controlsWhileTool":0,"restoredDock":1,"restoredPreference":true,"writes":0}
+{"scenario":"cursor-tool-cursor","selected":"Synthetic Rover","tools":["draw","text","pointer"],"controlsWhileTool":0,"restoredDock":1,"restoredPreference":true,"writes":0}
+{"scenario":"unlocked two-control dock at 320px","bothButtonsVisibleAndHittable":true,"writes":0}
+
