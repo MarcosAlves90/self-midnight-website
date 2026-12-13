@@ -1,3 +1,4 @@
+import { tabletopPersonalPreference } from "@/lib/tabletop-personal-preference-storage";
 import { diceViewerPreference } from "@/lib/tabletop-dice-storage";
 import { narrativeInventoryOwner } from "./narrative-inventory-paths";
 import type { Auth } from "firebase-admin/auth";
@@ -161,6 +162,7 @@ export async function runAccountErasureJob(jobId: string, dependencies: AccountE
       await db.recursiveDelete(narrativeInventoryOwner(db, uid));
       await db.collection("privateTableAccountRoles").doc(uid).delete();
       await diceViewerPreference(db, uid).delete();
+      await tabletopPersonalPreference(db, uid).delete();
       await db.recursiveDelete(db.collection("users").doc(uid));
     },
     async deleteAuthentication(uid) {

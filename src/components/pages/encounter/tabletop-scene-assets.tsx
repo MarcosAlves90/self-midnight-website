@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
+import { useCallback, useContext, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Box, NotebookPen, Pencil, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
-import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasPositionControl, CanvasPositionLockCue, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -155,6 +156,8 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   const [open, setOpen] = useState(false);
   const [removalVersion, setRemovalVersion] = useState<number>();
   const markerSurface = useRef<HTMLButtonElement>(null);
+  const actionDock = useContext(CanvasPositionDockContext);
+  const showLocalAction = useShowCanvasObjectActionButtons() || !actionDock;
   const markerViewport = useRef<HTMLElement | null>(null);
   const setMarkerSurface = useCallback((node: HTMLButtonElement | null) => {
     markerSurface.current = node;
@@ -192,6 +195,9 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     } : undefined,
   }), layer);
 
+  const actionButton = (select || onEdit || remove || setPositionLock) &&
+    <CanvasObjectMenuButton title={label} actions={actions} onCloseAutoFocus={closeMenuFocus} />;
+
   return <><Dialog open={open} onOpenChange={(next) => {
     if (busy) return;
     setOpen(next);
@@ -215,7 +221,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
         {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
-    {(select || onEdit || remove || setPositionLock) && <CanvasObjectMenuButton title={label} actions={actions} onCloseAutoFocus={closeMenuFocus} />}
+    {showLocalAction ? actionButton : selected && actionDock && createPortal(actionButton, actionDock)}
     {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
       move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}
     </div>

@@ -2,7 +2,8 @@ import { imageFrame, parseMapArtCommand, strokeFrame, type MapArtCommand,
   type MapArtImage, type MapArtStroke, type MapArtText } from "@/lib/tabletop-map-art";
 import type { DragProjection } from "@/lib/tabletop-drag";
 
-export const tableId = "mesa-regression";
+export const tableId = new URLSearchParams(location.search).get("prefsTable") === "alternate"
+  ? "mesa-regression-alternate" : "mesa-regression";
 const image: MapArtImage = { id: "parchment", width: 200, height: 140, revision: 0,
   placement: { x: 0, y: 0, width: 4 } };
 const stroke: MapArtStroke = { id: "ink", revision: 0, brush: { color: "#F2AD41", width: 5 },

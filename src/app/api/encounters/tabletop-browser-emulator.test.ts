@@ -8,6 +8,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { updateDragProjection, type DragProjection } from "@/lib/tabletop-drag";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
+import { GET as preferences, PATCH as updatePreferences } from "../account/tabletop-preferences/route";
 import { POST as preview } from "./[encounterId]/drag-preview/route";
 import { POST as event } from "./[encounterId]/events/route";
 import { POST as mapArt } from "./[encounterId]/map-art/route";
@@ -366,5 +367,28 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       if (oldAudit === undefined) delete process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED;
       else process.env.MIDNIGHT_TABLETOP_AUDIT_ENABLED = oldAudit;
     }
+  }, 30_000);
+
+  it("persists personal preferences across independent sessions without touching the other account or any tabletop", async () => {
+    const [owner, member] = await Promise.all([signIn(gm, "prefs-owner"), signIn(player, "prefs-member")]);
+    const request = (token: string, patch?: unknown) => new Request("http://localhost/api/account/tabletop-preferences", {
+      method: patch === undefined ? "GET" : "PATCH",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      ...(patch === undefined ? {} : { body: JSON.stringify(patch) }),
+    });
+    const scene = getAdminDb().doc(tablePath);
+    const before = (await scene.get()).data()?.version;
+    const on = { showObjectActionButtons: true }, off = { showObjectActionButtons: false };
+    expect(await (await preferences(request(owner.token))).json()).toEqual(off);
+    await expectStatus(await updatePreferences(request(owner.token, { ...on, uid: player })), 400);
+    await expectStatus(await updatePreferences(request(owner.token, on)), 200);
+    const second = await signIn(gm, "prefs-owner-second");
+    expect(await (await preferences(request(second.token))).json()).toEqual(on);
+    expect(await (await preferences(request(member.token))).json()).toEqual(off);
+    await expectStatus(await updatePreferences(request(member.token, off)), 200);
+    expect(await (await preferences(request(owner.token))).json()).toEqual(on);
+    await expect(getDocFromServer(doc(member.db, "privateTabletopPreferences", gm))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(getDocFromServer(doc(owner.db, "privateTabletopPreferences", player))).rejects.toMatchObject({ code: "permission-denied" });
+    expect((await scene.get()).data()?.version).toBe(before);
   }, 30_000);
 });

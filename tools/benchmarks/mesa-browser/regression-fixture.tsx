@@ -12,19 +12,22 @@ import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot }
 import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { layerOrderFixture } from "./regression-layer-order";
-import { syntheticToken } from "./regression-auth";
+import { fixtureAccount, syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
 
 if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Local fixture only");
 const parameters = new URLSearchParams(location.search);
 const player = parameters.get("role") === "player";
+const usePersonalFixture = parameters.get("preferences") === "1";
+const preferenceRoom = parameters.get("preferenceRoom");
 const layerListing = parameters.has("layerList");
 const heavyLayerListing = layerListing && parameters.has("heavyLayers");
 const positionControls = parameters.get("positionControls") === "1" || layerListing;
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
-const layerOrder = (parameters.has("layerTiming") || layerListing) && room ? layerOrderFixture(room, layerListing, heavyLayerListing) : undefined;
+const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture) && room
+  ? layerOrderFixture(usePersonalFixture ? room + ":" + tableId : room, layerListing, heavyLayerListing) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
 if (layerListing) restoreFixtureArt({ channel: "text", value: { texts: [
   { id: "caption", text: "Synthetic caption", anchor: { x: 1, y: -1 }, revision: 0 },
@@ -117,6 +120,9 @@ const trace = {
   writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
   previews: [] as string[],
   groupWrites: [] as string[],
+  preferenceReads: 0,
+  preferenceWrites: [] as boolean[],
+  failPreferenceWrite: false,
   layerReads: 0,
   layerWrites: [] as { action: string; requestedAt: number; committedAt?: number; status?: number }[],
   canvasTimings: [] as { kind: "group" | "text" | "drawing"; requestedAt: number; committedAt?: number }[],
@@ -276,6 +282,28 @@ window.fetch = async (input, init) => {
   const url = new URL(String(input), location.origin);
   if (init?.signal?.aborted) throw init.signal.reason;
   if (url.origin !== location.origin) throw new Error("Unexpected external request in fixture");
+  if (url.pathname === "/api/account/tabletop-preferences") {
+    if (new Headers(init?.headers).get("Authorization") !== "Bearer " + await syntheticToken())
+      return Response.json({}, { status: 401 });
+    if (!usePersonalFixture) return Response.json({ showObjectActionButtons: true });
+    const key = "mesa-regression-personal:" + preferenceRoom + ":" + fixtureAccount();
+    if (init?.method === "GET") {
+      trace.preferenceReads++;
+      return Response.json({ showObjectActionButtons: localStorage.getItem(key) === "true" });
+    }
+    if (init?.method === "PATCH" && typeof init.body === "string") {
+      const { showObjectActionButtons } = JSON.parse(init.body);
+      if (typeof showObjectActionButtons !== "boolean") return Response.json({}, { status: 400 });
+      trace.preferenceWrites.push(showObjectActionButtons);
+      return new Promise<Response>((resolve, reject) => through("write", () => {
+        if (init.signal?.aborted) { reject(init.signal.reason); return; }
+        if (trace.failPreferenceWrite) { resolve(Response.json({ message: "Não foi possível salvar sua preferência." }, { status: 503 })); return; }
+        localStorage.setItem(key, String(showObjectActionButtons));
+        resolve(Response.json({ showObjectActionButtons }));
+      }));
+    }
+    throw new Error("Unexpected fixture preference request");
+  }
   const prefix = "/api/encounters/" + tableId + "/";
   if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected synthetic encounter route");
   const path = url.pathname.slice(prefix.length);
