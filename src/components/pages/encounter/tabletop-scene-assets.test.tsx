@@ -195,7 +195,7 @@ it("selects a read-only note without opening a dialog and exposes the same read 
   fireEvent.click(screen.getByRole("menuitem", { name: "Ler anotação" }));
   expect(await screen.findByRole("dialog", { name: "Anotação" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /remover|editar/i })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Fechar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Fechar$/ }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   rerender(<Player extras />);
   fireEvent.click(screen.getByRole("button", { name: "Mais ações: Anotação: Texto" }));

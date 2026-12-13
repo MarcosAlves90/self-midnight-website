@@ -6,7 +6,8 @@ const p=(await taskSpace(space)).page("p1");
 const url="http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?preferences=1&preferenceRoom="+randomUUID()+"&room="+randomUUID();
 const dock='[data-tabletop-zone="selection"]';
 const layers='[data-tabletop-layers-panel]';
-await p.goto(url);
+await p.cdp("Page.bringToFront",{});
+await p.goto(url,{timeout:26000});
 await p.cdp("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:1});
 await p.cdp("Emulation.setTouchEmulationEnabled",{enabled:false});
 await p.cdp("Page.bringToFront",{});
@@ -33,7 +34,7 @@ for(const [source,item,menu] of [
   },item);
   await p.keyboard.press("Enter");
   await p.waitForSelector('[role="dialog"]',{state:"hidden"});
-  await p.waitForFunction(()=>document.activeElement!==document.body,undefined,{timeout:5000});
+  await p.waitForFunction(label=>document.activeElement?.hasAttribute("data-map-art-options")&&document.activeElement?.getAttribute("aria-label")===label,menu,{timeout:5000});
   const focus=await p.evaluate(({dock})=>{
     const active=document.activeElement;
     return { label:active?.getAttribute("aria-label"), map:active?.matches("[data-map-viewport]"),

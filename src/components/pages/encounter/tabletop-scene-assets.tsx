@@ -225,7 +225,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
         {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
-    {selected && actionDock && createPortal(<CanvasSelectedActionButton label={"Abrir ações: " + label} />, actionDock)}
+    {selected && actionDock && createPortal(<CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />, actionDock)}
     {selected && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
     {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
       move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}

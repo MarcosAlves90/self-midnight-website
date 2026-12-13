@@ -1205,7 +1205,7 @@ export function EncounterSpatialPosition({
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
   // A watcher can remove selected art while a token or vehicle remains selected.
-  const readOnlyMarkerSelected = !canSelectMapArt && selectedArt?.table === encounter.id && selectedArt.key.startsWith("marker:");
+  const readOnlyMarkerSelected = !isGm && selectedArt?.table === encounter.id && selectedArt.key.startsWith("marker:");
   const artDockActive = (canSelectMapArt || readOnlyMarkerSelected) && selectedArt?.table === encounter.id &&
     layerInventory.some(({ kind, id }) => kind + ":" + id === selectedArt.key);
   const groupBoard = useMemo(() => ({
@@ -1359,7 +1359,7 @@ export function EncounterSpatialPosition({
     const current = layerRowsByKey.get(layerRowKey(entry));
     if (!current) return false;
     if (current.kind === "participant" || current.kind === "remote-vehicle") selectParticipant(current.id, current.kind === "remote-vehicle");
-    else if (canSelectMapArt) selectArtwork(layerRowKey(current));
+    else if (canSelectMapArt || current.kind === "marker") selectArtwork(layerRowKey(current));
     const { column, row } = current.location;
     const cameraX = visibleMap.originX + column * visibleMap.cellSize;
     const cameraY = visibleMap.originY + row * visibleMap.cellSize;
@@ -1386,15 +1386,30 @@ export function EncounterSpatialPosition({
     if (viewport?.dataset.mapTable !== encounter.id) return;
     const mounted = canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
     const artKey = layerRowKey(entry);
-    const docked = actionDock && Array.from(actionDock.querySelectorAll<HTMLButtonElement>("button[data-map-art-action-key]"))
+    const findDocked = () => actionDock && Array.from(actionDock.querySelectorAll<HTMLButtonElement>("button[data-map-art-action-key]"))
       .find((button) => button.dataset.mapArtActionKey === artKey && !button.disabled && button.tabIndex >= 0);
+    const docked = findDocked();
     const focusable = (button: HTMLButtonElement | null | undefined) =>
       button && !button.disabled && button.tabIndex >= 0 ? button : undefined;
     const localAction = mounted?.element.querySelector<HTMLButtonElement>("button[data-card-actions-trigger], button[data-map-art-options]");
     const surface = mounted?.element.querySelector<HTMLButtonElement>("button[data-scene-marker-surface], button[data-map-art-select-control]");
-    const target = docked || (entry.kind === "participant" || entry.kind === "remote-vehicle" ? mounted?.element :
-      focusable(localAction) ?? focusable(surface));
-    (target ?? (fallback?.isConnected ? fallback : viewport)).focus({ preventScroll: true });
+    const positionedToken = entry.kind === "participant" || entry.kind === "remote-vehicle";
+    const target = docked || (positionedToken ? mounted?.element : focusable(localAction) ?? focusable(surface))
+      || (fallback?.isConnected ? fallback : viewport);
+    target.focus({ preventScroll: true });
+    if (!docked && !positionedToken && actionDock) {
+      // The locator can dismiss before React mounts the selected object's HUD.
+      // Keep an immediate keyboard target, then hand off only if focus stayed there.
+      const doc = viewport.ownerDocument;
+      let frames = 3;
+      const handOff = () => {
+        if (!viewport.isConnected || doc.activeElement !== target) return;
+        const button = findDocked();
+        if (button) button.focus({ preventScroll: true });
+        else if (--frames > 0) doc.defaultView?.requestAnimationFrame(handOff);
+      };
+      doc.defaultView?.requestAnimationFrame(handOff);
+    }
   }
 
   const isMapInteractionTarget = (target: EventTarget | null): boolean => {
