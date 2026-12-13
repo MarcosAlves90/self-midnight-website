@@ -1,0 +1,8 @@
+Same synthetic local Status fixture, with native inline rule disclosures
+opted in only by the defense detail row. At 1440 and 320 CSS px,
+focused keyboard Enter opens both the limit and disparity summaries.
+The trace confirms the exact excess/percentage and actionable guidance.
+The 320 CSS px probe also touches the visible limit summary to close it.
+Opening the disclosures did not alter the measured main row widths or
+heights. The broad 4-width aligned-field and accessibility checks were
+rerun. This is Chromium/Ego emulation; not a physical input or hosted test.
