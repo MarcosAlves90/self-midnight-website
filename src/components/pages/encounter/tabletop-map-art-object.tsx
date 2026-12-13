@@ -144,7 +144,15 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   useLayoutEffect(() => { if (!selected) cancel(); }, [cancel, selected]);
 
   useLayoutEffect(() => () => { abortBeforeCommit(); },
-    [abortBeforeCommit, editing, grouped, positionLocked, tableId, target.id, target.kind, target.revision]);
+    [abortBeforeCommit, editing, tableId, target.id, target.kind, target.revision]);
+
+  useLayoutEffect(() => {
+    if (canMoveIndividually) return;
+    // Losing membership readiness also removes the surface handlers. Release
+    // the pointer owner ourselves; a later lost-capture event has no handler.
+    if (gesture.current?.operation === "move") cancel();
+    if (pendingDrop.current?.cancel()) setPreview(undefined);
+  }, [canMoveIndividually, cancel]);
 
   useLayoutEffect(() => {
     if (!editing || (!selected && !busy)) return;

@@ -190,13 +190,15 @@ function trackedDrop(kind: "image" | "stroke" | "text") {
   const publisher = { gesture: "gesture", move: vi.fn(), cancel: vi.fn(), confirm: vi.fn(),
     drop: vi.fn(() => new Promise<void>((resolve) => { open = resolve; })) };
   publish.mockReturnValue(publisher);
-  const scene = ({ selected = true, projection = view, revision = 0, editing = true } = {}) =>
+  const scene = ({ selected = true, projection = view, revision = 0, editing = true, groupsReady = true } = {}) =>
+    <TabletopGroupArtContext.Provider value={{ ready: groupsReady, offsets: new Map(), grouped: new Map() }}>
     <TabletopArtDragContext.Provider value={{ enabled: true, previews: [] }}>
       <EditableMapArt tableId="board" view={projection} target={{ ...target, kind, revision }} frame={frame}
         editing={editing} selected={selected} select={() => {}}>
         {({ x }) => <output aria-label="Posição visual">{x}</output>}
       </EditableMapArt>
-    </TabletopArtDragContext.Provider>;
+    </TabletopArtDragContext.Provider>
+    </TabletopGroupArtContext.Provider>;
   const rendered = render(scene());
   const handle = screen.getByRole("button", { name: /Selecionar e mover/ });
   pressPointer(handle, "pointerdown", 7, 10, 10);
@@ -226,7 +228,7 @@ it.each(["image", "stroke", "text"] as const)("keeps a released %s move visible 
   expect(publisher.confirm).toHaveBeenCalledOnce();
 });
 
-it.each(["Escape", "offline", "revision", "permissions"] as const)("still rejects an uncommitted release on %s", async (cancelWith) => {
+it.each(["Escape", "offline", "revision", "permissions", "unknown membership"] as const)("still rejects an uncommitted release on %s", async (cancelWith) => {
   request.mockResolvedValue(new Response());
   const { rendered, scene, publisher, open } = trackedDrop("image");
   rendered.rerender(scene({ selected: false }));
@@ -234,6 +236,7 @@ it.each(["Escape", "offline", "revision", "permissions"] as const)("still reject
   if (cancelWith === "offline") fireEvent(window, new Event("offline"));
   if (cancelWith === "revision") rendered.rerender(scene({ selected: false, revision: 1 }));
   if (cancelWith === "permissions") rendered.rerender(scene({ selected: false, editing: false }));
+  if (cancelWith === "unknown membership") rendered.rerender(scene({ selected: false, groupsReady: false }));
   expect(screen.getByLabelText("Posição visual").textContent).toBe("1");
   expect(publisher.cancel).toHaveBeenCalledOnce();
   await open();
@@ -326,4 +329,58 @@ it("does not write a direct drop that ends over another control", () => {
     if (old) Object.defineProperty(document, "elementFromPoint", old);
     else Reflect.deleteProperty(document, "elementFromPoint");
   }
+});
+
+it("releases the art pointer when membership becomes unknown mid-drag and permits the next gesture", async () => {
+  request.mockResolvedValue(new Response());
+  let owned = false;
+  const release = vi.fn(() => { owned = false; });
+  const ownership = { claim: vi.fn(() => {
+    if (owned) return null;
+    owned = true;
+    return release;
+  }), hasOwner: () => owned };
+  const board = (ready: boolean) => <TabletopGroupArtContext.Provider value={{ ready, offsets: new Map(), grouped: new Map() }}>
+    <EditableMapArt tableId="board" view={view} target={target} frame={frame} editing selected
+      pointerOwnership={ownership} select={() => {}}>{({ x }) => <output aria-label="Posição direta">{x}</output>}</EditableMapArt>
+  </TabletopGroupArtContext.Provider>;
+  const mounted = render(board(true));
+  const surface = mounted.container.querySelector<HTMLElement>("[data-map-art-image-surface]")!;
+  let captured: number | undefined;
+  surface.setPointerCapture = vi.fn((pointerId) => { captured = pointerId; });
+  surface.hasPointerCapture = vi.fn((pointerId) => captured === pointerId);
+  surface.releasePointerCapture = vi.fn(() => { captured = undefined; });
+  pressPointer(surface, "pointerdown", 31, 90, 100);
+  pressPointer(surface, "pointermove", 31, 120, 100);
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("2");
+  mounted.rerender(board(false));
+  pressPointer(surface, "pointerup", 31, 120, 100);
+  pressPointer(surface, "lostpointercapture", 31, 120, 100);
+  expect(release).toHaveBeenCalledOnce();
+  expect(surface.releasePointerCapture).toHaveBeenCalledWith(31);
+  expect(ownership.hasOwner()).toBe(false);
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("1");
+  expect(request).not.toHaveBeenCalled();
+
+  mounted.rerender(board(true));
+  pressPointer(surface, "pointerdown", 32, 90, 100);
+  pressPointer(surface, "pointermove", 32, 120, 100);
+  await act(async () => { pressPointer(surface, "pointerup", 32, 120, 100); });
+  expect(request).toHaveBeenCalledOnce();
+  expect(ownership.hasOwner()).toBe(false);
+});
+
+it("does not cancel an active resize when only group membership readiness changes", async () => {
+  request.mockResolvedValue(new Response());
+  const board = (ready: boolean) => <TabletopGroupArtContext.Provider value={{ ready, offsets: new Map(), grouped: new Map() }}>
+    {object()}
+  </TabletopGroupArtContext.Provider>;
+  const mounted = render(board(true));
+  const handle = screen.getByRole("button", { name: "Redimensionar imagem" });
+  pressPointer(handle, "pointerdown", 14, 0, 0);
+  pressPointer(handle, "pointermove", 14, 30, 60);
+  mounted.rerender(board(false));
+  expect(screen.getByText("1,2,4,8")).toBeTruthy();
+  await act(async () => { pressPointer(handle, "pointerup", 14, 30, 60); });
+  expect(request).toHaveBeenCalledOnce();
 });
