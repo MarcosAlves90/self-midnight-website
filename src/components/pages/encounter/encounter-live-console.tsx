@@ -8,6 +8,7 @@ import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
 import styles from "./encounter-tabletop.module.css";
 import { TabletopDiceOptions, useTabletopDice } from "./tabletop-dice-presentation";
 import { EncounterDockPanel } from "./encounter-dock-panel";
+import { TabletopApplicationNavigation } from "./tabletop-application-navigation";
 
 import type { TabletopCombatMembershipCommand } from "@/services/repository/encounter-repo";
 import { EndTabletopCombat } from "./end-tabletop-combat";
@@ -1417,6 +1418,7 @@ export function EncounterLiveConsole({
     playRailToggleRef.current?.focus();
   };
   const viewport = () => mapSectionRef.current?.querySelector<HTMLElement>("[data-map-viewport]");
+  const immersive = encounter.tabletop === true && !!onViewTableList;
 
   return (
     <TabletopWorkspaceLayout.Provider value={workspaceLayout.controls}>
@@ -1425,20 +1427,24 @@ export function EncounterLiveConsole({
       data-tabletop-tray-priority={workspaceLayout.trayPriority || undefined}
       style={{
         "--tabletop-camera-height": workspaceLayout.cameraHeight ? workspaceLayout.cameraHeight + "px" : undefined,
+        "--tabletop-app-navigation-height": workspaceLayout.appNavigationHeight ? workspaceLayout.appNavigationHeight + "px" : undefined,
         "--tabletop-tray-clearance": workspaceLayout.trayClearance ? workspaceLayout.trayClearance + "px" : undefined,
         "--tabletop-group-x": workspaceLayout.group ? workspaceLayout.group.x + "px" : undefined,
         "--tabletop-group-y": workspaceLayout.group ? workspaceLayout.group.y + "px" : undefined,
         "--tabletop-group-translate": workspaceLayout.group ? "0px" : undefined,
       } as CSSProperties}
       data-encounter-workspace="true"
+      data-immersive-tabletop={immersive || undefined}
       data-compact-play-rail={playRailCollapsed || undefined}
       className={styles.workspace + " relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
       aria-labelledby="encounter-title-heading"
     >
       <div className={styles.floatingDock} data-encounter-controls="true">
+        {immersive && onViewTableList && <TabletopApplicationNavigation workspace={workspaceRef}
+          onReturn={onViewTableList} busy={isApplying} mapsButtonRef={mapsButtonRef} />}
         <div className={styles.topbar} role="group" aria-label="Navegação da mesa">
           <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
-            {onViewTableList && <div className={styles.controlGroup}>
+            {onViewTableList && !immersive && <div className={styles.controlGroup}>
               <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
                 onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
                 <Layers aria-hidden="true" /><span className={styles.controlLabel}>Mesas</span>

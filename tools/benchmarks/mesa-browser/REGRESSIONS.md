@@ -601,3 +601,29 @@ after leaving Characters or sheet mounts, and a delayed native drop keeps the
 single pending message visible until the synthetic API rejects it. Set
 `trayReviewOptions={space,actor,port,evidence}`; use `original:true` only
 against the initially reviewed source with the same transport fixture.
+
+## Immersive tabletop navigation (#576)
+
+Use `immersive-navigation-ego.mjs` with
+`immersiveOptions={space,actor,peer,port,evidence}` and the local regression
+server. An optional `immersiveNavigation=1` fixture mounts the real sidebar
+provider/trigger and a dashboard-shaped shell; its list and alternate route
+are fictional. It tests header height and map growth, upper-left target bounds,
+desktop and mobile menu interactions, play-rail separation, list/query/focus
+restoration, and an independent viewer. Leaving with a changed text draft
+requires explicit confirmation; cancel leaves the draft intact, and navigating
+does not submit a write. Use `baseline:true` on the parent source for the old
+header measurement.
+
+The review regression `immersive-navigation-review-ego.mjs` holds pencil and
+inline text writes while X is activated. It checks that a pencil request is
+not aborted and explicitly restores focus to X if the saved editor unmounts
+before the busy dialog is dismissed. Set `exitReviewOptions={space,actor,port,evidence}`
+or add `original:true` only against the initially reviewed source.
+
+The follow-up `immersive-navigation-scene-ego.mjs` additionally holds a
+nonmodal note position-lock request and checks that the shared scene write
+fence prevents leaving. It also exercises real mobile drawer focus restoration
+and the guarded return in a 475 px-high emulated viewport. Configure
+`sceneExitOptions={space,actor,port,evidence}`, with `original:true` only for
+the prior reviewed candidate that still allowed exit during the held lock.

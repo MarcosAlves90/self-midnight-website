@@ -436,6 +436,7 @@ describe("maps and session", () => {
   it.each([true, false])("keeps one scene and settings entry, restoring focus without replacing the canvas (GM=%s)", async (admin) => {
     const props = consoleProps();
     const { container } = render(<EncounterLiveConsole {...props}
+      encounter={{ ...props.encounter, tabletop: true }}
       isAdministrator={admin} currentUserId={admin ? "gm" : "player"}
       onViewTableList={vi.fn()} tabletopRoster={<p>Convidados da mesa</p>}
       tabletopInventory={<p>Inventário da cena</p>} />);
@@ -446,7 +447,10 @@ describe("maps and session", () => {
     const play = screen.getByRole("complementary", { name: "Jogo da mesa" });
     const leftRail = within(play).getByRole("group", { name: "Pessoas e atividade" });
     expect(within(left).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
-      .toEqual(["Voltar à lista de mesas", "Cena"]);
+      .toEqual(["Cena"]);
+    const app = screen.getByRole("group", { name: "Navegação do aplicativo" });
+    expect(within(app).getByRole("button", { name: "Voltar à lista de mesas" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Voltar à lista de mesas" })).toHaveLength(1);
     expect(within(play).getByRole("button", { name: "Extras da mesa" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Participantes" })).toHaveLength(1);
     expect(screen.queryByText("Ajustes do mapa")).toBeNull();

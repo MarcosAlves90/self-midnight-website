@@ -94,6 +94,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import tabletopStyles from "./encounter-tabletop.module.css";
 import { toast } from "@/lib/toast";
+import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { getPieceDestinationStatus, TablePieceTray, TABLE_PIECE_MIME, type TablePiece, type TablePieceSource } from "./table-piece-tray";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
@@ -1037,6 +1038,7 @@ export function EncounterSpatialPosition({
   const [draggingGridPreview, setTokenDragPreview] =
     useState<TokenDragPreview | null>(null);
   const [pendingGridDrop, setPendingGridDrop] = useState<TokenDragPreview | null>(null);
+  const [gridWrites, setGridWrites] = useState(0);
   const [localGesture, setLocalGesture] = useState<string>();
   const gridDropTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridDropFence = useRef<ReturnType<typeof createDropFence> | null>(null);
@@ -1444,7 +1446,15 @@ export function EncounterSpatialPosition({
   const sceneAssetLabels = useMemo(() => new Map(sceneAssets?.library.map((asset) => [asset.id, asset.label])), [sceneAssets?.library]);
   const savedObjectIds = useMemo(() => new Set(sceneAssets?.library.flatMap((asset) =>
     asset.kind === "object" ? [sceneObjectParticipantId(asset.id)] : [])), [sceneAssets?.library]);
-  const updateSceneAssets = isGm ? tabletopPieces?.updateSceneAssets : undefined;
+  const sceneCommand = isGm ? tabletopPieces?.updateSceneAssets : undefined;
+  const [sceneWrites, setSceneWrites] = useState(0);
+  const trackSceneWrite = useCallback(async (command: TabletopSceneAssetCommand) => {
+    if (!sceneCommand) return;
+    setSceneWrites((count) => count + 1);
+    try { await sceneCommand(command); }
+    finally { setSceneWrites((count) => count - 1); }
+  }, [sceneCommand]);
+  const updateSceneAssets = sceneCommand ? trackSceneWrite : undefined;
   if (noteDraft && (!updateSceneAssets || noteDraft.tableId !== encounter.id || noteDraft.authorId !== currentUserId)) {
     setNoteDraft(undefined);
   }
@@ -1706,10 +1716,14 @@ export function EncounterSpatialPosition({
       setPendingGridDrop((current) => current === pending ? null : current);
     };
     gridDropTimer.current = setTimeout(() => { fence.cancel(); expire(); }, GRID_DROP_CONFIRM_TIMEOUT_MS);
+    setGridWrites((count) => count + 1);
     void fence.commit(commit).then((committed) => { if (!committed) expire(); }).catch((error: unknown) => {
       expire();
       setMarkerMoveError({ tableId, label: error instanceof Error ? error.message : "Não foi possível mover a peça." });
-    }).finally(() => { if (gridDropFence.current === fence) gridDropFence.current = null; });
+    }).finally(() => {
+      setGridWrites((count) => count - 1);
+      if (gridDropFence.current === fence) gridDropFence.current = null;
+    });
   }
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -2480,6 +2494,7 @@ export function EncounterSpatialPosition({
         aria-label="Área interativa do mapa"
         aria-describedby="encounter-map-keyboard"
         data-map-viewport="true"
+        data-tabletop-write-pending={placingBusy || groupUi.writing || gridWrites > 0 || sceneWrites > 0 || undefined}
         data-map-table={encounter.id}
         tabIndex={0}
         onPointerDownCapture={groupUi.pointerCapture}

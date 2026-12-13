@@ -80,7 +80,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
   }
 
   return (
-    <div className={styles.toolSurface} role="group" aria-label={canEdit ? "Desenho e imagem do mapa" : "Visualização do mapa"}>
+    <div className={styles.toolSurface} role="group" data-tabletop-write-pending={busy === "sending" || undefined} aria-label={canEdit ? "Desenho e imagem do mapa" : "Visualização do mapa"}>
       <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 68 280" preserveAspectRatio="none">
         <path fill="currentColor" d="M68 0C68 14 62 20 51 26L13 46C5 50 0 57 0 64V216C0 223 5 230 13 234L51 254C62 260 68 266 68 280Z" />
       </svg>

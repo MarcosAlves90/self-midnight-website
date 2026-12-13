@@ -68,6 +68,7 @@ type WorkspaceLayout = {
   controls: WorkspaceBox[];
   trayPriority: boolean;
   cameraHeight?: number;
+  appNavigationHeight?: number;
   trayClearance?: number;
   group?: WorkspacePoint;
   dice?: WorkspacePoint & { scale: number; receipt: string };
@@ -80,6 +81,7 @@ const slots = {
   tools: '[data-tabletop-zone="tools"]',
   brush: "[data-tabletop-tool-panel]",
   navigation: '[data-tabletop-zone="navigation"]',
+  application: '[data-tabletop-zone="application"]',
   camera: '[data-tabletop-zone="camera"]',
   selection: '[data-tabletop-zone="selection"]',
   pieces: '[data-tabletop-zone="pieces"]',
@@ -93,7 +95,7 @@ const slots = {
 type Slot = keyof typeof slots;
 const keys = Object.keys(slots) as Slot[];
 const slotSelector = Object.values(slots).join(",");
-const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "camera", "selection", "pieces", "panel"];
+const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "application", "camera", "selection", "pieces", "panel"];
 
 function relativeBox(rect: DOMRect, origin: DOMRect): WorkspaceBox {
   return { left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top };
@@ -175,10 +177,11 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       const receipt = diceEl?.dataset.tabletopDiceDock;
       const dice = dicePoint && receipt ? { ...dicePoint, receipt,
         x: dicePoint.x + diceBounds.left - box.left, y: dicePoint.y + diceBounds.top - box.top } : undefined;
+      const appNavigationHeight = worldBoxes.find(({ name }) => name === "application")?.rect.height;
       const cameraHeight = worldBoxes.find(({ name }) => name === "camera")?.rect.height;
       const tray = worldBoxes.find(({ name }) => name === "pieces")?.rect;
       const trayClearance = tray && Math.max(0, box.bottom - tray.top);
-      const next = { controls, trayPriority, cameraHeight, trayClearance, group, dice };
+      const next = { controls, trayPriority, cameraHeight, appNavigationHeight, trayClearance, group, dice };
       const serialized = JSON.stringify(next);
       if (serialized !== snapshot) {
         snapshot = serialized;

@@ -285,7 +285,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     if (base) void commit({ type: "move-group", id, members: base.members, expectedVersion: base.version, offset }, { ...base, offset });
   }
 
-  return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
+  return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), writing: busy, notice: notice?.table === table ? notice.text : undefined,
     inventory, artOffsets, grouped: byMember, groupSnapshotReady: current, canEdit: canEdit && loaded, preview: activeShift, select, selectGroupForMember, clearChoices, toggleMulti, pointerCapture, clickCapture,
     create, remove, start, track, finish, cancel, nudge, prepareMenu };
 }

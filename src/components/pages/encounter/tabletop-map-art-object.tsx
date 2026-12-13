@@ -423,6 +423,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
     </div>}
   </>;
   return <>
+    {busy && <span hidden data-tabletop-write-pending="" />}
     {rank === undefined ? visual : <div className="pointer-events-none absolute inset-0" style={{ zIndex: rank }}>
       {visual}
     </div>}

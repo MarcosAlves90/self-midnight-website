@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
@@ -13,6 +13,9 @@ import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, 
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { layerOrderFixture } from "./regression-layer-order";
 import { fixtureAccount, syntheticToken } from "./regression-auth";
+import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import "@/app/globals.css";
 
 if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Local fixture only");
@@ -29,6 +32,7 @@ const sidebarFixture = parameters.get("sidebar") === "1";
 const sidebarReaction = sidebarFixture && player && parameters.has("sidebarReaction");
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const trayLibrary = parameters.get("trayLibrary") === "1";
+const navigationFixture = parameters.get("immersiveNavigation") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
 const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture || indicators || trayLibrary) && room
@@ -176,6 +180,7 @@ const trace = {
   artWrites: [] as { target: string; x: number; y: number }[],
   textWrites: [] as Parameters<typeof changeFixtureText>[0][],
   strokeWrites: [] as Parameters<typeof addFixtureStroke>[0]["stroke"][],
+  strokeAborts: 0,
   libraryReads: [] as { category: string; query: string; cursor?: string }[],
   libraryPlacements: [] as { id: string; x: number; y: number }[],
   sceneWrites: [] as TabletopSceneAssetCommand[],
@@ -279,12 +284,15 @@ observeText((input) => {
   }));
 });
 
-observeStroke((input) => {
+observeStroke((input, signal) => {
   if (player) throw new Error("Player cannot draw on the synthetic board");
   trace.strokeWrites.push(input.stroke);
+  const aborted = () => { trace.strokeAborts++; };
+  signal?.addEventListener("abort", aborted, { once: true });
   const commit = recordCanvasTiming("drawing");
   return new Promise<Response>((resolve, reject) => through("write", () => {
     try {
+      signal?.throwIfAborted();
       if (trace.failWrite) throw new Error("Fixture rejected stroke (409)");
       const art = addFixtureStroke(input);
       commit?.();
@@ -292,6 +300,7 @@ observeStroke((input) => {
       broadcast({ art });
       resolve(Response.json({ ok: true }));
     } catch (error) { reject(error); }
+    finally { signal?.removeEventListener("abort", aborted); }
   }));
 });
 
@@ -515,6 +524,47 @@ const pieceTrayFixture: NonNullable<ComponentProps<typeof EncounterLiveConsole>[
   updateSceneAssets: writeStickyNotes,
 };
 
+function DashboardFixture({ props }: { props: ComponentProps<typeof EncounterLiveConsole> }) {
+  const [route, setRoute] = useState<"open" | "list" | "other">(
+    parameters.has("missingTable") ? "list" : parameters.has("otherPage") ? "other" : "open",
+  );
+  const focusList = useRef(false);
+  const tableHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (route === "list" && focusList.current) {
+      focusList.current = false;
+      tableHeading.current?.focus();
+    }
+  }, [route]);
+  const showList = () => {
+    const current = new URL(location.href);
+    current.searchParams.delete("mesa");
+    history.replaceState(history.state, "", current);
+    focusList.current = true;
+    setRoute("list");
+  };
+  return <SidebarProvider defaultOpen={false} style={{ "--header-height": "3rem" } as React.CSSProperties}>
+    <Sidebar variant="inset"><SidebarContent>
+      <Button data-fixture-application-sidebar="" onClick={() => setRoute("other")}>Página de teste</Button>
+    </SidebarContent></Sidebar>
+    <SidebarInset data-dashboard-scroll-layout className="min-w-0">
+      <header data-dashboard-breadcrumb="" className="max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-background max-md:pt-[max(0.25rem,env(safe-area-inset-top))] flex min-h-(--header-height) min-w-0 shrink-0 items-center gap-2 border-b px-4 py-1 lg:px-6">
+        <SidebarTrigger aria-label="Mostrar ou ocultar menu" className="-ml-1 size-11 shrink-0" />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+        <span>{route === "other" ? "Visão geral › Página de teste" : "Visão geral › Mesas"}</span>
+      </header>
+      <div data-dashboard-content className="@container/main flex min-w-0 flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
+        {route === "open" ? <EncounterLiveConsole {...props} onViewTableList={showList}
+          tabletopRoster={<p>Participantes fictícios</p>} tabletopInventory={<p>Inventário fictício</p>} />
+          : route === "list" ? <><h1 ref={tableHeading} tabIndex={-1}>Mesas fictícias</h1>
+              {parameters.has("missingTable") && <p role="status">Mesa fictícia indisponível.</p>}
+              <Button onClick={() => setRoute("open")}>Abrir mesa fictícia</Button></>
+          : <h1>Outra página de teste</h1>}
+      </div>
+    </SidebarInset>
+  </SidebarProvider>;
+}
+
 function Fixture() {
   const [encounter, setEncounter] = useState(canonical);
   useEffect(() => {
@@ -528,7 +578,7 @@ function Fixture() {
 
   const props: ComponentProps<typeof EncounterLiveConsole> = {
     encounter, onApplyEvent: async (command) => { await writeEncounter(command); }, currentUserId: player ? guest : gm,
-    isAdministrator: !player, isApplying: sidebarFixture && parameters.has("sidebarPending"),
+    isAdministrator: !player, isApplying: (sidebarFixture || navigationFixture) && parameters.has("sidebarPending"),
     tabletopRoster: sidebarFixture ? <ul aria-label="Participantes fictícios"><li>Synthetic GM</li><li>Synthetic Player</li></ul> : undefined,
     onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
     tabletopPieces: trayLibrary ? pieceTrayFixture : { load: async () => [], place: unavailablePreview,
@@ -557,6 +607,6 @@ function Fixture() {
     onLoadTeamWeakenAttackOptions: unavailablePreview,
     onExecuteTeamWeakenAttack: unavailablePreview,
   };
-  return <EncounterLiveConsole {...props} />;
+  return navigationFixture ? <DashboardFixture props={props} /> : <EncounterLiveConsole {...props} />;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);
