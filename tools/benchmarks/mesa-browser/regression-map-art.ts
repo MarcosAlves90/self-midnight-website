@@ -21,7 +21,25 @@ const snapshots = new Map<Channel, unknown>([
   ["text", { texts: [text] }],
 ]);
 
-const stored = { image, stroke, text };
+const stored = { image, stroke };
+let texts = [text];
+type TextCommand = Extract<MapArtCommand, { type: "create-text" | "edit-text" }>;
+let writeText: ((input: TextCommand) => Promise<Response>) | undefined;
+
+export function observeText(handler: (input: TextCommand) => Promise<Response>) {
+  writeText = handler;
+}
+
+export function changeFixtureText(input: TextCommand): FixtureArtDelivery {
+  if (input.type === "create-text") {
+    if (!texts.some(({ id }) => id === input.id)) texts = [...texts, { id: input.id, text: input.text, anchor: input.anchor, revision: 0 }];
+  } else {
+    const target = texts.find(({ id }) => id === input.target.id);
+    if (!target || (target.revision ?? 0) !== input.target.revision) throw Error("O texto mudou (409).");
+    texts = texts.map((entry) => entry === target ? { ...target, text: input.text, revision: input.target.revision + 1 } : entry);
+  }
+  return { channel: "text", value: { texts } };
+}
 type PlacementCommand = Extract<MapArtCommand, { type: "place-object" }>;
 let writePlacement: ((input: PlacementCommand) => Promise<Response>) | undefined;
 
@@ -32,7 +50,8 @@ export function observePlacement(handler: (input: PlacementCommand) => Promise<R
 export function artAnchor(kind: string, id: string) {
   if (kind === "image" && id === image.id) return { ...imageFrame(stored.image), revision: stored.image.revision ?? 0 };
   if (kind === "stroke" && id === stroke.id) return { ...strokeFrame(stored.stroke), revision: stored.stroke.revision ?? 0 };
-  if (kind === "text" && id === text.id) return { ...stored.text.anchor, revision: stored.text.revision ?? 0 };
+  const entry = kind === "text" ? texts.find((candidate) => candidate.id === id) : undefined;
+  if (entry) return { ...entry.anchor, revision: entry.revision ?? 0 };
 }
 
 export function placeFixtureArt({ target, placement }: PlacementCommand): FixtureArtDelivery {
@@ -47,8 +66,8 @@ export function placeFixtureArt({ target, placement }: PlacementCommand): Fixtur
       stored.stroke = { ...stored.stroke, placement, revision };
       return { channel: "drawing", value: { strokes: [stored.stroke] } };
     case "text":
-      stored.text = { ...stored.text, anchor: { x: placement.x, y: placement.y }, revision };
-      return { channel: "text", value: { texts: [stored.text] } };
+      texts = texts.map((entry) => entry.id === target.id ? { ...entry, anchor: { x: placement.x, y: placement.y }, revision } : entry);
+      return { channel: "text", value: { texts } };
   }
 }
 
@@ -60,7 +79,7 @@ export function publishFixtureArt({ channel, value }: FixtureArtDelivery) {
 export function restoreFixtureArt(update: FixtureArtDelivery) {
   if (update.channel === "image") stored.image = update.value.images[0];
   else if (update.channel === "drawing") stored.stroke = update.value.strokes[0];
-  else stored.text = update.value.texts[0];
+  else texts = update.value.texts;
   publishFixtureArt(update);
 }
 
@@ -84,6 +103,7 @@ export async function requestMapArt(id: string, input: File | MapArtCommand | st
   if (typeof input !== "string" && !(input instanceof File)) {
     const command = parseMapArtCommand(input);
     if (command?.type === "place-object" && writePlacement) return writePlacement(command);
+    if ((command?.type === "create-text" || command?.type === "edit-text") && writeText) return writeText(command);
   }
   if (input !== image.id) throw new Error("Unsupported synthetic art request");
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140"><rect width="200" height="140" fill="#253848"/><path d="M0 0 200 140M0 140 200 0" stroke="#42738d" stroke-width="4"/></svg>';

@@ -2343,7 +2343,7 @@ export function EncounterSpatialPosition({
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {mapArt && <TabletopMapText key={encounter.id} tableId={encounter.id} view={artView} texts={artTextData?.texts ?? []}
-            placing={isGm && activeMapTool === "text"} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
+            placing={isGm && activeMapTool === "text"} editing={canSelectMapArt} canAuthor={isGm} pointerOwnership={artPointerOwnership}
             stopTool={mapArt.stopTool} selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (

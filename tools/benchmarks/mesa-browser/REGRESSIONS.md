@@ -117,6 +117,25 @@ the participant/remote vehicle dock returns without reselection or a write.
 } | ego-browser nodejs
 ```
 
+## Inline text editor (#535)
+
+Use the opt-in loopback Vite server at port 19635. The real console is exercised
+in a disposable Ego Browser space. Pass its ID:
+
+```sh
+{
+  printf '%s\n' 'const inlineTextOptions = {"space":12,"port":19635,"evidence":"/tmp/inline-text-evidence"};'
+  cat tools/benchmarks/mesa-browser/inline-text-ego.mjs
+} | ego-browser nodejs
+```
+
+The script uses keyboard text/line breaks, a second fictional browser until
+reload, an injected failed edit (keeps the open draft), and CDP touch near a
+mobile map edge. The 390×480 viewport simulates reduced height, not a physical
+phone keyboard. Composition and a new revision during editing have component
+coverage. The separate local emulator verifies create/edit/reload and permission
+checks with distinct authenticated SDKs through real routes.
+
 ## Real local Auth + Firestore (separate Node SDKs)
 
 Use Java 21 and Firebase Tools from the repository. Start fresh disposable

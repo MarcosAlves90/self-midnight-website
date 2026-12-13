@@ -61,6 +61,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const request = useRef(false);
   const resizeGrip = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const handingOffToEditor = useRef(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const [trayBox, setTrayBox] = useState<{ left: number; right: number; top: number; bottom: number }>();
   const staleRemoval = removal && (removal.id !== target.id || removal.kind !== target.kind || removal.revision !== target.revision);
@@ -296,7 +297,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const layerAction = layers?.actions(target);
   const actions = withTabletopLayerAction(editing ? canvasObjectActions(onEditText ? [{
     id: "edit-map-text", label: "Editar texto", icon: Pencil, disabled: busy,
-    onSelect: () => onEditText(() => trigger.current?.focus({ preventScroll: true })),
+    onSelect: () => {
+      handingOffToEditor.current = true;
+      const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
+      menu.onOpenChange(false);
+      onEditText(() => (trigger.current?.isConnected ? trigger.current : viewport)
+        ?.focus({ preventScroll: true }));
+    },
   }] : [], {
     busy,
     positionLock: editing ? { locked: positionLocked === true, toggle: () => void save({ type: "set-object-position-lock", target, locked: !positionLocked }) } : undefined,
@@ -366,7 +373,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        {menu.open && <DropdownMenuContent onCloseAutoFocus={menu.onCloseAutoFocus} collisionPadding={8} data-map-control="true">
+        {menu.open && <DropdownMenuContent onCloseAutoFocus={(event) => {
+          if (handingOffToEditor.current) {
+            handingOffToEditor.current = false;
+            event.preventDefault();
+          } else menu.onCloseAutoFocus(event);
+        }} collisionPadding={8} data-map-control="true">
           <CanvasObjectMenuContents title={menuTitle} actions={actions} />
         </DropdownMenuContent>}
       </DropdownMenu>

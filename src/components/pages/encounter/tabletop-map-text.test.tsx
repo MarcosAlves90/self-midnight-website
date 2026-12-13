@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 const view = { originX: 10, originY: 20, cellSize: 25, viewport: { width: 320, height: 600 } };
 const locateSurface = () => screen.getByRole("group", { name: /Texto no mapa. Clique/ });
-function useBounds(surface: HTMLElement) {
+function mockBounds(surface: HTMLElement) {
   vi.spyOn(surface, "getBoundingClientRect").mockReturnValue({
     x: 10, y: 20, left: 10, top: 20, width: 320, height: 600, right: 330, bottom: 620, toJSON: () => ({}),
   });
@@ -25,29 +25,30 @@ function useBounds(surface: HTMLElement) {
 it("opens with Enter at the viewport center, writes nothing on cancel, and restores the caller's focus", async () => {
   const stopTool = vi.fn(() => screen.getByRole("button", { name: /^Texto$/ }).focus());
   render(<><button>Texto</button><TabletopMapText tableId="board" view={view} texts={[]}
-    placing editing={false} stopTool={stopTool} select={vi.fn()} /></>);
+    placing editing={false} canAuthor stopTool={stopTool} select={vi.fn()} /></>);
   const surface = locateSurface();
-  useBounds(surface);
+  mockBounds(surface);
   expect(document.activeElement).toBe(surface);
   fireEvent.keyDown(surface, { key: "Enter" });
   const field = screen.getByRole("textbox", { name: "Texto do mapa" });
   expect(document.activeElement).toBe(field);
+  expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.change(field, { target: { value: "Biblioteca" } });
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Texto$/ })));
   expect(request).not.toHaveBeenCalled();
 });
 
-it("uses the exact map point for a tap, not a snapped cell, and trims only on save", async () => {
+it("saves once with Enter at the exact map point and trims only on save", async () => {
   request.mockResolvedValue({});
   render(<TabletopMapText tableId="board" view={view} texts={[]}
-    placing editing={false} stopTool={vi.fn()} select={vi.fn()} />);
+    placing editing={false} canAuthor stopTool={vi.fn()} select={vi.fn()} />);
   const surface = locateSurface();
-  useBounds(surface);
+  mockBounds(surface);
   fireEvent.click(surface, { clientX: 81, clientY: 98 });
   fireEvent.change(screen.getByRole("textbox", { name: "Texto do mapa" }), { target: { value: "  Entrada  " } });
-  fireEvent.click(screen.getByRole("button", { name: "Salvar texto" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Texto do mapa" }), { key: "Enter" });
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(request).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledWith("board", {
     type: "create-text", id: expect.any(String), anchor: { x: 2.44, y: 2.32 }, text: "Entrada",
@@ -57,14 +58,14 @@ it("uses the exact map point for a tap, not a snapped cell, and trims only on sa
 it("renders received labels literally at the projected anchor without exposing player editing controls", () => {
   const text = "<b>Sala 1</b>";
   const { container, rerender } = render(<TabletopMapText tableId="board" view={view}
-    texts={[{ id: "room", anchor: { x: 2, y: 3 }, text }]} placing={false} editing={false} stopTool={vi.fn()} select={vi.fn()} />);
+    texts={[{ id: "room", anchor: { x: 2, y: 3 }, text }]} placing={false} editing={false} canAuthor={false} stopTool={vi.fn()} select={vi.fn()} />);
   const label = screen.getByText(text);
   expect([label.style.left, label.style.top]).toEqual(["60px", "95px"]);
   expect(container.querySelector("b")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
   rerender(<TabletopMapText tableId="board" view={{ ...view, cellSize: 40 }}
     texts={[{ id: "room", anchor: { x: 2, y: 3 }, text: "Revisado", revision: 1 }]}
-    placing={false} editing={false} stopTool={vi.fn()} select={vi.fn()} />);
+    placing={false} editing={false} canAuthor={false} stopTool={vi.fn()} select={vi.fn()} />);
   const updated = screen.getByText("Revisado");
   expect([updated.style.left, updated.style.top]).toEqual(["90px", "140px"]);
 });
@@ -72,18 +73,96 @@ it("renders received labels literally at the projected anchor without exposing p
 it("discards a draft if permission or the authoring mode is lost", async () => {
   const stopTool = vi.fn();
   const scene = (placing: boolean, editing: boolean) => <TabletopMapText tableId="board" view={view} texts={[]}
-    placing={placing} editing={editing} stopTool={stopTool} select={vi.fn()} />;
+    placing={placing} editing={editing} canAuthor={placing || editing} stopTool={stopTool} select={vi.fn()} />;
   const { rerender } = render(scene(true, false));
-  useBounds(locateSurface());
+  mockBounds(locateSurface());
   fireEvent.keyDown(locateSurface(), { key: "Enter" });
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Não compartilhar" } });
   rerender(scene(false, false));
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
   rerender(scene(true, false));
-  useBounds(locateSurface());
+  mockBounds(locateSurface());
   fireEvent.keyDown(locateSurface(), { key: "Enter" });
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox")));
   expect(stopTool).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
+});
+
+it("keeps composition and Shift+Enter local; Escape and blank text never write", () => {
+  const mapKeys = vi.fn();
+  const stopTool = vi.fn();
+  render(<div onKeyDown={mapKeys}><TabletopMapText tableId="board" view={view} texts={[]}
+    placing editing={false} canAuthor stopTool={stopTool} select={vi.fn()} /></div>);
+  const start = () => {
+    const surface = locateSurface();
+    mockBounds(surface);
+    fireEvent.keyDown(surface, { key: "Enter" });
+    return screen.getByRole("textbox");
+  };
+  let field = start();
+  fireEvent.change(field, { target: { value: "漢" } });
+  fireEvent.compositionStart(field);
+  expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
+  fireEvent.compositionEnd(field);
+  expect(fireEvent.keyDown(field, { key: "Enter", shiftKey: true })).toBe(true);
+  expect(field).toBe(document.activeElement);
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  field = start();
+  fireEvent.change(field, { target: { value: "  " } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(stopTool).toHaveBeenCalledTimes(2);
+  expect(mapKeys).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("keeps a recoverable text draft after failure when the GM switches tools and returns", async () => {
+  request.mockRejectedValueOnce(new Error("A mesa mudou; tente de novo."));
+  const scene = (placing: boolean, editing: boolean, canAuthor: boolean) => <TabletopMapText tableId="board" view={view} texts={[]}
+    placing={placing} editing={editing} canAuthor={canAuthor} stopTool={vi.fn()} select={vi.fn()} />;
+  const { rerender } = render(scene(true, false, true));
+  mockBounds(locateSurface());
+  fireEvent.keyDown(locateSurface(), { key: "Enter" });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Rascunho recuperável" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect((await screen.findByRole("alert")).textContent).toContain("A mesa mudou; tente de novo.");
+  expect(request).toHaveBeenCalledOnce();
+  rerender(scene(false, false, true));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  rerender(scene(true, false, true));
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Rascunho recuperável");
+  expect(screen.getByRole("alert").textContent).toContain("A mesa mudou; tente de novo.");
+  rerender(scene(false, false, false));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  rerender(scene(true, false, true));
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("projects an existing note after zoom and preserves the draft when a newer revision arrives", async () => {
+  const note = { id: "old-text", anchor: { x: 2, y: 3 }, text: "Original", revision: 2 };
+  const scene = (revision: number, cellSize: number) => <TabletopMapText tableId="board"
+    view={{ ...view, cellSize }} texts={[{ ...note, revision }]} placing={false} editing canAuthor
+    stopTool={vi.fn()} select={vi.fn()} />;
+  const { rerender } = render(scene(2, 25));
+  fireEvent.contextMenu(screen.getByText("Original"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Editar texto" }));
+  const editor = screen.getByRole("form", { name: "Editar texto no mapa" });
+  const field = screen.getByRole("textbox");
+  expect(document.activeElement).toBe(field);
+  expect([editor.style.left, editor.style.top]).toEqual(["60px", "95px"]);
+  fireEvent.change(field, { target: { value: "Minha alteração" } });
+  rerender(scene(3, 40));
+  expect([editor.style.left, editor.style.top]).toEqual(["62px", "140px"]); // right edge keeps the panel on screen
+  expect(screen.getByRole("status").textContent).toContain("O texto mudou");
+  expect((field as HTMLTextAreaElement).value).toBe("Minha alteração");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Opções do texto" }));
 });
