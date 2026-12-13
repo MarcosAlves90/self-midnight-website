@@ -1323,8 +1323,7 @@ export function EncounterTurnSidebar({
           onClick={(event) => showPanel("initiative", event.currentTarget)}
         >
           <ListOrdered className="size-4" aria-hidden="true" />
-          {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Iniciativa</span> : "Iniciativa"}
-          {rail && <span data-play-compact aria-hidden="true">Ordem</span>}
+          {floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Iniciativa</span> : "Iniciativa"}
         </Button>
         <Button
           type="button"
@@ -1338,8 +1337,7 @@ export function EncounterTurnSidebar({
           onClick={(event) => showPanel("actions", event.currentTarget)}
         >
           <Swords className="size-4" aria-hidden="true" />
-          {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Ações</span> : "Ações"}
-          {rail && <span data-play-compact aria-hidden="true">Ações</span>}
+          {floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Ações</span> : "Ações"}
         </Button>
         {!rail && deferredTurnControl}
         <Button
@@ -1352,8 +1350,7 @@ export function EncounterTurnSidebar({
           onClick={onAdvance}
         >
           <ArrowRight className="size-4" aria-hidden="true" />
-          {floating ? <span data-play-rail-label={rail || undefined} className={rail ? undefined : "hidden lg:inline"}>Próximo turno</span> : "Próximo turno"}
-          {rail && <span data-play-compact aria-hidden="true">Próximo</span>}
+          {floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Próximo turno</span> : "Próximo turno"}
         </Button>
         {onReset && (
           <Button
@@ -1366,7 +1363,7 @@ export function EncounterTurnSidebar({
             onClick={onReset}
           >
             <RotateCcw className="size-4" aria-hidden="true" />
-            {floating ? <span className="hidden lg:inline">Novo encontro</span> : "Novo encontro"}
+            {floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Novo encontro</span> : "Novo encontro"}
           </Button>
         )}
       </div>
@@ -1378,8 +1375,9 @@ export function EncounterTurnSidebar({
           className={(rail ? railStyles.railSheet + " " : "") + "w-full overflow-y-auto sm:max-w-md"}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (panelTrigger.current?.isConnected) panelTrigger.current.focus();
-            else onFocusFallback?.();
+            const trigger = panelTrigger.current;
+            if (trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({ preventScroll: true });
+            if (!trigger || trigger.ownerDocument.activeElement !== trigger || trigger.closest("[inert]")) onFocusFallback?.();
           }}
         >
           <SheetHeader className="pr-14">

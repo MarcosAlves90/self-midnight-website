@@ -24,6 +24,7 @@ const layerListing = parameters.has("layerList");
 const heavyLayerListing = layerListing && parameters.has("heavyLayers");
 const positionControls = parameters.get("positionControls") === "1" || layerListing;
 const contextMenus = parameters.has("contextMenus");
+const sidebarFixture = parameters.get("sidebar") === "1";
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
@@ -50,7 +51,8 @@ for (const [id, label, userId, x, y, initiative] of [
   ["group-b", "Group B", guest, -5, 5, 5],
 ] as const) {
   state = applyEncounterEvent(state, { type: "add-participant",
-    participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label, userId, initiative, position: { x, y } },
+    participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label,
+      userId: sidebarFixture && player && id === "lead" ? guest : userId, initiative, position: { x, y } },
   }).state;
 }
 state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
@@ -81,6 +83,9 @@ if (layerListing) {
   state = { ...state, initiativeOrder: state.initiativeOrder.filter((id) => id !== "created-object"),
     sustainedObjectEffects: [{ kind: "created", actorId: "lead", objectId: "created-object",
       powerId: "fixture-create", maintainedRound: 1, effectToughness: 4, volumeRank: 2 }] };
+}
+if (sidebarFixture && parameters.has("sidebarCombat")) {
+  state = applyEncounterEvent(state, { type: "start-encounter" }).state;
 }
 const session = layerListing ? setPersonalForm(applySessionEvent(createSessionState(), {
   type: "register-participant", participantId: "lead", kind: "character",
@@ -431,7 +436,8 @@ function Fixture() {
 
   const props: ComponentProps<typeof EncounterLiveConsole> = {
     encounter, onApplyEvent: async (command) => { await writeEncounter(command); }, currentUserId: player ? guest : gm,
-    isAdministrator: !player, isApplying: false,
+    isAdministrator: !player, isApplying: sidebarFixture && parameters.has("sidebarPending"),
+    tabletopRoster: sidebarFixture ? <ul aria-label="Participantes fictícios"><li>Synthetic GM</li><li>Synthetic Player</li></ul> : undefined,
     onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
     tabletopPieces: { load: async () => [], place: unavailablePreview,
       ...(!player && (positionControls || stickyNotes) ? { updateSceneAssets: stickyNotes ? writeStickyNotes : moveSceneAsset } : {}) },

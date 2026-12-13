@@ -404,3 +404,21 @@ and CDP touch is not a physical handset.
   palette's narrow-landscape editor sizing remain. Sidebar contents (#539)
   and dice timing, appearance, and component internals (#547) remain owned
   by their feature slices.
+
+## Unified play sidebar (#539)
+
+Run on the opt-in loopback fixture in a disposable Ego space:
+
+```sh
+{
+  printf '%s\n' 'const sidebarOptions = {"space":21,"port":19711,"evidence":"/tmp/mesa-sidebar"};'
+  cat tools/benchmarks/mesa-browser/play-sidebar-ego.mjs
+} | ego-browser nodejs
+```
+
+Covers GM and player in free play and combat at 320×568, 390×844, 844×390,
+768×1024 and 1440×900. Check stable controls and accessible names in both modes,
+no camera or data mutation, phase/turn and save cues, and focus restoration
+from dialogs. With the tray expanded, verify resizing to a short viewport
+keeps the open dialog available and returns focus to the tray instead of the
+hidden sidebar. Touch input is Chromium emulation, not physical hardware.
