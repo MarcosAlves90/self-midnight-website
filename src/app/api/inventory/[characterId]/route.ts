@@ -47,7 +47,7 @@ export async function POST(
   } catch (error) {
     if (error instanceof InventoryWriteError)
       return NextResponse.json(
-        { error: error.message },
+        { error: error.message, ...(error.code ? { code: error.code } : {}) },
         { status: error.status },
       );
     if (error instanceof SyntaxError)

@@ -2,14 +2,26 @@ import type { InventoryItemMutation } from "@/lib/inventory-item-write";
 import { getClientAuth } from "@/lib/firebase-auth";
 import { readInventoryItemMedia } from "@/lib/inventory-media-reference";
 
+export class InventoryItemRequestError extends Error {
+  constructor(
+    message: string,
+    readonly code?: "cover-conflict",
+  ) {
+    super(message);
+  }
+}
+
 async function inventoryRequest(
   characterId: string,
   query: string,
   body?: unknown,
+  expectedUid?: string,
 ) {
   const auth = getClientAuth();
   const user = auth.currentUser;
   if (!user) throw new Error("Entre na sua conta para alterar itens.");
+  if (expectedUid !== undefined && user.uid !== expectedUid)
+    throw new Error("A conta ativa mudou. Tente novamente.");
   const token = await user.getIdToken();
   if (auth.currentUser?.uid !== user.uid)
     throw new Error("A conta ativa mudou. Tente novamente.");
@@ -26,17 +38,25 @@ async function inventoryRequest(
     },
   );
   const data:
-    | { error?: unknown; newVersion?: number; inventoryItemMedia?: unknown }
+    | {
+        error?: unknown;
+        code?: unknown;
+        newVersion?: number;
+        inventoryItemMedia?: unknown;
+      }
     | undefined = await response.json().catch(() => undefined);
   if (
     !response.ok ||
     typeof data?.newVersion !== "number" ||
     !Number.isSafeInteger(data.newVersion)
   ) {
-    throw new Error(
+    throw new InventoryItemRequestError(
       typeof data?.error === "string"
         ? data.error
         : "Não foi possível salvar o item.",
+      response.status === 409 && data?.code === "cover-conflict"
+        ? data.code
+        : undefined,
     );
   }
   return {
@@ -57,6 +77,12 @@ export function requestInventoryItemWrite(
   characterId: string,
   baseVersion: number,
   mutation: InventoryItemMutation,
+  expectedUid?: string,
 ) {
-  return inventoryRequest(characterId, "", { ownerId, baseVersion, mutation });
+  return inventoryRequest(
+    characterId,
+    "",
+    { ownerId, baseVersion, mutation },
+    expectedUid,
+  );
 }

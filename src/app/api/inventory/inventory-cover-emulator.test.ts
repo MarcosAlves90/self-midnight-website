@@ -1,0 +1,263 @@
+import { randomUUID } from "node:crypto";
+import admin from "firebase-admin";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import {
+  getAccountMediaKey,
+  OWNED_MEDIA_COLLECTION,
+} from "@/lib/account-erasure-media";
+import { GET, POST } from "./[characterId]/route";
+import { DELETE as discard, POST as upload } from "../upload/route";
+
+const provider = vi.hoisted(() => ({
+  upload: vi.fn(
+    async (_image: string, { public_id }: { public_id: string }) => ({
+      public_id,
+      secure_url:
+        "https://assets.example.invalid/image/upload/" + public_id + ".jpg",
+      width: 8,
+      height: 8,
+      format: "jpg",
+      resource_type: "image",
+    }),
+  ),
+  remove: vi.fn(async () => ({ result: "ok" })),
+}));
+vi.mock("@/lib/cloudinary.server", () => ({
+  uploadImage: provider.upload,
+  deleteImage: provider.remove,
+}));
+
+const project = "demo-midnight-inventory-555";
+const authHost = "127.0.0.1:19555";
+const firestoreHost = "127.0.0.1:18555";
+const fixtureRun = randomUUID();
+const owner = "inventory-owner-" + fixtureRun;
+const editor = "inventory-administrator-" + fixtureRun;
+const hero = "inventory-hero";
+const item = {
+  id: "first-aid",
+  name: "First aid kit",
+  kind: "equipment",
+  pointCost: 1,
+};
+const tokens = new Map<string, string>();
+const jpeg =
+  "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHCAkIBgoJCAkMCwoMDxoRDw4ODx8WGBMaJSEnJiQhJCMpLjsyKSw4LCMkM0Y0OD0/QkNCKDFITUhATTtBQj//2wBDAQsMDA8NDx4RER4/KiQqPz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz//wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCeAoQj/9k=";
+const context = { params: Promise.resolve({ characterId: hero }) };
+const path = "http://localhost/api/inventory/" + hero;
+const uploadPath = "http://localhost/api/upload";
+
+const isolated = () =>
+  process.env.FIREBASE_PROJECT_ID === project &&
+  process.env.FIREBASE_AUTH_EMULATOR_HOST === authHost &&
+  process.env.FIRESTORE_EMULATOR_HOST === firestoreHost;
+function request(url: string, uid: string, method: string, body?: unknown) {
+  return new Request(url, {
+    method,
+    headers: {
+      Authorization: "Bearer " + tokens.get(uid),
+      "Content-Type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+function save(uid: string, baseVersion: number, mutation: object) {
+  return POST(
+    request(path, uid, "POST", { ownerId: owner, baseVersion, mutation }),
+    context,
+  );
+}
+function read() {
+  return GET(request(path + "?ownerId=" + owner, owner, "GET"), context);
+}
+async function jpegUpload(uid: string) {
+  const response = await upload(
+    request(uploadPath, uid, "POST", {
+      image: jpeg,
+      folder: "midnight-blue/inventory",
+    }),
+  );
+  expect(response.status, await response.clone().text()).toBe(200);
+  const data = await response.json();
+  expect(data).toMatchObject({ ok: true, result: { format: "jpg" } });
+  expect(typeof data.result.public_id).toBe("string");
+  const mediaId: string = data.result.public_id;
+  const key = getAccountMediaKey(mediaId);
+  if (!key) throw new Error("Upload did not return managed media");
+  const ref = getAdminDb().collection(OWNED_MEDIA_COLLECTION).doc(key);
+  expect((await ref.get()).data()).toMatchObject({
+    uid,
+    state: "ready",
+    scope: "inventory-item",
+    inventoryProtocol: 1,
+    inventoryUrl: data.result.secure_url,
+  });
+  return { mediaId, ref, url: data.result.secure_url as string };
+}
+
+describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
+  "inventory cover from authorized JPEG upload to reload",
+  () => {
+    beforeAll(async () => {
+      if (!isolated())
+        throw new Error(
+          "Refusing to run outside the dedicated loopback Auth and Firestore emulators",
+        );
+      admin.initializeApp({ projectId: project });
+      for (const uid of [owner, editor]) {
+        const email = uid + "@inventory-fixture.invalid";
+        const password = "synthetic-inventory-only";
+        await getAdminAuth().createUser({ uid, email, password });
+        if (uid === editor)
+          await getAdminAuth().setCustomUserClaims(uid, { admin: true });
+        const result = await fetch(
+          "http://" +
+            authHost +
+            "/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fixture",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password, returnSecureToken: true }),
+          },
+        );
+        const { idToken } = await result.json();
+        if (!result.ok || typeof idToken !== "string")
+          throw new Error("Isolated emulator sign-in failed");
+        tokens.set(uid, idToken);
+      }
+    }, 45_000);
+    afterAll(async () => {
+      if (isolated()) await Promise.all(admin.apps.map((app) => app?.delete()));
+    });
+
+    it("keeps the current owner-only policy and persists valid owner covers", async () => {
+      const sheet = getAdminDb().doc("users/" + owner + "/characters/" + hero);
+      await sheet.set({ userId: owner, version: 1, assets: [] });
+      const created = await jpegUpload(owner);
+      const first = await save(owner, 1, {
+        itemId: item.id,
+        item,
+        managedUploadId: created.mediaId,
+      });
+      expect(first.status, await first.clone().text()).toBe(200);
+      expect(await (await read()).json()).toEqual({
+        newVersion: 2,
+        inventoryItemMedia: {
+          [item.id]: { imageUrl: created.url, publicId: created.mediaId },
+        },
+      });
+
+      const adminDraft = await jpegUpload(editor);
+      const denied = await save(editor, 2, {
+        itemId: item.id,
+        item,
+        managedUploadId: adminDraft.mediaId,
+      });
+      expect(denied.status).toBe(409);
+      expect((await denied.json()).error).toMatch(/somente o dono da ficha/i);
+      expect(await (await read()).json()).toMatchObject({
+        newVersion: 2,
+        inventoryItemMedia: {
+          [item.id]: { publicId: created.mediaId },
+        },
+      });
+      expect(
+        (await adminDraft.ref.get()).data()?.inventoryBinding,
+      ).toBeUndefined();
+      expect(
+        (
+          await discard(
+            request(uploadPath, editor, "DELETE", {
+              public_id: adminDraft.mediaId,
+              inventoryOnly: true,
+            }),
+          )
+        ).status,
+      ).toBe(200);
+      expect(provider.remove).toHaveBeenCalledWith(adminDraft.mediaId);
+
+      const replacement = await jpegUpload(owner);
+      expect(
+        (
+          await save(owner, 1, {
+            itemId: item.id,
+            item,
+            managedUploadId: replacement.mediaId,
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (await replacement.ref.get()).data()?.inventoryBinding,
+      ).toBeUndefined();
+      expect(
+        (
+          await save(owner, 2, {
+            itemId: item.id,
+            item,
+            managedUploadId: replacement.mediaId,
+          })
+        ).status,
+      ).toBe(200);
+      expect(await (await read()).json()).toEqual({
+        newVersion: 3,
+        inventoryItemMedia: {
+          [item.id]: {
+            imageUrl: replacement.url,
+            publicId: replacement.mediaId,
+          },
+        },
+      });
+      expect((await created.ref.get()).data()?.inventoryDetached).toBe(true);
+
+      const edited = { ...item, notes: "Preserve the current cover" };
+      expect(
+        (
+          await save(editor, 3, {
+            itemId: item.id,
+            item: edited,
+            keepManaged: true,
+          })
+        ).status,
+      ).toBe(200);
+      expect(await (await read()).json()).toMatchObject({
+        newVersion: 4,
+        inventoryItemMedia: {
+          [item.id]: { publicId: replacement.mediaId },
+        },
+      });
+      expect(
+        (
+          await discard(
+            request(uploadPath, owner, "DELETE", {
+              public_id: replacement.mediaId,
+              inventoryOnly: true,
+            }),
+          )
+        ).status,
+      ).toBe(404);
+      expect(provider.remove).not.toHaveBeenCalledWith(replacement.mediaId);
+
+      const link = "https://example.invalid/fixture-cover.jpg";
+      expect(
+        (
+          await save(owner, 4, {
+            itemId: item.id,
+            item: { ...item, imageUrl: link },
+          })
+        ).status,
+      ).toBe(200);
+      expect((await sheet.get()).data()?.assets).toEqual([
+        { ...item, imageUrl: link },
+      ]);
+      expect(await (await read()).json()).toEqual({
+        newVersion: 5,
+        inventoryItemMedia: {},
+      });
+      expect((await save(owner, 5, { itemId: item.id, item })).status).toBe(
+        200,
+      );
+      expect((await sheet.get()).data()?.assets).toEqual([item]);
+    }, 35_000);
+  },
+);

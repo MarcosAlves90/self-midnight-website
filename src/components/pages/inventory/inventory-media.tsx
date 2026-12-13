@@ -65,6 +65,8 @@ const imageSizeLimit = 5 * 1024 * 1024;
 const localSizeLimit = 512 * 1024;
 
 export const inventoryImageLink = externalInventoryImageUrl;
+export const inventoryUploadOwnerOnly =
+  "Somente o dono da ficha pode enviar um arquivo. Você pode manter a imagem atual ou colar um link HTTPS.";
 
 function fileValidation(file?: File): string | undefined {
   if (!file) return "Selecione uma imagem.";
@@ -109,6 +111,7 @@ export function cleanupInventoryMedia(
 export async function resolveInventoryImage(
   draft: ImageDraft,
   current: InventoryImageData = {},
+  options: { canUpload?: boolean; expectedUploaderUid?: string } = {},
 ): Promise<{ image: InventoryImageData; uploadedMediaId?: string }> {
   switch (draft.mode) {
     case "keep":
@@ -121,6 +124,8 @@ export async function resolveInventoryImage(
       return { image: { imageUrl: url } };
     }
     case "upload": {
+      if (options.canUpload === false)
+        throw new Error(inventoryUploadOwnerOnly);
       const error = fileValidation(draft.file);
       if (error || !draft.file)
         throw new Error(error ?? "Selecione uma imagem.");
@@ -133,10 +138,14 @@ export async function resolveInventoryImage(
         });
         return { image: { imageUrl: image } };
       }
-      const response = await requestAccountMedia("POST", {
-        image,
-        folder: "midnight-blue/inventory",
-      }).catch(() => undefined);
+      const response = await requestAccountMedia(
+        "POST",
+        {
+          image,
+          folder: "midnight-blue/inventory",
+        },
+        options.expectedUploaderUid,
+      ).catch(() => undefined);
       const result: {
         ok?: boolean;
         result?: { secure_url?: string; public_id?: string };
@@ -234,12 +243,14 @@ export function InventoryImageFields({
   draft,
   currentUrl,
   currentManaged,
+  canUpload = true,
   error,
   onChange,
 }: {
   draft: ImageDraft;
   currentUrl?: string;
   currentManaged?: boolean;
+  canUpload?: boolean;
   error?: string;
   onChange: (next: ImageDraft) => void;
 }) {
@@ -284,19 +295,32 @@ export function InventoryImageFields({
             id="asset-image-mode"
             className="w-full"
             value={draft.mode}
+            aria-describedby={canUpload ? undefined : "asset-image-upload-help"}
             onChange={(event) => {
+              const mode = event.target.value as ImageMode;
+              if (mode === "upload" && !canUpload) return;
               setObjectUrl(undefined);
-              onChange({ mode: event.target.value as ImageMode, link: "" });
+              onChange({ mode, link: "" });
             }}
           >
             <option value="keep">
               {currentUrl ? "Manter imagem atual" : "Sem imagem"}
             </option>
-            <option value="upload">Enviar arquivo</option>
+            <option value="upload" disabled={!canUpload}>
+              Enviar arquivo
+            </option>
             <option value="link">Colar link</option>
             {currentUrl && <option value="remove">Remover imagem</option>}
           </NativeSelect>
-          {draft.mode === "upload" && (
+          {!canUpload && (
+            <p
+              id="asset-image-upload-help"
+              className="text-sm text-muted-foreground"
+            >
+              {inventoryUploadOwnerOnly}
+            </p>
+          )}
+          {canUpload && draft.mode === "upload" && (
             <>
               <Label htmlFor="asset-image-file">Arquivo de imagem</Label>
               <Input
