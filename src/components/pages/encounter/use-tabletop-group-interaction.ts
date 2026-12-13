@@ -124,6 +124,13 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     setSelection({ table, multi: false, keys: [], group: id });
   }
 
+  function selectGroupForMember(key: string): boolean {
+    const group = editable && byMember.get(key);
+    if (!group) return false;
+    select(group);
+    return true;
+  }
+
   function shouldPick(key: string | undefined, shifted: boolean, armed: boolean) {
     return editable && !!key && inventory.has(key) && (armed || shifted || byMember.has(key));
   }
@@ -159,8 +166,7 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     }
     event.preventDefault();
     event.stopPropagation();
-    const group = byMember.get(key);
-    if (group) { select(group); return; }
+    if (selectGroupForMember(key)) return;
     clearSingleSelection();
     const next = keys.includes(key) ? keys.filter((value) => value !== key) : [...keys, key].slice(0, maxTabletopGroupMembers);
     setSelection({ table, multi: armed, keys: next });
@@ -268,6 +274,6 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   }
 
   return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
-    inventory, artOffsets, grouped: byMember, groupSnapshotReady: current, canEdit: canEdit && loaded, preview: activeShift, select, clearChoices, toggleMulti, pointerCapture, clickCapture,
+    inventory, artOffsets, grouped: byMember, groupSnapshotReady: current, canEdit: canEdit && loaded, preview: activeShift, select, selectGroupForMember, clearChoices, toggleMulti, pointerCapture, clickCapture,
     create, remove, start, track, finish, cancel, nudge };
 }

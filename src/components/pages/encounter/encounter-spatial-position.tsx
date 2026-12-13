@@ -8,6 +8,8 @@ import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer
 import { TabletopMapText, type VisibleTextSize } from "./tabletop-map-text";
 import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { strokePaintGeometry } from "@/lib/tabletop-stroke-geometry";
+import { nearbyExposedStroke } from "./tabletop-stroke-touch-target";
 import { tabletopFontPixels } from "@/lib/tabletop-text-style";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
@@ -1180,6 +1182,7 @@ export function EncounterSpatialPosition({
   const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
   const artStrokesData = useMapArt<{ strokes: MapArtStroke[] }>(encounter.id, "drawing", !!mapArt);
   const artTextData = useMapArt<MapArtTextManifest>(encounter.id, "text", !!mapArt);
+  const strokesById = useMemo(() => new Map(artStrokesData?.strokes.map((stroke) => [stroke.id, stroke])), [artStrokesData]);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
   // A watcher can remove selected art while a token or vehicle remains selected.
@@ -1218,6 +1221,14 @@ export function EncounterSpatialPosition({
     const unit = isGroupArtKind(member.kind) ? 1 : MAP_CELL_FEET;
     const position = member.kind === "participant" || member.kind === "marker" || member.kind === "remote-vehicle"
       ? getPositionCell(member.position) : { column: member.position.x / unit, row: member.position.y / unit };
+    const stroke = member.kind === "stroke" ? strokesById.get(member.id) : undefined;
+    if (stroke) {
+      const scale = visibleMap.cellSize;
+      const ink = strokePaintGeometry(stroke, { ...strokeFrame(stroke),
+        x: position.column + (offset?.columns ?? 0), y: position.row + (offset?.rows ?? 0) }, scale).frame;
+      return { x: visibleMap.originX + ink.x * scale, y: visibleMap.originY + ink.y * scale,
+        width: ink.width * scale, height: ink.height * scale };
+    }
     const tokenSize = member.kind === "participant" ? positioned.get(member.id)?.occupiedCells ?? 1 : 1;
     const x = visibleMap.originX + (position.column + (offset?.columns ?? 0)) * visibleMap.cellSize;
     const y = visibleMap.originY + (position.row + (offset?.rows ?? 0)) * visibleMap.cellSize;
@@ -1681,10 +1692,18 @@ export function EncounterSpatialPosition({
       const viewport = viewportRef.current;
       const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
       const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
-      setSelectedArt(key && key === pan.artKey ? { table: encounter.id, key } : undefined);
-      if (viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit)) {
-        groupUi.clearChoices();
+      const empty = viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit);
+      const touchStroke = empty && viewport && groupArtScope.ready && event.pointerType === "touch" &&
+        !groupUi.multi && !groupUi.keys.length && !groupUi.selected
+        ? nearbyExposedStroke(viewport, event.clientX, event.clientY) : undefined;
+      if (touchStroke && groupUi.selectGroupForMember(touchStroke)) {
+        stopPanning(event.pointerId);
+        return;
       }
+      const ungroupedStroke = touchStroke && !groupUi.grouped.has(touchStroke) ? touchStroke : undefined;
+      const chosen = key && key === pan.artKey ? key : ungroupedStroke;
+      setSelectedArt(chosen ? { table: encounter.id, key: chosen } : undefined);
+      if (empty && !chosen) groupUi.clearChoices();
     }
     stopPanning(event.pointerId);
   };

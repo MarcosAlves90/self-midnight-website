@@ -254,4 +254,34 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       expect((await read(fresh.db)).data()?.state.tabletopAssets.markers).toEqual([final]);
     } finally { stops.forEach((stop) => stop()); }
   }, 30_000);
+
+  it("resizes a vertical stroke below its legacy synthetic width and preserves the raw ink data", async () => {
+    const [host, member] = await Promise.all([signIn(gm, "stroke-host"), signIn(player, "stroke-member")]);
+    const path = tablePath + "/mapArt/drawing";
+    const stroke = { id: "tiny-vertical", brush: { color: "#f87171", width: 12 },
+      points: [{ x: -0.5, y: -1.5 }, { x: -0.5, y: 1.5 }], revision: 0 };
+    await getAdminDb().doc(path).set({ strokes: [stroke] });
+    const observed = new Map<Firestore, unknown>();
+    const errors: unknown[] = [];
+    const stops = [host, member].map(({ db }) => onSnapshot(doc(db, path), (snapshot) => {
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) observed.set(db, snapshot.data());
+    }, (error) => errors.push(error)));
+    const both = (value: object) => vi.waitFor(() => {
+      expect(errors).toEqual([]);
+      for (const { db } of [host, member]) expect(observed.get(db)).toEqual({ strokes: [value] });
+    }, { timeout: 8_000 });
+    const placement = { x: -0.5, y: -1.5, width: 0.125 };
+    const resize = { type: "place-object", target: { kind: "stroke", id: stroke.id, revision: 0 }, placement };
+    try {
+      await both(stroke);
+      await expectStatus(await send(mapArt, member.token, resize), 403);
+      await expectStatus(await send(mapArt, host.token, { ...resize, placement: { ...placement, width: 0.001 } }), 400);
+      await expectStatus(await send(mapArt, host.token, resize), 200);
+      await expectStatus(await send(mapArt, host.token, resize), 409);
+      const saved = { ...stroke, placement, revision: 1 };
+      await both(saved);
+      const fresh = await signIn(player, "fresh-stroke-member");
+      expect((await getDocFromServer(doc(fresh.db, path))).data()).toEqual({ strokes: [saved] });
+    } finally { stops.forEach((stop) => stop()); }
+  }, 30_000);
 });

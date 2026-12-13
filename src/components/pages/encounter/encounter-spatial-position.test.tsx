@@ -95,14 +95,17 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("keeps ordinary administrator position changes", () => {
-    expect(source).toContain('type: "set-position"');
-    expect(source).toContain("position: { x, y }");
-    expect(source).toContain("position: null");
+    // Keep the position command contract narrow without banning unrelated
+    // drawing geometry elsewhere in this component.
+    expect(source).toMatch(
+      /onApplyEvent\(\{\s*type: "set-position",\s*participantId,\s*position: \{ x, y \},\s*\.\.\.\(expectedVersion === undefined \? \{\} : \{ expectedVersion \}\),\s*\}\)/,
+    );
+    expect(source).toMatch(
+      /onApplyEvent\(\{\s*type: "set-position",\s*participantId,\s*position: null,\s*\}\)/,
+    );
     expect(source).toContain("isAdministrator");
     expect(source).toContain("disabled={isApplying}");
     expect(source).not.toContain("Math.random");
-    expect(source).not.toContain("geometry");
-    expect(source).not.toContain("radius");
   });
 
   it("submits a separate GM-confirmed versioned Teleport command", () => {

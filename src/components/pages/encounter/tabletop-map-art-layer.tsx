@@ -1,7 +1,8 @@
 "use client";
 import { ImageIcon, ImageOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { artImages, defaultMapArtBrush, imageFrame, parseMapArtBrush, type MapArtBrush, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, rawStrokeFrame, strokeFrame, type MapArtFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
+import { describeStrokeSource, strokePaintGeometry } from "@/lib/tabletop-stroke-geometry";
+import { artImages, defaultMapArtBrush, imageFrame, parseMapArtBrush, type MapArtBrush, mapPointerLifetime, maxMapStrokePoints, parseMapArtPoint, strokeFrame, type MapArtFrame, type MapArtImageManifest, type MapArtCommand, type MapArtImage, type MapArtPoint, type MapArtPointer, type MapArtStroke } from "@/lib/tabletop-map-art";
 import { requestMapArt, watchMapArt } from "@/lib/tabletop-map-art-client";
 import { createPortal } from "react-dom";
 import { useTabletopLayer } from "./tabletop-layer-scope";
@@ -249,7 +250,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, brush = defaultMapA
   }
 
   const activePointer = marker && marker.expiresAt !== expired && marker.expiresAt > Date.now() ? marker : undefined;
-  const stored = useMemo(() => drawing?.strokes.map((stroke) => ({ stroke, raw: rawStrokeFrame(stroke), coordinates: toPolyline(stroke.points) })) ?? [], [drawing]);
+  const stored = useMemo(() => drawing?.strokes.map((stroke) => ({ stroke, source: describeStrokeSource(stroke), frame: strokeFrame(stroke), points: toPolyline(stroke.points) })) ?? [], [drawing]);
   const awaitingStroke = pendingStroke && !stored.some(({ stroke }) => stroke.id === pendingStroke.id) ? pendingStroke : undefined;
   const transform = "translate(" + view.originX + " " + view.originY + ") scale(" + view.cellSize + ")";
 
@@ -289,20 +290,33 @@ export function MapArtMarks({ tableId, view, tool, stopTool, brush = defaultMapA
     {notice && <span role="alert" className="pointer-events-none absolute bottom-20 left-3 z-30 max-w-[70%] rounded-md border bg-background p-2 text-xs">{notice}</span>}
   </>;
   return <>
-    {stored.map(({ stroke, raw, coordinates }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
-      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} positionLocked={stroke.positionLocked} frame={strokeFrame(stroke)}
-      editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id} select={() => select?.("stroke:" + stroke.id)}>
-      {({ x, y, width, height }, showMenu, drag) => <svg aria-hidden="true" data-map-art-marks="true"
-        className="pointer-events-none absolute z-10 overflow-visible" fill="none"
-        viewBox={`${raw.x} ${raw.y} ${raw.width} ${raw.height}`}
-        style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize,
-          width: width * view.cellSize, height: height * view.cellSize }}>
-        <polyline points={coordinates} strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" {...strokePresentation(stroke.brush)} />
-        {(editing || layers) && <polyline points={coordinates} stroke="transparent" strokeWidth={layers ? strokePresentation(stroke.brush).strokeWidth : Math.max(width, height) * view.cellSize < 44 ? 44 : 20} strokeLinecap="round" strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-art-select-key={"stroke:" + stroke.id}
-          className={drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer"} {...drag} onContextMenu={editing || layers?.actions({ kind: "stroke", id: stroke.id }) ? showMenu : undefined} />}
-      </svg>}
+    {stored.map(({ stroke, source, frame, points }) => <EditableMapArt key={tableId + stroke.id} tableId={tableId} view={view}
+      target={{ kind: "stroke", id: stroke.id, revision: stroke.revision ?? 0 }} positionLocked={stroke.positionLocked} frame={frame}
+      paintedFrame={(placement) => strokePaintGeometry(stroke, placement, view.cellSize, source).frame}
+      editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id}
+      select={() => select?.("stroke:" + stroke.id)}>
+      {(placement, showMenu, drag) => {
+        const { brush, frame, ink, radius, dot, transform } = strokePaintGeometry(stroke, placement, view.cellSize, source);
+        const width = frame.width * view.cellSize, height = frame.height * view.cellSize;
+        const colorClass = brush.color ? undefined : "stroke-primary";
+        const interaction = {
+          "data-art-select-key": "stroke:" + stroke.id,
+          className: drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer",
+          ...drag, onContextMenu: editing || layers?.actions({ kind: "stroke", id: stroke.id }) ? showMenu : undefined,
+        };
+        return <svg aria-hidden="true" data-map-art-marks="true" data-stroke-ink={stroke.id}
+          className="pointer-events-none absolute z-10 overflow-visible" fill="none"
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ left: view.originX + frame.x * view.cellSize, top: view.originY + frame.y * view.cellSize, width, height }}>
+          {dot ? <circle cx={radius} cy={radius} r={radius} fill={brush.color} className={brush.color ? undefined : "fill-primary"} />
+            : <polyline points={points} transform={transform} vectorEffect="non-scaling-stroke"
+              strokeLinecap="round" strokeLinejoin="round" stroke={brush.color} strokeWidth={ink} className={colorClass} />}
+          {(editing || layers) && (dot
+            ? <circle cx={radius} cy={radius} r={radius} fill="transparent" pointerEvents="fill" {...interaction} />
+            : <polyline points={points} transform={transform} vectorEffect="non-scaling-stroke" stroke="transparent" strokeWidth={ink}
+              strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" {...interaction} />)}
+        </svg>;
+      }}
     </EditableMapArt>)}
     {layers?.overlay ? createPortal(overlay, layers.overlay) : overlay}
   </>;
