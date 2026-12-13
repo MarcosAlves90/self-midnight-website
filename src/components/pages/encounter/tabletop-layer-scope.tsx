@@ -18,6 +18,8 @@ type PendingLayerMove = {
 type Layers = {
   /** Back-to-front viewer projection shared by the canvas and any layer list. */
   order: TabletopLayerOrder;
+  listStatus: "loading" | "ready" | "stale" | "unavailable";
+  refresh: () => void;
   index: (target: TabletopLayerObject) => number | undefined;
   actions: (target: TabletopLayerObject) => CardAction | undefined;
   overlay: HTMLDivElement | null;
@@ -122,6 +124,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
   const expected = fresh && current && current.version >= version ? current.expected : undefined;
   const canRetry = readFailure?.tableId === tableId && (!current || !fresh || current.version < version) &&
     (snapshot?.tableId !== tableId || snapshot.requestId < readFailure.requestId);
+  const listStatus = canRetry ? (current ? "stale" : "unavailable") : (current ? "ready" : "loading");
   const notice = canRetry ? "Não foi possível consultar a ordem atual." : error?.tableId === tableId ? error.message : undefined;
   const move = useCallback(async (target: TabletopLayerObject, command: TabletopLayerCommand) => {
     if (!isGm || submission.current || !current || !expected) return;
@@ -152,7 +155,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
   }, [accept, committed, current, expected, isGm, refresh, tableId]);
 
   const value = useMemo<Layers>(() => ({
-    order,
+    order, listStatus, refresh,
     index: (target: TabletopLayerObject) => ranks.get(identity(target)),
     actions(target: TabletopLayerObject): CardAction | undefined {
       if (!isGm || !expected) return;
@@ -165,7 +168,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
       };
     },
     overlay, gridRank,
-  }), [busy, expected, gridRank, isGm, move, order, overlay, ranks]);
+  }), [busy, expected, gridRank, isGm, listStatus, move, order, overlay, ranks, refresh]);
 
   return <LayerContext.Provider value={value}>
     {children}

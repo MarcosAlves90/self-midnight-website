@@ -1,6 +1,6 @@
 "use client";
-import { Crosshair, ImagePlus, MousePointer2, Pencil, Type, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Crosshair, ImagePlus, Layers2, MousePointer2, Pencil, Type, X } from "lucide-react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { defaultMapArtBrush, maxMapArtBrushWidth, maxMapImageBytes, minMapArtBrushWidth, type MapArtBrush } from "@/lib/tabletop-map-art";
@@ -36,13 +36,15 @@ const brushColors = [
   ["#c084fc", "Violeta"],
 ].map(([value, label]) => ({ value, label, color: value || undefined }));
 
-export function TabletopMapArtControls({ tableId, tool, setTool, brush = defaultMapArtBrush, setBrush, disabled }: {
+export function TabletopMapArtControls({ tableId, tool, setTool, brush = defaultMapArtBrush, setBrush, disabled, canEdit = true, layerBrowser }: {
   tableId: string;
   tool: MapArtTool;
   setTool: (tool: MapArtTool) => void;
   brush?: MapArtBrush;
   setBrush?: (brush: MapArtBrush) => void;
   disabled?: boolean;
+  canEdit?: boolean;
+  layerBrowser?: { ref: Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef<AbortController | null>(null);
@@ -51,7 +53,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
   useEffect(() => () => { current.current?.abort(); current.current = null; }, [tableId]);
 
   async function update(input: File) {
-    if (current.current) return;
+    if (!canEdit || current.current) return;
     const request = new AbortController();
     current.current = request;
     setNotice(undefined);
@@ -78,10 +80,11 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
   }
 
   return (
-    <div className={styles.toolSurface} role="group" aria-label="Desenho e imagem do mapa">
+    <div className={styles.toolSurface} role="group" aria-label={canEdit ? "Desenho e imagem do mapa" : "Visualização do mapa"}>
       <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 68 280" preserveAspectRatio="none">
         <path fill="currentColor" d="M68 0C68 14 62 20 51 26L13 46C5 50 0 57 0 64V216C0 223 5 230 13 234L51 254C62 260 68 266 68 280Z" />
       </svg>
+      {canEdit && <>
       <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="cursor"
         aria-label="Cursor" title="Cursor: selecione peças, imagens e desenhos ou arraste o mapa" aria-pressed={tool === null}
         onClick={() => toggle(null)}>
@@ -131,6 +134,11 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
         {busy === "preparing" && <Button type="button" size="icon" variant="ghost" className="pointer-events-auto" aria-label="Cancelar preparação" onClick={() => current.current?.abort()}><X aria-hidden="true" /></Button>}
       </div>}
       {!busy && notice && <p role={notice.error ? "alert" : "status"} className="absolute right-full top-0 mr-2 w-40 rounded-md border bg-background p-2 text-xs shadow-md">{notice.label}</p>}
+      </>}
+      {layerBrowser && <Button ref={layerBrowser.ref} type="button" variant="ghost" className={styles.toolButton} data-art-tool="layers"
+        aria-label="Camadas" title="Camadas do mapa" aria-haspopup="dialog" aria-expanded={layerBrowser.open} onClick={layerBrowser.toggle}>
+        <span className={styles.toolIcon} aria-hidden="true"><Layers2 /></span><span aria-hidden="true">Camadas</span>
+      </Button>}
     </div>
   );
 }

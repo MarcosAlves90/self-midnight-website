@@ -268,3 +268,43 @@ first durable group, text or drawing DOM. Timestamps use DOM mutations and the
 simulated commit, not browser compositing, physical touch, server throughput or
 production latency. Firestore/Auth route tests separately verify access,
 the expected token and exactly one journal entry for accepted concurrent moves.
+
+
+## Layers tool (#540)
+
+Use two tabs in a disposable Ego space with the synthetic console running
+on loopback (`MESA_REGRESSION=1 MESA_BENCH_PORT=19640`):
+
+```sh
+{
+  printf '%s\n' 'const layerPanelOptions={"space":17,"port":19640};'
+  cat tools/benchmarks/mesa-browser/layer-panel-ego.mjs
+} | ego-browser nodejs
+```
+
+The fixture includes placed tokens, a remote vehicle, a placed rules object,
+a post-it, an image, a stroke, ordinary text and distant long text. Compare
+panel order with the actual z-index of each layer, not DOM order or initiative.
+Observe the active apparent identity, private source labels and unplaced records
+excluded from the list. One GM changes the stack while pending; a second
+read-only tab and a reload converge only after commit. Verify the label text
+does not depend on paint rank. Locate distant text without zooming or writing;
+check focus on return and the compact 390×844, 500×400 and 320×568 controls.
+The short screen tests use CDP touch, not a physical device. Empty/loading and
+read retry are exercised separately by the component tests.
+
+Run the crowded-stack visibility check in the same disposable space:
+
+```sh
+{
+  printf '%s\n' 'const coveredLocateOptions={"space":17,"port":19640};'
+  cat tools/benchmarks/mesa-browser/locate-covered-layer-ego.mjs
+} | ego-browser nodejs
+```
+
+The 26-layer variant places an opaque top card over the located layer. The
+probe temporarily opts the passive ring into hit testing, without sending an
+event, then restores pointer behavior. It checks that the ring remains above
+the opaque card and introduces no write. The modal read-recovery test also
+covers a 503 after a prior successful snapshot: it keeps the list and offers
+a GET-only retry from inside the dialog.

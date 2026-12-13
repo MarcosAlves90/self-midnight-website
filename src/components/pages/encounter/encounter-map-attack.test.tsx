@@ -328,18 +328,33 @@ it("does not adopt a cross-account sheet revoked after the menu opened", async (
 it("clears a chosen cross-account perspective when the sheet is no longer visible on focus", async () => {
   const encounter: EncounterDocument = { ...fixture(), tabletop: true };
   encounter.state.participants.holder.position = { x: 0, y: 0 };
-  perspectiveProbe.mockResolvedValueOnce("holder").mockResolvedValueOnce("holder").mockResolvedValue(null);
+  perspectiveProbe.mockResolvedValue("holder");
   const onPerspective = vi.fn();
-  render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
-    onApplyEvent={vi.fn()} onSheetPerspectiveChange={onPerspective} />);
-  fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
-  await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ });
-  fireEvent(window, new Event("focus"));
-  expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
-  expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
-  expect(screen.getByRole("button", { name: /Holder pelo mapa/ }).querySelector("[data-token-perspective-cue]")).toBeNull();
-  await waitFor(() => expect(onPerspective).toHaveBeenLastCalledWith(null));
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  try {
+    render(<EncounterSpatialPosition encounter={encounter} currentUserId="gm" isAdministrator
+      onApplyEvent={vi.fn()} onSheetPerspectiveChange={onPerspective} />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: /Holder pelo mapa/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
+    await screen.findByRole("button", { name: /Holder pelo mapa, ficha em uso/ });
+    // The cue can paint before the passive effects subscribe to window focus.
+    await waitFor(() => expect(onPerspective).toHaveBeenLastCalledWith("holder"));
+    const before = perspectiveProbe.mock.calls.length;
+    perspectiveProbe.mockResolvedValue(null);
+    visibility.mockReturnValue("hidden");
+    fireEvent(window, new Event("focus"));
+    expect(perspectiveProbe).toHaveBeenCalledTimes(before);
+
+    visibility.mockReturnValue("visible");
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(perspectiveProbe).toHaveBeenCalledTimes(before + 1));
+    expect(await screen.findByText("Esta ficha não está disponível.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Holder pelo mapa, ficha em uso/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Holder pelo mapa/ }).querySelector("[data-token-perspective-cue]")).toBeNull();
+    await waitFor(() => expect(onPerspective).toHaveBeenLastCalledWith(null));
+  } finally {
+    visibility.mockRestore();
+  }
 });
 
 it("does not offer Atacar from a context click while another action is applying", async () => {
