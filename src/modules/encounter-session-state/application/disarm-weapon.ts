@@ -1,4 +1,4 @@
-import { isOperationalGearIntact } from "@/modules/character-assets/domain/session-equipment";
+import { getEquipmentAttackPenalty, getSessionEquipmentAvailability } from "@/modules/character-assets/domain/session-equipment";
 import type { SessionState } from "@/modules/session-state";
 
 export function listReadyDisarmWeapons(session: SessionState, actorId: string) {
@@ -9,6 +9,9 @@ export function listReadyDisarmWeapons(session: SessionState, actorId: string) {
   return (actor.equipmentAssets ?? []).flatMap((asset) => {
     const profile = asset.profile;
     const equipment = actor.sessionEquipment;
+    const grouped = Object.hasOwn(asset, "alternateEquipment");
+    const availability = grouped ? getSessionEquipmentAvailability(session, actorId, asset.id) : undefined;
+    const damagePenalty = getEquipmentAttackPenalty(session, actorId, asset.id);
     if (
       asset.kind !== "equipment" ||
       profile?.kind !== "weapon" ||
@@ -22,10 +25,11 @@ export function listReadyDisarmWeapons(session: SessionState, actorId: string) {
       ) ||
       equipment?.stowedWeaponIds?.includes(asset.id) ||
       equipment?.depletedWeaponIds?.includes(asset.id) ||
-      !isOperationalGearIntact(session, actorId, asset.id)
+      (grouped && availability?.status !== "ready" && availability?.status !== "on-hand") ||
+      damagePenalty === undefined
     )
       return [];
-    return [{ id: asset.id, name: asset.name, profile }];
+    return [{ id: asset.id, name: asset.name, profile, ...(damagePenalty ? { damagePenalty } : {}) }];
   });
 }
 

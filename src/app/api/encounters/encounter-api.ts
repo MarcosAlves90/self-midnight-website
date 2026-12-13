@@ -1,3 +1,5 @@
+import { parseDeviceProtectionLoanCommand } from "@/modules/asset-uses/domain/device-protection-loan";
+import { parseAttemptEquipmentRepairCommand } from "@/modules/equipment-repair/application/attempt-equipment-repair";
 import { parseImmortalityTimelineCommand } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { sceneImposedActions } from "@/modules/encounter-session-state/application/execute-scene-agency";
 import { isFascinateSkill, type FascinateChoice } from "@/modules/advantages/domain/fascinate-focus";
@@ -141,6 +143,10 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "slam-attack",
   "finishing-attack",
   "adjudicate-session-equipment",
+  "adjudicate-equipment-on-hand",
+  "attempt-equipment-repair",
+  "manage-device-protection-loan",
+  "expire-scene-equipment",
   "draw-session-weapon",
   "switch-alternate-equipment",
   "trip-maneuver",
@@ -1202,6 +1208,24 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       assetId: requiredString(event.assetId, "arma"),
       expectedVersion,
     };
+  }
+
+  if (eventType === "manage-device-protection-loan") return parseDeviceProtectionLoanCommand(body.event);
+
+  if (eventType === "attempt-equipment-repair") return parseAttemptEquipmentRepairCommand(body.event);
+
+  if (eventType === "adjudicate-equipment-on-hand" || eventType === "expire-scene-equipment") {
+    const event = body.event;
+    assertExactFields(event, eventType === "expire-scene-equipment"
+      ? ["type", "expectedVersion"]
+      : ["type", "expectedVersion", "participantId", "assetId", "decision"], "comando de equipamento inválido");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    if (eventType === "expire-scene-equipment") return { type: eventType, expectedVersion };
+    if (event.decision !== "approved" && event.decision !== "denied")
+      throw new Error("Decisão de equipamento inválida.");
+    return { type: eventType, expectedVersion, decision: event.decision,
+      participantId: requiredString(event.participantId, "participante"), assetId: requiredString(event.assetId, "equipamento") };
   }
 
   if (eventType === "adjudicate-session-equipment") {

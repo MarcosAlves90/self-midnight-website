@@ -1,3 +1,6 @@
+import { applyDeviceProtectionLoan } from "@/modules/asset-uses/domain/device-protection-loan";
+import { lendCertifiedDeviceProtection } from "@/modules/asset-uses/application/lend-certified-device-protection";
+import { attemptEquipmentRepair } from "@/modules/equipment-repair/application/attempt-equipment-repair";
 import { SessionEquipmentRejected } from "@/modules/character-assets/domain/session-equipment";
 import { projectPrivateAdjudicationDice, projectOwnDisarmDice, projectOwnAttackDice, projectOwnAttackWithRecoilDice, projectOwnSingleCheckDice, scheduleOwnDice, type OwnDice } from "../../actor-attack-dice";
 import { publishInitiativeDice } from "../../initiative-dice";
@@ -8,7 +11,7 @@ import { prepareTabletopCommitAudit, tabletopAuditEnabled } from "../../tabletop
 import { TabletopPositionLockError, assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { TabletopError } from "@/services/repository/tabletop-roster";
 import { expireEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
-import { readGmTabletopParticipantSheet, readOptionalGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
+import { readGmTabletopParticipantSheet, readEligibleGmTabletopSheet, readOptionalGmTabletopSheet, resolveTabletopGmActiveSheet, TABLETOP_GM_SHEET_UNAVAILABLE } from "@/lib/tabletop-gm-active-sheet";
 import { allowsTableAccess, assertTableAccess } from "../../private-table-access";
 import { preserveDeferredHostedTraits, settleHostedEnhancedTraitSession, type ScopedGmTraits } from "../../hosted-enhanced-traits";
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
@@ -279,6 +282,7 @@ export async function POST(
     const combatManeuverDice: number[] = [];
     const contextualAdvantageRolls: number[] = [];
     let treatmentReviveDie: number | undefined;
+    const repairDice: number[] = [];
     const collisionRolls: number[] = [];
     let summonInitiative: number | undefined;
     const execution = await db.runTransaction(async (transaction) => {
@@ -737,6 +741,68 @@ export async function POST(
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Vantagem indisponível.");
         }
+      }
+
+      if (event.type === "manage-device-protection-loan") {
+        if (!current.tabletop || !canReferee) throw new EncounterHttpError(403, "Só o mestre pode adjudicar empréstimos na mesa.");
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A mesa mudou. Confira o Device novamente.");
+        const loadSheet = async (participantId: string) => {
+          const row = Object.hasOwn(current.state.participants, participantId)
+            ? current.state.participants[participantId] : undefined;
+          const ownerId = row && getEncounterParticipantUserId(row);
+          if (!row?.position || !row.characterId || !ownerId || row.npcCampaignId)
+            throw new EncounterHttpError(409, "Selecione fichas vinculadas e posicionadas nesta mesa.");
+          const snap = await readEligibleGmTabletopSheet(db, transaction, user.uid, ownerId, row.characterId);
+          return mapFirestoreToCharacter(snap.id, snap.data() ?? {});
+        };
+        const sources = event.operation === "lend" ? await Promise.all([
+          loadSheet(event.participantId), loadSheet(event.borrowerId),
+        ] as const) : undefined;
+        let session;
+        try {
+          session = event.operation === "lend" && sources
+            ? lendCertifiedDeviceProtection(current.session, event, ...sources)
+            : applyDeviceProtectionLoan(current.session, event);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Empréstimo indisponível.");
+        }
+        if (session === current.session) return { document: current, cloudAreaResolutions: [] };
+        const data = { session, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...data };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        writeEncounter(data);
+        return { document, cloudAreaResolutions: [] };
+      }
+
+      if (event.type === "attempt-equipment-repair") {
+        if (!canReferee) throw new EncounterHttpError(403, "Só o mestre pode adjudicar reparos de equipamento.");
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira o equipamento novamente.");
+        const actor = Object.hasOwn(current.state.participants, event.participantId)
+          ? current.state.participants[event.participantId] : undefined;
+        const ownerId = actor && getEncounterParticipantUserId(actor);
+        if (!actor?.characterId || !ownerId || actor.npcCampaignId)
+          throw new EncounterHttpError(409, "Ficha do personagem não está vinculada.");
+        const source = await readEligibleGmTabletopSheet(db, transaction, user.uid, ownerId, actor.characterId);
+        const sheet = mapFirestoreToCharacter(source.id, source.data() ?? {});
+        let index = 0;
+        let resolved;
+        try {
+          resolved = attemptEquipmentRepair(current.state, current.session, sheet, event, () => {
+            const slot = index++;
+            return noteDie(repairDice[slot] ??= Math.floor(Math.random() * 20) + 1);
+          });
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Reparo indisponível.");
+        }
+        if (index === 1)
+          attackPresentation = projectPrivateAdjudicationDice([repairDice[0]], [event.participantId]);
+        const data = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...data };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        writeEncounter(data);
+        return { document, cloudAreaResolutions: [], equipmentRepairAttempt: resolved.summary };
       }
 
       if (event.type === "treatment-revive") {
@@ -1913,9 +1979,17 @@ export async function POST(
               }
             })()
           : null;
-      if (event.type === "adjudicate-session-equipment" &&
+      if ((event.type === "adjudicate-session-equipment" || event.type === "adjudicate-equipment-on-hand" ||
+        event.type === "expire-scene-equipment") &&
           event.expectedVersion !== undefined && event.expectedVersion !== current.version)
         throw new EncounterHttpError(409, "O encontro mudou. Confira o equipamento novamente.");
+
+      if (event.type === "adjudicate-equipment-on-hand" && current.tabletop) {
+        const actor = Object.hasOwn(current.state.participants, event.participantId)
+          ? current.state.participants[event.participantId] : undefined;
+        if (actor?.characterId && !actor.npcCampaignId)
+          await readEligibleGmTabletopSheet(db, transaction, user.uid, getEncounterParticipantUserId(actor), actor.characterId);
+      }
 
       const sessionEvent = isEncounterSessionEvent(event) ? event : null;
       const effectiveSessionEvent =
@@ -1957,6 +2031,9 @@ export async function POST(
                   ? applySessionEvent(current.session!, effectiveSessionEvent)
                       .state
                   : undefined;
+
+      if ((event.type === "adjudicate-equipment-on-hand" || event.type === "expire-scene-equipment") &&
+          sourceSession === current.session) return { document: current, cloudAreaResolutions: [] };
 
       if (
         (event.type === "advance-turn" || event.type === "delay-turn") &&
@@ -2186,6 +2263,7 @@ export async function POST(
       encounter: serializeEncounter(execution.document),
       cloudAreaResolutions: execution.cloudAreaResolutions,
       ...(standUpCheck === undefined ? {} : { standUpCheck }),
+      ...("equipmentRepairAttempt" in execution ? { equipmentRepairAttempt: execution.equipmentRepairAttempt } : {}),
     });
   } catch (cause) {
     if (cause instanceof InterposePendingError || cause instanceof TabletopPositionLockError ||

@@ -83,6 +83,8 @@ export function isSessionDevicePowerAvailable(
   participantId: string,
   powerId: string,
 ): boolean {
+  if (session.deviceProtectionLoans?.some((loan) => loan.lenderId === participantId &&
+      loan.powerId === powerId && Object.hasOwn(session.participants, loan.borrowerId))) return false;
   const devices = session.participants[participantId]?.deviceLifecycle;
   return !devices?.assets.some(
     (asset) =>
@@ -198,6 +200,10 @@ export function adjudicateDeviceLifecycle(
     : [...(existing?.assets ?? []), asset];
   const updateLifecycle = (lifecycle: EquipmentLifecycleState): SessionState => ({
     ...session,
+    ...(!restoring && session.deviceProtectionLoans?.some((loan) =>
+      loan.lenderId === identity.participantId && loan.assetId === identity.assetId)
+      ? { deviceProtectionLoans: session.deviceProtectionLoans.filter((loan) =>
+        loan.lenderId !== identity.participantId || loan.assetId !== identity.assetId) } : {}),
     participants: {
       ...session.participants,
       [identity.participantId]: {

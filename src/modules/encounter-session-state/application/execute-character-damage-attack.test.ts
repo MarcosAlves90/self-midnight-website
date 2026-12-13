@@ -542,6 +542,25 @@ describe("operational session equipment", () => {
       expect(executeCharacterDamageAttack(position(), restored, attack, rolled).summary.attackTotal).toBe(17);
     },
   );
+  it("applies a cumulative damaged-gear check penalty without changing its Damage rank", () => {
+    const armed = adjudicate(preparedSession(), "ready");
+    const damage = { type: "damage-equipment", participantId: "actor", assetId: "light-pistol",
+      mode: "circumstance-penalty", source: "gm-adjudication" } as const;
+    const first = applySessionEvent(armed, damage).state;
+    const twice = applySessionEvent(first, damage).state;
+    expect(executeCharacterDamageAttack(position(), twice, attack, () => 15).summary)
+      .toMatchObject({ attackTotal: 15, effectiveDamageRank: 3 });
+    const patched = applySessionEvent(twice, {
+      ...damage, type: "jury-rig-equipment", check: { skillId: "TECNOLOGIA", outcome: "success" }, source: "technology-check",
+    }).state;
+    expect(executeCharacterDamageAttack(position(), patched, attack, () => 15).summary)
+      .toMatchObject({ attackTotal: 16, effectiveDamageRank: 3 });
+    const expired = applySessionEvent(patched, {
+      type: "expire-jury-rigged-equipment", participantId: "actor", assetId: "light-pistol", source: "scene-end",
+    }).state;
+    expect(executeCharacterDamageAttack(position(), expired, attack, () => 15).summary.attackTotal).toBe(15);
+  });
+
   it("uses frozen profiles and canonical range, while dramatic ammo depletion survives reloading", () => {
     const roller = vi.fn(() => 15);
     const first = preparedSession();

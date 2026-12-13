@@ -353,6 +353,7 @@ export function executeUnarmedDisarm(
           label: "Desarmar",
           value: getDisarmAttackPenalty(attackRange, improved),
         },
+        ...(weapon?.damagePenalty ? [{ label: "Equipamento danificado", value: weapon.damagePenalty }] : []),
         ...(range.attackPenalty
           ? [{ label: "Alcance", value: range.attackPenalty }]
           : []),

@@ -41,7 +41,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "repair-object" }>
   | Extract<SessionEvent, { type: "break-entrancement-threat" }>
   | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
-  | Extract<SessionEvent, { type: "adjudicate-session-equipment" }>
+  | Extract<SessionEvent, { type: "adjudicate-session-equipment" | "adjudicate-equipment-on-hand" | "expire-scene-equipment" }>
   | EquipmentLifecycleEvent;
 export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
@@ -108,6 +108,8 @@ export function isContextualAdvantageCommand(event: EncounterEventCommand): even
 }
 
 export type EncounterEventCommand =
+  | import("@/modules/asset-uses/domain/device-protection-loan").DeviceProtectionLoanCommand
+  | import("@/modules/equipment-repair/application/attempt-equipment-repair").AttemptEquipmentRepairCommand
   | { type: "approve-second-chance-focus"; participantId: string; expectedVersion: number;
       focus: import("@/modules/advantages/domain/second-chance").SecondChanceCombatFocus; approved: boolean }
   | import("../../encounter-session-state/application/settle-encounter-immortality").ImmortalityTimelineCommand
@@ -234,6 +236,8 @@ export function isEncounterSessionEvent(
     event.type === "break-entrancement-threat" ||
     event.type === "gm-adjudicate-skill-check" ||
     event.type === "adjudicate-session-equipment" ||
+    event.type === "adjudicate-equipment-on-hand" ||
+    event.type === "expire-scene-equipment" ||
     event.type === "damage-equipment" ||
     event.type === "repair-equipment" ||
     event.type === "jury-rig-equipment" ||
@@ -897,6 +901,11 @@ export function assertEncounterEventAuthorized({
     if (state.activeParticipantId !== event.participantId) {
       throw new Error("participante só pode agir no próprio turno");
     }
+    return;
+  }
+
+  if (event.type === "attempt-equipment-repair" || event.type === "manage-device-protection-loan") {
+    if (!isReferee) throw new Error("Só o mestre pode adjudicar reparos ou empréstimos.");
     return;
   }
 

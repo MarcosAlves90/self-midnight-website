@@ -534,6 +534,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     const body = await this.request<{
       encounter: unknown;
       standUpCheck?: unknown;
+      equipmentRepairAttempt?: import("@/modules/equipment-repair/application/attempt-equipment-repair").EquipmentRepairAttemptSummary;
     }>(`/api/encounters/${encodeURIComponent(encounterId)}/events`, {
       method: "POST",
       ...(commandId ? { headers: { "x-midnight-command-id": commandId } } : {}),
@@ -542,6 +543,8 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     const response: EncounterStandUpExecution = {
       encounter: mapResponse(body.encounter),
     };
+    if (event.type === "attempt-equipment-repair" && body.equipmentRepairAttempt)
+      response.encounter.equipmentRepairAttempt = body.equipmentRepairAttempt;
     const check = parseStandUpCheck(body.standUpCheck);
     return check === undefined ? response : { ...response, check };
   }

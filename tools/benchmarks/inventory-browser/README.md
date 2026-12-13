@@ -47,3 +47,15 @@ disposable browser's certificate behavior after the check. It covers desktop
 and mobile layouts, rejected attachment preserving the draft, retry, reload,
 image display in table and cards, and zero administrative uploads. Browser
 transport is separate from the real Auth/Firestore integration above.
+
+## Scene equipment and Technology repair
+
+Use the same TLS fixture on port 19759 and run
+`ego-browser nodejs < tools/benchmarks/inventory-browser/gear-lifecycle-ego.mjs`.
+The mounted production Inventory and GM lifecycle containers use a synthetic
+encounter store and deterministic Technology roll. At 1440, 390 and 320 px it
+checks the owner's optional Mesa status, a confirmed repair, the dialog fit and
+reachable submit button, availability reconciliation and temporary expiry.
+The fictional sheet receives zero writes. The separate opt-in
+`scope-515-emulator.test.ts` validates production route transactions with two
+actual local Auth tokens.

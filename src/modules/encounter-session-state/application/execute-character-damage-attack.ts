@@ -33,7 +33,7 @@ import {
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { listInterposeCandidates, openInterposeWindow } from "./interpose-damage";
 import { isSessionDevicePowerAvailable, requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
-import { listUsableSessionWeapons } from "../../character-assets/domain/session-equipment";
+import { getEquipmentAttackPenalty, listUsableSessionWeapons } from "../../character-assets/domain/session-equipment";
 import { resolveEquipmentCapability, type EquipmentCriticalThreshold } from "../../character-assets/domain/operational-equipment-capability";
 import { prepareGroundCharge, type ChargeMovementMode } from "./prepare-ground-charge";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
@@ -320,7 +320,7 @@ function getEquipmentWeaponPowers(
   session: SessionState,
   actorId: string,
   character?: Pick<CharacterDocument, "attributes">,
-): Array<{ power: Power; permanentDamageRank: number; criticalThreshold: EquipmentCriticalThreshold }> {
+): Array<{ power: Power; permanentDamageRank: number; criticalThreshold: EquipmentCriticalThreshold; attackPenalty: number }> {
   return listUsableSessionWeapons(session, actorId).flatMap((asset) => {
     const capability = resolveEquipmentCapability(asset);
     if (capability.status !== "certified" || capability.kind !== "damage" ||
@@ -350,7 +350,9 @@ function getEquipmentWeaponPowers(
       }],
     };
     return [{ power, permanentDamageRank: Math.max(1, permanentDamageRank),
-      criticalThreshold: capability.criticalThreshold }];
+      criticalThreshold: capability.criticalThreshold,
+      attackPenalty: getEquipmentAttackPenalty(session, actorId, asset.id) ?? 0,
+    }];
   });
 }
 
@@ -596,6 +598,9 @@ export function executeCharacterDamageAttack(
     request.actorCharacter.advantages, { powerId, effectId },
   );
   const gearThreat = selectedWeapon?.criticalThreshold ?? 20;
+  const damagePenalty = selectedWeapon?.attackPenalty
+    ? { label: "Equipamento danificado", value: selectedWeapon.attackPenalty } : undefined;
+  if (damagePenalty) attackModifiers.push(damagePenalty);
   const threatMinimum = featThreat <= gearThreat ? featThreat : gearThreat;
   attackModifiers.push(...range.modifiers);
 
@@ -769,6 +774,7 @@ export function executeCharacterDamageAttack(
   const preAttackSession = interrupt?.session ?? stance.session;
 
   const circumstances = [
+    ...(damagePenalty ? [damagePenalty] : []),
     ...collectSessionAttackConditionModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), attackContext),
     ...aidAttackModifiers,
     { label: "Alcance", value: range.attackPenalty },

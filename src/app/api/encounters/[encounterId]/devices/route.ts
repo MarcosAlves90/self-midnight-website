@@ -1,3 +1,6 @@
+import { certifyDeviceProtectionLoan } from "@/modules/asset-uses/domain/device-protection-loan";
+import { readEligibleGmTabletopSheet } from "@/lib/tabletop-gm-active-sheet";
+import { TabletopError } from "@/services/repository/tabletop-roster";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
@@ -116,17 +119,20 @@ export async function GET(
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const stored = await db.collection("encounters").doc(encounterId).get();
-    const raw = stored.data();
-    if (!raw) throw new EncounterRouteHttpError(404, "Encontro não encontrado");
-    await assertTableAccess(db, undefined, raw, actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado"));
-    const current = mapStoredEncounter(stored.id, raw);
-    assertAdministrator(current, actor.uid, "consultar Devices", actor.isAdministrator);
-    const character = await linkedCharacterReference(
-      db,
-      current,
-      participantId,
-    ).get();
+    const { current, character } = await db.runTransaction(async (transaction) => {
+      const stored = await transaction.get(db.collection("encounters").doc(encounterId));
+      const raw = stored.data();
+      if (!raw) throw new EncounterRouteHttpError(404, "Encontro não encontrado");
+      await assertTableAccess(db, transaction, raw, actor, () => new EncounterRouteHttpError(404, "Encontro não encontrado"));
+      const current = mapStoredEncounter(stored.id, raw);
+      assertAdministrator(current, actor.uid, "consultar Devices", actor.isAdministrator);
+      const participant = Object.hasOwn(current.state.participants, participantId)
+        ? current.state.participants[participantId] : undefined;
+      const character = current.tabletop && participant?.characterId && !participant.npcCampaignId
+        ? await readEligibleGmTabletopSheet(db, transaction, actor.uid, getEncounterParticipantUserId(participant), participant.characterId)
+        : await transaction.get(linkedCharacterReference(db, current, participantId));
+      return { current, character };
+    });
     const characterData = character.data();
     if (!characterData)
       throw new EncounterRouteHttpError(409, "Ficha do Device não encontrada.");
@@ -157,12 +163,16 @@ export async function GET(
           ),
           removability: asset.deviceRemovability ?? "removable",
           indestructible: asset.deviceIndestructible === true,
+          ...(current.tabletop && certifyDeviceProtectionLoan(mapped.assets ?? [], mapped.powers, asset.id)
+            ? { loanEligible: true } : {}),
+          ...(current.session.deviceProtectionLoans?.find((loan) => loan.lenderId === participantId && loan.assetId === asset.id)
+            ? { loanBorrowerId: current.session.deviceProtectionLoans.find((loan) => loan.lenderId === participantId && loan.assetId === asset.id)!.borrowerId } : {}),
         })),
       },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (cause) {
-    if (cause instanceof EncounterRouteHttpError) {
+    if (cause instanceof EncounterRouteHttpError || cause instanceof TabletopError) {
       return NextResponse.json(
         { message: cause.message },
         { status: cause.status },
@@ -228,7 +238,10 @@ export async function POST(
         current,
         command.participantId,
       );
-      const snapshot = await transaction.get(characterReference);
+      const participant = current.state.participants[command.participantId];
+      const snapshot = current.tabletop && participant.characterId && !participant.npcCampaignId
+        ? await readEligibleGmTabletopSheet(db, transaction, actor.uid, getEncounterParticipantUserId(participant), participant.characterId)
+        : await transaction.get(characterReference);
       const characterData = snapshot.data();
       if (!characterData)
         throw new EncounterRouteHttpError(
@@ -294,7 +307,7 @@ export async function POST(
     if (cause instanceof InterposePendingError) {
       return NextResponse.json({ message: cause.message }, { status: 409 });
     }
-    if (cause instanceof EncounterRouteHttpError) {
+    if (cause instanceof EncounterRouteHttpError || cause instanceof TabletopError) {
       return NextResponse.json(
         { message: cause.message },
         { status: cause.status },

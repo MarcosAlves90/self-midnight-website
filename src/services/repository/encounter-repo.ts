@@ -295,6 +295,7 @@ export interface EncounterDocument {
   updatedAt: Date;
   /** Transient check result returned by stand-up actions; not persisted. */
   standUpCheck?: StandUpCheckSummary;
+  equipmentRepairAttempt?: import("@/modules/equipment-repair/application/attempt-equipment-repair").EquipmentRepairAttemptSummary;
   naturalDamageRecoveryLedger?: Readonly<
     Record<string, EncounterNaturalDamageRecoverySummary>
   >;

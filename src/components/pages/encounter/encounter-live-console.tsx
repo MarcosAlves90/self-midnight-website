@@ -1652,6 +1652,7 @@ export function EncounterLiveConsole({
                         encounter={encounter}
                         isApplying={isApplying}
                         onApplyEvent={onApplyEvent}
+                        onRepairAttempt={onApplyEventWithResult}
                       />
                       <EncounterMinionClassification
                         encounter={encounter} disabled={isApplying} onApply={onApplyEvent}
