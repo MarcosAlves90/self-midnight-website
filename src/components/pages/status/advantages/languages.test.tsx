@@ -3,7 +3,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { getAdvantageDefinition, type AdvantageInstance } from "@/modules/advantages";
-import AdvantageCard from "./advantage-card";
+import AdvantageDetails from "./advantage-details";
 
 vi.hoisted(() => {
   // The shared Web Locks shim replaces Navigator with a plain object.
@@ -24,7 +24,7 @@ function Example({ isEditMode }: { isEditMode: boolean }) {
     notes: "Notas antigas de idiomas legados",
   });
   return (
-    <AdvantageCard
+    <AdvantageDetails
       advantage={advantage}
       skills={[]}
       definition={getAdvantageDefinition("linguista")}
@@ -32,7 +32,6 @@ function Example({ isEditMode }: { isEditMode: boolean }) {
       isEditMode={isEditMode}
       rankLimit={undefined}
       onRanksChange={(ranks) => setAdvantage({ ...advantage, ranks })}
-      onNotesChange={() => {}}
       onMasteredSkillIdsChange={() => {}}
       onAdditionalLanguagesChange={(additionalLanguages) => setAdvantage({ ...advantage, additionalLanguages })}
       onRemove={() => {}}
@@ -57,7 +56,6 @@ it("adds, guards duplicates and capacity, and keeps selections after lowering ra
 
   rerender(<Example isEditMode={false} />);
   expect(screen.getByText("Klingon")).toBeTruthy();
-  expect(screen.getByText("Notas antigas de idiomas legados")).toBeTruthy();
   rerender(<Example isEditMode />);
   fireEvent.click(screen.getByRole("button", { name: "Remover idioma Libras" }));
   expect(screen.getByText(/1 de 1 registrados/)).toBeTruthy();

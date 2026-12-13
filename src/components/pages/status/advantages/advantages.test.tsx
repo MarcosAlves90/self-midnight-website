@@ -11,6 +11,8 @@ import type { Skill } from "@/lib/types/character";
 import AdvancedStatus from "@/components/pages/status/advanced-status/advanced-status";
 import StatusPageContent from "@/components/pages/status/status-page-content";
 import AdvantagesSection from "./index";
+import AdvantageDetails from "./advantage-details";
+import { getAdvantageDefinition } from "@/modules/advantages";
 import {
   changeAdvantageNotes,
   changeAdvantageRanks,
@@ -107,14 +109,19 @@ describe("AdvantagesSection", () => {
       { id: "INVESTIGACAO", name: "Investigação", attribute: "INT" },
       { id: "INTIMIDACAO", name: "Intimidação", attribute: "PRE" },
     ];
-    setSheetContext({
-      advantages: [mastery],
-      skills,
-      report: buildReport({ advantages: [mastery], skills }),
-    });
-
     const markup = renderToStaticMarkup(
-      <AdvantagesSection initialIsEditMode />,
+      <AdvantageDetails
+        advantage={mastery}
+        definition={getAdvantageDefinition(mastery.advantageId)}
+        skills={skills}
+        violations={[]}
+        isEditMode
+        rankLimit={undefined}
+        onRanksChange={vi.fn()}
+        onMasteredSkillIdsChange={vi.fn()}
+        onAdditionalLanguagesChange={vi.fn()}
+        onRemove={vi.fn()}
+      />,
     );
 
     expect(markup).toContain("Perícias dominadas");
@@ -180,16 +187,14 @@ describe("AdvantagesSection", () => {
     expect(markup).toContain("Vantagens");
     expect(markup).toContain("Ataque Preciso");
     expect(markup).toContain("Combate");
-    expect(markup).toContain("3 graus");
-    expect(markup).toContain("3 PP");
-    expect(markup).toContain(
-      "Ignora penalidades de ataque por cobertura ou ocultação",
-    );
+    expect(markup).toContain(">3</td>");
+    expect(markup).not.toContain("Ignora penalidades de ataque por cobertura ou ocultação");
     expect(markup).toContain("Buscar vantagens");
     expect(markup).toContain("Filtrar categoria");
     expect(markup).toContain("Selecionar vantagem");
     expect(markup).toContain("Notas de Ataque Preciso");
-    expect(markup).toContain("Remover Ataque Preciso");
+    expect(markup).toContain("Configuração");
+    expect(markup).not.toContain("Remover Ataque Preciso");
     expect(markup).toContain("Total em vantagens");
     expect(markup).toContain("9 PP");
   });
@@ -205,7 +210,8 @@ describe("AdvantagesSection", () => {
     expect(markup).toContain("vantagem_perdida");
     expect(markup).toContain("Vantagem desconhecida");
     expect(markup).toContain("Custo não avaliado");
-    expect(markup).toContain("Importada de ficha antiga.");
+    expect(markup).toContain("Notas de Vantagem desconhecida");
+    expect(markup).not.toContain("Importada de ficha antiga.");
   });
 
   it("renders an empty state with catalog selection controls", () => {
@@ -374,7 +380,7 @@ describe("status integration with the character build report", () => {
     expect(markup.indexOf("Perícias")).toBeLessThan(powersIndex);
   });
 
-  it("keeps advantage controls constrained to their card width", () => {
+  it("keeps the fixed-layout table and readable controls in Status", () => {
     setSheetContext({
       advantages,
       report: buildReport({ advantages }),
@@ -385,7 +391,7 @@ describe("status integration with the character build report", () => {
     );
 
     expect(markup).toMatch(
-      /aria-label="Vantagem Ataque Preciso"[^>]*class="[^"]*min-w-0/,
+      /class="[^"]*table-fixed"[^>]*aria-label="Vantagens adquiridas"/,
     );
     expect(markup).toMatch(
       /id="advantage-category"[^>]*aria-label="Filtrar categoria"/,
