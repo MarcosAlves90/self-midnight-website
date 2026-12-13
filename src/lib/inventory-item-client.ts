@@ -1,11 +1,17 @@
+import type { CanonicalInventoryWireIntent } from "@/lib/canonical-inventory-intent";
 import type { InventoryItemMutation } from "@/lib/inventory-item-write";
 import { getClientAuth } from "@/lib/firebase-auth";
 import { readInventoryItemMedia } from "@/lib/inventory-media-reference";
 
+export type InventoryItemWriteRequest = Omit<InventoryItemMutation, "canonical"> & {
+  canonical?: CanonicalInventoryWireIntent;
+};
+
 export class InventoryItemRequestError extends Error {
   constructor(
     message: string,
-    readonly code?: "cover-conflict",
+    readonly code?: "cover-conflict" | "canonical-conflict",
+    readonly diagnosis?: string,
   ) {
     super(message);
   }
@@ -41,6 +47,9 @@ async function inventoryRequest(
     | {
         error?: unknown;
         code?: unknown;
+        diagnosis?: unknown;
+        committedVersion?: number;
+        replayed?: unknown;
         newVersion?: number;
         inventoryItemMedia?: unknown;
       }
@@ -54,14 +63,17 @@ async function inventoryRequest(
       typeof data?.error === "string"
         ? data.error
         : "Não foi possível salvar o item.",
-      response.status === 409 && data?.code === "cover-conflict"
+      data?.code === "cover-conflict" || data?.code === "canonical-conflict"
         ? data.code
         : undefined,
+      typeof data?.diagnosis === "string" ? data.diagnosis : undefined,
     );
   }
   return {
     newVersion: data.newVersion,
     inventoryItemMedia: readInventoryItemMedia(data.inventoryItemMedia),
+    ...(Number.isSafeInteger(data.committedVersion) ? { committedVersion: data.committedVersion } : {}),
+    ...(data.replayed === true ? { replayed: true } : {}),
   };
 }
 
@@ -76,7 +88,7 @@ export function requestInventoryItemWrite(
   ownerId: string,
   characterId: string,
   baseVersion: number,
-  mutation: InventoryItemMutation,
+  mutation: InventoryItemWriteRequest,
   expectedUid?: string,
 ) {
   return inventoryRequest(

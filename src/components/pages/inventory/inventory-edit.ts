@@ -1,5 +1,5 @@
 import type { CharacterAsset } from "@/modules/character-assets";
-import type { InventoryItemMutation } from "@/lib/inventory-item-write";
+import type { InventoryItemWriteRequest } from "@/lib/inventory-item-client";
 
 export type InventorySheetSnapshot = {
   userId: string;
@@ -19,13 +19,13 @@ export async function commitInventoryEdit<Receipt>({
   currentSheet: () => InventorySheetSnapshot | null;
   prepare: () => Promise<{
     assets: CharacterAsset[];
-    mutation?: InventoryItemMutation;
+    mutation?: InventoryItemWriteRequest;
     uploadedMediaId?: string;
   }>;
   persist: (
     sheet: InventorySheetSnapshot,
     assets: CharacterAsset[],
-    mutation?: InventoryItemMutation,
+    mutation?: InventoryItemWriteRequest,
   ) => Promise<Receipt>;
   cleanup: (id: string, commitMayStillBePending?: boolean) => void;
 }): Promise<Receipt> {

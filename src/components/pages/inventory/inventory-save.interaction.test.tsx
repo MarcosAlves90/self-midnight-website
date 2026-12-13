@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Power } from "@/modules/powers/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
 
 const fixture = vi.hoisted(() => {
@@ -23,7 +24,7 @@ const fixture = vi.hoisted(() => {
     userId: "owner",
     version: 4,
     assets: [] as CharacterAsset[],
-    powers: [],
+    powers: [] as Power[],
   };
   return {
     originals,
@@ -103,6 +104,39 @@ function submitNewItem() {
   });
   fireEvent.click(dialog.getByRole("button", { name: "Adicionar item" }));
 }
+
+describe("explicit rules price checkout", () => {
+  it("leaves legacy Device price unchanged until opt-in and sends the displayed quote once", async () => {
+    fixture.local = false;
+    fixture.current = { ...fixture.originals,
+      assets: [{ id: "certified-device", name: "Dispositivo sintético", kind: "device",
+        pointCost: 7, linkedPowerIds: ["synthetic-protection"] }],
+      powers: [{ id: "synthetic-protection", name: "Proteção sintética", rank: 4, modifiers: [],
+        descriptors: [], effects: [{ id: "protecao", name: "Proteção", description: "",
+          category: "defesa", range: "pessoal", action: "nenhuma", duration: "permanente", baseCost: 1 }],
+      }],
+    };
+    fixture.upload.mockResolvedValue({ image: {} });
+    fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {}, committedVersion: 5 });
+    render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Dispositivo sintético" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const cost = dialog.getByLabelText("Custo informativo (PP)") as HTMLInputElement;
+    expect(cost.value).toBe("7");
+    expect(dialog.getByText(/4 PP calculados/)).toBeTruthy();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Aplicar custo calculado" }));
+    expect(cost.value).toBe("4");
+    expect(cost.disabled).toBe(true);
+    fireEvent.click(dialog.getByRole("button", { name: "Salvar item" }));
+    await waitFor(() => expect(fixture.writeHosted).toHaveBeenCalledTimes(1));
+    expect(fixture.writeHosted).toHaveBeenCalledWith(
+      "owner", "first", 4, expect.objectContaining({
+        item: expect.objectContaining({ id: "certified-device", pointCost: 4 }),
+        canonical: { operationId: expect.any(String), quote: { unit: "PP", points: 4 } },
+      }), "owner");
+  });
+});
 
 describe("inventory editor save lifecycle", () => {
   it("does not offer a managed upload while an administrator edits another user's sheet", async () => {
