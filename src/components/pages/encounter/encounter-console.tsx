@@ -37,6 +37,7 @@ import type {
   EncounterCharacterOption,
   EncounterDocument,
 } from "@/services/repository/encounter-repo";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -82,6 +83,7 @@ export interface EncounterTurnViewProps {
 }
 
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
+  advanceDock?: HTMLElement | null;
   floating?: boolean;
   rail?: boolean;
   initiativeTools?: ReactNode;
@@ -1220,6 +1222,7 @@ function TurnActionControls({
 }
 
 export function EncounterTurnSidebar({
+  advanceDock,
   floating = false,
   rail = false,
   initiativeTools,
@@ -1299,6 +1302,19 @@ export function EncounterTurnSidebar({
           </Button>
         );
 
+  const advanceButton = <Button
+          type="button"
+          className={advanceDock ? "min-h-11 min-w-11 shrink-0 px-2" : control}
+          data-turn-control="true"
+          title="Próximo turno"
+          aria-label="Próximo turno"
+          disabled={!canAdvanceTurn}
+          onClick={onAdvance}
+        >
+          <ArrowRight className="size-4" aria-hidden="true" />
+          {!advanceDock && (floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Próximo turno</span> : "Próximo turno")}
+        </Button>;
+
   return (
     <aside className="min-w-0 space-y-3" aria-label="Controles do turno">
       <div className={rail ? "grid w-full gap-1 [&>button]:w-full [&>button]:justify-start" : floating ? "flex flex-wrap gap-1" : "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"}>
@@ -1340,18 +1356,7 @@ export function EncounterTurnSidebar({
           {floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Ações</span> : "Ações"}
         </Button>
         {!rail && deferredTurnControl}
-        <Button
-          type="button"
-          className={control}
-          data-turn-control="true"
-          title="Próximo turno"
-          aria-label="Próximo turno"
-          disabled={!canAdvanceTurn}
-          onClick={onAdvance}
-        >
-          <ArrowRight className="size-4" aria-hidden="true" />
-          {floating ? <span className={rail ? railStyles.playDestinationLabel : "hidden lg:inline"}>Próximo turno</span> : "Próximo turno"}
-        </Button>
+        {advanceDock ? canAdvanceTurn && createPortal(advanceButton, advanceDock) : advanceButton}
         {onReset && (
           <Button
             type="button"

@@ -1,6 +1,7 @@
 "use client";
 import { Boxes, ListChecks, Move, Unlink2 } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { CanvasObjectMenu, CanvasSelectionToolbar, CanvasSelectedActionButton, useShowCanvasObjectActionButtons } from "./tabletop-canvas-object";
 import { Button } from "@/components/ui/button";
 import styles from "./encounter-tabletop.module.css";
@@ -10,7 +11,7 @@ export type CanvasGroupFrame = { x: number; y: number; width: number; height: nu
 const frameStyle = (frame: CanvasGroupFrame): CSSProperties => ({ left: frame.x, top: frame.y, width: frame.width, height: frame.height });
 
 export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, touchToggle, multi, count, busy, locked,
-  toggleMulti, create, remove, select, start, track, finish, cancel, nudge, width }: {
+  toggleMulti, create, remove, select, start, track, finish, cancel, nudge, width, mobile }: {
   groups: readonly { group: TabletopGroup; frame: CanvasGroupFrame }[]; selected?: string;
   choiceFrames: readonly CanvasGroupFrame[]; canEdit: boolean; touchToggle: boolean; multi: boolean; count: number; busy: boolean; locked: boolean;
   toggleMulti: () => void; create: () => void; remove: () => void; select: (id: string) => void;
@@ -20,6 +21,7 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
   cancel: (event: PointerEvent<HTMLButtonElement>) => void;
   nudge: (id: string, offset: GroupOffset) => void;
   width: number;
+  mobile?: { cursorDock?: HTMLElement | null; onArm: () => void };
 }) {
   const showEmbedded = useShowCanvasObjectActionButtons();
   function keyMove(id: string, event: KeyboardEvent<HTMLButtonElement>) {
@@ -31,7 +33,15 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
     event.stopPropagation();
     if (!event.repeat) nudge(id, { columns, rows });
   }
+  const toggle = (inTools = false) => <Button type="button" size="sm" className="min-h-11" variant={multi ? "default" : "ghost"}
+    aria-pressed={multi} onClick={() => {
+      toggleMulti();
+      if (inTools && !multi) mobile?.onArm();
+    }} disabled={busy}>
+    <ListChecks aria-hidden="true" />{multi && mobile ? "Sair da seleção múltipla" : "Selecionar várias"}
+  </Button>;
   return <>
+    {canEdit && touchToggle && mobile?.cursorDock && createPortal(toggle(true), mobile.cursorDock)}
     {choiceFrames.map((frame, index) => <span key={index} aria-hidden="true" data-group-member-selected="true" style={frameStyle(frame)}
       className="pointer-events-none absolute z-[25] rounded-md border-2 border-primary bg-primary/10" />)}
     {groups.map(({ group, frame }, index) => {
@@ -62,13 +72,10 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
           className="absolute" style={{ left: left + 112, top }} />}
       </div></CanvasObjectMenu>;
     })}
-    {canEdit && (touchToggle || count > 0 || !!selected) && <div data-map-control="true" data-tabletop-group-controls=""
+    {canEdit && ((touchToggle && (!mobile || multi)) || count > 0 || !!selected) && <div data-map-control="true" data-tabletop-group-controls=""
       role="group" aria-label="Seleção de peças"
       className={styles.groupDock + " pointer-events-auto absolute z-[29] flex w-max max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-1 rounded-lg border bg-background/95 p-1 shadow-md"}>
-      {touchToggle && <Button type="button" size="sm" className="min-h-11" variant={multi ? "default" : "ghost"}
-        aria-pressed={multi} onClick={toggleMulti} disabled={busy}>
-        <ListChecks aria-hidden="true" />Selecionar várias
-      </Button>}
+      {touchToggle && (!mobile || multi) && toggle()}
       {count > 0 && <span role="status" className="px-1 text-xs">{count} {count === 1 ? "peça selecionada" : "peças selecionadas"}</span>}
       {count >= 2 && <Button type="button" size="sm" className="min-h-11" onClick={create} disabled={busy}>Agrupar</Button>}
       {selected && <Button type="button" size="sm" variant="secondary" className="min-h-11"

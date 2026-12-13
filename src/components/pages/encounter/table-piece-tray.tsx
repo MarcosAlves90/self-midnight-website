@@ -150,11 +150,12 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
 }
 
 export function TablePieceTray({
-  source, revision, present, token, onSelect, selected, renderCategory, destinationLabel, destinationStatus, disabled, error, placingBusy = false, onCancel, toggleRef, docked = false,
+  source, revision, present, token, onSelect, selected, renderCategory, destinationLabel, destinationStatus, disabled, error, placingBusy = false, onCancel, toggleRef, docked = false, mobile,
 }: {
   source?: TablePieceSource;
   renderCategory?: TablePieceSource["renderCategory"];
   docked?: boolean;
+  mobile?: { id: string; open: boolean; close: () => void; park: () => void };
   toggleRef?: Ref<HTMLButtonElement>;
   revision: number;
   present: readonly (TablePiece & { positioned: boolean; placeable?: boolean; owned?: boolean })[];
@@ -183,7 +184,8 @@ export function TablePieceTray({
   const restored = useRef(false);
   const unique = useId();
   const placing = !!selected || placingBusy;
-  const effective = placing || dragging ? "closed" : mode;
+  const mobileVisible = !mobile || mobile.open || placing || dragging;
+  const effective = placing || dragging || !mobileVisible ? "closed" : mobile && mode === "closed" ? "compact" : mode;
   const expanded = effective === "expanded";
   const browseSheets = category === "characters" || (category === "mounts" && mountSheets);
   const queryField = category === "mounts" ? "mounts" : "characters";
@@ -264,7 +266,10 @@ export function TablePieceTray({
   const pick = (piece: TablePiece) => {
     if (disabled) return;
     rememberScroll();
-    if (onSelect(piece) !== false) setMode("closed");
+    if (onSelect(piece) !== false) {
+      if (mobile) mobile.park();
+      else setMode("closed");
+    }
   };
   const open = (next: TablePieceCategory) => {
     rememberScroll();
@@ -278,13 +283,17 @@ export function TablePieceTray({
   };
   const toggle = () => {
     rememberScroll();
-    if (mode === "closed") setMode("compact");
+    if (mobile && (effective === "expanded" || !source)) mobile.close();
+    else if (mode === "closed") { if (mobile) open(category); else setMode("compact"); }
     else if (mode === "expanded" || !source) setMode("closed");
     else open(category);
   };
   const returnToToggle = () => trayDisclosure.current?.querySelector<HTMLButtonElement>("button")?.focus();
   return (
-    <section aria-label="Peças da mesa" data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={effective} data-piece-dragging={dragging || undefined} data-piece-placing={placing || undefined} onDragEnd={() => finishDrag()}
+    <section aria-label="Peças da mesa"
+      {...(mobile ? { id: mobile.id, "data-mobile-panel-layout": placing ? undefined : "pieces",
+        "data-mobile-placement": placing || undefined, hidden: !mobileVisible, inert: !mobileVisible } : {})}
+      data-map-control="true" data-tabletop-zone="pieces" data-tray-mode={effective} data-piece-dragging={dragging || undefined} data-piece-placing={placing || undefined} onDragEnd={() => finishDrag()}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || (!selected && !expanded)) return;
         event.preventDefault();
@@ -314,7 +323,7 @@ export function TablePieceTray({
           {effective === "closed" ? source ? "Fechada. Ative para mostrar categorias." : "Fechada. Ative para mostrar peças."
             : expanded || !source ? "Aberta. Ative para fechar." : "Modo compacto. Ative para abrir a biblioteca."}
         </span>
-        {source && (mode !== "closed" || dragging) && !placing && (
+        {source && (effective !== "closed" || dragging) && !placing && (
           <div id={unique + "-categories"} role="group" aria-label="Categorias de peças" data-piece-categories="" className={styles.pieceTrayCategories}>
             {categories.map(({ id, label, Icon }) => (
               <Button key={id} type="button" variant={expanded && category === id ? "secondary" : "ghost"}

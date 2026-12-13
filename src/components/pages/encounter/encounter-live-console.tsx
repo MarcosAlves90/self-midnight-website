@@ -8,6 +8,7 @@ import { resolveTabletopGmReactionSheets } from "@/lib/tabletop-account-client";
 import styles from "./encounter-tabletop.module.css";
 import { TabletopDiceOptions, useTabletopDice } from "./tabletop-dice-presentation";
 import { EncounterDockPanel } from "./encounter-dock-panel";
+import { TabletopMobileCommandBar, tabletopMobilePanelId, type TabletopMobilePanel } from "./tabletop-mobile-command-bar";
 import { TabletopApplicationNavigation } from "./tabletop-application-navigation";
 
 import type { TabletopCombatMembershipCommand } from "@/services/repository/encounter-repo";
@@ -867,6 +868,7 @@ export function EncounterLiveConsole({
   const sessionOpen = dockPanel === "session";
   const activityTriggerRef = useRef<HTMLButtonElement>(null);
   const sceneMenuRef = useRef<HTMLButtonElement>(null);
+  const mobilePreferencesRef = useRef<HTMLButtonElement>(null);
   const extrasMenuRef = useRef<HTMLButtonElement>(null);
   const rosterButtonRef = useRef<HTMLButtonElement>(null);
   const mapArtControlsRef = useRef<HTMLDivElement>(null);
@@ -881,6 +883,27 @@ export function EncounterLiveConsole({
   const setMapArtTool = (tool: MapArtTool) => setMapArtMode({ tableId: encounter.id, tool });
   const workspaceRef = useRef<HTMLElement>(null);
   const workspaceLayout = useTabletopWorkspaceLayout(workspaceRef);
+  const mobileScope = useId();
+  const [mobileCursorDock, setMobileCursorDock] = useState<HTMLDivElement | null>(null);
+  const [mobileAdvanceDock, setMobileAdvanceDock] = useState<HTMLDivElement | null>(null);
+  const [mobileSelection, setMobileSelection] = useState<{ tableId: string; panel: TabletopMobilePanel }>();
+  const mobile = encounter.tabletop === true && workspaceLayout.mobile;
+  const mobilePanel = mobile && mobileSelection?.tableId === encounter.id ? mobileSelection.panel : null;
+  const selectMobilePanel = (panel: TabletopMobilePanel | null) => {
+    if (panel !== mobilePanel) setDockPanel(null);
+    setMobileSelection(panel ? { tableId: encounter.id, panel } : undefined);
+  };
+  const closeMobilePanel = (panel: TabletopMobilePanel, restoreFocus = true) => {
+    setMobileSelection((selection) => selection?.panel === panel ? undefined : selection);
+    if (restoreFocus) workspaceRef.current?.querySelector<HTMLElement>(`[data-tabletop-mobile-command="${panel}"]`)?.focus({ preventScroll: true });
+  };
+  const mobilePanelProps = (panel: TabletopMobilePanel) => mobile ? {
+    id: tabletopMobilePanelId(mobileScope, panel),
+    "data-mobile-panel-layout": panel,
+    hidden: mobilePanel !== panel,
+    inert: mobilePanel !== panel,
+  } : {};
+
   const openDockPanel = (panel: typeof dockPanel) => {
     if (panel && mapArtTool) setMapArtTool(null);
     setDockPanel(panel);
@@ -1419,6 +1442,14 @@ export function EncounterLiveConsole({
   };
   const viewport = () => mapSectionRef.current?.querySelector<HTMLElement>("[data-map-viewport]");
   const immersive = encounter.tabletop === true && !!onViewTableList;
+  const openSceneInventory = () => openDockPanel("inventory");
+  const openSceneVehicles = (trigger: HTMLButtonElement | null) => {
+    actionReturnRef.current = trigger;
+    setActionTargetId(undefined);
+    setActionTurn(undefined);
+    setOpenAction("vehicle-tools");
+  };
+
 
   return (
     <TabletopWorkspaceLayout.Provider value={workspaceLayout.controls}>
@@ -1426,7 +1457,10 @@ export function EncounterLiveConsole({
       ref={workspaceRef}
       data-tabletop-tray-priority={workspaceLayout.trayPriority || undefined}
       style={{
+        "--tabletop-keyboard-inset": workspaceLayout.keyboardInset ? workspaceLayout.keyboardInset + "px" : undefined,
+        "--tabletop-command-height": workspaceLayout.commandHeight ? workspaceLayout.commandHeight + "px" : undefined,
         "--tabletop-camera-height": workspaceLayout.cameraHeight ? workspaceLayout.cameraHeight + "px" : undefined,
+        "--tabletop-app-navigation-width": workspaceLayout.appNavigationWidth ? workspaceLayout.appNavigationWidth + "px" : undefined,
         "--tabletop-app-navigation-height": workspaceLayout.appNavigationHeight ? workspaceLayout.appNavigationHeight + "px" : undefined,
         "--tabletop-tray-clearance": workspaceLayout.trayClearance ? workspaceLayout.trayClearance + "px" : undefined,
         "--tabletop-group-x": workspaceLayout.group ? workspaceLayout.group.x + "px" : undefined,
@@ -1434,6 +1468,15 @@ export function EncounterLiveConsole({
         "--tabletop-group-translate": workspaceLayout.group ? "0px" : undefined,
       } as CSSProperties}
       data-encounter-workspace="true"
+      data-tabletop-mobile={mobile || undefined}
+      onKeyDown={(event) => {
+        if (!mobilePanel || event.key !== "Escape" || !(event.target instanceof Element)) return;
+        if (event.defaultPrevented && !event.target.closest("[data-tabletop-mobile-command]")) return;
+        if (event.target.closest('[role="dialog"],[role="menu"],input,textarea,[contenteditable]')) return;
+        if (!event.target.closest("[data-mobile-panel-layout],[data-tabletop-mobile-command]")) return;
+        event.preventDefault();
+        closeMobilePanel(mobilePanel);
+      }}
       data-immersive-tabletop={immersive || undefined}
       data-compact-play-rail={playRailCollapsed || undefined}
       className={styles.workspace + " relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
@@ -1442,7 +1485,16 @@ export function EncounterLiveConsole({
       <div className={styles.floatingDock} data-encounter-controls="true">
         {immersive && onViewTableList && <TabletopApplicationNavigation workspace={workspaceRef}
           onReturn={onViewTableList} busy={isApplying} mapsButtonRef={mapsButtonRef} />}
-        <div className={styles.topbar} role="group" aria-label="Navegação da mesa">
+        {mobile && <TabletopMobileCommandBar scope={mobileScope} active={mobilePanel}
+          toolLabel={layersOpen ? "Camadas" : mapArtTool === "draw" ? "Lápis" : mapArtTool === "text" ? "Texto"
+            : mapArtTool === "pointer" ? "Ponteiro" : undefined}
+          onChange={selectMobilePanel} />}
+        {mobile && combatStarted && <div className={styles.mobileCombat} data-map-control="true"
+          data-tabletop-zone="mobile-combat" role="group" aria-label="Combate em andamento">
+          <span role="status" title={turnLabel}>{turnIsYours ? "Sua vez" : turnLabel || phaseLabel}</span>
+          <div ref={setMobileAdvanceDock} />
+        </div>}
+        <div className={styles.topbar} role="group" aria-label="Navegação da mesa" {...mobilePanelProps("scene")}>
           <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
             {onViewTableList && !immersive && <div className={styles.controlGroup}>
               <Button ref={mapsButtonRef} type="button" variant="ghost" className={styles.dockButton}
@@ -1450,7 +1502,7 @@ export function EncounterLiveConsole({
                 <Layers aria-hidden="true" /><span className={styles.controlLabel}>Mesas</span>
               </Button>
             </div>}
-          {(tabletopInventory || hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
+          {!mobile && (tabletopInventory || hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
             <div className={styles.controlGroup}>
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
@@ -1460,16 +1512,11 @@ export function EncounterLiveConsole({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} onCloseAutoFocus={onMenuClose}
                   className="data-[state=closed]:animate-none">
-                  {tabletopInventory && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("inventory"))}>
+                  {tabletopInventory && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(openSceneInventory)}>
                     <Package aria-hidden="true" /> Itens da mesa
                   </DropdownMenuItem>}
                   {(hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) && (
-                    <DropdownMenuItem className="min-h-11" disabled={isApplying} onSelect={() => handoffMenu(() => {
-                      actionReturnRef.current = sceneMenuRef.current;
-                      setActionTargetId(undefined);
-                      setActionTurn(undefined);
-                      setOpenAction("vehicle-tools");
-                    })}>
+                    <DropdownMenuItem className="min-h-11" disabled={isApplying} onSelect={() => handoffMenu(() => openSceneVehicles(sceneMenuRef.current))}>
                       <Car aria-hidden="true" /> Veículos
                     </DropdownMenuItem>
                   )}
@@ -1477,6 +1524,17 @@ export function EncounterLiveConsole({
               </DropdownMenu>
             </div>
           )}
+          {mobile && <>
+            {tabletopInventory && <Button ref={sceneMenuRef} type="button" variant="ghost" className={styles.dockButton}
+              onClick={openSceneInventory}><Package aria-hidden="true" />Itens da mesa</Button>}
+            {(hasAlternateVehicleDeployments || hasEncounterVehicleParticipants) &&
+              <Button type="button" variant="ghost" className={styles.dockButton} disabled={isApplying}
+                onClick={(event) => openSceneVehicles(event.currentTarget)}><Car aria-hidden="true" />Veículos</Button>}
+            <Button ref={mobilePreferencesRef} type="button" variant="ghost" className={styles.dockButton}
+              aria-label="Minhas preferências da mesa" onClick={() => openDockPanel("preferences")}>
+              <SlidersHorizontal aria-hidden="true" />Preferências
+            </Button>
+          </>}
           </div>
         </div>
         {tabletopRoster && <Sheet open={dockPanel === "roster"} onOpenChange={(open) => setDockPanel(open ? "roster" : null)}>
@@ -1501,7 +1559,7 @@ export function EncounterLiveConsole({
         </Sheet>}
         {encounter.tabletop && <Sheet open={dockPanel === "preferences"} onOpenChange={(open) => setDockPanel(open ? "preferences" : null)}>
           <SheetContent side="right" closeLabel="Fechar preferências pessoais" className="w-full overflow-y-auto sm:max-w-lg"
-            onCloseAutoFocus={(event) => restoreToolbarFocus(event, extrasMenuRef.current)}>
+            onCloseAutoFocus={(event) => restoreToolbarFocus(event, mobile ? mobilePreferencesRef.current ?? extrasMenuRef.current : extrasMenuRef.current)}>
             <SheetHeader className="pr-14">
               <SheetTitle>Minhas preferências da mesa</SheetTitle>
               <SheetDescription>Estas escolhas acompanham sua conta em todas as mesas. Elas não alteram o que outras pessoas veem.</SheetDescription>
@@ -1842,8 +1900,8 @@ export function EncounterLiveConsole({
                   )}
               </div>
             </EncounterDockPanel>
-        <aside className={styles.playRail} aria-label="Jogo da mesa" data-tabletop-zone="play" inert={workspaceLayout.trayPriority}
-          data-collapsed={playRailCollapsed ? "true" : undefined}
+        <aside className={styles.playRail} aria-label="Jogo da mesa" data-tabletop-zone="play" inert={workspaceLayout.trayPriority} {...mobilePanelProps("play")}
+          data-collapsed={!mobile && playRailCollapsed ? "true" : undefined}
           onFocus={(event) => {
             const target = event.target;
             const hint = playRailFocusHintRef.current;
@@ -2035,6 +2093,7 @@ export function EncounterLiveConsole({
             </Sheet>
       {encounter.state.started && (
         <EncounterTurnSidebar
+          advanceDock={mobile ? mobileAdvanceDock : undefined}
           floating
           rail
           onPanelOpen={() => setDockPanel(null)}
@@ -2316,13 +2375,17 @@ export function EncounterLiveConsole({
         </aside>
         {encounter.tabletop && (
           <div ref={mapArtControlsRef} className={styles.toolRail} role="group"
-            aria-label={isEncounterGm ? "Ferramentas do mapa" : "Camadas do mapa"} data-tabletop-zone="tools" inert={workspaceLayout.trayPriority}>
-            <TabletopMapArtControls key={encounter.id + (isEncounterGm ? ":gm" : ":view")} tableId={encounter.id} tool={mapArtTool} setTool={setMapArtTool}
+            aria-label={isEncounterGm ? "Ferramentas do mapa" : "Camadas do mapa"} data-tabletop-zone="tools" inert={workspaceLayout.trayPriority} {...mobilePanelProps("tools")}>
+            <TabletopMapArtControls key={encounter.id + (isEncounterGm ? ":gm" : ":view")} tableId={encounter.id} tool={mapArtTool} setTool={(tool) => {
+                setMapArtTool(tool);
+                if (mobile && tool !== "draw") closeMobilePanel("tools");
+              }}
               brush={mapArtBrush} setBrush={setMapArtBrush} canEdit={isEncounterGm}
               layerBrowser={{ ref: layersButtonRef, open: layersOpen, toggle: () => {
                 setLayersTableId(encounter.id);
                 openDockPanel(layersOpen ? null : "layers");
               } }} />
+            {mobile && !mapArtTool && <div ref={setMobileCursorDock} className={styles.mobileCursorControls} />}
           </div>
         )}
         <div ref={setPanelDock} className={styles.panelDock} data-tabletop-panel-dock="" data-position="camera" />
@@ -2355,6 +2418,7 @@ export function EncounterLiveConsole({
             onRemoveTabletopPiece={onRemoveTabletopPiece}
             onChangeTabletopCombatMembership={onChangeTabletopCombatMembership}
             underFloatingControls
+            mobileControls={mobile ? { scope: mobileScope, panel: mobilePanel, closePanel: closeMobilePanel, cursorDock: mobileCursorDock } : undefined}
             mapSettingsControl={{ ref: mapButtonRef, open: dockPanel === "map",
               toggle: () => openDockPanel(dockPanel === "map" ? null : "map") }}
             settingsDock={{ slot: panelDock, open: dockPanel === "map", close: closeDockPanel }}

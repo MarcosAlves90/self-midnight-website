@@ -9,7 +9,7 @@ import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-s
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, reconnectFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
+import { addFixtureStroke, artAnchor, changeFixtureText, disconnectFixtureText, rejectFixtureText, reconnectFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { layerOrderFixture } from "./regression-layer-order";
 import { fixtureAccount, syntheticToken } from "./regression-auth";
@@ -189,6 +189,7 @@ const trace = {
   failWrite: false,
   loseNextTextAck: false,
   disconnectFixtureText,
+  rejectFixtureText,
   reconnectFixtureText,
   failLayerReadOnce: false,
   rejectLayerWriteOnce: false,

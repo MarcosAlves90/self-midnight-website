@@ -176,10 +176,10 @@ export function TabletopInlineTextEditor<Style>({
     if (!form || !document || !active) return;
     const outside = (event: PointerEvent) => {
       if (event.button !== 0 || event.composedPath().includes(form)) return;
-      // Camera adjustments are useful while editing a very small object.
+      // Camera and mobile navigation are not attempts to submit the draft.
       if (
         event.target instanceof Element &&
-        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-exit]') ||
+        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-zone="mobile-commands"],[data-mobile-panel-layout],[data-tabletop-exit]') ||
           document.querySelector('[data-tabletop-exit][role="alertdialog"]'))
       )
         return;
