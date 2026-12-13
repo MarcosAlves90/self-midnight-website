@@ -1,0 +1,12 @@
+The same synthetic tabletop fixture, in eight viewports. Compared the
+previous main tree to the exact corrected head. Camadas and all other
+labels now have their own theme backing, even over bright map art. The
+320x240 browser baseline hit the play rail on Cursor; the candidate uses
+two rows on 320x240 and 360x280, passing all six actual label hits outside
+play controls and camera. Active sweeps check pressed, full accent outline,
+background, label hit, and 44px targets; Image remains a nonmodal menu;
+the open Layers modal intentionally blocks its trigger until Escape returns
+focus. The 500x400 pencil thickness heading no longer hits the scene button.
+At the tiny landscape sizes the panel is scrollable; a secondary probe
+scrolls to the select and checks it is hit. See parent evidence for general
+limitations (no Firefox, hosted session, or physical mobile).
