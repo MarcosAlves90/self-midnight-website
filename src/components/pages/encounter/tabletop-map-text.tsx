@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
@@ -14,8 +14,8 @@ type Editor = { id: string; anchor: MapArtPoint; restoreFocus: () => void; origi
 
 const textClasses = "whitespace-pre-wrap rounded-md border border-white/25 bg-slate-950/90 px-2 py-1 font-semibold leading-snug text-white shadow-sm [overflow-wrap:anywhere]";
 
-function TextEditor({ tableId, draft, current, close, view, active, mapPlane }: {
-  tableId: string; draft: Editor; current?: MapArtText; close: () => void; view: MapArtView; active: boolean; mapPlane?: HTMLElement | null;
+function TextEditor({ tableId, draft, current, close, view, active, mapPlane, cancelRef }: {
+  tableId: string; draft: Editor; current?: MapArtText; close: () => void; view: MapArtView; active: boolean; mapPlane?: HTMLElement | null; cancelRef: Ref<() => void>;
 }) {
   const fieldId = useId();
   const hintId = useId();
@@ -35,10 +35,14 @@ function TextEditor({ tableId, draft, current, close, view, active, mapPlane }: 
     else composing.current = false;
   }, [active]);
 
-  function closeEditor() {
+  const closeEditor = useCallback(() => {
     close();
     if (visible.current) draft.restoreFocus();
-  }
+  }, [close, draft]);
+  const cancel = useCallback(() => {
+    if (visible.current && !pending.current) closeEditor();
+  }, [closeEditor]);
+  useImperativeHandle(cancelRef, () => cancel, [cancel]);
 
   async function save() {
     if (!active || !text || stale || pending.current) return;
@@ -71,7 +75,7 @@ function TextEditor({ tableId, draft, current, close, view, active, mapPlane }: 
       if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (!pending.current) closeEditor();
+        cancel();
       } else if (event.key === "Enter" && event.target === field.current && !event.shiftKey) {
         event.preventDefault();
         if (!event.repeat) {
@@ -91,7 +95,7 @@ function TextEditor({ tableId, draft, current, close, view, active, mapPlane }: 
     {stale && !busy && <p role="status" className="text-xs">O texto mudou. Feche e abra novamente para editar a versão atual.</p>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     <div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy} onClick={closeEditor}>Cancelar</Button>
+      <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy} onClick={cancel}>Cancelar</Button>
       <Button type="submit" size="sm" className="min-h-11" disabled={busy || stale || !text}>{busy ? "Salvando…" : "Salvar texto"}</Button>
     </div>
   </form>;
@@ -114,6 +118,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
   // Only the editor moves above the workspace HUD; the map remains interactive elsewhere.
   const editorPlane = overlay?.closest("[data-encounter-workspace]") ?? overlay;
   const surface = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
   const [draft, setDraft] = useState<Editor>();
   const editorActive = !!draft && (draft.original ? editing : placing);
   const attachSurface = useCallback((node: HTMLDivElement | null) => {
@@ -140,7 +145,11 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
         if ((event.key === "Enter" && draft) || (event.key !== "Enter" && event.key !== "Escape")) return;
         event.preventDefault();
         event.stopPropagation();
-        if (event.key === "Escape") { stopTool(); return; }
+        if (event.key === "Escape") {
+          if (draft && !draft.original) cancelRef.current?.();
+          else stopTool();
+          return;
+        }
         const bounds = surface.current?.getBoundingClientRect();
         if (bounds) start(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
       }} />}
@@ -149,7 +158,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
     </p>}
   </>;
   const editor = draft && <TextEditor key={draft.id} tableId={tableId} draft={draft} view={view}
-    active={editorActive} mapPlane={overlay} current={texts.find(({ id }) => id === draft.id)}
+    active={editorActive} mapPlane={overlay} cancelRef={cancelRef} current={texts.find(({ id }) => id === draft.id)}
     close={() => setDraft(undefined)} />;
   const fontSize = Math.min(20, Math.max(12, view.cellSize * 0.31));
   const width = Math.min(Math.max(80, view.cellSize * mapArtTextWidth), Math.max(80, (view.viewport?.width ?? 480) * 0.62));

@@ -69,9 +69,18 @@ await page.cdp("Input.insertText", { text: "Cancel this text" });
 await page.keyboard.press("Escape");
 await close();
 assert.deepEqual(await writes(), []);
+await click(page, tool, "Return to text tool");
+await page.keyboard.press("Enter");
+await focused();
+await page.cdp("Input.insertText", { text: "Cancel outside the editor" });
+await page.focus(surface);
+await page.keyboard.press("Escape");
+await close();
+assert.deepEqual(await writes(), []);
 await click(page, tool, "Create a new map label");
 await page.keyboard.press("Enter");
 await focused();
+assert.equal(await page.evaluate(sel => document.querySelector(sel).value, field), "");
 await page.cdp("Input.insertText", { text: "Fictional first line" });
 await page.keyboard.press("Shift+Enter");
 await page.cdp("Input.insertText", { text: "Fictional second line" });
@@ -122,7 +131,7 @@ await showText(peer, caption, "Revised fictional label");
 await peer.reload();
 await showText(peer, caption, "Revised fictional label");
 await showText(peer, created, createdText);
-console.log(JSON.stringify({ viewport: "1440x900", transport: "synthetic two-page fixture", blank: 0, escape: 0,
+console.log(JSON.stringify({ viewport: "1440x900", transport: "synthetic two-page fixture", blank: 0, editorEscape: 0, surfaceEscape: 0,
   createWrites: 1, multiline: true, attemptedEditWrites: 2, savedEdits: 1, conflictDraftRetained: true, anchoredAfterZoom: true, peerReload: true }));
 
 await metrics(page, 390, 844, true);

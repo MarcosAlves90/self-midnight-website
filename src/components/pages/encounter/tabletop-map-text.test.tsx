@@ -166,3 +166,49 @@ it("projects an existing note after zoom and preserves the draft when a newer re
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Opções do texto" }));
 });
+
+it("cancels rather than parking on Escape from the placement surface", () => {
+  const stopTool = vi.fn();
+  const scene = (placing: boolean) => <TabletopMapText tableId="board" view={view} texts={[]} placing={placing}
+    editing={!placing} canAuthor stopTool={stopTool} select={vi.fn()} />;
+  const { rerender } = render(scene(true));
+  const start = () => {
+    const surface = locateSurface();
+    mockBounds(surface);
+    fireEvent.keyDown(surface, { key: "Enter" });
+    return screen.getByRole("textbox");
+  };
+  const field = start();
+  fireEvent.change(field, { target: { value: "Não deve reaparecer" } });
+  const surface = locateSurface();
+  surface.focus();
+  expect(document.activeElement).toBe(surface);
+  fireEvent.keyDown(surface, { key: "Escape" });
+  expect(stopTool).toHaveBeenCalledOnce();
+  rerender(scene(false));
+  rerender(scene(true));
+  expect((start() as HTMLTextAreaElement).value).toBe("");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("does not cancel a pending confirmation from the placement surface", async () => {
+  let acknowledge = () => {};
+  request.mockImplementation(() => new Promise<void>((resolve) => { acknowledge = resolve; }));
+  const stopTool = vi.fn();
+  render(<TabletopMapText tableId="board" view={view} texts={[]} placing editing={false} canAuthor
+    stopTool={stopTool} select={vi.fn()} />);
+  const surface = locateSurface();
+  mockBounds(surface);
+  fireEvent.keyDown(surface, { key: "Enter" });
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Salvando" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  surface.focus();
+  fireEvent.keyDown(surface, { key: "Escape" });
+  expect(stopTool).not.toHaveBeenCalled();
+  expect(screen.getByRole("textbox")).toBe(field);
+  expect(request).toHaveBeenCalledOnce();
+  acknowledge();
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  expect(stopTool).toHaveBeenCalledOnce();
+});
