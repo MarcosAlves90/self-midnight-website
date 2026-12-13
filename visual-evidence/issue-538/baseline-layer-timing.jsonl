@@ -1,0 +1,4 @@
+{"scenario":"layer","variant":"main","command":"forward","target":"stroke:ink","rank":8,"eventToLocalMs":532,"eventToCommitMs":510,"commitToObserverMs":17,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"main","command":"backward","target":"stroke:ink","rank":4,"eventToLocalMs":529,"eventToCommitMs":508,"commitToObserverMs":16,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"main","command":"to-front","target":"stroke:ink","rank":14,"eventToLocalMs":527,"eventToCommitMs":507,"commitToObserverMs":19,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"main","command":"to-back","target":"stroke:ink","rank":2,"eventToLocalMs":524,"eventToCommitMs":507,"commitToObserverMs":19,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}

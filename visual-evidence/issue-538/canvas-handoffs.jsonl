@@ -1,0 +1,3 @@
+{"scenario":"group","eventToLocalMs":524,"eventToCommitMs":506,"commitToObserverMs":20,"beforeCommit":"selected members stay highlighted, saved group not yet painted"}
+{"scenario":"text","eventToLocalMs":524,"eventToCommitMs":502,"commitToObserverMs":17,"beforeCommit":"local draft stays visible; durable label waits for save"}
+{"scenario":"drawing","eventToLocalMs":510,"eventToCommitMs":502,"commitToObserverMs":7,"beforeCommit":"local pencil trail remains visible with write held"}
