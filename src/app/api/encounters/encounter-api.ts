@@ -1205,9 +1205,10 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "adjudicate-session-equipment") {
     const event = body.event;
-    assertExactFields(
+    assertFieldsWithOptional(
       event,
       ["type", "participantId", "assetId", "mode"],
+      ["expectedVersion"],
       "comando de equipamento inválido",
     );
     const mode = event.mode;
@@ -1222,6 +1223,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     return {
       type: eventType,
       mode,
+      ...optionalPostureVersion(event.expectedVersion),
       participantId: requiredString(event.participantId, "participante"),
       assetId: requiredString(event.assetId, "equipamento"),
     };

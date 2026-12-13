@@ -22,6 +22,10 @@ export type CharacterDefenseValues = Record<CharacterDefenseId, number> & {
 export interface CharacterDefenseProjectionInput {
   /** For active attack targets only; ordinary ratings and Dodge resistance omit it. */
   activeDefenseCircumstance?: number;
+  /** Scoped internal projection input from a verified shield capability. */
+  activeDefenseEquipment?: number;
+  /** PL check: do not let transient active-defense conditions free budget. */
+  ignoreTransientActiveDefense?: boolean;
   attributes: readonly { id: string; value: number }[];
   defenses?: Partial<CharacterDefenseValues>;
   powers?: readonly Power[];
@@ -64,8 +68,14 @@ export interface PermanentProtectionSource {
   delta: number;
 }
 
+type EquipmentDefenseReason = "non-stacking" | "power-level" | "missing-sheet";
+
 export interface CharacterToughnessProjection {
   permanentProtectionSources?: readonly PermanentProtectionSource[];
+  equipment?: {
+    protection?: { assetId: string; name: string; rank: number; impervious: number; applied: boolean; reason?: EquipmentDefenseReason };
+    shield?: { assetId: string; name: string; rank: number; applied: boolean; reason?: EquipmentDefenseReason };
+  };
   defenses: CharacterDefenseProjection;
   base: ProjectedCharacterDefense;
   protection: number;

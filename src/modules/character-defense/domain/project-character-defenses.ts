@@ -240,6 +240,7 @@ export function projectCharacterDefenses(
   );
 
   const activeDefenseCondition =
+    input.ignoreTransientActiveDefense ? "normal" :
     input.encounterDefenseless === true
       ? "indefeso"
       : input.encounterVulnerable === true && sessionDefenseCondition === "normal"
@@ -247,9 +248,13 @@ export function projectCharacterDefenses(
         : sessionDefenseCondition;
 
   const recoverGuard = input.participantId !== undefined && input.session?.participants[input.participantId]?.recoverDefenseGuard ? 2 : 0;
-  const circumstance = (input.activeDefenseCircumstance ?? 0) + recoverGuard;
-  if (!Number.isSafeInteger(circumstance)) throw new Error("active defense circumstance must be an integer");
-  const attackTradeoff = getAttackTradeoffDefenseAdjustment(input.session, input.participantId);
+  const circumstance = input.ignoreTransientActiveDefense ? 0 :
+    (input.activeDefenseCircumstance ?? 0) + recoverGuard;
+  const equipment = input.activeDefenseEquipment ?? 0;
+  if (!Number.isSafeInteger(circumstance) || !Number.isSafeInteger(equipment) || equipment < 0)
+    throw new Error("active defense modifiers must be valid integers");
+  const attackTradeoff = input.ignoreTransientActiveDefense ? 0 :
+    getAttackTradeoffDefenseAdjustment(input.session, input.participantId);
   const size = getSessionPersonalSizeProjection(input.session, input.participantId);
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {
@@ -260,13 +265,13 @@ export function projectCharacterDefenses(
       const sizeDefense = id === "esquiva" ? size?.dodge ?? 0 : id === "aparar" ? size?.parry ?? 0
         : id === "resistencia" ? size?.directToughness ?? 0 : 0;
       const invested = input.defenses?.[id] ?? 0;
-      const weakened = getWeakenedAbilityRanks(
+      const weakened = input.ignoreTransientActiveDefense ? 0 : getWeakenedAbilityRanks(
         input.session,
         input.participantId,
         attributeId,
       );
       const weakenedDefensePoints =
-        input.session === undefined || input.participantId === undefined
+        input.ignoreTransientActiveDefense || input.session === undefined || input.participantId === undefined
           ? 0
           : getWeakenedTraitPoints(input.session, input.participantId, id);
       const appliedDefenseLoss = getAppliedWeakenDefenseLoss(
@@ -282,7 +287,8 @@ export function projectCharacterDefenses(
       const manualBonus = manualBonuses?.[id] ?? 0;
       const existingTotal = base - weakened + invested - appliedDefenseLoss + sizeDefense + enhancedDefense;
       const normalTotal = manualBonus === 0 ? existingTotal : checkedAdd(existingTotal, manualBonus);
-      const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff + circumstance : normalTotal;
+      const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff + circumstance +
+        Math.max(0, equipment - Math.max(0, enhancedDefense)) : normalTotal;
       return [
         id,
         {

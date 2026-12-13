@@ -142,6 +142,8 @@ export interface ParticipantSessionState {
   regeneration?: RegenerationState;
   /** Frozen common Equipment catalog for this participant; Devices are excluded. */
   equipmentAssets?: readonly CharacterAsset[];
+  /** Derived with the asset snapshot, never supplied by a player command. */
+  equipmentBudgetVerified?: true;
   conditions: readonly ConditionInstance[];
   damage: number;
   fatigue: number;
@@ -349,6 +351,7 @@ export type SessionEvent =
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
       equipmentAssets?: readonly CharacterAsset[];
+      equipmentBudgetVerified?: true;
       proneFighting?: true;
       moveByAction?: true;
       protectionEffects?: readonly MaintainedProtection[];
@@ -465,5 +468,6 @@ export type SessionEvent =
       participantId: string;
       assetId: string;
       mode: SessionEquipmentMode;
+      expectedVersion?: number;
     }
   | EquipmentLifecycleEvent;

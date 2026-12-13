@@ -8,6 +8,7 @@ export interface EquipmentRepairCheckPlanInput {
   buildTimeRank: number;
   mode: EquipmentRepairCheckMode;
   withoutProperTools?: boolean;
+  multiTool?: { label: string; penalty: -2 };
   acceleratedTimeRanks?: number;
 }
 
@@ -97,9 +98,11 @@ export function createEquipmentRepairCheckPlan(
   const acceleratedTimeRanks = input.acceleratedTimeRanks ?? 0;
   const modifiers: CheckModifier[] = [];
   if (input.withoutProperTools === true) {
+    const multiTool = input.multiTool?.penalty === -2 && input.multiTool.label.trim()
+      ? input.multiTool : undefined;
     modifiers.push({
-      label: "sem ferramentas adequadas",
-      value: MISSING_TOOLS_PENALTY,
+      label: multiTool ? `sem ferramentas adequadas (com ${multiTool.label.trim()})` : "sem ferramentas adequadas",
+      value: multiTool?.penalty ?? MISSING_TOOLS_PENALTY,
     });
   }
   for (let rank = 1; rank <= acceleratedTimeRanks; rank += 1) {

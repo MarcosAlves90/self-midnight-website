@@ -600,6 +600,49 @@ describe("operational session equipment", () => {
       /não consta/,
     );
   });
+  it("uses a custom game's own effect, projected Strength once, and intrinsic critical threshold", () => {
+    const asset = {
+      id: "fictional-close", kind: "equipment" as const, name: "Cetro de treino", pointCost: 3,
+      profile: { kind: "weapon" as const, category: "melee" as const,
+        effect: { effectId: "dano", rank: 2, strengthBased: true, strengthLimitRank: 3 }, criticalRange: 19 },
+    };
+    const initial = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "target", kind: "character",
+    }).state;
+    const registered = applySessionEvent(initial, {
+      type: "register-participant", participantId: "actor", kind: "character",
+      equipmentAssets: [asset], equipmentBudgetVerified: true,
+    }).state;
+    const shot = { ...attack, powerId: "equipment-weapon:" + asset.id, actorCharacter: {
+      ...actorCharacter, attributes: actorCharacter.attributes.map((a) =>
+        a.id === "FOR" ? { ...a, value: 3 } : a),
+    } };
+    expect(listCharacterDamageAttackOptions(shot.actorCharacter, { session: registered, actorId: "actor" }))
+      .not.toContainEqual(expect.objectContaining({ powerId: shot.powerId }));
+    const ready = adjudicate(registered, "ready", "actor", asset.id);
+    expect(listCharacterDamageAttackOptions(shot.actorCharacter, { session: ready, actorId: "actor" }))
+      .toContainEqual(expect.objectContaining({ powerId: shot.powerId, range: "close", rank: 5 }));
+    expect(executeCharacterDamageAttack(position(1), ready, shot, () => 19).summary)
+      .toMatchObject({ effectiveDamageRank: 5, criticalHit: true });
+    const damaged = applySessionEvent(ready, {
+      type: "damage-equipment", participantId: "actor", assetId: asset.id,
+      mode: "feature-loss", source: "gm-adjudication",
+    }).state;
+    expect(damaged.participants.actor.equipmentAssets).toEqual([asset]);
+    expect(() => executeCharacterDamageAttack(position(1), damaged, shot, () => 19)).toThrow(/indisponível/);
+    const roll = vi.fn(() => 19);
+    const tooStrong = { ...shot.actorCharacter, attributes: shot.actorCharacter.attributes.map((attribute) =>
+      attribute.id === "FOR" ? { ...attribute, value: 4 } : attribute) };
+    expect(listCharacterDamageAttackOptions(tooStrong, { session: ready, actorId: "actor" }))
+      .not.toContainEqual(expect.objectContaining({ powerId: shot.powerId }));
+    expect(() => executeCharacterDamageAttack(position(1), ready, { ...shot, actorCharacter: tooStrong }, roll))
+      .toThrow(/limite de Força/);
+    expect(() => executeCharacterDamageAttack(position(1), ready, { ...shot, actorCharacter: {
+      ...shot.actorCharacter, status: { ...shot.actorCharacter.status, powerLevel: 2 },
+    } }, roll)).toThrow(/Nível de Poder/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
   it("armor takes the larger Protection, respects PL and becomes usable again after repair", () => {
     const first = preparedSession();
     const armored = adjudicate(first, "ready", "target", "chain-mail");

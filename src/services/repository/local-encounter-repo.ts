@@ -4292,6 +4292,9 @@ export class LocalEncounterRepository implements EncounterRepository {
             );
           })()
         : null;
+    if (event.type === "adjudicate-session-equipment" &&
+        event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+      throw new Error("O encontro mudou. Confira o equipamento novamente.");
     const sessionEvent = isEncounterSessionEvent(event) ? event : null;
     const encounterEvent: EncounterEvent | null =
       sessionEvent === null &&

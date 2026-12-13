@@ -6,6 +6,7 @@ import {
   EQUIPMENT_REPAIR_SKILL_ID,
   type EquipmentDamageMode,
 } from "../../equipment-lifecycle";
+import { getReadySessionRepairTool } from "../../character-assets/domain/session-equipment";
 import type { SessionState } from "../../session-state";
 import type { CharacterSkillCheckRequest } from "../../skill-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
@@ -17,7 +18,7 @@ import {
 
 export interface PrepareEquipmentRepairCheckInput extends Omit<
   EquipmentRepairCheckPlanInput,
-  "itemLabel"
+  "itemLabel" | "multiTool"
 > {
   participantId: string;
   assets: readonly CharacterAsset[];
@@ -26,6 +27,8 @@ export interface PrepareEquipmentRepairCheckInput extends Omit<
   attributes: readonly Attribute[];
   session?: SessionState;
   juryRigDamageMode?: EquipmentDamageMode;
+  /** GM confirmation for this task only; never treats a multi-tool as a full kit. */
+  gmAllowsMultiTool?: boolean;
 }
 
 export interface EquipmentRepairCheckPreparation {
@@ -79,11 +82,15 @@ export function prepareEquipmentRepairCheck(
     throw new Error("only equipment can prepare a repair check");
   }
 
+  const tool = input.withoutProperTools === true && input.gmAllowsMultiTool === true
+    ? getReadySessionRepairTool(input.session, input.participantId)
+    : undefined;
   const plan = createEquipmentRepairCheckPlan({
     itemLabel: asset.name,
     buildDifficulty: input.buildDifficulty,
     buildTimeRank: input.buildTimeRank,
     mode: input.mode,
+    ...(tool ? { multiTool: { label: tool.asset.name, penalty: tool.missingToolsPenalty } } : {}),
     ...(input.withoutProperTools === undefined
       ? {}
       : { withoutProperTools: input.withoutProperTools }),

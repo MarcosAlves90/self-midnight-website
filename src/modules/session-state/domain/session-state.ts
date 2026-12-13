@@ -1537,6 +1537,8 @@ function cloneParticipant(
     ...(baseAbilityRanks === undefined ? {} : { baseAbilityRanks }),
     ...(absentAbilities === undefined ? {} : { absentAbilities }),
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
+    ...(equipmentAssets !== undefined && Object.hasOwn(participant, "equipmentBudgetVerified") &&
+      participant.equipmentBudgetVerified === true ? { equipmentBudgetVerified: true as const } : {}),
     ...(heroPointGrants === undefined ? {} : { heroPointGrants }),
     ...(weakenedTraits === undefined ? {} : { weakenedTraits }),
     ...(regeneration === undefined ? {} : { regeneration }),
@@ -2067,6 +2069,8 @@ function applySessionEventTransition(
       const requestedEquipmentAssets = cloneEquipmentAssets(
         event.equipmentAssets,
       );
+      const equipmentBudgetVerified = requestedEquipmentAssets !== undefined &&
+        Object.hasOwn(event, "equipmentBudgetVerified") && event.equipmentBudgetVerified === true;
       if (
         !Object.prototype.hasOwnProperty.call(event, "objectProfile") &&
         "objectProfile" in event
@@ -2244,7 +2248,8 @@ function applySessionEventTransition(
                   }
                 : {}),
               ...(shouldBackfillEquipmentAssets
-                ? { equipmentAssets: requestedEquipmentAssets }
+                ? { equipmentAssets: requestedEquipmentAssets,
+                  ...(equipmentBudgetVerified ? { equipmentBudgetVerified: true as const } : {}) }
                 : {}),
               ...(shouldBackfillNoStamina
                 ? { noStamina: requestedNoStamina }
@@ -2279,7 +2284,8 @@ function applySessionEventTransition(
             : { regeneration: createRegenerationState(requestedRegeneration) }),
           ...(requestedEquipmentAssets === undefined
             ? {}
-            : { equipmentAssets: requestedEquipmentAssets }),
+            : { equipmentAssets: requestedEquipmentAssets,
+              ...(equipmentBudgetVerified ? { equipmentBudgetVerified: true as const } : {}) }),
           ...(requestedNoStamina === undefined
             ? {}
             : { noStamina: requestedNoStamina }),

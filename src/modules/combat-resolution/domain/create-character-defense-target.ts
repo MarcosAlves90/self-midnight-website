@@ -7,6 +7,7 @@ import {
   projectCharacterDefenses,
   type CharacterDefenseId,
 } from "../../character-defense";
+import { projectCharacterCombatDefenses } from "@/modules/character-defense/domain/project-character-toughness";
 import type { SessionState } from "../../session-state";
 import type { AttackTarget } from "./types";
 import { getDefenseClass } from "./defense-class";
@@ -24,6 +25,8 @@ export interface CharacterDefenseTargetRequest {
     attributes: readonly Pick<Attribute, "id" | "value">[];
     defenses?: CharacterDocument["defenses"];
     advantages?: CharacterDocument["advantages"];
+    powers?: CharacterDocument["powers"];
+    status?: Pick<CharacterDocument["status"], "powerLevel">;
   };
   defense: CharacterDefenseId;
   session?: SessionState;
@@ -62,7 +65,7 @@ export function createCharacterDefenseTarget(
         modifier.appliesToDescriptors?.includes(opponentId))
       .reduce((best, modifier) => Math.max(best, modifier.value), 0)
     : 0;
-  const projection = projectCharacterDefenses({
+  const projectionInput = {
     attributes: request.character.attributes,
     defenses: request.character.defenses,
     session: request.session,
@@ -70,9 +73,16 @@ export function createCharacterDefenseTarget(
     encounterVulnerable: request.encounterVulnerable,
     encounterDefenseless: request.encounterDefenseless,
     activeDefenseCircumstance: getFavoredEnvironmentBonus(request.session, request.participantId, "active-defense") + aidBonus,
-  });
-  const isActiveDefense =
-    request.defense === "aparar" || request.defense === "esquiva";
+  };
+  const isActiveDefense = request.defense === "aparar" || request.defense === "esquiva";
+  const projection = isActiveDefense
+    ? projectCharacterCombatDefenses({
+        ...projectionInput,
+        powerLevel: request.character.status?.powerLevel,
+        powers: request.character.powers,
+        advantages: request.character.advantages,
+      })
+    : projectCharacterDefenses(projectionInput);
   const defenseless =
     isActiveDefense &&
     (request.encounterDefenseless === true ||

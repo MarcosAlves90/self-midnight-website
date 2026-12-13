@@ -1,10 +1,7 @@
 "use client";
 
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import {
-  getSessionEquipmentPreset,
-  isOperationalGearIntact,
-} from "@/modules/character-assets/domain/session-equipment";
+import { getReadySessionRepairTool, getSessionEquipmentCapability, isOperationalGearIntact } from "@/modules/character-assets/domain/session-equipment";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { EquipmentLifecycleEntry } from "@/modules/equipment-lifecycle";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -88,16 +85,20 @@ export function EncounterEquipmentLifecycle({
           const entry = row.entry;
           const condition = entry?.condition ?? "intact";
           const damage = entry?.damage;
-          const preset = getSessionEquipmentPreset(row.asset);
+          const capability = getSessionEquipmentCapability(encounter.session, row.participantId, row.asset);
           const wearer = encounter.session?.participants[row.participantId];
           const gear = wearer?.sessionEquipment;
-          const weapon = preset === "light-pistol";
+          const weapon = capability.status === "certified" && capability.kind === "damage";
+          const shield = capability.status === "certified" && capability.kind === "active-defense";
+          const tool = capability.status === "certified" && capability.kind === "repair-assistance";
+          const readyRepairTool = getReadySessionRepairTool(encounter.session, row.participantId);
+          const canAdjudicateDepletion = weapon && capability.tracksNarrativeDepletion;
           const explicitlyStowed = weapon && gear?.stowedWeaponIds?.includes(row.asset.id);
           const ready = weapon
             ? !explicitlyStowed &&
               (gear?.readyWeaponIds?.includes(row.asset.id) ||
                 wearer?.onHandAssetIds?.includes(row.asset.id))
-            : gear?.equippedArmorId === row.asset.id;
+            : (shield ? gear?.equippedShieldId : tool ? gear?.readyRepairToolId : gear?.equippedArmorId) === row.asset.id;
           const depleted =
             weapon && gear?.depletedWeaponIds?.includes(row.asset.id);
           const usable =
@@ -135,11 +136,12 @@ export function EncounterEquipmentLifecycle({
                   {row.asset.id}
                 </span>
               </div>
-              {preset ? (
+              {capability.status === "certified" ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <p className="text-xs">
-                    {ready ? (weapon ? "Em uso" : "Vestida") : weapon && !explicitlyStowed ? "Não preparado" : "Guardado"}
+                    {ready ? (weapon || shield || tool ? "Em uso" : "Vestida") : weapon && !explicitlyStowed ? "Não preparado" : "Guardado"}
                     {depleted ? " · sem munição" : ""}
+                    {!usable ? " · indisponível" : ""}
                   </p>
                   <Button
                     type="button"
@@ -149,6 +151,7 @@ export function EncounterEquipmentLifecycle({
                     onClick={() =>
                       apply({
                         type: "adjudicate-session-equipment",
+                        expectedVersion: encounter.version,
                         participantId: row.participantId,
                         assetId: row.asset.id,
                         mode: ready ? "put-away" : "ready",
@@ -158,10 +161,10 @@ export function EncounterEquipmentLifecycle({
                     {ready
                       ? weapon
                         ? "Guardar arma"
-                        : "Retirar armadura"
+                        : shield ? "Guardar escudo" : tool ? "Guardar ferramenta" : "Retirar armadura"
                       : weapon
                         ? "Preparar arma"
-                        : "Vestir armadura"}
+                        : shield ? "Preparar escudo" : tool ? "Preparar ferramenta" : "Vestir armadura"}
                   </Button>
                   {weapon && !ready && !explicitlyStowed && (
                     <Button
@@ -172,6 +175,7 @@ export function EncounterEquipmentLifecycle({
                       onClick={() =>
                         apply({
                           type: "adjudicate-session-equipment",
+                          expectedVersion: encounter.version,
                           participantId: row.participantId,
                           assetId: row.asset.id,
                           mode: "put-away",
@@ -181,7 +185,7 @@ export function EncounterEquipmentLifecycle({
                       Marcar como guardada
                     </Button>
                   )}
-                  {weapon && (
+                  {canAdjudicateDepletion && (
                     <Button
                       type="button"
                       variant="outline"
@@ -190,6 +194,7 @@ export function EncounterEquipmentLifecycle({
                       onClick={() =>
                         apply({
                           type: "adjudicate-session-equipment",
+                          expectedVersion: encounter.version,
                           participantId: row.participantId,
                           assetId: row.asset.id,
                           mode: depleted ? "resupply" : "out-of-ammo",
@@ -204,11 +209,19 @@ export function EncounterEquipmentLifecycle({
                 </div>
               ) : !row.asset.profile ||
                 row.asset.profile.kind === "weapon" ||
-                row.asset.profile.kind === "armor" ? (
+                row.asset.profile.kind === "armor" || row.asset.profile.kind === "tool" ? (
                 <p className="mt-1 text-xs text-slate-400">
-                  Item declarativo: sem efeito de equipamento nesta sessão.
+                  {capability.reason === "unverified-budget"
+                    ? "Uso assistido pelo mestre: a Mesa não confirmou o orçamento de PE desta ficha."
+                    : "Uso assistido pelo mestre: este perfil não concede efeito automático."}
                 </p>
               ) : null}
+              {readyRepairTool && readyRepairTool.asset.id !== row.asset.id && !usable && (
+                <p className="mt-2 text-xs text-slate-300">
+                  Sem ferramentas apropriadas: {readyRepairTool.asset.name} pode reduzir a penalidade para {readyRepairTool.missingToolsPenalty},
+                  se o mestre considerar que serve para este reparo.
+                </p>
+              )}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Button
                   type="button"

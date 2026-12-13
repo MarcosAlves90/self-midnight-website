@@ -14,7 +14,7 @@ import {
   isRemovableModifier,
 } from "../../powers/domain/power-cost";
 import type { Power } from "../../powers/domain/types";
-import { getSessionEquipmentPreset, SESSION_EQUIPMENT_PRESETS } from "./session-equipment";
+import { quoteEquipmentCapability } from "./operational-equipment-capability";
 import type { CharacterAsset } from "./types";
 
 type DeviceRemovability = NonNullable<CharacterAsset["deviceRemovability"]>;
@@ -35,7 +35,7 @@ type UnpricedReason =
 
 type CanonicalAssetPrice =
   | { status: "unpriced"; unit: "EP" | "PP"; reason: UnpricedReason }
-  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" | "protection-component" }
+  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" | "protection-component" | "equipment-capability" }
   | {
       status: "derived";
       unit: "PP";
@@ -124,22 +124,14 @@ export function deriveCanonicalAssetPrice(
   sheet: { assets: readonly CharacterAsset[]; powers: readonly Power[] },
 ): CanonicalAssetPrice {
   if (asset.kind === "equipment") {
-    const preset = asset.profile?.kind === "armor" || asset.profile?.kind === "weapon"
-      ? asset.profile.sessionPreset
-      : undefined;
-    // Handbook p.221: ordinary, unconditional Protection is one EP per
-    // rank. This is an authoring price, not an operational preset grant.
-    if (!preset && asset.profile?.kind === "armor" &&
-        (asset.profile.category === "archaic" || asset.profile.category === "modern") &&
-        typeof asset.profile.protectionRank === "number" && positiveRank(asset.profile.protectionRank) &&
-        asset.profile.activeDefenseBonus === undefined && !asset.profile.impervious && !asset.profile.limitedTo)
-      return { status: "derived", unit: "EP", points: asset.profile.protectionRank, source: "protection-component" };
-    if (!preset || !Object.hasOwn(SESSION_EQUIPMENT_PRESETS, preset))
-      return unpriced("EP", "unrecognized-equipment");
-    const points = SESSION_EQUIPMENT_PRESETS[preset].pointCost;
-    return getSessionEquipmentPreset({ ...asset, pointCost: points }) === preset
-      ? { status: "derived", unit: "EP", points, source: "equipment-preset" }
-      : unpriced("EP", "unrecognized-equipment");
+    const evidence = quoteEquipmentCapability(asset);
+    if (evidence.status !== "certified") return unpriced("EP", "unrecognized-equipment");
+    const profile = asset.profile;
+    const preset = (profile?.kind === "armor" || profile?.kind === "weapon") && profile.sessionPreset;
+    const source = preset ? "equipment-preset"
+      : evidence.kind === "protection" && evidence.imperviousRank === 0
+        ? "protection-component" : "equipment-capability";
+    return { status: "derived", unit: "EP", points: evidence.points, source };
   }
 
   if (!Array.isArray(sheet.assets) || !Array.isArray(sheet.powers) ||

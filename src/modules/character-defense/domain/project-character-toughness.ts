@@ -1,7 +1,7 @@
 import { checkedAdd } from "@/lib/checked-arithmetic";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getActiveMaintainedProtectionRanks } from "@/modules/power-uses/domain/maintained-protection";
-import { getSessionArmorRank } from "../../character-assets/domain/session-equipment";
+import { getEquippedSessionProtection, getEquippedSessionShield } from "../../character-assets/domain/session-equipment";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { Power } from "@/modules/powers/domain/types";
 import { countModifierApplications, getPowerEffectProfile } from "../../powers";
@@ -10,6 +10,7 @@ import {
   projectCharacterDefenses,
 } from "./project-character-defenses";
 import type {
+  CharacterDefenseProjection,
   CharacterToughnessProjection,
   CharacterToughnessProjectionInput,
   PermanentProtectionSource,
@@ -137,31 +138,73 @@ export function projectCharacterToughness(
     defensiveRollRanks > 0 && !hasDisabledActiveDefense(input);
   const defensiveRoll = defensiveRollActive ? defensiveRollRanks : 0;
 
-  const armor = getSessionArmorRank(input.session, input.participantId);
+  const equippedProtection = getEquippedSessionProtection(session, participantId);
+  const armor = equippedProtection?.rank ?? 0;
+  const shield = getEquippedSessionShield(session, participantId);
   const powerLevel = input.powerLevel;
   const { resistencia } = defenses;
   const resolveTotal = (protection: number) => resistencia.manualBonus === 0
     ? resistencia.total + protection + defensiveRoll
     : checkedAdd(resistencia.total, protection, defensiveRoll);
-  const armoredTotal = armor > 0 ? resolveTotal(armor) : 0;
-  const canUseArmor =
-    armor > sheetProtection &&
-    typeof powerLevel === "number" &&
-    Number.isSafeInteger(powerLevel) &&
-    powerLevel >= 1 &&
-    armoredTotal + Math.max(defenses.aparar.total, defenses.esquiva.total) <=
-      powerLevel * 2;
+  const validPL = typeof powerLevel === "number" && Number.isSafeInteger(powerLevel) && powerLevel >= 1;
+  // Check lasting ranks, not temporary conditions or circumstance modifiers.
+  // Defensive Roll is eligible for at-build PL even if disabled in this moment.
+  const stable = (equippedProtection || shield) && validPL ?
+    projectCharacterDefenses({ ...input, ignoreTransientActiveDefense: true }) : undefined;
+  const withinPL = (candidate: CharacterDefenseProjection, protection: number) =>
+    validPL && candidate.resistencia.total + protection + defensiveRollRanks +
+      Math.max(candidate.aparar.total, candidate.esquiva.total) <= powerLevel * 2;
+  const armorImpervious = equippedProtection?.imperviousRank ?? 0;
+  const stronger = armor > sheetProtection || (armor === sheetProtection && armorImpervious > sheetImpervious);
+  const canUseArmor = !!stable && stronger && withinPL(stable, armor);
   const protection = canUseArmor ? armor : sheetProtection;
-  const impervious = canUseArmor ? 0 : sheetImpervious;
+  const impervious = canUseArmor ? armorImpervious : sheetImpervious;
+  let applyShield = false;
+  let shieldReason: "missing-sheet" | "non-stacking" | "power-level" | undefined;
+  if (shield) {
+    if (!stable || powers === undefined) {
+      shieldReason = "missing-sheet";
+    } else {
+      const permanent = projectCharacterDefenses({ ...input,
+        activeDefenseEquipment: shield.rank, ignoreTransientActiveDefense: true,
+      });
+      const improvesDefense = permanent.aparar.total > stable.aparar.total ||
+        permanent.esquiva.total > stable.esquiva.total;
+      if (!improvesDefense) shieldReason = "non-stacking";
+      else if (!withinPL(permanent, protection)) shieldReason = "power-level";
+      else applyShield = true;
+    }
+  }
+  const finalDefenses = applyShield && shield
+    ? projectCharacterDefenses({ ...input, activeDefenseEquipment: shield.rank })
+    : defenses;
 
   return {
-    defenses,
+    defenses: finalDefenses,
     base: defenses.resistencia,
     protection,
     impervious,
     defensiveRoll,
     defensiveRollActive,
     ...(permanentProtectionSources && { permanentProtectionSources }),
+    ...(equippedProtection || shield ? { equipment: {
+      ...(equippedProtection ? { protection: { assetId: equippedProtection.asset.id,
+        name: equippedProtection.asset.name, rank: armor, impervious: equippedProtection.imperviousRank,
+        applied: canUseArmor,
+        ...(!canUseArmor ? { reason: !stronger ? "non-stacking" as const :
+          !stable ? "missing-sheet" as const : "power-level" as const } : {}),
+      } } : {}),
+      ...(shield ? { shield: { assetId: shield.asset.id, name: shield.asset.name,
+        rank: shield.rank, applied: applyShield, ...(shieldReason ? { reason: shieldReason } : {}) } } : {}),
+    } } : {}),
     total: resolveTotal(protection),
   };
+}
+
+
+/** Shared shield-aware projection for attack targets and neutral attack tradeoffs. */
+export function projectCharacterCombatDefenses(input: CharacterToughnessProjectionInput): CharacterDefenseProjection {
+  if (Array.isArray(input.powers) && getEquippedSessionShield(input.session, input.participantId))
+    return projectCharacterToughness(input).defenses;
+  return projectCharacterDefenses(input);
 }
