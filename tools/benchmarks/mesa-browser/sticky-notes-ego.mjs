@@ -222,7 +222,12 @@ await tapAt(touch);
 await waitOpen();
 await page.cdp("Input.insertText", { text: "Nota no toque" });
 await capture("390-sticky-inline");
-await tapAt(await hit(form + ' button[type="submit"]'));
+const mobileSubmit = form + ' button[type="submit"]';
+await wait(page, s => {
+  const button = document.querySelector(s), rect = button?.getBoundingClientRect();
+  return !!rect && !button.disabled && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+}, mobileSubmit);
+await tapAt(await hit(mobileSubmit));
 await waitClose();
 assert.equal((await writes()).length, 1);
 await wait(page, sel => document.querySelector(sel)?.textContent.includes("Nota no toque"), added);

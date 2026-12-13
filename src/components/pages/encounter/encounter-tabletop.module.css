@@ -469,7 +469,7 @@
   display: none;
 }
 
-[data-piece-dragging="true"] {
+.pieceTray[data-piece-dragging="true"] {
   max-block-size: 2.875rem;
   overflow: clip;
   opacity: 0;

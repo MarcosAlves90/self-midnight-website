@@ -297,7 +297,7 @@ export function TablePieceTray({
         setMode("compact");
         returnToToggle();
       }}
-      className={"pointer-events-auto absolute z-30 rounded-md border border-border bg-slate-950/95 shadow-xl " +
+      className={styles.pieceTray + " pointer-events-auto absolute z-30 rounded-md border border-border bg-slate-950/95 shadow-xl " +
         (docked ? styles.piecesDock : "inset-x-3 bottom-[4.75rem] max-w-[36rem] sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]")}>
       <div ref={trayDisclosure} className={styles.pieceTrayHeader}>
         <Button ref={toggleRef} type="button" variant="ghost" data-piece-toggle=""
