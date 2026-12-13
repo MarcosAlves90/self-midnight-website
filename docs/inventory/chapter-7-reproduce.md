@@ -40,6 +40,7 @@ terminals can run the fixtures separately; here `work` and `root` are absolute
 paths. Keep the test browser space separate from any saved review space.
 
 ```sh
+set -o pipefail
 root="$PWD"
 work="$(mktemp -d)"
 : "${JPEG:?set JPEG to an absolute synthetic JPEG path}"
@@ -57,11 +58,11 @@ mesa_pid=$!
 (
   printf 'const coverOptions={space:(await taskSpace("Inventory audit fixture")).spaceId,jpeg:"%s",evidence:"%s/inventory"};\n' "$JPEG" "$work"
   cat "$root/tools/benchmarks/inventory-browser/cover-ego.mjs"
-) | ego-browser nodejs | tee "$work/inventory.jsonl"
+) | ego-browser nodejs 2>&1 | tee "$work/inventory.jsonl"
 (
   printf 'const positionOptions={space:(await taskSpace("Mesa audit fixture")).spaceId,port:19742,evidence:"%s/mesa"};\n' "$work"
   cat "$root/tools/benchmarks/mesa-browser/position-control-ego.mjs"
-) | ego-browser nodejs | tee "$work/mesa.jsonl"
+) | ego-browser nodejs 2>&1 | tee "$work/mesa.jsonl"
 kill "$inventory_pid" "$mesa_pid"
 ```
 
