@@ -1,0 +1,25 @@
+Ego Browser on Black Water, using the project's opt-in Mesa regression
+fixture and synthetic participants, selected sheets, text, shapes and mount.
+Both application variants ran with the same fixture sources. Geometry:
+desktop 1440x900 and emulated mobile 390x844 at initial, minimum and
+maximum zoom. Capture only initial/minimum screenshots. The default size
+desktop token measures 64, 32 and 160 CSS px. The smaller token measures
+16, 8 and 40 CSS px. Its old badge was 20 px at every level; the final
+badge is approximately 6.72, 3.36 and 16.80 px, respectively. The enlarged
+ordinary badges do not exceed 20 px. The basis is actual DOM geometry,
+not a claim about physical pixels, render time or hosted behavior.
+
+The ordinary unobstructed token has mirrors at -4 px and +4 px along its
+bottom corners; where the adjoining actions control would meet the
+overhang, the perspective cue tucks flush, with no overlap. The
+interaction trace verifies pointer pass-through, sheet selection via the
+actual context menu, camera pan without writes, marker frame alignment
+and decorative art/state badges. The compact direct-input probe observed
+the same DOM target, selection result and menu availability in both
+versions with the same probe configuration. In the single-browser drag
+trace, the badge offsets are identical before, during and after the preview
+and the fixture records one position write on release. The broader two-client
+script timed out at the same held-peer-preview condition on both baseline
+and candidate, so it provides no evidence of successful two-client delivery.
+Existing permission and control unit tests are separate. No physical phone,
+Firefox, authenticated production session or spoken assistive technology tested.
