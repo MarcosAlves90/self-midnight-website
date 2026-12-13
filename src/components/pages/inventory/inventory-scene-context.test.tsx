@@ -21,7 +21,7 @@ vi.mock("@/services/repository/lazy-encounter-repo", () => ({
     }
   },
 }));
-function fixture(): EncounterDocument {
+function fixture(): EncounterDocument & { session: NonNullable<EncounterDocument["session"]> } {
   const { encounter, session } = disarmFixture();
   return { id: "loan-mesa", title: "Mesa sintética", tabletop: true, state: encounter, status: "active",
     version: 3, adminId: "gm", participantUserIds: ["actor", "holder"], createdAt: new Date(0), updatedAt: new Date(0),
