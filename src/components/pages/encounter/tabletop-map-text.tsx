@@ -134,10 +134,10 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
         target={{ kind: "text", id: note.id, revision: note.revision ?? 0 }}
         frame={{ ...note.anchor, width: width / view.cellSize, height: height / view.cellSize }}
         onEditText={(restoreFocus) => setDraft({ id: note.id, anchor: note.anchor, original: note, restoreFocus })}>
-        {({ x, y }, showMenu) => <div data-map-text-label={note.id} data-art-select-key={editing ? key : undefined}
-          className={textClasses + " absolute w-max " + (editing ? "pointer-events-auto cursor-pointer" : "pointer-events-none") +
+        {({ x, y }, showMenu, drag) => <div data-map-text-label={note.id} data-art-select-key={editing ? key : undefined}
+          className={textClasses + " absolute w-max " + (editing ? "pointer-events-auto " + (drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer") : "pointer-events-none") +
             (editing && selected === key ? " ring-2 ring-primary/70" : "")}
-          style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize, maxWidth: width, fontSize }}
+          {...drag} style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize, maxWidth: width, fontSize }}
           title={note.text} onContextMenu={editing ? showMenu : undefined}>{note.text}</div>}
       </EditableMapArt>;
     })}

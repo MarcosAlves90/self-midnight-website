@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditableMapArt } from "./tabletop-map-art-object";
 import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
+import { TabletopGroupArtContext } from "./use-tabletop-group-interaction";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -57,9 +58,10 @@ it("renders a non-interactive object outside edit mode", () => {
   expect(screen.getByText("1,2,3,6")).toBeTruthy();
 });
 
-function pressPointer(element: HTMLElement, type: string, pointerId: number, x: number, y: number, isPrimary = true) {
+function pressPointer(element: Element, type: string, pointerId: number, x: number, y: number,
+  isPrimary = true, pointerType = "mouse") {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
-  Object.defineProperties(event, { pointerId: { value: pointerId }, isPrimary: { value: isPrimary } });
+  Object.defineProperties(event, { pointerId: { value: pointerId }, isPrimary: { value: isPrimary }, pointerType: { value: pointerType } });
   fireEvent(element, event);
 }
 
@@ -248,4 +250,80 @@ it("rolls back on conflict instead of keeping an unconfirmed artwork position", 
   expect(request).toHaveBeenCalledOnce();
   expect(publisher.cancel).toHaveBeenCalledOnce();
   expect(publisher.confirm).not.toHaveBeenCalled();
+});
+
+it("drags an unselected image directly from its surface without snapping its grab offset", async () => {
+  request.mockResolvedValue(new Response());
+  const select = vi.fn();
+  const { container } = render(<EditableMapArt tableId="board" view={view} target={target} frame={frame} editing
+    selected={false} select={select}>{({ x, y }) => <output aria-label="Posição direta">{x + "," + y}</output>}</EditableMapArt>);
+  const surface = container.querySelector<HTMLElement>("[data-map-art-image-surface]")!;
+  pressPointer(surface, "pointerdown", 3, 80, 95);
+  pressPointer(surface, "pointermove", 3, 81, 96);
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("1,2");
+  expect(request).not.toHaveBeenCalled();
+  pressPointer(surface, "pointermove", 3, 110, 125);
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("2,3");
+  await act(async () => { pressPointer(surface, "pointerup", 3, 110, 125); });
+  expect(select).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledWith("board", { type: "place-object", target, placement: { ...frame, x: 2, y: 3 } });
+});
+
+it.each(["lock", "group", "view-only", "membership pending"] as const)("does not start an individual artwork move for %s", (reason) => {
+  const group = reason === "group" ? new Map([["image:art", "fixture-group"]]) : new Map<string, string>();
+  const { container } = render(<TabletopGroupArtContext.Provider value={{
+    grouped: group, offsets: new Map(), ready: reason !== "membership pending",
+  }}><EditableMapArt tableId="board" view={view} target={target} frame={frame} editing={reason !== "view-only"}
+    positionLocked={reason === "lock"} selected select={vi.fn()}>{({ x }) =>
+      <div data-test-art-paint="" aria-label="Posição direta">{x}</div>}</EditableMapArt></TabletopGroupArtContext.Provider>);
+  const surface = container.querySelector("[data-map-art-image-surface]") ?? container.querySelector("[data-test-art-paint]")!;
+  pressPointer(surface, "pointerdown", 3, 88, 100);
+  pressPointer(surface, "pointermove", 3, 118, 120);
+  pressPointer(surface, "pointerup", 3, 118, 120);
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("1");
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Selecionar e mover imagem" })).toBeNull();
+});
+
+it("a tap selects, while a second touch cancels the active artwork gesture without a write", () => {
+  const select = vi.fn();
+  const { container } = render(<EditableMapArt tableId="board" view={view} target={target} frame={frame} editing
+    selected select={select}>{({ x }) => <output aria-label="Posição direta">{x}</output>}</EditableMapArt>);
+  const surface = container.querySelector("[data-map-art-image-surface]")!;
+  pressPointer(surface, "pointerdown", 1, 80, 95, true, "touch");
+  pressPointer(surface, "pointerup", 1, 81, 96, true, "touch");
+  expect(select).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+  pressPointer(surface, "pointerdown", 2, 80, 95, true, "touch");
+  pressPointer(surface, "pointermove", 2, 110, 95, true, "touch");
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("2");
+  pressPointer(surface, "pointerdown", 3, 115, 110, false, "touch");
+  pressPointer(surface, "pointerup", 2, 140, 95, true, "touch");
+  expect(screen.getByLabelText("Posição direta").textContent).toBe("1");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("does not write a direct drop that ends over another control", () => {
+  const { container } = render(<div data-map-viewport="">
+    <EditableMapArt tableId="board" view={view} target={target} frame={frame} editing selected select={vi.fn()}>
+      {({ x }) => <output aria-label="Posição direta">{x}</output>}
+    </EditableMapArt>
+    <button data-map-control="true">Controle de outra ação</button>
+  </div>);
+  const old = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+  Object.defineProperty(document, "elementFromPoint", { configurable: true,
+    value: () => screen.getByRole("button", { name: "Controle de outra ação" }) });
+  try {
+    const surface = container.querySelector("[data-map-art-image-surface]")!;
+    pressPointer(surface, "pointerdown", 4, 80, 95);
+    pressPointer(surface, "pointermove", 4, 110, 95);
+    expect(screen.getByLabelText("Posição direta").textContent).toBe("2");
+    pressPointer(surface, "pointerup", 4, 140, 95);
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Posição direta").textContent).toBe("1");
+  } finally {
+    if (old) Object.defineProperty(document, "elementFromPoint", old);
+    else Reflect.deleteProperty(document, "elementFromPoint");
+  }
 });
