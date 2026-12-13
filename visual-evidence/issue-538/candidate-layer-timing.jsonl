@@ -1,6 +1,7 @@
-{"scenario":"layer","variant":"candidate","command":"forward","target":"stroke:ink","rank":8,"eventToLocalMs":7,"eventToCommitMs":509,"commitToObserverMs":23,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
-{"scenario":"layer","variant":"candidate","command":"backward","target":"stroke:ink","rank":4,"eventToLocalMs":6,"eventToCommitMs":508,"commitToObserverMs":23,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
-{"scenario":"layer","variant":"candidate","command":"to-front","target":"stroke:ink","rank":14,"eventToLocalMs":6,"eventToCommitMs":507,"commitToObserverMs":19,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
-{"scenario":"layer","variant":"candidate","command":"to-back","target":"stroke:ink","rank":2,"eventToLocalMs":6,"eventToCommitMs":507,"commitToObserverMs":17,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"candidate","command":"forward","target":"stroke:ink","rank":8,"eventToLocalMs":7,"eventToCommitMs":508,"commitToObserverMs":15,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"candidate","command":"backward","target":"stroke:ink","rank":4,"eventToLocalMs":7,"eventToCommitMs":509,"commitToObserverMs":20,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"candidate","command":"to-front","target":"stroke:ink","rank":14,"eventToLocalMs":7,"eventToCommitMs":507,"commitToObserverMs":15,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
+{"scenario":"layer","variant":"candidate","command":"to-back","target":"stroke:ink","rank":2,"eventToLocalMs":6,"eventToCommitMs":507,"commitToObserverMs":18,"reloaded":true,"viewport":"1440x900","input":"CDP mouse + keyboard"}
 {"scenario":"two synthetic GMs","statuses":[200,409],"bothConverged":true,"noRetry":true,"viewport":"1440x900"}
+{"scenario":"recovery GET returns 503","rollback":true,"manualReadRecovered":true,"writeAttempts":1,"viewport":"1440x900"}
 {"scenario":"mobile layer menu","touchSelected":true,"keyboardOperated":true,"actorBeforeCommit":true,"observerConverged":true,"viewport":"390x844"}
