@@ -1,0 +1,5 @@
+{"peer":"p2","runner":"Ego","transport":"local in-memory; BroadcastChannel for synthetic peer"}
+{"viewport":"1440x900","grouping":["group","ungroup"],"renderedToolbar":{"inside":true,"overlaps":[]},"input":"Shift + mouse"}
+{"viewport":"390x844","grouping":["group","ungroup"],"renderedToolbar":{"inside":true,"overlaps":[]},"input":"touch emulation with hardware-key events"}
+{"viewport":"844x390","grouping":["group","ungroup"],"renderedToolbar":{"inside":true,"overlaps":[]},"input":"touch emulation with hardware-key events"}
+{"input":"hybrid CDP touch then native mouse, with viewport and capability changes","touchToggle":["armed on touch","hidden for mouse","reachable and disarmed on touch return","keeps mode across rotation","resets on touch capability loss"]}
