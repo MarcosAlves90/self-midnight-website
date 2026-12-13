@@ -34,7 +34,7 @@ it("offers the GM stroke layer menu in the normal cursor mode", async () => {
   </TabletopLayerScope>);
   const hit = container.querySelector('[data-art-select-key="stroke:ink"]');
   expect(hit).not.toBeNull();
-  await waitFor(() => expect(container.querySelector('[aria-label="Opções da marcação"]')).not.toBeNull());
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
   fireEvent.contextMenu(hit!);
   expect(await screen.findByRole("menuitem", { name: /Mestre/ })).toBeTruthy();
 });

@@ -1,0 +1,164 @@
+// Live browser input on the synthetic board, never a production tabletop.
+const { strict: assert } = await import("node:assert");
+const { randomUUID } = await import("node:crypto");
+const { mkdir } = await import("node:fs/promises");
+const { space, port=19642, evidence } = contextMenuOptions;
+const task=await taskSpace(space), p=task.page("p1");
+const base="http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?contextMenus=1&preferences=1&positionControls=1&room="+randomUUID()+"&preferenceRoom="+randomUUID();
+const menu='[data-canvas-context-menu]';
+const hud='[data-tabletop-zone="selection"] [data-canvas-menu-button="hud"]';
+const fixtures=[
+  ["token",'[data-encounter-participant-id="lead"]','[data-encounter-participant-id="lead"]',"Mestre"],
+  ["image",'[data-art-select-key="image:parchment"]','[data-map-art-object="image"] [data-map-art-select-control]',"Mestre"],
+  ["stroke",'[data-art-select-key="stroke:ink"]','[data-map-art-object="stroke"] [data-map-art-select-control]',"Mestre"],
+  ["text",'[data-art-select-key="text:caption"]','[data-map-art-object="text"] [data-map-art-select-control]',"Editar texto"],
+  ["note",'[data-scene-marker-id="note"] [data-scene-marker-surface]','[data-scene-marker-id="note"] [data-scene-marker-surface]',"Ler anotação"],
+  ["mount",'[data-scene-marker-id="bike"] [data-scene-marker-surface]','[data-scene-marker-id="bike"] [data-scene-marker-surface]',"Ver montaria"],
+  ["remote",'[data-remote-vehicle-id="lead"]','[data-remote-vehicle-id="lead"]',"Mestre"],
+  ["group",'[data-canvas-group="synthetic-group"] button[aria-pressed]','[data-canvas-group="synthetic-group"] button[aria-pressed]',"Desagrupar"],
+];
+if(evidence)await mkdir(evidence,{recursive:true});
+const shot=async(name)=>{if(evidence)await p.screenshot({path:evidence+"/"+name+".png"});};
+const point=(p,sel)=>p.evaluate(sel=>{
+  const e=typeof sel==="string"?document.querySelector(sel):null,r=e?.getBoundingClientRect();
+  if(!r)throw Error("Missing "+sel);
+  const center={x:r.x+r.width/2,y:r.y+r.height/2};
+  if(e.contains(document.elementFromPoint(center.x,center.y)))return center;
+  for(let y=Math.max(3,r.top+1);y<Math.min(innerHeight-3,r.bottom);y+=2){
+    for(let x=Math.max(3,r.left+1);x<Math.min(innerWidth-3,r.right);x+=2){
+      if(e.contains(document.elementFromPoint(x,y)))return{x,y};
+    }
+  }
+  throw Error("Not exposed: "+sel);
+},sel);
+async function right(sel){
+  const {x,y}=await point(p,sel);
+  await p.mouse.click(x,y,{button:"right",label:"Open placed object menu"});
+}
+async function touch(type,touchPoints){await p.cdp("Input.dispatchTouchEvent",{type,touchPoints});}
+async function actions(){
+  try { await p.waitForSelector(menu,{timeout:5000}); } catch (err) {
+    console.error("Missing menu", await p.evaluate(()=>({active:document.activeElement?.outerHTML.slice(0,260), hud:[...document.querySelectorAll("[data-canvas-menu-button]")].map(e=>e.getAttribute("aria-label")), recent:window.lastMenuInput?.slice(-20)})));
+    throw err;
+  }
+  await p.waitForFunction(s=>{
+    const r=document.querySelector(s)?.getBoundingClientRect();
+    return r&&r.width>=150&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;
+  },menu,{timeout:5000});
+  return p.evaluate(s=>{
+    const roots=document.querySelectorAll(s);
+    if(roots.length!==1)throw Error("Multiple menu owners");
+    return [...roots[0].querySelectorAll('[role="menuitem"]')].map(e=>e.textContent.trim());
+  },menu);
+}
+async function close(focus){
+  await p.keyboard.press("Escape");
+  await p.waitForSelector(menu,{state:"hidden",timeout:5000});
+  if(focus) await p.waitForFunction(s=>document.activeElement?.matches(s),focus,{timeout:5000});
+}
+async function openBoard(width,height,touchDevice=false,query=""){
+  await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,mobile:touchDevice,deviceScaleFactor:1});
+  await p.cdp("Emulation.setTouchEmulationEnabled",{enabled:touchDevice});
+  await p.cdp("Page.bringToFront",{});
+  await p.goto(base+query);
+  await p.waitForFunction(({width,height})=>innerWidth===width&&innerHeight===height&&window.mesaRegression?.preferenceReads>0&&window.mesaRegression.layerReads>0,{width,height},{timeout:9500});
+  await p.waitForSelector('[data-canvas-group="synthetic-group"]');
+  await p.evaluate(()=>{
+    window.lastMenuInput=[];
+    const log=(entry)=>{window.lastMenuInput.push({at:Math.round(performance.now()),...entry});};
+    for(const t of ["pointerdown","pointerup","pointercancel","lostpointercapture","contextmenu","keydown","click","focusin"])window.addEventListener(t,e=>log({type:t,key:e.key,elem:e.target?.closest("button")?.getAttribute("aria-label"),x:e.clientX,y:e.clientY,id:e.pointerId}),true);
+    let previous;
+    new MutationObserver(()=>{
+      const next=document.querySelector('[data-canvas-context-menu]')?.textContent;
+      if(next!==previous){previous=next;log({type:"menu",next});}
+    }).observe(document.body,{subtree:true,childList:true});
+  });
+  await p.waitForFunction(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))),undefined,{timeout:5000});
+}
+const writes=()=>p.evaluate(()=>window.mesaRegression.writes.length+window.mesaRegression.artWrites.length+
+  window.mesaRegression.groupWrites.length+window.mesaRegression.layerWrites.length);
+await openBoard(1440,900);
+for(const [kind,surface,keyTarget,required] of fixtures){
+  await right(surface);
+  const byMouse=await actions();
+  assert.ok(byMouse.some(a=>a.includes(required)),kind+" has wrong actions: "+byMouse);
+  assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,hud),1);
+  assert.equal(await p.evaluate(()=>document.querySelectorAll('[data-canvas-menu-button="object"]').length),0);
+  if(kind==="token")await shot("1440-token-right-click");
+  await close(keyTarget);
+  await p.focus(keyTarget);
+  await p.keyboard.press("Shift+F10");
+  assert.deepEqual(await actions(),byMouse,kind+" keyboard action parity");
+  await close(keyTarget);
+  await p.focus(hud);
+  await p.keyboard.press("Enter");
+  assert.deepEqual(await actions(),byMouse,kind+" HUD action parity");
+  await close(hud);
+  console.log(JSON.stringify({kind,viewport:"1440x900",mouse:true,keyboard:true,hud:true,restoredFocus:true,actions:byMouse}));
+}
+assert.equal(await writes(),0);
+// After an owner handoff, the old dismissal must not refocus its trigger.
+await right(fixtures[0][1]);await actions();
+await right(fixtures[3][1]);assert.ok((await actions()).includes("Editar texto"));
+await p.click('loc=role:menuitem[name="Editar texto"]',{label:"Edit selected text inline"});
+await p.waitForSelector('[data-map-text-editor] textarea');
+assert.equal(await p.evaluate(()=>document.activeElement.matches('[data-map-text-editor] textarea')),true);
+await right(fixtures[0][1]);
+assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
+await p.focus('[data-map-text-editor] textarea');
+await p.keyboard.press("Escape");
+await p.waitForSelector('[data-map-text-editor]',{state:"hidden"});
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"owner handoff and editing",singleMenu:true,editorHasFocus:true,blockedWhileEditing:true,writes:0}));
+// A player can read the scene note but must not gain GM commands through the shared shell.
+await openBoard(1440,900,false,"&role=player");
+await right(fixtures[4][1]);
+assert.deepEqual(await actions(),["Ler anotação"]);
+await close(fixtures[4][2]);
+await right(fixtures[1][1]);
+assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"player role",readNoteOnly:true,noArtMenuForPlayer:true,writes:0}));
+await openBoard(390,844,true);
+for(const [kind,surface,required] of [fixtures[1],fixtures[4],fixtures[7]].map(([k,s,,r])=>[k,s,k==="image"?"Travar posição":r])){
+  const pos=await point(p,surface);
+  await touch("touchStart",[{...pos,id:1}]);
+  const held=await actions();assert.ok(held.some(a=>a.includes(required)),kind+": "+held);
+  await touch("touchEnd",[]);
+  assert.deepEqual(await actions(),held,kind+" menu survives releasing a held touch");
+  if(kind==="image")await shot("390-image-touch-hold");
+  await close();
+  const hudPoint=await point(p,hud);
+  await touch("touchStart",[{...hudPoint,id:2}]);
+  await touch("touchEnd",[]);
+  assert.deepEqual(await actions(),held,kind+" mobile HUD does not depend on long press");
+  await close(hud);
+  console.log(JSON.stringify({kind,viewport:"390x844",touch:"CDP",holdActions:held,hudParity:true,touchReleasePreservesMenu:true}));
+}
+assert.equal(await writes(),0);
+const start=await point(p,fixtures[1][1]);
+await touch("touchStart",[{...start,id:3}]);
+await touch("touchMove",[{x:start.x+12,y:start.y,id:3}]);
+await p.waitForTimeout(650);
+assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
+await touch("touchCancel",[]);
+assert.equal(await writes(),0);
+const p2={x:Math.max(15,start.x-55),y:start.y+30,id:4};
+await touch("touchStart",[{...start,id:3}]);
+await touch("touchStart",[{...start,id:3},p2]);
+await p.waitForTimeout(650);
+assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
+await touch("touchCancel",[]);
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"competing gestures",stationaryHoldOpens:true,dragDoesNotOpen:true,pinchDoesNotOpen:true,sceneWrites:0}));
+
+
+await openBoard(844,390,true);
+const landscape=await point(p,fixtures[1][1]);
+await touch("touchStart",[{...landscape,id:5}]);
+assert.ok((await actions()).some(a=>a.includes("Mestre")));
+await touch("touchEnd",[]);
+await shot("844-image-touch-hold");
+await close();
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"landscape",viewport:"844x390",touch:"CDP",menuInBounds:true,writes:0}));

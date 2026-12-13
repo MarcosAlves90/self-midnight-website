@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Wrench } from "lucide-react";
 import { afterEach, expect, it, vi } from "vitest";
-import { canvasMountedEntries, canvasObjectActions, compactCanvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, compactCanvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, CanvasSelectedActionButton, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -152,4 +152,50 @@ it("keeps the lock reachable without a cascading GM submenu on a narrow canvas",
   compact[0].onSelect?.();
   expect(toggle).toHaveBeenCalledOnce();
   expect(compactCanvasObjectActions([])).toEqual([]);
+});
+
+it("uses one accessible action list and restores the exact keyboard or HUD opener", async () => {
+  const select = vi.fn();
+  render(<CanvasObjectMenuScope tableId="board" showObjectActionButtons={false}>
+    <CanvasObjectMenu title="Anotação" actions={[{ id: "read", label: "Ler", icon: Wrench, onSelect: select }]}>
+      <div>
+        <button type="button">Anotação no mapa</button>
+        <CanvasSelectedActionButton label="Ações da anotação" />
+      </div>
+    </CanvasObjectMenu>
+  </CanvasObjectMenuScope>);
+  const surface = screen.getByRole("button", { name: "Anotação no mapa" });
+  const hud = screen.getByRole("button", { name: "Ações da anotação" });
+  for (const key of ["ContextMenu", "F10", "button"]) {
+    const opener = key === "button" ? hud : surface;
+    opener.focus();
+    if (key === "button") fireEvent.click(opener);
+    else fireEvent.keyDown(opener, { key, shiftKey: key === "F10" });
+    const menu = await screen.findByRole("menu");
+    expect(hud.getAttribute("aria-controls")).toBe(menu.id);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["Ler"]);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  }
+  expect(select).not.toHaveBeenCalled();
+});
+
+it("does not turn nested text inputs, position controls or an inactive board into context triggers", () => {
+  const prepare = vi.fn(() => true);
+  const content = (disabled: boolean) => <CanvasObjectMenuScope tableId="board" disabled={disabled}>
+    <CanvasObjectMenu title="Imagem" actions={[{ id: "test", label: "Opção", icon: Wrench, onSelect: vi.fn() }]} prepare={prepare}>
+      <div>
+        <input aria-label="Rascunho" />
+        <button type="button" data-canvas-position-trigger="">Posição</button>
+        <button type="button">Imagem</button>
+      </div>
+    </CanvasObjectMenu>
+  </CanvasObjectMenuScope>;
+  const { rerender } = render(content(false));
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "ContextMenu" });
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Posição" }));
+  rerender(content(true));
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Imagem" }));
+  expect(prepare).not.toHaveBeenCalled();
+  expect(screen.queryByRole("menu")).toBeNull();
 });

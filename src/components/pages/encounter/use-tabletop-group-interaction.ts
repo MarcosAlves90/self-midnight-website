@@ -244,16 +244,16 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     } });
   }
 
-  function release(event: PointerEvent<HTMLButtonElement>) {
+  function release(pointerId: number) {
     const drag = gesture.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag || drag.pointerId !== pointerId) return;
     gesture.current = undefined;
-    if (drag.target.hasPointerCapture(event.pointerId)) drag.target.releasePointerCapture(event.pointerId);
+    if (drag.target.hasPointerCapture(pointerId)) drag.target.releasePointerCapture(pointerId);
     return drag;
   }
 
   function finish(event: PointerEvent<HTMLButtonElement>) {
-    const drag = release(event);
+    const drag = release(event.pointerId);
     if (!drag) return;
     event.stopPropagation();
     const bounds = viewport.current?.getBoundingClientRect();
@@ -265,7 +265,12 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   }
 
   function cancel(event: PointerEvent<HTMLButtonElement>) {
-    if (release(event)) setShift(undefined);
+    if (release(event.pointerId)) setShift(undefined);
+  }
+
+  function prepareMenu(pointerId?: number) {
+    if (pointerId !== undefined && release(pointerId)) setShift(undefined);
+    return !gesture.current;
   }
 
   function nudge(id: string, offset: GroupOffset) {
@@ -275,5 +280,5 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
 
   return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
     inventory, artOffsets, grouped: byMember, groupSnapshotReady: current, canEdit: canEdit && loaded, preview: activeShift, select, selectGroupForMember, clearChoices, toggleMulti, pointerCapture, clickCapture,
-    create, remove, start, track, finish, cancel, nudge };
+    create, remove, start, track, finish, cancel, nudge, prepareMenu };
 }

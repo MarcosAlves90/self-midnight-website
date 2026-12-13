@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
-import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -195,20 +195,18 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     } : undefined,
   }), layer);
 
-  const actionButton = (select || onEdit || remove || setPositionLock) &&
-    <CanvasObjectMenuButton title={label} actions={actions} onCloseAutoFocus={closeMenuFocus} />;
-
   return <><Dialog open={open} onOpenChange={(next) => {
     if (busy) return;
     setOpen(next);
     setRemovalVersion(undefined);
     clearError();
   }}>
-    <CanvasObjectMenu title={label} actions={actions} onCloseAutoFocus={closeMenuFocus}>
+    <CanvasObjectMenu title={label} actions={actions} onCloseAutoFocus={closeMenuFocus}
+      prepare={() => { select?.(); return true; }} focusFallback={() => markerSurface.current}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
     <DialogTrigger asChild>
       <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label + (marker.positionLocked ? ", posição travada" : "")}
-        aria-pressed={select ? Boolean(selected) : undefined}
+        aria-keyshortcuts="Shift+F10 ContextMenu" aria-pressed={select ? Boolean(selected) : undefined}
         onPointerDown={marker.positionLocked ? undefined : onPointerDown}
         onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
         className={(note ? "h-auto items-start justify-start overflow-hidden whitespace-pre-wrap break-words rounded-sm p-2 text-left font-medium leading-snug [overflow-wrap:anywhere]"
@@ -221,7 +219,8 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
         {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
-    {showLocalAction ? actionButton : selected && actionDock && createPortal(actionButton, actionDock)}
+    {selected && actionDock && createPortal(<CanvasSelectedActionButton label={"Abrir ações: " + label} />, actionDock)}
+    {selected && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
     {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
       move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}
     </div>

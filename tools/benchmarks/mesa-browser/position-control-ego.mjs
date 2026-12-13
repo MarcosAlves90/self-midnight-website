@@ -11,7 +11,7 @@ const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 5500 });
 const cases = [
   { kind: "token", target: '[data-encounter-participant-id="lead"]', name: "Synthetic Lead", command: "set-position", menu: "Abrir ações de Synthetic Lead" },
   { kind: "remote", target: '[data-remote-vehicle-id="lead"]', name: "Synthetic Rover", command: "set-vehicle-position", menu: "Abrir ações do veículo de Synthetic Lead" },
-  { kind: "marker", target: "[data-scene-marker-surface]", name: "Anotação: Synthetic note", command: "move-scene-marker", menu: "Ações de Anotação: Synthetic note" },
+  { kind: "marker", target: "[data-scene-marker-surface]", name: "Anotação: Synthetic note", command: "move-scene-marker", menu: "Abrir ações: Anotação: Synthetic note" },
   { kind: "image", target: '[data-art-select-key="image:parchment"]', name: "imagem no mapa", art: "image:parchment", menu: "Opções da imagem" },
   { kind: "stroke", target: '[data-art-select-key="stroke:ink"]', name: "desenho no mapa", art: "stroke:ink", menu: "Opções da marcação" },
   { kind: "text", target: '[data-map-text-label="caption"]', name: "texto no mapa", art: "text:caption", menu: "Opções do texto" },

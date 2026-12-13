@@ -1,8 +1,11 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, LockKeyhole, LockKeyholeOpen, Move, Shield, Trash2 } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Ellipsis, LockKeyhole, LockKeyholeOpen, Move, Shield, Trash2 } from "lucide-react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Slot } from "@radix-ui/react-slot";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { createCanvasMenuGesture, type MenuContact } from "./tabletop-menu-gesture";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
@@ -95,14 +98,70 @@ export function createCanvasMenuOwner() {
 
 const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> | undefined>(undefined);
 
-export function CanvasObjectMenuScope({ children, tableId, showObjectActionButtons = true }: {
+export type CanvasMenuOpening = { kind: "context" | "keyboard" | "hold" | "button"; contact?: MenuContact };
+const CanvasGestureContext = createContext<{
+  gesture: ReturnType<typeof createCanvasMenuGesture>;
+  beforeOpen?: (opening: CanvasMenuOpening) => boolean;
+} | undefined>(undefined);
+
+function contact(event: globalThis.PointerEvent): MenuContact {
+  return { id: event.pointerId, x: event.clientX, y: event.clientY, type: event.pointerType, primary: event.isPrimary, button: event.button };
+}
+export function CanvasObjectMenuScope({ children, tableId, showObjectActionButtons = true, beforeOpen, disabled }: {
   children: ReactNode; tableId: string; showObjectActionButtons?: boolean;
+  beforeOpen?: (opening: CanvasMenuOpening) => boolean;
+  disabled?: boolean;
 }) {
-  const owner = useMemo(() => ({ tableId, ...createCanvasMenuOwner() }), [tableId]);
+  const { owner, gesture } = useMemo(() => ({ tableId, owner: createCanvasMenuOwner(), gesture: createCanvasMenuGesture() }), [tableId]);
   const compact = useSyncExternalStore(subscribeToCompactCanvasMenu, isCompactCanvasMenu, isClosed);
+  useEffect(() => {
+    const down = (event: globalThis.PointerEvent) => gesture.observeDown(contact(event));
+    const move = (event: globalThis.PointerEvent) => gesture.move(contact(event));
+    const end = (event: globalThis.PointerEvent) => gesture.end(event.pointerId);
+    // An uncaptured touch may generate mousedown before its compatibility click:
+    // the default focus transfer would dismiss the non-modal menu first.
+    const mouseDown = (event: globalThis.MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }) => {
+      if (gesture.suppressReleaseFocus({ x: event.clientX, y: event.clientY,
+        firesTouchEvents: event.sourceCapabilities?.firesTouchEvents })) event.preventDefault();
+    };
+    const click = (event: globalThis.MouseEvent | globalThis.PointerEvent) => {
+      if (!gesture.suppressReleaseClick({ x: event.clientX, y: event.clientY, detail: event.detail,
+        id: "pointerId" in event ? event.pointerId : undefined })) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+    window.addEventListener("lostpointercapture", end, true);
+    window.addEventListener("mousedown", mouseDown, true);
+    window.addEventListener("click", click, true);
+    window.addEventListener("blur", gesture.reset);
+    return () => {
+      gesture.reset();
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      window.removeEventListener("lostpointercapture", end, true);
+      window.removeEventListener("mousedown", mouseDown, true);
+      window.removeEventListener("click", click, true);
+      window.removeEventListener("blur", gesture.reset);
+    };
+  }, [gesture]);
+  useEffect(() => {
+    if (!disabled) return;
+    gesture.reset();
+    const current = owner.get();
+    if (current) owner.close(current);
+  }, [disabled, gesture, owner]);
+
   return <CanvasMenuOwner.Provider value={owner}>
     <CanvasCompactMenu.Provider value={compact}>
-      <CanvasObjectActionButtons.Provider value={showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
+      <CanvasGestureContext.Provider value={{ gesture, beforeOpen: disabled ? () => false : beforeOpen }}>
+        <CanvasObjectActionButtons.Provider value={showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
+      </CanvasGestureContext.Provider>
     </CanvasCompactMenu.Provider>
   </CanvasMenuOwner.Provider>;
 }
@@ -128,14 +187,144 @@ export function useCanvasObjectMenu() {
   };
 }
 
-export function CanvasObjectMenu({ children, title, actions, onOpenChange, onCloseAutoFocus }: {
-  children: ReactNode; title: string; actions: CardAction[]; onOpenChange?: (open: boolean) => void; onCloseAutoFocus?: (event: Event) => void;
+type CanvasTargetMenuOptions = {
+  title: string;
+  actions: CardAction[];
+  prepare?: (opening: CanvasMenuOpening) => boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+  focusFallback?: () => HTMLElement | null | undefined;
+};
+const controlsSelector = "[data-canvas-menu-button], [data-canvas-position-trigger], [data-tabletop-zone], input, textarea, select, [contenteditable], [role=menu], [role=dialog], [role=alertdialog], [data-map-text-editor]";
+const CanvasSelectedMenu = createContext<ReturnType<typeof useCanvasTargetMenu> | undefined>(undefined);
+
+export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onCloseAutoFocus, focusFallback }: CanvasTargetMenuOptions) {
+  const shared = useContext(CanvasGestureContext);
+  const owner = useCanvasObjectMenu();
+  const responsiveActions = useResponsiveCanvasActions(actions);
+  const [anchor, setAnchor] = useState({ x: 0, y: 0 });
+  const returnTo = useRef<HTMLElement | null>(null);
+  const enabled = responsiveActions.length > 0;
+  const menuId = useId();
+  const shown = enabled && owner.open;
+  const lastShown = useRef(false);
+  useEffect(() => {
+    if (lastShown.current === shown) return;
+    lastShown.current = shown;
+    onOpenChange?.(shown);
+  }, [onOpenChange, shown]);
+  function surfaceFocus(target: EventTarget | null, surface: Element | null) {
+    const eligible = target instanceof HTMLElement ? target.closest<HTMLElement>("button,[tabindex]") : null;
+    if (eligible && surface?.contains(eligible)) return eligible;
+    return surface instanceof HTMLElement && surface.tabIndex >= 0 ? surface : null;
+  }
+  function open(opening: CanvasMenuOpening, focus: HTMLElement | null, point?: { x: number; y: number }) {
+    if (!enabled || shared?.beforeOpen?.(opening) === false || prepare?.(opening) === false) return false;
+    returnTo.current = focus;
+    const rect = (focus ?? focusFallback?.())?.getBoundingClientRect();
+    setAnchor(point ?? { x: rect?.left ?? 16, y: rect?.bottom ?? 16 });
+    owner.onOpenChange(true);
+    return true;
+  }
+  function eligibleTarget(target: EventTarget | null, surface: Element) {
+    if (!(target instanceof Element)) return true;
+    const control = target.closest(controlsSelector);
+    return !control || control === surface || !surface.contains(control);
+  }
+  function onContextMenu(event: MouseEvent<Element>) {
+    if (!enabled || event.defaultPrevented || !eligibleTarget(event.target, event.currentTarget)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const native = event.nativeEvent as globalThis.PointerEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } };
+    if (shared?.gesture.suppressNativeContext({ x: event.clientX, y: event.clientY, type: native.pointerType,
+      firesTouchEvents: native.sourceCapabilities?.firesTouchEvents })) return;
+    const point = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined;
+    open({ kind: point ? "context" : "keyboard" }, surfaceFocus(event.target, event.currentTarget), point);
+  }
+  function onKeyDown(event: KeyboardEvent<Element>) {
+    if (!enabled || event.defaultPrevented || !eligibleTarget(event.target, event.currentTarget) ||
+        (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) open({ kind: "keyboard" }, surfaceFocus(event.target, event.currentTarget));
+  }
+  const latestOpen = useRef(open);
+  useLayoutEffect(() => { latestOpen.current = open; });
+  function onPointerDownCapture(event: PointerEvent<Element>) {
+    if (!enabled || !shared || event.defaultPrevented || !eligibleTarget(event.target, event.currentTarget)) return;
+    const focus = surfaceFocus(event.target, event.currentTarget);
+    const surface = event.currentTarget;
+    shared.gesture.begin(contact(event.nativeEvent), (touch) =>
+      surface.isConnected && latestOpen.current({ kind: "hold", contact: touch }, focus, touch));
+  }
+  const content = <DropdownMenu modal={false} open={shown} onOpenChange={owner.onOpenChange}>
+    {shown && typeof document !== "undefined" && createPortal(<DropdownMenuTrigger asChild>
+      <button type="button" aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed size-px opacity-0"
+        style={{ left: anchor.x, top: anchor.y }} />
+    </DropdownMenuTrigger>, document.body)}
+    {shown && <DropdownMenuContent id={menuId} align="start" collisionPadding={8} data-canvas-context-menu="true" data-map-control="true"
+      className="w-56 max-w-[calc(100vw-1rem)]"
+      onCloseAutoFocus={(event) => {
+        owner.onCloseAutoFocus(event);
+        onCloseAutoFocus?.(event);
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        const target = returnTo.current;
+        (target?.isConnected ? target : focusFallback?.())?.focus({ preventScroll: true });
+        returnTo.current = null;
+      }}>
+      <ActionMenuItems title={title} actions={responsiveActions} kind="dropdown" />
+    </DropdownMenuContent>}
+  </DropdownMenu>;
+  return { content, menuId, open: shown, enabled, surface: { onContextMenu, onKeyDown, onPointerDownCapture },
+    openFromButton: (button: HTMLButtonElement) => {
+      if (owner.open) owner.onOpenChange(false);
+      else open({ kind: "button" }, button);
+    },
+    close: () => owner.onOpenChange(false),
+  };
+}
+
+export function CanvasObjectMenu({ children, ...options }: CanvasTargetMenuOptions & { children: ReactElement }) {
+  const menu = useCanvasTargetMenu(options);
+  return <CanvasSelectedMenu.Provider value={menu}>
+    <Slot {...menu.surface}>{children}</Slot>
+    {menu.content}
+  </CanvasSelectedMenu.Provider>;
+}
+
+export function CanvasTargetActionButton({ menu, label, embedded = false, className = "", id, buttonRef, style, artOptions }: {
+  menu: ReturnType<typeof useCanvasTargetMenu>;
+  label: string;
+  embedded?: boolean;
+  className?: string;
+  id?: string;
+  buttonRef?: import("react").Ref<HTMLButtonElement>;
+  style?: import("react").CSSProperties;
+  artOptions?: boolean;
 }) {
+  if (!menu.enabled) return null;
+  return <Button ref={buttonRef} type="button" variant={embedded ? "secondary" : "ghost"} data-canvas-menu-button={embedded ? "object" : "hud"}
+    data-card-actions-trigger="true" data-map-art-action-key={id} data-map-art-options={artOptions ? "" : undefined} style={style}
+    aria-label={label} aria-haspopup="menu" aria-expanded={menu.open} aria-controls={menu.open ? menu.menuId : undefined}
+    className={"pointer-events-auto min-h-11 shrink-0 " + (embedded ? "size-11 " : "px-2 ") + className}
+    onPointerDown={(event) => event.stopPropagation()}
+    onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
+    onClick={(event) => { event.stopPropagation(); menu.openFromButton(event.currentTarget); }}>
+    <Ellipsis className="size-4" aria-hidden="true" />{!embedded && <span>Ações</span>}
+  </Button>;
+}
+
+export function CanvasSelectedActionButton(props: Omit<ComponentProps<typeof CanvasTargetActionButton>, "menu">) {
+  const menu = useContext(CanvasSelectedMenu);
+  return menu ? <CanvasTargetActionButton {...props} menu={menu} /> : null;
+}
+
+export function CanvasTrayMenu({ children, title, actions, onOpenChange }: Pick<CanvasTargetMenuOptions, "title" | "actions" | "onOpenChange"> & { children: ReactElement }) {
   const menu = useCanvasObjectMenu();
   const responsiveActions = useResponsiveCanvasActions(actions);
   return <CardActionsMenu title={title} actions={responsiveActions} disabled={!responsiveActions.length} modal={false} {...menu}
-    onOpenChange={(open) => { menu.onOpenChange(open); onOpenChange?.(open); }}
-    onCloseAutoFocus={(event) => { menu.onCloseAutoFocus(event); onCloseAutoFocus?.(event); }}>{children}</CardActionsMenu>;
+    onOpenChange={(open) => { menu.onOpenChange(open); onOpenChange?.(open); }}>{children}</CardActionsMenu>;
 }
 
 export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
@@ -144,15 +333,6 @@ export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActio
   return <CardActionsButton {...props} actions={actions} {...menu}
     onOpenChange={(open) => { menu.onOpenChange(open); props.onOpenChange?.(open); }}
     onCloseAutoFocus={(event) => { menu.onCloseAutoFocus(event); props.onCloseAutoFocus?.(event); }} />;
-}
-
-export function CanvasObjectMenuButton({ title, actions, onCloseAutoFocus }: { title: string; actions: CardAction[]; onCloseAutoFocus?: (event: Event) => void }) {
-  return actions.length ? <CanvasObjectActionsButton menuTitle={title} ariaLabel={"Ações de " + title} actions={actions}
-    className="size-11 opacity-100 sm:opacity-100" onCloseAutoFocus={onCloseAutoFocus} /> : null;
-}
-
-export function CanvasObjectMenuContents({ title, actions }: { title: string; actions: CardAction[] }) {
-  return <ActionMenuItems title={title} actions={useResponsiveCanvasActions(actions)} kind="dropdown" />;
 }
 
 const moves = [

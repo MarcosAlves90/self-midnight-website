@@ -23,6 +23,7 @@ const preferenceRoom = parameters.get("preferenceRoom");
 const layerListing = parameters.has("layerList");
 const heavyLayerListing = layerListing && parameters.has("heavyLayers");
 const positionControls = parameters.get("positionControls") === "1" || layerListing;
+const contextMenus = parameters.has("contextMenus");
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
@@ -52,8 +53,9 @@ for (const [id, label, userId, x, y, initiative] of [
     participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label, userId, initiative, position: { x, y } },
   }).state;
 }
-state = { ...state, tabletopAssets: { library: [], markers: [
+state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
   { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
+  ...(contextMenus ? [{ id: "bike", kind: "mount" as const, assetId: "bike-asset", position: { x: -20, y: -10 } }] : []),
   ...Array.from({ length: heavyLayerListing ? 16 : 0 }, (_, index) => ({
     id: "cover-" + index, kind: "note" as const, color: "pink" as const, text: "Cover " + index,
     position: { x: 5, y: 5 }, style: { size: 4, fontSize: 12 },

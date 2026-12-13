@@ -1,6 +1,8 @@
 "use client";
 import { Boxes, ListChecks, Move, Unlink2 } from "lucide-react";
-import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
+import { useContext, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { CanvasObjectMenu, CanvasPositionDockContext, CanvasSelectedActionButton, useShowCanvasObjectActionButtons } from "./tabletop-canvas-object";
 import { Button } from "@/components/ui/button";
 import type { GroupOffset, TabletopGroup } from "@/lib/tabletop-groups";
 
@@ -19,6 +21,8 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
   nudge: (id: string, offset: GroupOffset) => void;
   width: number;
 }) {
+  const actionDock = useContext(CanvasPositionDockContext);
+  const showEmbedded = useShowCanvasObjectActionButtons();
   function keyMove(id: string, event: KeyboardEvent<HTMLButtonElement>) {
     if (!canEdit || busy || locked || selected !== id) return;
     const columns = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
@@ -33,11 +37,17 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
       className="pointer-events-none absolute z-[25] rounded-md border-2 border-primary bg-primary/10" />)}
     {groups.map(({ group, frame }, index) => {
       const active = selected === group.id;
-      return <div key={group.id} data-canvas-group={group.id} className="pointer-events-none absolute inset-0 z-[26]">
+      const label = "Grupo " + (index + 1);
+      const left = Math.max(62, Math.min(width - 175, frame.x));
+      const top = Math.max(4, frame.y - 52);
+      return <CanvasObjectMenu key={group.id} title={label}
+        actions={canEdit ? [{ id: "ungroup", label: "Desagrupar", icon: Unlink2, disabled: busy, onSelect: remove }] : []}
+        prepare={() => { select(group.id); return true; }}><div data-canvas-group={group.id} className="pointer-events-none absolute inset-0 z-[26]">
         {active && <div aria-hidden="true" className="absolute rounded-md border-2 border-dashed border-primary bg-primary/5" style={frameStyle(frame)} />}
         <Button type="button" variant={active ? "default" : "secondary"} size="sm" data-map-control="true"
           className="pointer-events-auto absolute min-h-11 touch-none shadow-md transition-colors"
-          style={{ left: Math.max(62, Math.min(width - 175, frame.x)), top: Math.max(4, frame.y - 52) }}
+          style={{ left, top }}
+          aria-keyshortcuts={canEdit ? "Shift+F10 ContextMenu" : undefined}
           aria-label={`Grupo ${index + 1}: ${group.members.length} peças${active && canEdit && !locked ? ". Arraste ou use as setas para mover" : ""}`}
           aria-pressed={active} aria-disabled={busy ? true : undefined} onClick={() => select(group.id)}
           onKeyDown={(event) => keyMove(group.id, event)}
@@ -46,7 +56,10 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
           {active && canEdit && !locked ? <Move aria-hidden="true" /> : <Boxes aria-hidden="true" />}
           {group.members.length} peças
         </Button>
-      </div>;
+        {active && actionDock && createPortal(<CanvasSelectedActionButton label={"Abrir ações: " + label} />, actionDock)}
+        {active && showEmbedded && <CanvasSelectedActionButton embedded label={"Mais ações: " + label}
+          className="absolute" style={{ left: left + 112, top }} />}
+      </div></CanvasObjectMenu>;
     })}
     {canEdit && (touchToggle || count > 0 || !!selected) && <div data-map-control="true" data-tabletop-group-controls=""
       role="group" aria-label="Seleção de peças"

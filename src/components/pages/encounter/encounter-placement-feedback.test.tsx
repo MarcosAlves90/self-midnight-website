@@ -90,9 +90,9 @@ it("preserves the pending destination, retries a rejected placement and displays
   } }).state;
   await act(async () => resolve({ ...encounter, state: next, version: 2 }));
   expect(screen.getByText("Peça posicionada.")).toBeTruthy();
-  expect(within(board).getByRole("button", { name: /Batedor/ })).toBeTruthy();
+  expect(within(board).getByRole("button", { name: /(?:Mover|Ver) Batedor (?:pelo|no) mapa/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Receber snapshot anterior" }));
-  expect(within(board).getByRole("button", { name: /Batedor/ })).toBeTruthy();
+  expect(within(board).getByRole("button", { name: /(?:Mover|Ver) Batedor (?:pelo|no) mapa/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
 });
 
@@ -132,5 +132,5 @@ it("places an existing manual scene object from Objetos, never from Personagens"
   await act(async () => { fireEvent.keyDown(board, { key: "Enter" }); });
   expect(place).toHaveBeenCalledTimes(1);
   expect(place).toHaveBeenCalledWith("stone-wall", { x: 0, y: 0 }, true, fixture.version);
-  expect(within(board).getByRole("button", { name: /Parede de pedra/ })).toBeTruthy();
+  expect(within(board).getByRole("button", { name: /(?:Mover|Ver) Parede de pedra (?:pelo|no) mapa/ })).toBeTruthy();
 });
