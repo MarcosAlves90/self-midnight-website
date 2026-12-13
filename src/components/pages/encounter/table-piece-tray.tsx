@@ -83,12 +83,12 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
   // The real source's first-page call rebuilds its placement-identity map.
   // Remember only page depth (not rows or old cursor tokens) and replay fresh
   // pages before restoring scroll when returning from another query/category.
-  const history = useMemo(() => new Map<string, number>(), [source]);
+  const history = useMemo(() => source ? new Map<string, number>() : undefined, [source]);
   const [result, setResult] = useState<RequestResult>();
   const action = useRef<((cursor?: string, wait?: number) => void) | null>(null);
 
   useEffect(() => {
-    if (!source || !active) return;
+    if (!source || !active || !history) return;
     const loader: NonNullable<TablePieceSource["loadPage"]> = source.loadPage
       ? source.loadPage
       : async (currentCategory: TablePieceCategory) => ({
