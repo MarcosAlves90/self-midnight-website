@@ -1,0 +1,8 @@
+{"scenario":"size-and-navigation","width":1440,"height":900,"compactHeight":50,"expandedHeight":365,"closedWidth":172,"columns":2,"navFixed":true,"scrollRestored":true,"reads":1}
+{"scenario":"size-and-navigation","width":820,"height":1180,"compactHeight":50,"expandedHeight":463,"closedWidth":172,"columns":2,"navFixed":true,"scrollRestored":true,"reads":1}
+{"scenario":"size-and-navigation","width":390,"height":844,"compactHeight":96,"expandedHeight":345.390625,"closedWidth":172,"columns":2,"navFixed":true,"scrollRestored":true,"reads":1}
+{"scenario":"size-and-navigation","width":320,"height":700,"compactHeight":96,"expandedHeight":295,"closedWidth":172,"columns":1,"navFixed":true,"scrollRestored":true,"reads":1}
+{"scenario":"size-and-navigation","width":844,"height":390,"compactHeight":50,"expandedHeight":186.5,"closedWidth":172,"columns":2,"navFixed":true,"scrollRestored":true,"reads":1}
+{"scenario":"categories-and-note-cancel","objects":true,"mountTabs":true,"noteSwatches":4,"restoredFocus":true}
+{"scenario":"keyboard-and-native-drop","keyboardPersistedAfterReload":true,"native":[{"type":"dragstart","payload":"2|characters-sheet-1","trusted":true},{"type":"drop","payload":"2|characters-sheet-1","trusted":true}],"dragTrayHeight":46,"dropPersistedAfterReload":true,"trayRecoveredBeforeReload":true}
+{"scenario":"phone-touch-place","writes":1,"touchSimulation":true}

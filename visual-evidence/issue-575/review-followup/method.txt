@@ -4,3 +4,5 @@ Cross-category initial depth falls from 559 to 420px (Characters) and 635 to 0px
 Trusted delayed native drop puts the fixture write on hold, displays one sighted pending status, and reports rejection with no save. The old exact product renders that status screen-reader-only. Stable disclosure target/description across three modes and no-source verified by component tests. Additional compact mount geometry/hit tests at 320×568, 390×844 and 844×390.
 
 Final app candidate 7f52671544b5218e44e51a76620be777ef201a7f additionally makes pagination history conditional on its authorized source. The exact-head fixture was rerun; see final-exact.jsonl.
+
+After original GitHub build 49121370115 rejected an unscoped CSS selector, app commit 20b1593402ebe3ec1040d6be8c683270137ce952 applied a CSS-module-local class to the tray. A clean local Next/Turbopack production build with physical dependencies passed; the fresh tray and desktop/mobile Post-it timers and placement traces are included. This final delta adds no gameplay or catalog changes.
