@@ -74,10 +74,10 @@ async function draw(mobile, name, expectedBrush) {
   return { color: painted.attr ?? "theme primary", computedColor: painted.computed, width: painted.width };
 }
 
-for (const [width, height, isTouch, dark] of [[1440, 900, false, false], [1440, 900, false, true], [390, 844, true, false], [390, 844, true, true], [844, 390, true, true]]) {
+for (const [width, height, isTouch, dark] of [[1440, 900, false, false], [1440, 900, false, true], [390, 844, true, false], [390, 844, true, true], [844, 390, true, true], [500, 400, true, true]]) {
   await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: isTouch });
   await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: isTouch });
-  await page.goto(url);
+  await page.goto(url, { timeout: 25000 });
   await page.cdp("Page.bringToFront", {});
   await page.waitForSelector(tool);
   await page.evaluate(dark => {
@@ -99,6 +99,12 @@ for (const [width, height, isTouch, dark] of [[1440, 900, false, false], [1440, 
     return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button") === button;
   }));
   assert.equal(camera, true, "palette must leave the camera buttons reachable");
+  const trayToggle = await page.evaluate(() => {
+    const button = document.querySelector('button[aria-controls="table-pieces-body"]');
+    const r = button?.getBoundingClientRect();
+    return !!r && r.height > 0 && document.elementFromPoint(r.right - 15, r.y + r.height / 2)?.closest("button") === button;
+  });
+  assert.equal(trayToggle, true, "palette must leave the pieces tray toggle reachable");
   const layout = await page.evaluate(sel => {
     const controls = [...document.querySelectorAll(sel + " input[type=radio]")];
     const hit = controls.every(c => {
@@ -129,7 +135,7 @@ for (const [width, height, isTouch, dark] of [[1440, 900, false, false], [1440, 
   const capture = await draw(isTouch, color[0], { color: color[1], width: 12 });
   if (evidence) await page.screenshot({ path: evidence + "/" + width + "x" + height + "-" + (dark ? "dark" : "light") + ".png" });
   console.log(JSON.stringify({ viewport: width + "x" + height, theme: dark ? "production dark tokens" : "synthetic contrasting light tokens", count: layout.count,
-    hitTargets: "44px", cameraControlsReachable: camera, input: isTouch ? "CDP touch" : "keyboard and mouse", fallback, capture }));
+    hitTargets: "44px", cameraControlsReachable: camera, trayToggleReachable: trayToggle, input: isTouch ? "CDP touch" : "keyboard and mouse", fallback, capture }));
 }
 
 await page.goto(url + "?role=player");

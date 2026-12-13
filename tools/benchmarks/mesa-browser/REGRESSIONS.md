@@ -148,7 +148,8 @@ With the loopback Vite fixture on port 19636, use a disposable Ego workspace:
 ```
 
 The runner checks native radio names, keyboard focus and arrow selection, mouse
-and CDP touch with 44 px hit areas, reachable camera controls, and matches the
+and CDP touch with 44 px hit areas, reachable camera controls down to the
+500×400 landscape regression, and matches the
 selected color with preview, one canonical fixture write and watcher-backed
 stroke rendering. It uses the production dark tokens and explicit contrasting
 light test tokens (Midnight does not currently expose a light theme).

@@ -529,12 +529,22 @@
   }
 }
 
-/* A single swatch row leaves the bottom camera controls exposed in landscape. */
-@media (orientation: landscape) and (max-height: 544px) and (min-width: 540px) {
+/* Place width beside the palette, even when narrow landscape wraps its dots. */
+@media (orientation: landscape) and (max-height: 544px) {
   .brushSettings {
     inline-size: min(29rem, calc(100vw - 4rem));
-    grid-template-columns: minmax(0, 1fr) 8rem;
+    grid-template-columns: minmax(0, 1fr) clamp(5.25rem, 17vw, 8rem);
     align-items: end;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 544px) and (max-width: 539px) {
+  .brushSettings {
+    /* The expanded pieces tray sits directly under the rail on narrow boards. */
+    inset: auto 0 calc(100% + 0.25rem) auto;
+    inline-size: min(29rem, calc(100vw - 4.75rem));
+    max-block-size: 7rem;
+    overflow: auto;
   }
 }
 
