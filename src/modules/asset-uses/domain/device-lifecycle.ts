@@ -67,6 +67,30 @@ function snapshotDevice(asset: CharacterAsset): CharacterAsset {
   };
 }
 
+/** Freeze a certified loan's original Device identity even if the owner
+ * subsequently edits the sheet or removes the item from its inventory. */
+export function freezeDeviceLifecycleSource(session: SessionState, participantId: string, device: CharacterAsset): SessionState {
+  const participant = Object.hasOwn(session.participants, participantId) ? session.participants[participantId] : undefined;
+  if (!participant || participant.kind !== "character") throw new Error("Participante inválido para Device.");
+  const asset = snapshotDevice(device);
+  const existing = participant.deviceLifecycle;
+  const stored = existing?.assets.find(({ id }) => id === asset.id);
+  if (stored) {
+    if (stored.linkedPowerIds?.length !== asset.linkedPowerIds?.length ||
+        !stored.linkedPowerIds?.every((id) => asset.linkedPowerIds?.includes(id)) ||
+        (stored.deviceRemovability ?? "removable") !== asset.deviceRemovability ||
+        (stored.deviceIndestructible === true) !== (asset.deviceIndestructible === true))
+      throw new Error("O Device da ficha mudou desde o registro inicial da mesa.");
+    return session;
+  }
+  return { ...session, participants: { ...session.participants, [participantId]: {
+    ...participant, deviceLifecycle: {
+      assets: [...(existing?.assets ?? []), asset],
+      lifecycle: existing?.lifecycle ?? createEquipmentLifecycleState(),
+    },
+  } } };
+}
+
 export function getDeviceCondition(
   session: SessionState,
   participantId: string,

@@ -60,6 +60,23 @@ try {
     await status("Pontos Heroicos: 0");
     assert.equal(await p.evaluate(() => window.inventoryFixture.writes), 0);
     console.log({ width, height, repairPlanConfirmed: true, liveInventoryReconciled: true, debitOnce: true, persistedSheetWrites: 0 });
+    await p.goto(`https://127.0.0.1:${port}/tools/benchmarks/inventory-browser/?gearLifecycle=1&loanOnly=1&role=owner&room=${randomUUID()}`, { timeout: 22000 });
+    await p.click(role("button", "Consultar estado em cena"));
+    await p.waitForFunction(() => !!document.querySelector('[aria-label="Equipamentos em cena"] select option[value="synthetic-602"]'));
+    await p.evaluate(() => {
+      const select = document.querySelector('[aria-label="Equipamentos em cena"] select');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "synthetic-602");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await p.waitForFunction(() => document.querySelector('[aria-label="Equipamentos em cena"]').textContent.includes("Colete emprestado"));
+    assert.ok(await p.evaluate(() => document.body.innerText.includes("O inventário está vazio")));
+    await p.evaluate(() => document.querySelector('[aria-label="Equipamentos em cena"]').scrollIntoView({ block: "center" }));
+    await p.screenshot({ path: `${evidence}/${width}-borrower-empty-inventory.png` });
+    await p.click(role("button", "Encerrar disponibilidade da cena"));
+    await p.click(role("button", "Encerrar efeitos dos equipamentos"));
+    await p.waitForFunction(() => !document.querySelector('[aria-label="Equipamentos em cena"]').textContent.includes("Colete emprestado"));
+    assert.equal(await p.evaluate(() => window.inventoryFixture.writes), 0);
+    console.log({ width, deviceOnlySceneExpiry: true, visibleBorrowerWithEmptyInventory: true, persistedSheetWrites: 0 });
   }
 } finally {
   await p.cdp("Security.setIgnoreCertificateErrors", { ignore: false });

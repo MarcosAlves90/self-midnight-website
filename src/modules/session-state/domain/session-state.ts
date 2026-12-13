@@ -1865,6 +1865,7 @@ export function expireSceneEquipment(state: SessionState): SessionState {
     const gear = row.sessionEquipment ? { ...row.sessionEquipment } : undefined;
     if (gear) {
       if (gear.readyWeaponIds) gear.readyWeaponIds = gear.readyWeaponIds.filter((assetId) => !expired.has(assetId));
+      if (gear.stowedWeaponIds) gear.stowedWeaponIds = gear.stowedWeaponIds.filter((assetId) => !expired.has(assetId));
       if (gear.equippedArmorId && expired.has(gear.equippedArmorId)) delete gear.equippedArmorId;
       if (gear.equippedShieldId && expired.has(gear.equippedShieldId)) delete gear.equippedShieldId;
       if (gear.readyRepairToolId && expired.has(gear.readyRepairToolId)) delete gear.readyRepairToolId;
@@ -2410,7 +2411,7 @@ function applySessionEventTransition(
       if (decision === "denied") return { state, changed: false };
       if (decision !== "approved") throw new SessionEquipmentRejected("Decisão de equipamento inválida.");
       const current = getSessionEquipmentAvailability(state, participantId, assetId);
-      if (row.onHandAssetIds?.includes(assetId) || current.status === "ready") return { state, changed: false };
+      if (row.onHandAssetIds?.includes(assetId) || current.status === "ready" || current.status === "stowed") return { state, changed: false };
       if (current.status === "unavailable" || current.status === "depleted")
         throw new SessionEquipmentRejected("Recupere ou repare o equipamento antes de colocá-lo em mãos.");
       try {

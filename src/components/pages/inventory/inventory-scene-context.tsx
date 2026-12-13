@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { CharacterAsset } from "@/modules/character-assets";
 import { getSessionEquipmentAvailability } from "@/modules/character-assets/domain/session-equipment";
+import { getBorrowedDeviceProtection } from "@/modules/asset-uses/domain/device-protection-loan";
 import { getDeviceCondition } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getEquipmentCondition, getEquipmentEffectiveCondition } from "@/modules/equipment-lifecycle";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
@@ -76,6 +77,7 @@ export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
   }, [enabled, owner, isAdmin]);
   const choices = inventoryTableContext(tables ?? [], owner, sheet);
   const context = choices.find(({ table }) => table.id === selected);
+  const borrowed = getBorrowedDeviceProtection(context?.session, context?.id);
   return (
     <section className="space-y-3 rounded-md border p-3" aria-label="Equipamentos em cena">
       <Button variant="outline" type="button" size="sm" aria-expanded={enabled} onClick={() => {
@@ -99,6 +101,13 @@ export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
               <dd className="text-muted-foreground">{itemStatus(item, context)}</dd>
             </div>)}
           </dl>
+          {borrowed && (
+            <div className="space-y-1 rounded-md border p-2 text-sm">
+              <p className="font-medium">Emprestado nesta cena, não adquirido</p>
+              <p className="break-words">{borrowed.label} · Proteção {borrowed.rank}</p>
+              <p className="text-xs text-muted-foreground">Não entra no inventário. Aplica-se somente conforme o NP e as proteções da ficha nesta mesa.</p>
+            </div>
+          )}
           <Link className="inline-flex min-h-11 items-center text-sm font-medium underline" href={"/dashboard/mesas?mesa=" + encodeURIComponent(context.table.id)}>Abrir mesa</Link>
         </>}
       </>}

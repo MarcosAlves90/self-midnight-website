@@ -913,7 +913,7 @@ function InventoryEditor({
             : "Nenhum item corresponde à busca."}
         </p>
       )}
-      {actorUid === userId && assets.length > 0 && (
+      {actorUid === userId && (
         <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} />
       )}
       {(["equipment", "device"] as const).map((kind) => {

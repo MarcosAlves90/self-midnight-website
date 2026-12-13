@@ -68,7 +68,7 @@ export function EncounterEquipmentLifecycle({
   const rows = getEquipmentRows(encounter);
   const hasTemporaryEquipment = !!encounter.session?.deviceProtectionLoans?.length || Object.values(encounter.session?.participants ?? {})
     .some((row) => !!row.onHandAssetIds?.length) || rows.some((row) => row.entry?.juryRigged?.status === "active");
-  if (rows.length === 0 && !encounter.vehicleCollisionLedger) return null;
+  if (rows.length === 0 && !encounter.vehicleCollisionLedger && !hasTemporaryEquipment) return null;
 
   const apply = (event: EncounterEventCommand) => {
     if (isApplying) return;
@@ -102,7 +102,7 @@ export function EncounterEquipmentLifecycle({
             <AlertDialogHeader>
               <AlertDialogTitle>Encerrar os efeitos temporários dos equipamentos?</AlertDialogTitle>
               <AlertDialogDescription>
-                Itens em mãos nesta cena e reparos improvisados deixam de estar disponíveis. O inventário e a iniciativa não mudam.
+                Empréstimos, itens em mãos nesta cena e reparos improvisados são encerrados. O inventário e a iniciativa não mudam.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -139,7 +139,7 @@ export function EncounterEquipmentLifecycle({
           const depleted = weapon && gear?.depletedWeaponIds?.includes(row.asset.id);
           const usable = availability?.status !== "unavailable";
           const onHand = wearer?.onHandAssetIds?.includes(row.asset.id) === true;
-          const canGrant = !onHand && !ready && usable && !depleted;
+          const canGrant = !onHand && !ready && !explicitlyStowed && usable && !depleted;
           return (
             <article
               key={`${row.participantId}:${row.asset.id}`}

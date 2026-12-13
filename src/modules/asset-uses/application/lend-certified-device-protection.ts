@@ -1,3 +1,4 @@
+import { freezeDeviceLifecycleSource } from "../domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { SessionState } from "@/modules/session-state";
 import { projectCharacterToughness } from "@/modules/character-defense/domain/project-character-toughness";
@@ -18,5 +19,7 @@ export function lendCertifiedDeviceProtection(
   });
   if (!projection.borrowedDevice?.applied)
     throw new Error("A Proteção emprestada não melhora a Resistência dentro do limite de NP desta ficha.");
-  return next;
+  const asset = lender.assets?.find((row) => row.id === command.assetId);
+  if (!asset) throw new Error("Device não consta mais na ficha.");
+  return freezeDeviceLifecycleSource(next, command.participantId, asset);
 }

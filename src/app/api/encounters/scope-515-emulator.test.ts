@@ -1,4 +1,4 @@
-import { POST as deviceEvent } from "@/app/api/encounters/[encounterId]/devices/route";
+import { GET as devicesFor, POST as deviceEvent } from "@/app/api/encounters/[encounterId]/devices/route";
 import { projectCharacterToughness } from "@/modules/character-defense/domain/project-character-toughness";
 import { getEquipmentEffectiveDamage } from "@/modules/equipment-lifecycle";
 import { planAlternateEquipmentChange } from "@/modules/character-assets/domain/alternate-equipment";
@@ -110,9 +110,10 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
         ...fixture.actor, assets: [gear], advantages: funded
           ? [{ id: "gear-funding", advantageId: "equipamento", ranks: 1 }] : [],
       })).state;
+      const admittedActor = admitted.participants.actor;
       await db.doc("encounters/"+table).set({ ...doc, participantUserIds: [holder, guest],
         session: { ...fixture.session, participants: { ...fixture.session.participants,
-          actor: admitted.participants.actor,
+          actor: table === sceneGearTable ? { ...admittedActor, heroPoints: 2 } : admittedActor,
         } },
       });
     }
@@ -166,7 +167,7 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     const original = before.session.participants.actor;
     const sheet = getAdminDb().doc("users/" + guest + "/characters/char-" + guest);
     const originalSheet = (await sheet.get()).data();
-    expect(original.heroPoints).toBe(1);
+    expect(original.heroPoints).toBe(2);
     await expectStatus(await request(event, guest, sceneGearTable, adjudicate("approved", before.version)), 403);
     await expectStatus(await request(event, gm, sceneGearTable, adjudicate("approved", before.version - 1)), 409);
     await expectStatus(await request(event, gm, sceneGearTable, adjudicate("denied", before.version)), 200);
@@ -176,19 +177,31 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     await expectStatus(response, 200);
     const approved = (await response.json()).encounter;
     expect(approved.version).toBe(before.version + 1);
-    expect(approved.session.participants.actor).toMatchObject({ heroPoints: 0, onHandAssetIds: [gear.id] });
-    expect((await getFor(holder)).session.participants.actor).toMatchObject({ heroPoints: 0, onHandAssetIds: [gear.id] });
+    expect(approved.session.participants.actor).toMatchObject({ heroPoints: 1, onHandAssetIds: [gear.id] });
+    expect((await getFor(holder)).session.participants.actor).toMatchObject({ heroPoints: 1, onHandAssetIds: [gear.id] });
     await expectStatus(await request(event, gm, sceneGearTable, adjudicate("approved", before.version)), 409);
     await expectStatus(await request(event, gm, sceneGearTable, adjudicate("approved", approved.version)), 200);
     expect((await getFor(holder)).version).toBe(approved.version);
 
-    const expire = { event: { type: "expire-scene-equipment", expectedVersion: approved.version } };
+    const stowed = await request(event, gm, sceneGearTable, { event: { type: "adjudicate-session-equipment",
+      participantId: "actor", assetId: gear.id, mode: "put-away", expectedVersion: approved.version } });
+    await expectStatus(stowed, 200);
+    const carried = (await stowed.json()).encounter;
+    expect(carried.session.participants.actor.sessionEquipment.stowedWeaponIds).toEqual([gear.id]);
+    const expire = { event: { type: "expire-scene-equipment", expectedVersion: carried.version } };
     await expectStatus(await request(event, guest, sceneGearTable, expire), 403);
     await expectStatus(await request(event, gm, sceneGearTable, expire), 200);
     const next = await getFor(guest);
-    expect(next.version).toBe(approved.version + 1);
-    expect(next.session.participants.actor).toMatchObject({ heroPoints: 0, onHandAssetIds: [] });
+    expect(next.version).toBe(carried.version + 1);
+    expect(next.session.participants.actor).toMatchObject({ heroPoints: 1, onHandAssetIds: [],
+      sessionEquipment: { stowedWeaponIds: [] } });
     expect(next.session.participants.actor.equipmentAssets).toEqual(original.equipmentAssets);
+    const draw = { event: { type: "draw-session-weapon", expectedVersion: next.version, participantId: "actor", assetId: gear.id } };
+    await expectStatus(await request(event, guest, sceneGearTable, draw), 409);
+    expect((await getFor(guest)).version).toBe(next.version);
+    const renewed = await request(event, gm, sceneGearTable, adjudicate("approved", next.version));
+    await expectStatus(renewed, 200);
+    expect((await getFor(guest)).session.participants.actor).toMatchObject({ heroPoints: 0, onHandAssetIds: [gear.id] });
     expect((await sheet.get()).data()).toEqual(originalSheet);
   });
 
@@ -231,17 +244,46 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     await expectStatus(read, 200);
     expect((await read.json()).encounter.session.deviceProtectionLoans).toEqual(after.session.deviceProtectionLoans);
     await expectStatus(await request(event, gm, loanTable, body), 409);
-    const lifecycle = { participantId: "actor", assetId: temporaryDefense.id, expectedVersion: after.version };
-    await expectStatus(await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "disabling-damage" }), 409);
-    const lost = await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "off-action-loss" });
-    await expectStatus(lost, 200);
-    const removed = (await lost.json()).encounter;
-    expect(removed.session.deviceProtectionLoans).toEqual([]);
-    expect(project(removed.session, "holder").protection).toBe(0);
-    expect(project(removed.session, "actor").protection).toBe(0);
-    const recovery = await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "recover", expectedVersion: removed.version });
-    await expectStatus(recovery, 200);
-    expect(project((await recovery.json()).encounter.session, "actor").protection).toBe(3);
+    const list = async () => {
+      const response = await devicesFor(new Request("http://localhost/devices?participantId=actor", {
+        headers: { Authorization: "Bearer " + tokens[gm] },
+      }), { params: Promise.resolve({ encounterId: loanTable }) });
+      await expectStatus(response, 200);
+      return response.json();
+    };
+    await ownerRef.update({ assets: [] }); // The owner changes their fictional inventory, not the encounter.
+    let latestVersion = after.version;
+    try {
+      expect((await list()).devices).toMatchObject([{ id: temporaryDefense.id, loanBorrowerId: "holder" }]);
+      const returned = await request(event, gm, loanTable, { event: { type: body.event.type,
+        operation: "return", participantId: "actor", assetId: temporaryDefense.id, expectedVersion: latestVersion } });
+      await expectStatus(returned, 200);
+      const back = (await returned.json()).encounter;
+      expect(back.session.deviceProtectionLoans).toEqual([]);
+      expect(project(back.session, "holder").protection).toBe(0);
+      expect((await list()).devices[0]).not.toHaveProperty("loanBorrowerId");
+
+      await ownerRef.update({ assets: [temporaryDefense] });
+      const second = await request(event, gm, loanTable, { event: { ...body.event, expectedVersion: back.version } });
+      await expectStatus(second, 200);
+      latestVersion = (await second.json()).encounter.version;
+      await ownerRef.update({ assets: [] });
+      const lifecycle = { participantId: "actor", assetId: temporaryDefense.id, expectedVersion: latestVersion };
+      await expectStatus(await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "disabling-damage" }), 409);
+      const lost = await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "off-action-loss" });
+      await expectStatus(lost, 200);
+      const removed = (await lost.json()).encounter;
+      expect(removed.session.deviceProtectionLoans).toEqual([]);
+      expect(project(removed.session, "holder").protection).toBe(0);
+      expect(project(removed.session, "actor").protection).toBe(0);
+      expect((await ownerRef.get()).data()?.assets).toEqual([]);
+      await ownerRef.update({ assets: [temporaryDefense] });
+      const recovery = await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "recover", expectedVersion: removed.version });
+      await expectStatus(recovery, 200);
+      expect(project((await recovery.json()).encounter.session, "actor").protection).toBe(3);
+    } finally {
+      await ownerRef.update({ assets: [temporaryDefense] });
+    }
     expect((await ownerRef.get()).data()).toEqual(before);
   });
 

@@ -51,7 +51,7 @@ keeps the manual ammunition controls.
 - A GM can approve an eligible item on hand for the scene for one Hero Point.
   Denial does not charge; an existing grant or already-ready item cannot charge
   again. Closing the scene's temporary equipment effects clears that
-  availability, its temporary readiness, active jury rigs and Device loans; it
+  availability, its temporary ready and stowed states, active jury rigs and Device loans; it
   does not end combat, change ownership or refund the spent point.
 - A certified weapon with only circumstance damage keeps its Damage action
   with a cumulative penalty on its Damage and weapon Disarm attack checks. A lost required feature,
@@ -73,6 +73,9 @@ keeps the manual ammunition controls.
   uses the stronger eligible protection only, checked against their current
   Power Level. The loan stores a scene snapshot, not a copy of a sheet power.
   Return, removal of either token, Device loss or the end of the scene stops
-  the loan. Recovery restores the owner's availability, not a former loan.
+  the loan. The source stays addressable for loss and return even when the
+  owner removes it from their current inventory. Recovery restores the
+  owner's availability, not a former loan. A borrower can see this
+  temporary scene entry even with an otherwise empty inventory.
   Arrays, conditional effects, multi-power Devices and additional modifiers
   retain GM adjudication rather than automatic borrowing.

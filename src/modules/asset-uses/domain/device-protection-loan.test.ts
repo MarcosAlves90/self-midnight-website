@@ -47,6 +47,8 @@ describe("scene-only certified Device loan", () => {
     const returned = applyDeviceProtectionLoan(loan, { type: open.type, operation: "return",
       participantId: open.participantId, assetId: open.assetId, expectedVersion: 2 });
     expect(projectCharacterToughness({ ...lender, powerLevel: 10, session: returned, participantId: "actor" }).protection).toBe(5);
-    expect(returned.participants).toBe(session.participants);
+    expect(returned.participants).toBe(loan.participants);
+    expect(returned.participants.actor.deviceLifecycle?.assets).toMatchObject([{ id: asset.id, linkedPowerIds: ["plain"] }]);
+    expect(returned.participants.holder).toBe(session.participants.holder);
   });
 });

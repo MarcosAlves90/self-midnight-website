@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EncounterEquipmentLifecycle } from "@/components/pages/encounter/encounter-equipment-lifecycle";
+import { freezeDeviceLifecycleSource } from "@/modules/asset-uses/domain/device-lifecycle";
 import { attemptEquipmentRepair } from "@/modules/equipment-repair/application/attempt-equipment-repair";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
@@ -20,14 +21,18 @@ export class LazyEncounterRepository {
 export function GearLifecycleFixture() {
   const sheet = useCharacter().selectedCharacter;
   const fixture = disarmFixture();
+  const loanOnly = new URLSearchParams(location.search).get("loanOnly") === "1";
   const [table, setTable] = useState<EncounterDocument>(() => {
     const registered = applySessionEvent(createSessionState(), {
       type: "register-participant", participantId: "actor", kind: "character", equipmentAssets: sheet.assets,
       equipmentBudgetVerified: true,
     }).state.participants.actor;
-    const session = applySessionEvent({
-      ...fixture.session, participants: { ...fixture.session.participants, actor: registered },
-    }, { type: "damage-equipment", participantId: "actor", assetId: "cast", mode: "circumstance-penalty", source: "gm-adjudication" }).state;
+    const admitted = { ...fixture.session, participants: { ...fixture.session.participants, actor: registered } };
+    const session = loanOnly ? freezeDeviceLifecycleSource({ ...admitted, deviceProtectionLoans: [{
+      lenderId: "holder", borrowerId: "actor", assetId: "synthetic-loan", label: "Colete emprestado", powerId: "loan-power", rank: 3,
+    }] }, "holder", { kind: "device", id: "synthetic-loan", name: "Colete emprestado", pointCost: 3, linkedPowerIds: ["loan-power"] }) :
+      applySessionEvent(admitted, { type: "damage-equipment", participantId: "actor", assetId: "cast",
+        mode: "circumstance-penalty", source: "gm-adjudication" }).state;
     return {
       id: "synthetic-602", title: "Mesa Eclipse · teste", tabletop: true, adminId: "synthetic-owner", status: "active",
       state: { ...fixture.encounter, started: false, activeParticipantId: null, participants: {
