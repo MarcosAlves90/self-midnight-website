@@ -886,6 +886,7 @@ export function EncounterLiveConsole({
   };
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
+  const playExtrasOutside = useRef(false);
   const [panelDock, setPanelDock] = useState<HTMLDivElement | null>(null);
   const handoffMenu = (openPanel: () => void) => {
     menuHandoff.current = openPanel;
@@ -2277,10 +2278,19 @@ export function EncounterLiveConsole({
                   <Ellipsis aria-hidden="true" /><span className={styles.playDestinationLabel}>Extras</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="right" sideOffset={8} collisionPadding={12} onCloseAutoFocus={(event) => {
-                if (menuHandoff.current) onMenuClose(event);
-                else restoreToolbarFocus(event, extrasMenuRef.current);
-              }}
+              <DropdownMenuContent align="start" side="right" sideOffset={8} collisionPadding={12}
+                onInteractOutside={() => { playExtrasOutside.current = true; }}
+                onCloseAutoFocus={(event) => {
+                  const outside = playExtrasOutside.current;
+                  playExtrasOutside.current = false;
+                  const trigger = extrasMenuRef.current;
+                  if (menuHandoff.current) onMenuClose(event);
+                  // Keep Radix's non-modal outside focus and regular Escape behavior.
+                  // Only provide a fallback when the closing menu has lost its trigger.
+                  else if (!outside && (!trigger?.isConnected || trigger.closest("[inert],[hidden]"))) {
+                    restoreToolbarFocus(event, trigger);
+                  }
+                }}
                 className="data-[state=closed]:animate-none">
                 <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("session"))}>
                   <Layers aria-hidden="true" /> Sessão da mesa

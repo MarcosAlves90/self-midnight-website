@@ -25,6 +25,7 @@ const heavyLayerListing = layerListing && parameters.has("heavyLayers");
 const positionControls = parameters.get("positionControls") === "1" || layerListing;
 const contextMenus = parameters.has("contextMenus");
 const sidebarFixture = parameters.get("sidebar") === "1";
+const sidebarReaction = sidebarFixture && player && parameters.has("sidebarReaction");
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
@@ -52,7 +53,7 @@ for (const [id, label, userId, x, y, initiative] of [
 ] as const) {
   state = applyEncounterEvent(state, { type: "add-participant",
     participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label,
-      userId: sidebarFixture && player && id === "lead" ? guest : userId, initiative, position: { x, y } },
+      userId: sidebarFixture && player && !sidebarReaction && id === "lead" ? guest : userId, initiative, position: { x, y } },
   }).state;
 }
 state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
@@ -86,6 +87,10 @@ if (layerListing) {
 }
 if (sidebarFixture && parameters.has("sidebarCombat")) {
   state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+  if (sidebarReaction) state = { ...state, pendingDisarmCounter: {
+    attackerId: "lead", defenderId: "group-b", weaponAssetId: "synthetic-weapon",
+    weaponObjectId: "synthetic-weapon-object", round: state.round, allowedVersion: layerOrder?.version() ?? 1,
+  } };
 }
 const session = layerListing ? setPersonalForm(applySessionEvent(createSessionState(), {
   type: "register-participant", participantId: "lead", kind: "character",

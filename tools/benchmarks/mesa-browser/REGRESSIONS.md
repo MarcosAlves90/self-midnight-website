@@ -418,7 +418,8 @@ Run on the opt-in loopback fixture in a disposable Ego space:
 
 Covers GM and player in free play and combat at 320×568, 390×844, 844×390,
 768×1024 and 1440×900. Check stable controls and accessible names in both modes,
-no camera or data mutation, phase/turn and save cues, and focus restoration
-from dialogs. With the tray expanded, verify resizing to a short viewport
+no camera or data mutation, phase/turn, off-turn reaction and save cues,
+and focus restoration from dialogs. Extras preserves outside-click focus,
+returns keyboard focus on Escape, and hands off focus to the selected dialog. With the tray expanded, verify resizing to a short viewport
 keeps the open dialog available and returns focus to the tray instead of the
 hidden sidebar. Touch input is Chromium emulation, not physical hardware.
