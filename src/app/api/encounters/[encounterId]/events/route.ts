@@ -69,6 +69,7 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeSwitchAlternateEquipment } from "@/modules/encounter-session-state/application/execute-switch-alternate-equipment";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
@@ -895,6 +896,7 @@ export async function POST(
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
           event.type === "draw-session-weapon" ||
+          event.type === "switch-alternate-equipment" ||
           event.type === "move-by-action" ||
           event.type === "terrain-movement" ||
           event.type === "trip-maneuver" ||
@@ -1052,12 +1054,14 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
-      if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
+      if (event.type === "draw-session-weapon" || event.type === "switch-alternate-equipment" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
         const isDrawing = event.type === "draw-session-weapon";
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, isDrawing
             ? "O encontro mudou. Recarregue antes de sacar a arma."
-            : "O encontro mudou. Recarregue antes de mover.");
+            : event.type === "switch-alternate-equipment"
+              ? "O encontro mudou. Recarregue antes de trocar o equipamento."
+              : "O encontro mudou. Recarregue antes de mover.");
         let resolved: { encounter: EncounterState; session?: typeof current.session };
         try {
           const participant = current.state.participants[event.participantId];
@@ -1075,7 +1079,9 @@ export async function POST(
           const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           resolved = event.type === "draw-session-weapon"
             ? executeDrawSessionWeapon(current.state, current.session, event, character)
-            : event.type === "terrain-movement"
+            : event.type === "switch-alternate-equipment"
+              ? executeSwitchAlternateEquipment(current.state, current.session, event, character)
+              : event.type === "terrain-movement"
               ? { encounter: executeTerrainMovement(current.state, current.session, current.version, event, character) }
               : event.type === "basic-move-object"
                 ? { encounter: executeBasicMoveObject(current.state, current.session, current.version, event, character) }

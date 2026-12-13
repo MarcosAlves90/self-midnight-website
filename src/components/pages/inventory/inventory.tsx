@@ -43,6 +43,9 @@ import {
 } from "./inventory-media";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getAlternateEquipmentCharges } from "@/modules/character-assets/domain/alternate-equipment";
+import { InventoryEquipmentGroups } from "./inventory-equipment-groups";
+import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
 import { InventoryHeading } from "./inventory-heading";
 import { Textarea } from "@/components/ui/textarea";
 import { CustomDescriptorsProvider } from "@/contexts/CustomDescriptorsContext";
@@ -57,6 +60,7 @@ import {
   InventoryItemRequestError,
   readInventoryItemImages,
   requestInventoryItemWrite,
+  requestEquipmentGroupWrite,
 } from "@/lib/inventory-item-client";
 import {
   externalInventoryImageUrl,
@@ -221,6 +225,7 @@ function InventoryEditor({
     submitted: InventorySheetSnapshot,
     nextAssets: CharacterAsset[],
     mutation?: InventoryItemWriteRequest,
+    groupEdit?: EquipmentGroupWrite,
   ) => {
     let newVersion: number;
     const powerInput = mutation?.canonical?.powerChange;
@@ -239,14 +244,10 @@ function InventoryEditor({
         );
       newVersion = result.newVersion;
     } else {
-      if (!mutation) throw new Error("Dados do item inválidos.");
-      const result = await requestInventoryItemWrite(
-        submitted.userId,
-        submitted.id,
-        submitted.version,
-        mutation,
-        actorUid,
-      );
+      if (!mutation && !groupEdit) throw new Error("Dados do item inválidos.");
+      const result = groupEdit
+        ? await requestEquipmentGroupWrite(submitted.userId, submitted.id, submitted.version, groupEdit, actorUid)
+        : await requestInventoryItemWrite(submitted.userId, submitted.id, submitted.version, mutation!, actorUid);
       newVersion = result.newVersion;
       if (liveSheet.current === submitted)
         setMedia({ version: newVersion, photos: result.inventoryItemMedia });
@@ -456,6 +457,12 @@ function InventoryEditor({
       effectiveDraft,
       editingId ?? (stableAssetId.current ??= createClientAssetId()),
     );
+    if (previousAsset?.alternateEquipment &&
+        (asset.kind !== previousAsset.kind || asset.pointCost !== previousAsset.pointCost ||
+          JSON.stringify(asset.profile) !== JSON.stringify(previousAsset.profile))) {
+      setSaveError("Retire o item do grupo antes de mudar seu perfil ou custo.");
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     setImageError("");
@@ -502,7 +509,10 @@ function InventoryEditor({
           return {
             assets: editingId
               ? assets.map((item) =>
-                  item.id === editingId ? finalAsset : item,
+                  item.id === editingId
+                    ? { ...finalAsset, ...(previousAsset?.alternateEquipment
+                      ? { alternateEquipment: previousAsset.alternateEquipment } : {}) }
+                    : item,
                 )
               : [...assets, finalAsset],
             uploadedMediaId: result.uploadedMediaId,
@@ -571,6 +581,10 @@ function InventoryEditor({
       return;
     const removed = assets.find((asset) => asset.id === assetId);
     if (!removed) return;
+    if (removed.alternateEquipment) {
+      setSaveError("Retire o item do grupo antes de removê-lo do inventário.");
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     setSaveError("");
@@ -799,6 +813,7 @@ function InventoryEditor({
         ? operationalProfileChoice(draft.preservedProfile)
         : "none";
 
+  const alternateCharges = getAlternateEquipmentCharges(assets);
   return (
     <div className="space-y-6">
       <InventoryHeading
@@ -820,6 +835,21 @@ function InventoryEditor({
           <Plus aria-hidden="true" /> Adicionar item
         </Button>
         }
+      />
+      <InventoryEquipmentGroups
+        assets={assets} advantages={character.advantages ?? []} version={version}
+        canEdit={actorUid === userId && !isSyncing}
+        onSave={async (edit, next, observed) => {
+          const submitted = liveSheet.current;
+          if (!submitted || submitted.version !== observed || submitted !== sheet || actorUid !== userId)
+            throw new Error("A ficha mudou. Reabra o grupo e confira o custo.");
+          if (isLocalMode) {
+            const remaining = calculateEquipmentPointBreakdown(character.advantages ?? [], next).remaining;
+            if (remaining < 0 && remaining < allowance - spent)
+              throw new Error("O grupo ultrapassa o saldo de PE da ficha.");
+          }
+          await persist(submitted, [...next], undefined, edit);
+        }}
       />
       {!formOpen && saveError && <FieldError message={saveError} />}
       {priceDiscrepancies > 0 && (
@@ -930,7 +960,8 @@ function InventoryEditor({
                     onEdit={(trigger) => handleEdit(asset, trigger)}
                     onRemove={() => handleRemove(asset.id)}
                     readOnly={campaignManagedAssetIds.has(asset.id)}
-                    removeDisabled={referencedVehicleIds.has(asset.id)}
+                    alternatePoints={alternateCharges.get(asset.id)}
+                    removeDisabled={referencedVehicleIds.has(asset.id) || !!asset.alternateEquipment}
                   />
                 </li>
               ))}
@@ -1510,6 +1541,7 @@ function AssetRow({
   view,
   powerNames,
   alternateBaseName,
+  alternatePoints,
   onEdit,
   onRemove,
   readOnly = false,
@@ -1520,6 +1552,7 @@ function AssetRow({
   view: InventoryView;
   powerNames: ReadonlyMap<string, string>;
   alternateBaseName?: string;
+  alternatePoints?: number;
   onEdit: (trigger: HTMLElement) => void;
   onRemove: () => void;
   readOnly?: boolean;
@@ -1552,6 +1585,12 @@ function AssetRow({
           </InventoryImage>
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-sm font-medium">{asset.name}</h3>
+            {asset.alternateEquipment && (
+              <p className="break-words text-xs text-muted-foreground">
+                {asset.alternateEquipment.label}{alternatePoints === undefined
+                  ? " · grupo não confirmado" : asset.alternateEquipment.baseAssetId === asset.id ? " · item-base" : " · opção"}
+              </p>
+            )}
             {asset.notes && (
               <p className="line-clamp-1 break-words text-xs text-muted-foreground">
                 {asset.notes}
@@ -1559,8 +1598,9 @@ function AssetRow({
             )}
           </div>
         </div>
-        <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">
-          {asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
+        <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground"
+          title={alternatePoints === undefined ? undefined : `No grupo: ${alternatePoints} PE. Integral: ${asset.pointCost} PE.`}>
+          {alternatePoints ?? asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
         </span>
         {readOnly ? (
           <span className="shrink-0 rounded-full border px-2 py-1 text-xs text-muted-foreground">
@@ -1586,9 +1626,8 @@ function AssetRow({
               onClick={onRemove}
               disabled={removeDisabled}
               title={
-                removeDisabled
-                  ? "Remova os veículos alternativos vinculados antes do veículo-base."
-                  : undefined
+                asset.alternateEquipment ? "Retire o item do grupo antes de removê-lo."
+                  : removeDisabled ? "Remova os veículos alternativos vinculados antes do veículo-base." : undefined
               }
               aria-label={`Remover ${asset.name}`}
             >

@@ -1,7 +1,7 @@
 "use client";
 
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import { getReadySessionRepairTool, getSessionEquipmentCapability, isOperationalGearIntact } from "@/modules/character-assets/domain/session-equipment";
+import { getReadySessionRepairTool, getSessionEquipmentCapability, isActiveSessionEquipmentOption, isOperationalGearIntact } from "@/modules/character-assets/domain/session-equipment";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { EquipmentLifecycleEntry } from "@/modules/equipment-lifecycle";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -94,11 +94,12 @@ export function EncounterEquipmentLifecycle({
           const readyRepairTool = getReadySessionRepairTool(encounter.session, row.participantId);
           const canAdjudicateDepletion = weapon && capability.tracksNarrativeDepletion;
           const explicitlyStowed = weapon && gear?.stowedWeaponIds?.includes(row.asset.id);
-          const ready = weapon
+          const slotReady = weapon
             ? !explicitlyStowed &&
               (gear?.readyWeaponIds?.includes(row.asset.id) ||
                 wearer?.onHandAssetIds?.includes(row.asset.id))
             : (shield ? gear?.equippedShieldId : tool ? gear?.readyRepairToolId : gear?.equippedArmorId) === row.asset.id;
+          const ready = !!slotReady && isActiveSessionEquipmentOption(gear, row.asset);
           const depleted =
             weapon && gear?.depletedWeaponIds?.includes(row.asset.id);
           const usable =
@@ -120,6 +121,7 @@ export function EncounterEquipmentLifecycle({
                   </p>
                   <p className="truncate text-[11px] text-slate-400">
                     {row.participantLabel} · {condition}
+                    {row.asset.alternateEquipment ? ` · ${row.asset.alternateEquipment.label}` : ""}
                     {entry?.juryRigged?.status === "active"
                       ? " · jury-rig ativo"
                       : entry?.juryRigged?.status === "expired"
@@ -166,7 +168,7 @@ export function EncounterEquipmentLifecycle({
                         ? "Preparar arma"
                         : shield ? "Preparar escudo" : tool ? "Preparar ferramenta" : "Vestir armadura"}
                   </Button>
-                  {weapon && !ready && !explicitlyStowed && (
+                  {weapon && !row.asset.alternateEquipment && !ready && !explicitlyStowed && (
                     <Button
                       type="button"
                       variant="outline"

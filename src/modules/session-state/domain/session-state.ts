@@ -2367,6 +2367,7 @@ function applySessionEventTransition(
         participantId,
         assetId,
         mode,
+        event.equipmentSwitchTurnKey,
       );
       if (
         JSON.stringify(participant.sessionEquipment ?? {}) ===

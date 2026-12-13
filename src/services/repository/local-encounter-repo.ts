@@ -98,6 +98,7 @@ import {
   type DemoralizeInput,
 } from "@/modules/encounter-session-state";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeSwitchAlternateEquipment } from "@/modules/encounter-session-state/application/execute-switch-alternate-equipment";
 import { executeEncounterAid } from "@/modules/encounter-session-state/application/execute-encounter-aid";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
@@ -3832,17 +3833,21 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
+    if (event.type === "draw-session-weapon" || event.type === "switch-alternate-equipment" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error(event.type === "draw-session-weapon"
           ? "O encontro mudou. Recarregue antes de sacar a arma."
-          : "O encontro mudou. Recarregue antes de mover.");
+          : event.type === "switch-alternate-equipment"
+            ? "O encontro mudou. Recarregue antes de trocar o equipamento."
+            : "O encontro mudou. Recarregue antes de mover.");
       const character = await this.loadEncounterCharacter(current, event.participantId);
       if (this.readEncounter(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
       const resolved = event.type === "draw-session-weapon"
         ? executeDrawSessionWeapon(current.state, current.session, event, character)
-        : isSustainedObjectAction(event)
+        : event.type === "switch-alternate-equipment"
+          ? executeSwitchAlternateEquipment(current.state, current.session, event, character)
+          : isSustainedObjectAction(event)
           ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
           : { encounter: event.type === "terrain-movement"
           ? executeTerrainMovement(current.state, current.session, current.version, event, character)

@@ -469,5 +469,7 @@ export type SessionEvent =
       assetId: string;
       mode: SessionEquipmentMode;
       expectedVersion?: number;
+      /** Internal adjudication field, set only by the action resolver. */
+      equipmentSwitchTurnKey?: string;
     }
   | EquipmentLifecycleEvent;

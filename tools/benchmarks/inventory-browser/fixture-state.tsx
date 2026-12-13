@@ -1,3 +1,5 @@
+import { planAlternateEquipmentChange } from "@/modules/character-assets/domain/alternate-equipment";
+import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
 import { useSyncExternalStore } from "react";
 import { parseCanonicalPowerSelection } from "@/lib/canonical-power-selection";
 import { planCanonicalAssetEdit } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
@@ -28,7 +30,8 @@ type Stored = {
 const uid = "synthetic-owner";
 const pricing = query.get("pricing") === "1";
 const authoring = query.get("authoring") === "1";
-const showBudget = query.get("gear") === "1";
+const alternateGroups = query.get("alternate") === "1";
+const showBudget = query.get("gear") === "1" || alternateGroups;
 const syntheticAdvantages = [{ id: "synthetic-equipment", advantageId: "equipamento", ranks: 5 }];
 const power: CharacterDocument["powers"][number] = {
   id: "barreira", name: "Barreira sintética", rank: 5, descriptors: [],
@@ -39,7 +42,14 @@ const power: CharacterDocument["powers"][number] = {
   } }],
 };
 const initial: Stored = {
-  assets: pricing ? [{ id: "device", name: "Dispositivo sintético", kind: "device",
+  assets: alternateGroups ? [
+    { id: "guard", name: "Escudo de treino", kind: "equipment", pointCost: 8,
+      profile: { kind: "armor", category: "shield", activeDefenseBonus: 4 } },
+    { id: "cast", name: "Modo de treino", kind: "equipment", pointCost: 6,
+      profile: { kind: "weapon", category: "ranged", effect: { effectId: "dano", rank: 3 }, criticalRange: 20 } },
+    { id: "cover", name: "Proteção de treino", kind: "equipment", pointCost: 4,
+      profile: { kind: "armor", category: "archaic", protectionRank: 4 } },
+  ] : pricing ? [{ id: "device", name: "Dispositivo sintético", kind: "device",
     pointCost: 7, linkedPowerIds: [power.id] }] : [],
   photos: {},
   version: 1,
@@ -100,6 +110,7 @@ const trace = {
   failNextAttachment: false,
   statuses: [] as number[],
   canonicalQuotes: [] as Array<{ unit: string; points: number }>,
+  groupQuotes: [] as Array<{ previousPoints: number; nextPoints: number }>,
 };
 declare global {
   interface Window {
@@ -155,12 +166,21 @@ window.fetch = async (input, init) => {
   }
   if (path === api && method === "POST") {
     trace.writes++;
-    const {
-      baseVersion,
-      mutation,
-    }: { baseVersion: number; mutation: InventoryItemWriteRequest } = JSON.parse(
-      String(init?.body),
-    );
+    const { baseVersion, mutation, groupEdit } = JSON.parse(String(init?.body)) as {
+      baseVersion: number; mutation: InventoryItemWriteRequest; groupEdit?: EquipmentGroupWrite;
+    };
+    if (groupEdit && alternateGroups) {
+      if (user.uid !== uid || baseVersion !== board.version)
+        return Response.json({ error: "Ficha indisponível." }, { status: 409 });
+      const plan = planAlternateEquipmentChange(board.assets ?? [], groupEdit.selection);
+      if (plan.status !== "ready" || plan.previousPoints !== groupEdit.expected.previousPoints ||
+          plan.nextPoints !== groupEdit.expected.nextPoints)
+        return Response.json({ error: "Prévia do grupo inválida." }, { status: 409 });
+      board = { ...board, version: board.version + 1, assets: [...plan.assets] };
+      trace.groupQuotes.push(groupEdit.expected);
+      persist();
+      return Response.json({ ...snapshot(), committedVersion: board.version });
+    }
     if (trace.failNextAttachment && mutation.managedUploadId) {
       trace.failNextAttachment = false;
       trace.statuses.push(409);

@@ -1,3 +1,4 @@
+import { getAlternateEquipmentCharges } from "@/modules/character-assets/domain/alternate-equipment";
 import { calculateEquipmentPointBreakdown } from "@/modules/character-assets/domain/asset-budget";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
@@ -65,10 +66,13 @@ export function createCharacterEncounterSessionRegistration(
     if (!equipmentAssets?.length || !Array.isArray(character.advantages)) return;
     try {
       // Admission receives ordinary stored assets, not a verified campaign
-      // ledger. Use only their gross acquired cost here; display-only funding
-      // metadata has no authority to certify combat capabilities.
+      // ledger. Use gross stored costs except for ordinary groups re-priced from
+      // their verified member profiles. No display-only campaign funding.
       if (equipmentAssets.some(({ pointCost }) => !Number.isSafeInteger(pointCost) || pointCost < 0)) return;
-      const ordinaryAssets = equipmentAssets.map(({ id, name, kind, pointCost }) => ({ id, name, kind, pointCost }));
+      const confirmedCharges = getAlternateEquipmentCharges(equipmentAssets);
+      const ordinaryAssets = equipmentAssets.map(({ id, name, kind, pointCost }) => ({
+        id, name, kind, pointCost: confirmedCharges.get(id) ?? pointCost,
+      }));
       const budget = calculateEquipmentPointBreakdown(character.advantages, ordinaryAssets);
       if (Number.isSafeInteger(budget.spent) && Number.isSafeInteger(budget.allowance)) return budget;
     } catch {

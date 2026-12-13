@@ -1,3 +1,5 @@
+import { planAlternateEquipmentChange, type AlternateEquipmentSelection } from "@/modules/character-assets/domain/alternate-equipment";
+import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
 import type { Firestore } from "firebase-admin/firestore";
 import type { CharacterAsset } from "@/modules/character-assets";
 import { getAffectedDevices } from "@/modules/character-assets/domain/preserve-device-links";
@@ -12,7 +14,7 @@ import {
   type CanonicalInventoryIntent,
 } from "./canonical-inventory-intent";
 import type { CampaignVehicleFundingRecord } from "@/modules/campaigns";
-import { getCharacterAssetValidationViolations } from "@/modules/character-assets/domain/asset-budget";
+import { calculateEquipmentPointBreakdown, getCharacterAssetValidationViolations } from "@/modules/character-assets/domain/asset-budget";
 import {
   ACCOUNT_ERASURE_LOCKS_COLLECTION,
   getAccountMediaKey,
@@ -250,10 +252,17 @@ export async function writeInventoryItem(
         "Remova primeiro os veículos alternativos vinculados.",
       );
     const index = assets.findIndex((row) => row.id === mutation.itemId);
-    let next = mutation.item
+    const previousItem = assets[index];
+    if (previousItem?.alternateEquipment && (!mutation.item ||
+        mutation.item.kind !== previousItem.kind || mutation.item.pointCost !== previousItem.pointCost ||
+        canonicalInventoryFingerprint(0, mutation.item.profile) !== canonicalInventoryFingerprint(0, previousItem.profile)))
+      throw new InventoryWriteError(409, "Retire o item do grupo antes de mudar seu perfil ou removê-lo.", "canonical-conflict", "group-member-edit");
+    const incomingItem = mutation.item && previousItem?.alternateEquipment
+      ? { ...mutation.item, alternateEquipment: previousItem.alternateEquipment } : mutation.item;
+    let next = incomingItem
       ? index < 0
-        ? [...assets, mutation.item]
-        : assets.map((row, i) => (i === index ? mutation.item! : row))
+        ? [...assets, incomingItem]
+        : assets.map((row, i) => (i === index ? incomingItem : row))
       : assets.filter((row) => row.id !== mutation.itemId);
     const availablePowers = new Set<string>(
       Array.isArray(sheet.powers)
@@ -273,8 +282,9 @@ export async function writeInventoryItem(
         : changes;
       const savedImage = index < 0 ? undefined : assets[index].imageUrl;
       const preserveExistingImage = !mutation.removeImage && !mutation.item.imageUrl && !mutation.managedUploadId;
+      const effectiveItem = incomingItem!;
       const proposed = preserveExistingImage && savedImage
-        ? { ...mutation.item, imageUrl: savedImage } : mutation.item;
+        ? { ...effectiveItem, imageUrl: savedImage } : effectiveItem;
       const proposal = planCanonicalAssetEdit({
         powerLevel: current.status.powerLevel,
         extraPoints: current.status.extraPoints,
@@ -411,6 +421,108 @@ export async function writeInventoryItem(
       tx.set(inventory, { photos: attachments });
     else if (inventorySnapshot.exists) tx.delete(inventory);
     return { newVersion, inventoryItemMedia: attachments, ...(canonical ? { committedVersion: newVersion } : {}) };
+  });
+}
+
+export interface EquipmentGroupWrite {
+  operationId: string;
+  selection: AlternateEquipmentSelection;
+  expected: { previousPoints: number; nextPoints: number };
+}
+
+function isGroupInputRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+export function parseEquipmentGroupWrite(input: unknown): EquipmentGroupWrite {
+  if (!isGroupInputRecord(input) || !Object.keys(input).every((key) => ["operationId", "selection", "expected"].includes(key)) ||
+      !isInventoryKey(input.operationId) || !isGroupInputRecord(input.selection) || !isGroupInputRecord(input.expected))
+    throw new InventoryWriteError(400, "Grupo de equipamentos inválido.");
+  const { groupId, label, memberIds, baseAssetId, kind } = input.selection;
+  const { previousPoints, nextPoints } = input.expected;
+  if (!Object.keys(input.selection).every((key) => ["groupId", "label", "memberIds", "baseAssetId", "kind"].includes(key)) ||
+      !Object.keys(input.expected).every((key) => ["previousPoints", "nextPoints"].includes(key)) ||
+      !isInventoryKey(groupId) || typeof label !== "string" || label.length > 96 ||
+      !Array.isArray(memberIds) || memberIds.length > 24 || !memberIds.every(isInventoryKey) ||
+      (baseAssetId !== undefined && !isInventoryKey(baseAssetId)) ||
+      (kind !== undefined && kind !== "item-modes") ||
+      typeof previousPoints !== "number" || !Number.isSafeInteger(previousPoints) || previousPoints < 0 ||
+      typeof nextPoints !== "number" || !Number.isSafeInteger(nextPoints) || nextPoints < 0)
+    throw new InventoryWriteError(400, "Preço ou membros do grupo inválidos.");
+  return {
+    operationId: input.operationId,
+    selection: { groupId, label, memberIds, ...(baseAssetId ? { baseAssetId } : {}), ...(kind ? { kind } : {}) },
+    expected: { previousPoints, nextPoints },
+  };
+}
+
+/** A group edit is an owner-only, versioned operation; no image, power or funding row is rewritten. */
+export async function writeInventoryEquipmentGroup(
+  db: Database, actor: Actor, userId: string, characterId: string, baseVersion: number,
+  mutation: EquipmentGroupWrite, now = Date.now(),
+): Promise<InventoryReceipt> {
+  if (!isInventoryKey(userId) || !isInventoryKey(characterId) || !Number.isSafeInteger(baseVersion) || baseVersion < 0)
+    throw new InventoryWriteError(400, "Ficha ou versão inválida.");
+  if (actor.uid !== userId) throw new InventoryWriteError(404, "Ficha indisponível.");
+  const owner = db.collection("users").doc(userId);
+  const character = owner.collection("characters").doc(characterId);
+  const inventory = owner.collection("inventoryItemMedia").doc(characterId);
+  const lock = db.collection(ACCOUNT_ERASURE_LOCKS_COLLECTION).doc(userId);
+  return db.runTransaction(async (tx) => {
+    const [snapshot, inventorySnapshot, lockSnapshot] = await Promise.all([
+      tx.get(character), tx.get(inventory), tx.get(lock),
+    ]);
+    if (lockSnapshot.exists) throw new InventoryWriteError(409, "Alterações na conta estão bloqueadas.");
+    const sheet = snapshot.data();
+    if (!sheet || sheet.userId !== userId) throw new InventoryWriteError(404, "Ficha indisponível.");
+    const version = Number(sheet.version ?? 0);
+    const receipts = readCanonicalInventoryReceipts(sheet.canonicalAssetReceipts);
+    const key = canonicalInventoryReceiptKey(actor.uid, mutation.operationId);
+    const fingerprint = canonicalInventoryFingerprint(baseVersion, { kind: "equipment-group", mutation });
+    const found = receipts.find((receipt) => receipt.key === key);
+    const inventoryItemMedia = readInventoryItemMedia(inventorySnapshot.data()?.photos);
+    if (found) {
+      if (found.fingerprint !== fingerprint || version < found.committedVersion)
+        throw new InventoryWriteError(409, "Identificador de operação já utilizado.", "canonical-conflict", "idempotency-conflict");
+      return { newVersion: version, committedVersion: found.committedVersion, replayed: true, inventoryItemMedia };
+    }
+    if (version !== baseVersion)
+      throw new InventoryWriteError(409, "A ficha mudou. Revise os membros e o saldo novamente.");
+    const assets: CharacterAsset[] = Array.isArray(sheet.assets) ? sheet.assets : [];
+    const { selection, expected } = mutation;
+    const affected = new Set([
+      ...selection.memberIds,
+      ...assets.filter((asset) => asset.alternateEquipment?.groupId === selection.groupId).map(({ id }) => id),
+    ]);
+    if ([...affected].some((id) => protectedItem(assets, sheet.campaignVehicleFunding, id) ||
+        assets.some((asset) => asset.alternateVehicle?.baseVehicleAssetId === id)))
+      throw new InventoryWriteError(409, "O vínculo de financiamento ou veículo deve permanecer separado.", "canonical-conflict", "incompatible-financing");
+
+    const plan = planAlternateEquipmentChange(assets, selection);
+    if (plan.status !== "ready")
+      throw new InventoryWriteError(422, "Não foi possível confirmar os equipamentos do grupo.", "canonical-conflict", plan.reason);
+    if (plan.previousPoints !== expected.previousPoints || plan.nextPoints !== expected.nextPoints)
+      throw new InventoryWriteError(409, "O custo do grupo mudou. Confira a nova prévia.", "canonical-conflict", "price-mismatch");
+    const mapped = mapFirestoreToCharacter(characterId, sheet);
+    const registeredFunding: CampaignVehicleFundingRecord[] =
+      Array.isArray(sheet.campaignVehicleFunding) ? sheet.campaignVehicleFunding : [];
+    const remaining = (rows: readonly CharacterAsset[]) => {
+      const ordinary = rows.map(({ campaignVehicleCostShare: _share, campaignVehicleContribution: _contribution, ...asset }) => asset);
+      const composition = projectCampaignVehicleFunding({ ...mapped, assets: ordinary }, registeredFunding);
+      return calculateEquipmentPointBreakdown(mapped.advantages, composition.assets).remaining;
+    };
+    const newRemaining = remaining(plan.assets);
+    if (!Number.isSafeInteger(newRemaining) || (newRemaining < 0 && newRemaining < remaining(assets)))
+      throw new InventoryWriteError(422, "O grupo ultrapassa o saldo de PE da ficha.", "canonical-conflict", "ep-overflow");
+    const newVersion = version + 1;
+    if (!Number.isSafeInteger(newVersion)) throw new InventoryWriteError(409, "Versão da ficha indisponível.");
+    tx.update(character, {
+      assets: plan.assets,
+      canonicalAssetReceipts: [...receipts.slice(-31), { key, fingerprint, committedVersion: newVersion }],
+      version: newVersion,
+      updatedAt: new Date(now),
+    });
+    return { newVersion, committedVersion: newVersion, inventoryItemMedia };
   });
 }
 

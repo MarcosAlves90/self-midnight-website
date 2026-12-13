@@ -153,6 +153,7 @@ export type EncounterEventCommand =
   | import("../../encounter-session-state/application/execute-sustained-object-action").SustainedObjectActionCommand
   | import("../../encounter-session-state/application/execute-terrain-movement").TerrainMovementCommand
   | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
+  | { type: "switch-alternate-equipment"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
   | ConcentrationWeakenCommand
   | ConcentrationNullifyCommand
@@ -299,7 +300,7 @@ export function isGmActiveSheetAction(
 ): event is Extract<EncounterEventCommand, { type: "begin-defend" | "begin-aim" | "maintain-aim" |
   "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "manage-scene-environment" |
   "delay-turn" | "convert-action" | "manage-affliction-concentration" | "manage-weaken-concentration" | "manage-nullify-concentration" |
-  "manage-protection" | "manage-movement-effect" | "terrain-movement" | "move-by-action" | "draw-session-weapon" |
+  "manage-protection" | "manage-movement-effect" | "terrain-movement" | "move-by-action" | "draw-session-weapon" | "switch-alternate-equipment" |
   "recover-in-conflict" | "slam-attack" | "finishing-attack" }> {
   return event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim" ||
     event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" ||
@@ -307,7 +308,7 @@ export function isGmActiveSheetAction(
     event.type === "delay-turn" || event.type === "convert-action" || event.type === "manage-affliction-concentration" ||
     event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration" ||
     event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "terrain-movement" ||
-    event.type === "move-by-action" || event.type === "draw-session-weapon" || event.type === "recover-in-conflict" ||
+    event.type === "move-by-action" || event.type === "draw-session-weapon" || event.type === "switch-alternate-equipment" || event.type === "recover-in-conflict" ||
     event.type === "slam-attack" || event.type === "finishing-attack";
 }
 
@@ -411,6 +412,7 @@ export function assertTabletopEncounterActorAuthorized({
     case "maintain-object-effect":
     case "recreate-object":
     case "draw-session-weapon":
+    case "switch-alternate-equipment":
     case "move-by-action":
     case "terrain-movement":
     case "move-vehicle":
@@ -693,7 +695,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement") {
+  if (event.type === "draw-session-weapon" || event.type === "switch-alternate-equipment" || event.type === "move-by-action" || event.type === "terrain-movement") {
     const participant = state.participants[event.participantId];
     if (
       !state.started ||
@@ -706,7 +708,9 @@ export function assertEncounterEventAuthorized({
     )
       throw new Error(event.type === "draw-session-weapon"
         ? "Só o titular ativo ou o mestre pode sacar a arma."
-        : "Só o titular ativo ou o mestre pode registrar o deslocamento.");
+        : event.type === "switch-alternate-equipment"
+          ? "Só o titular ativo ou o mestre pode trocar o equipamento."
+          : "Só o titular ativo ou o mestre pode registrar o deslocamento.");
     return;
   }
 

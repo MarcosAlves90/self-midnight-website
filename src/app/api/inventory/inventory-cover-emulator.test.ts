@@ -259,5 +259,61 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       );
       expect((await sheet.get()).data()?.assets).toEqual([item]);
     }, 35_000);
+
+    it("atomically confirms an alternate equipment quote and keeps the retired item and legacy vehicle records", async () => {
+      const id = "inventory-groups";
+      const sheet = getAdminDb().doc(`users/${owner}/characters/${id}`);
+      const context = { params: Promise.resolve({ characterId: id }) };
+      const url = `http://localhost/api/inventory/${id}`;
+      const armor = { id: "guard", name: "Escudo sintético", kind: "equipment", pointCost: 8,
+        profile: { kind: "armor", category: "shield", activeDefenseBonus: 4 } };
+      const action = { id: "cast", name: "Modo sintético", kind: "equipment", pointCost: 6,
+        profile: { kind: "weapon", category: "ranged", effect: { effectId: "dano", rank: 3 }, criticalRange: 20 } };
+      const layer = { id: "cover", name: "Proteção sintética", kind: "equipment", pointCost: 4,
+        profile: { kind: "armor", category: "archaic", protectionRank: 4 } };
+      const profile = { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0, speed: [] };
+      const legacy = [
+        { id: "vehicle", name: "Base de treino", kind: "equipment", pointCost: 5, profile },
+        { id: "alt-vehicle", name: "Alternativo de treino", kind: "equipment", pointCost: 1, profile,
+          alternateVehicle: { baseVehicleAssetId: "vehicle", fullPointCost: 5 } },
+      ];
+      await sheet.set({
+        userId: owner, version: 1, assets: [armor, action, layer, ...legacy],
+        advantages: [{ id: "gear", advantageId: "equipamento", ranks: 5 }],
+      });
+      const issue = (uid: string, baseVersion: number, groupEdit: object) => POST(
+        request(url, uid, "POST", { ownerId: owner, baseVersion, groupEdit }), context,
+      );
+      const group = { operationId: "create-gear-group", selection: {
+        groupId: "group", label: "Cinto de treino", memberIds: ["guard", "cast", "cover"],
+      }, expected: { previousPoints: 18, nextPoints: 10 } };
+      expect((await issue(editor, 1, group)).status).toBe(404);
+      expect((await issue(owner, 1, { ...group, expected: { ...group.expected, nextPoints: 11 } })).status).toBe(409);
+      expect((await sheet.get()).data()?.version).toBe(1);
+      const first = await issue(owner, 1, group);
+      expect(first.status, await first.clone().text()).toBe(200);
+      expect(await first.json()).toMatchObject({ newVersion: 2, committedVersion: 2 });
+      expect(await (await issue(owner, 1, group)).json()).toMatchObject({ replayed: true, committedVersion: 2 });
+      const before = (await sheet.get()).data();
+      expect(before?.assets.map(({ pointCost }: { pointCost: number }) => pointCost)).toEqual([8, 6, 4, 5, 1]);
+      expect(before?.assets.slice(-2)).toEqual(legacy);
+      expect(before?.assets[0].alternateEquipment).toMatchObject({ groupId: "group", baseAssetId: "guard" });
+      const deletion = await POST(request(url, owner, "POST", {
+        ownerId: owner, baseVersion: 2, mutation: { itemId: "guard", item: null },
+      }), context);
+      expect(deletion.status).toBe(409);
+
+      const reprice = { ...group, operationId: "edit-gear-group", selection: {
+        ...group.selection, memberIds: ["cast", "cover"],
+      }, expected: { previousPoints: 10, nextPoints: 15 } };
+      const simultaneous = await Promise.all([issue(owner, 2, reprice),
+        issue(owner, 2, { ...reprice, operationId: "concurrent-gear-group" })]);
+      expect(simultaneous.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const after = (await sheet.get()).data();
+      expect(after?.version).toBe(3);
+      expect(after?.assets[0]).toEqual(armor);
+      expect(after?.assets[1].alternateEquipment).toMatchObject({ groupId: "group", baseAssetId: "cast" });
+      expect(after?.assets.slice(-2)).toEqual(legacy);
+    }, 35_000);
   },
 );

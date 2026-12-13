@@ -1,5 +1,5 @@
 import type { CanonicalInventoryWireIntent } from "@/lib/canonical-inventory-intent";
-import type { InventoryItemMutation } from "@/lib/inventory-item-write";
+import type { EquipmentGroupWrite, InventoryItemMutation } from "@/lib/inventory-item-write";
 import { getClientAuth } from "@/lib/firebase-auth";
 import { readInventoryItemMedia } from "@/lib/inventory-media-reference";
 
@@ -97,4 +97,14 @@ export function requestInventoryItemWrite(
     { ownerId, baseVersion, mutation },
     expectedUid,
   );
+}
+
+export function requestEquipmentGroupWrite(
+  ownerId: string,
+  characterId: string,
+  baseVersion: number,
+  groupEdit: EquipmentGroupWrite,
+  expectedUid?: string,
+) {
+  return inventoryRequest(characterId, "", { ownerId, baseVersion, groupEdit }, expectedUid);
 }

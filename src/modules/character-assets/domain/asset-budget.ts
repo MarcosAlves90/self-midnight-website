@@ -1,3 +1,4 @@
+import { getAlternateEquipmentCharges } from "./alternate-equipment";
 import type { AdvantageInstance } from "../../advantages/domain/types";
 import type {
   CharacterAsset,
@@ -849,9 +850,13 @@ export function getCharacterAssetValidationViolations(
 
   const violations: CharacterAssetValidationViolation[] = [];
   const seenIds = new Set<string>();
-  assets.forEach((asset, index) =>
-    validateAsset(asset, index, availablePowerIds, seenIds, violations),
-  );
+  const alternateCharges = getAlternateEquipmentCharges(assets.filter((asset) => isRecord(asset) && typeof asset.id === "string"));
+  assets.forEach((asset, index) => {
+    validateAsset(asset, index, availablePowerIds, seenIds, violations);
+    if (isRecord(asset) && Object.hasOwn(asset, "alternateEquipment") && !alternateCharges.has(asset.id))
+      addViolation(violations, "asset.alternate-equipment-unconfirmed", `assets[${index}].alternateEquipment`,
+        "not-evaluable", "Grupo de equipamentos incompleto, incompatível ou com custo não confirmado.");
+  });
   return violations;
 }
 
@@ -870,6 +875,7 @@ export function calculateEquipmentPointBreakdown(
     return total + advantage.ranks;
   }, 0);
   const allowance = equipmentAdvantageRanks * EQUIPMENT_POINTS_PER_RANK;
+  const ordinaryAlternateCharges = getAlternateEquipmentCharges(assets);
   const sharedGroupAssets = new Set<string>();
   const sharedBaseCosts = new Map<string, number>();
   for (const asset of assets) {
@@ -889,6 +895,8 @@ export function calculateEquipmentPointBreakdown(
     sharedBaseCosts.set(asset.id, share.contributionPoints);
   }
   const spent = assets.reduce((total, asset) => {
+    const alternatePoints = ordinaryAlternateCharges.get(asset.id);
+    if (alternatePoints !== undefined) return total + alternatePoints;
     if (asset.campaignVehicleContribution) {
       const contribution = asset.campaignVehicleContribution.contributionPoints;
       if (

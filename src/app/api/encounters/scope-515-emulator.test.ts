@@ -1,3 +1,4 @@
+import { planAlternateEquipmentChange } from "@/modules/character-assets/domain/alternate-equipment";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { createCharacterEncounterSessionRegistration } from "@/modules/encounter-session-state/application/create-encounter-session";
 import admin from "firebase-admin";
@@ -24,6 +25,7 @@ const own = "scope-515-own";
 const member = "scope-515-member";
 const gearTable = "scope-600-gear";
 const assistedTable = "scope-600-assisted-gear";
+const beltTable = "scope-601-belt";
 const gear = { id: "test-close", kind: "equipment", name: "Cetro de treino", pointCost: 3,
   profile: { kind: "weapon", category: "melee", effect: { effectId: "dano", rank: 2,
     strengthBased: true, strengthLimitRank: 4 }, criticalRange: 19 },
@@ -95,6 +97,20 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
         } },
       });
     }
+    const shield = { id: "turn-shield", kind: "equipment", name: "Escudo de treino", pointCost: 4,
+      profile: { kind: "armor", category: "shield", activeDefenseBonus: 2 } } as const;
+    const belt = planAlternateEquipmentChange([gear, shield], {
+      groupId: "hero-belt", label: "Cinto de treino", memberIds: [gear.id, shield.id],
+    });
+    if (belt.status !== "ready") throw new Error("Fixture must have a canonical belt");
+    const admittedBelt = applySessionEvent(createSessionState(), createCharacterEncounterSessionRegistration("actor", {
+      ...fixture.actor, assets: [...belt.assets], advantages: [{ id: "belt-funding", advantageId: "equipamento", ranks: 1 }],
+    })).state;
+    await db.doc("encounters/"+beltTable).set({ ...doc, participantUserIds: [holder, guest],
+      session: { ...fixture.session, participants: { ...fixture.session.participants,
+        actor: admittedBelt.participants.actor,
+      } },
+    });
     await db.doc("encounters/"+own).set({ ...doc, state: { ...fixture.encounter, participants: {
       ...fixture.encounter.participants,
       actor: { ...fixture.encounter.participants.actor, userId: gm, characterId: owned.id },
@@ -203,6 +219,43 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     expect(after).toContain("lostFeatureCount");
     expect(after).toContain("strengthLimitRank");
     await assertOptions(false);
+  }, 45000);
+
+  it("switches one readied belt option on the signed-in actor's turn, without granting another attack", async () => {
+    const options = async () => {
+      const response = await damageOptions(new Request(`http://localhost/api/encounters/${beltTable}/damage`, {
+        headers: { Authorization: "Bearer " + tokens[guest] },
+      }), { params: Promise.resolve({ encounterId: beltTable }) });
+      await expectStatus(response, 200);
+      const { attacks }: { attacks: { powerId: string }[] } = (await response.json()).options;
+      return attacks.some(({ powerId }) => powerId === gearPower);
+    };
+    const choose = (assetId: string, expectedVersion: number) => ({
+      event: { type: "switch-alternate-equipment", participantId: "actor", assetId, expectedVersion },
+    });
+    const ready = await request(event, gm, beltTable, { event: {
+      type: "adjudicate-session-equipment", participantId: "actor", mode: "ready", assetId: gear.id, expectedVersion: 3,
+    } });
+    await expectStatus(ready, 200);
+    const initial = (await ready.json()).encounter;
+    expect(await options()).toBe(true);
+    await expectStatus(await request(event, holder, beltTable, choose("turn-shield", initial.version)), 403);
+    await expectStatus(await request(event, guest, beltTable, choose("turn-shield", 3)), 409);
+    const switched = await request(event, guest, beltTable, choose("turn-shield", initial.version));
+    await expectStatus(switched, 200);
+    const current = (await switched.json()).encounter;
+    expect(current.session.participants.actor.sessionEquipment.equippedShieldId).toBe("turn-shield");
+    expect(current.state.actionsByParticipant.actor.standard).toBe(initial.state.actionsByParticipant.actor.standard);
+    expect(current.session.participants.actor.heroPoints).toEqual(initial.session.participants.actor.heroPoints);
+    expect(await options()).toBe(false);
+    await expectStatus(await request(event, guest, beltTable, choose(gear.id, current.version)), 409);
+    expect((await getAdminDb().doc("encounters/" + beltTable).get()).data()?.version).toBe(current.version);
+    await expectStatus(await request(event, gm, beltTable, { event: { type: "advance-turn" } }), 200);
+    const progressed = await request(event, gm, beltTable, { event: { type: "advance-turn" } });
+    await expectStatus(progressed, 200);
+    const next = (await progressed.json()).encounter;
+    await expectStatus(await request(event, guest, beltTable, choose(gear.id, next.version)), 200);
+    expect(await options()).toBe(true);
   }, 45000);
 
 });
