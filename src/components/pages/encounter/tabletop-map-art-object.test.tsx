@@ -148,7 +148,7 @@ it.each([
   render(object(0, true, view, kind));
   const options = screen.getByRole("button", { name: menuLabel });
   options.focus();
-  fireEvent.keyDown(options, { key: "Enter" });
+  fireEvent.click(options);
   const master = await screen.findByRole("menuitem", { name: /Mestre/ });
   expect(screen.queryByRole("menuitem", { name: /Redimensionar/ })).toBeNull();
   fireEvent.keyDown(master, { key: "ArrowRight" });

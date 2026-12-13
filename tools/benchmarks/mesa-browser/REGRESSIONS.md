@@ -347,3 +347,21 @@ then opens each correct dock menu with Enter without writing the scene.
 The emulator rules suite covers successful administrative deletion and a
 provider failure that leaves a durable deletion fence: the private setting
 is retained for recovery but cannot be read or changed until resolved.
+
+
+## Shared object context menu (#542)
+
+Use a disposable Ego workspace with one tab and the same opt-in loopback server:
+
+```sh
+{
+  printf '%s\n' 'const contextMenuOptions = {"space":5,"port":19649,"evidence":"/tmp/mesa-context-menus"};'
+  cat tools/benchmarks/mesa-browser/object-context-menu-ego.mjs
+} | ego-browser nodejs
+```
+
+Checks menu and focus parity on the fictional tabletop for placed tokens, map
+art, notes, mounts, remote vehicles and groups; verifies the default HUD, one
+menu owner, no unintended write on hold, editor handoff, and drag/pinch
+arbitration. Touch is Chromium emulation, not a physical device. Keep the
+personal preference and exact-position regressions as separate checks.

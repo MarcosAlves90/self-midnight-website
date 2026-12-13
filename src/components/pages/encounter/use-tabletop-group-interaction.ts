@@ -26,10 +26,16 @@ const serverPointerCapabilities = () => 0;
 type GroupArtState = { offsets: ReadonlyMap<string, ArtworkShift>; grouped: ReadonlyMap<string, string>; ready: boolean };
 export const TabletopGroupArtContext = createContext<GroupArtState | undefined>(undefined);
 
+// Touch needs to reach the hit object's menu recognizer even when this contact
+// belongs to grouping. Mark the native event so no pan or individual drag starts.
+const groupClaimedTouches = new WeakSet<globalThis.PointerEvent>();
+export const isTabletopGroupTouch = (event: globalThis.PointerEvent) => groupClaimedTouches.has(event);
+
 const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
 
 function memberKey(target: EventTarget | null): string | undefined {
-  if (!(target instanceof Element)) return;
+  if (!(target instanceof Element) ||
+      target.closest("[data-canvas-menu-button],[data-canvas-position-trigger]")) return;
   const element = target.closest("[data-encounter-participant-id],[data-remote-vehicle-id],[data-scene-marker-id],[data-art-select-key]");
   if (!element) return;
   for (const [attribute, kind] of [["data-encounter-participant-id", "participant"], ["data-remote-vehicle-id", "remote-vehicle"],
@@ -149,7 +155,8 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     const armed = multi && kind !== "mouse";
     if (!shouldPick(memberKey(event.target), event.shiftKey, armed)) return;
     // Select on click, not pointerdown; never start an individual piece drag.
-    event.stopPropagation();
+    if (kind === "touch") groupClaimedTouches.add(event.nativeEvent);
+    else event.stopPropagation();
   }
 
   function clickCapture(event: MouseEvent<HTMLDivElement>) {
@@ -244,16 +251,16 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     } });
   }
 
-  function release(event: PointerEvent<HTMLButtonElement>) {
+  function release(pointerId: number) {
     const drag = gesture.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag || drag.pointerId !== pointerId) return;
     gesture.current = undefined;
-    if (drag.target.hasPointerCapture(event.pointerId)) drag.target.releasePointerCapture(event.pointerId);
+    if (drag.target.hasPointerCapture(pointerId)) drag.target.releasePointerCapture(pointerId);
     return drag;
   }
 
   function finish(event: PointerEvent<HTMLButtonElement>) {
-    const drag = release(event);
+    const drag = release(event.pointerId);
     if (!drag) return;
     event.stopPropagation();
     const bounds = viewport.current?.getBoundingClientRect();
@@ -265,7 +272,12 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   }
 
   function cancel(event: PointerEvent<HTMLButtonElement>) {
-    if (release(event)) setShift(undefined);
+    if (release(event.pointerId)) setShift(undefined);
+  }
+
+  function prepareMenu(pointerId?: number) {
+    if (pointerId !== undefined && release(pointerId)) setShift(undefined);
+    return !gesture.current;
   }
 
   function nudge(id: string, offset: GroupOffset) {
@@ -275,5 +287,5 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
 
   return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
     inventory, artOffsets, grouped: byMember, groupSnapshotReady: current, canEdit: canEdit && loaded, preview: activeShift, select, selectGroupForMember, clearChoices, toggleMulti, pointerCapture, clickCapture,
-    create, remove, start, track, finish, cancel, nudge };
+    create, remove, start, track, finish, cancel, nudge, prepareMenu };
 }

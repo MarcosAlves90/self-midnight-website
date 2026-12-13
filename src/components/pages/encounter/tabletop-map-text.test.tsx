@@ -164,7 +164,7 @@ it("projects an existing note after zoom and preserves the draft when a newer re
   expect(request).not.toHaveBeenCalled();
   fireEvent.keyDown(field, { key: "Escape" });
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Opções do texto" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Selecionar e mover texto" }));
 });
 
 it("cancels rather than parking on Escape from the placement surface", () => {

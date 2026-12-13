@@ -295,14 +295,14 @@ export function MapArtMarks({ tableId, view, tool, stopTool, brush = defaultMapA
       paintedFrame={(placement) => strokePaintGeometry(stroke, placement, view.cellSize, source).frame}
       editing={editing} pointerOwnership={pointerOwnership} selected={selected === "stroke:" + stroke.id}
       select={() => select?.("stroke:" + stroke.id)}>
-      {(placement, showMenu, drag) => {
+      {(placement, menuHandlers, drag) => {
         const { brush, frame, ink, radius, dot, transform } = strokePaintGeometry(stroke, placement, view.cellSize, source);
         const width = frame.width * view.cellSize, height = frame.height * view.cellSize;
         const colorClass = brush.color ? undefined : "stroke-primary";
         const interaction = {
           "data-art-select-key": "stroke:" + stroke.id,
           className: drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer",
-          ...drag, onContextMenu: editing || layers?.actions({ kind: "stroke", id: stroke.id }) ? showMenu : undefined,
+          ...drag, ...menuHandlers,
         };
         return <svg aria-hidden="true" data-map-art-marks="true" data-stroke-ink={stroke.id}
           className="pointer-events-none absolute z-10 overflow-visible" fill="none"

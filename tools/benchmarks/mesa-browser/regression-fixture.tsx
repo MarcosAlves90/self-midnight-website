@@ -23,6 +23,7 @@ const preferenceRoom = parameters.get("preferenceRoom");
 const layerListing = parameters.has("layerList");
 const heavyLayerListing = layerListing && parameters.has("heavyLayers");
 const positionControls = parameters.get("positionControls") === "1" || layerListing;
+const contextMenus = parameters.has("contextMenus");
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
@@ -52,8 +53,9 @@ for (const [id, label, userId, x, y, initiative] of [
     participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label, userId, initiative, position: { x, y } },
   }).state;
 }
-state = { ...state, tabletopAssets: { library: [], markers: [
+state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
   { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
+  ...(contextMenus ? [{ id: "bike", kind: "mount" as const, assetId: "bike-asset", position: { x: -20, y: -10 } }] : []),
   ...Array.from({ length: heavyLayerListing ? 16 : 0 }, (_, index) => ({
     id: "cover-" + index, kind: "note" as const, color: "pink" as const, text: "Cover " + index,
     position: { x: 5, y: 5 }, style: { size: 4, fontSize: 12 },
@@ -86,6 +88,9 @@ const session = layerListing ? setPersonalForm(applySessionEvent(createSessionSt
   alternateAppearance: "Máscara visível" }) : undefined;
 let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
+  ...(contextMenus && parameters.has("contextGroupMarkers") ? [
+    { kind: "marker" as const, id: "note" }, { kind: "marker" as const, id: "bike" },
+  ] : []),
   ...(parameters.has("groupedResize") ? [{ kind: "stroke" as const, id: "ink" }] : []),
 ] }] };
 const groupStorage = layerOrder ? "mesa-regression-groups:" + room : undefined;
@@ -289,7 +294,9 @@ window.fetch = async (input, init) => {
     const key = "mesa-regression-personal:" + preferenceRoom + ":" + fixtureAccount();
     if (init?.method === "GET") {
       trace.preferenceReads++;
-      return Response.json({ showObjectActionButtons: localStorage.getItem(key) === "true" });
+      const saved = localStorage.getItem(key);
+      return Response.json({ showObjectActionButtons: saved === "true" ||
+        (saved === null && contextMenus && parameters.has("contextPreferenceOn")) });
     }
     if (init?.method === "PATCH" && typeof init.body === "string") {
       const { showObjectActionButtons } = JSON.parse(init.body);

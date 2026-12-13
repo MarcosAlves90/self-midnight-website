@@ -146,11 +146,11 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
         target={{ kind: "text", id: note.id, revision: note.revision ?? 0 }}
         frame={{ ...note.anchor, width: (measured?.width ?? width) / view.cellSize, height: (measured?.height ?? height) / view.cellSize }}
         onEditText={draft ? undefined : (restoreFocus) => flushSync(() => setDraft({ id: note.id, anchor: note.anchor, original: note, restoreFocus }))}>
-        {({ x, y }, showMenu, drag) => <MeasuredMapText noteId={note.id} onMeasure={onMeasure} data-map-text-label={note.id} data-art-select-key={editing ? key : undefined}
+        {({ x, y }, menuHandlers, drag) => <MeasuredMapText noteId={note.id} onMeasure={onMeasure} data-map-text-label={note.id} data-art-select-key={editing ? key : undefined}
           className={textClasses + " absolute w-max " + (editing ? "pointer-events-auto " + (drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer") : "pointer-events-none") +
             (editing && selected === key ? " ring-2 ring-primary/70" : "")}
           {...drag} style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize, maxWidth: width, fontSize, color: note.style?.color }}
-          title={note.text} onContextMenu={editing ? showMenu : undefined}>{note.text}</MeasuredMapText>}
+          title={note.text} {...menuHandlers}>{note.text}</MeasuredMapText>}
       </EditableMapArt>;
     })}
     {overlay ? createPortal(tools, overlay) : tools}
