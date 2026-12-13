@@ -121,6 +121,32 @@ for (const [width, height, mobile] of [[1440, 900, false], [390, 844, true]]) {
   }
 }
 
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+for (const item of cases.slice(0, 2)) {
+  await page.goto(url);
+  await page.waitForSelector(item.target);
+  await page.waitForSelector('[data-map-art-image]');
+  const gridButton = '[data-canvas-position-trigger][aria-label="Ajustar posição de ' + item.name + '"]';
+  const selectedImage = '[data-canvas-position-trigger][aria-label="Ajustar posição de imagem no mapa"]';
+  const gridPoint = await hit(item.target);
+  await page.mouse.click(gridPoint.x, gridPoint.y, { label: "Select grid piece" });
+  await page.waitForSelector(gridButton);
+  const artPoint = await hit(cases[3].target);
+  await page.mouse.click(artPoint.x, artPoint.y, { label: "Select artwork instead" });
+  await page.waitForSelector(selectedImage);
+  assert.equal(await page.evaluate(sel => !!document.querySelector(sel), gridButton), false);
+  await page.evaluate(() => window.mesaRegression.removeImageSnapshot());
+  await wait(() => !document.querySelector('[data-map-art-image]'));
+  await wait(sel => !!document.querySelector(sel), gridButton);
+  assert.equal(await page.evaluate(sel => !!document.querySelector(sel), selectedImage), false);
+  assert.deepEqual(await writes(), { board: [], art: [] });
+  if (evidence) await page.screenshot({ path: evidence + "/1440-" + item.kind + "-dock-restored.png" });
+  console.log(JSON.stringify({ kind: item.kind, viewport: "1440x900", artDeletedBySnapshot: true, gridDockRestored: true, writes: await writes() }));
+}
+
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
 await page.goto(url + "&role=player");
 await page.waitForSelector('[data-map-art-image]');
 assert.equal(await page.evaluate(() => document.querySelectorAll('[data-canvas-position-trigger]').length), 0);

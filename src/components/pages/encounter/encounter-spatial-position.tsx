@@ -1167,6 +1167,9 @@ export function EncounterSpatialPosition({
   const artTextData = useMapArt<MapArtTextManifest>(encounter.id, "text", !!mapArt);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
+  // A watcher can remove selected art while a token or vehicle remains selected.
+  const artDockActive = canSelectMapArt && selectedArt?.table === encounter.id &&
+    layerInventory.some(({ kind, id }) => kind + ":" + id === selectedArt.key);
   const groupBoard = useMemo(() => ({
     encounter, images: artImages(artImagesData), strokes: artStrokesData?.strokes ?? [], texts: artTextData?.texts ?? [],
   }), [encounter, artImagesData, artStrokesData, artTextData]);
@@ -2122,7 +2125,7 @@ export function EncounterSpatialPosition({
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
       socialActions,
-      actionDock: remoteDockActive || selectedArt?.table === encounter.id ? null : actionDock,
+      actionDock: remoteDockActive || artDockActive ? null : actionDock,
       ...(controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => chooseOwnPerspective(participant.id),
       } : {}),
@@ -2546,7 +2549,7 @@ export function EncounterSpatialPosition({
                   </button>
                   {participant.vehiclePositionLocked && <CanvasPositionLockCue className="absolute right-0 top-0" />}
                   {(available.length > 0 || moveRemote) && remoteDockActive && selectedId === participant.id &&
-                    selectedArt?.table !== encounter.id && actionDock && createPortal((
+                    !artDockActive && actionDock && createPortal((
                     <div className="flex items-center border-l border-border/70 pl-1">
                       {moveRemote && <CanvasPositionControl name={participant.vehicleLabel ?? "veículo remoto"} move={moveRemote} disabled={isApplying} />}
                       {available.length > 0 && <CanvasObjectActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}

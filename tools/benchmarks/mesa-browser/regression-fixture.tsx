@@ -79,6 +79,10 @@ const trace = {
     for (const job of newestFirst ? jobs.reverse() : jobs) job();
   },
   rollDice: () => { requestedDice++; },
+  removeImageSnapshot: () => {
+    if (!positionControls) throw Error("Not a position control scenario");
+    broadcast({ art: { channel: "image", value: { images: [] } } });
+  },
   artAnchor,
 };
 declare global { interface Window { mesaRegression: typeof trace } }
