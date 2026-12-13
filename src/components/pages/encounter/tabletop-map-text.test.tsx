@@ -190,25 +190,3 @@ it("cancels rather than parking on Escape from the placement surface", () => {
   expect((start() as HTMLTextAreaElement).value).toBe("");
   expect(request).not.toHaveBeenCalled();
 });
-
-it("does not cancel a pending confirmation from the placement surface", async () => {
-  let acknowledge = () => {};
-  request.mockImplementation(() => new Promise<void>((resolve) => { acknowledge = resolve; }));
-  const stopTool = vi.fn();
-  render(<TabletopMapText tableId="board" view={view} texts={[]} placing editing={false} canAuthor
-    stopTool={stopTool} select={vi.fn()} />);
-  const surface = locateSurface();
-  mockBounds(surface);
-  fireEvent.keyDown(surface, { key: "Enter" });
-  const field = screen.getByRole("textbox");
-  fireEvent.change(field, { target: { value: "Salvando" } });
-  fireEvent.keyDown(field, { key: "Enter" });
-  surface.focus();
-  fireEvent.keyDown(surface, { key: "Escape" });
-  expect(stopTool).not.toHaveBeenCalled();
-  expect(screen.getByRole("textbox")).toBe(field);
-  expect(request).toHaveBeenCalledOnce();
-  acknowledge();
-  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-  expect(stopTool).toHaveBeenCalledOnce();
-});

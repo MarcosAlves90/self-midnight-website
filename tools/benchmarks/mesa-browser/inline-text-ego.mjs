@@ -87,7 +87,14 @@ await page.cdp("Input.insertText", { text: "Fictional second line" });
 const createdText = "Fictional first line\nFictional second line";
 assert.equal(await page.evaluate(sel => document.querySelector(sel)?.value, field), createdText);
 await snapshot("1440-inline-create");
+await page.evaluate(() => { window.mesaRegression.hold("write"); });
 await page.keyboard.press("Enter");
+await wait(page, () => window.mesaRegression.pending("write") === 1);
+await page.focus(surface);
+await page.keyboard.press("Escape");
+assert.equal(await page.evaluate(sel => document.querySelector(sel)?.value, field), createdText);
+assert.equal((await writes()).length, 1);
+await page.evaluate(() => { window.mesaRegression.release("write"); });
 await close();
 const [command] = await writes();
 assert.equal((await writes()).length, 1);
@@ -131,7 +138,7 @@ await showText(peer, caption, "Revised fictional label");
 await peer.reload();
 await showText(peer, caption, "Revised fictional label");
 await showText(peer, created, createdText);
-console.log(JSON.stringify({ viewport: "1440x900", transport: "synthetic two-page fixture", blank: 0, editorEscape: 0, surfaceEscape: 0,
+console.log(JSON.stringify({ viewport: "1440x900", transport: "synthetic two-page fixture", blank: 0, editorEscape: 0, surfaceEscape: 0, pendingEscapePreserved: true,
   createWrites: 1, multiline: true, attemptedEditWrites: 2, savedEdits: 1, conflictDraftRetained: true, anchoredAfterZoom: true, peerReload: true }));
 
 await metrics(page, 390, 844, true);
