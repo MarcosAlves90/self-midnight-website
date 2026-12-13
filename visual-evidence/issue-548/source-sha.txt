@@ -1,3 +1,3 @@
 application=52fe8981b285d5864a4536b68816abf2cca71c53
-docs=56c68f7aaa8298b1f5088387de9b146ef1704930
-Synthetic role fixture; no customer data.
+docs=57a6da55dadd36203b14170067baf4df2fac193f
+Synthetic roles. The GM form was captured after opacity, viewport and hit-test settled, superseding the early transition capture.
