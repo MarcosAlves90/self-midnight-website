@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TabletopDiceOptions, useTabletopDice } from "./tabletop-dice-presentation";
+import { DICE_READING_MS, DICE_STAGE_TIMEOUT_MS, type TabletopDiceStageProps } from "./tabletop-dice-timing";
 
 const mocked = vi.hoisted(() => {
   const original = globalThis.navigator;
@@ -10,11 +11,15 @@ const mocked = vi.hoisted(() => {
     value: { ...original, userAgent: "Node.js/26", get onLine() { return original.onLine; } },
     configurable: true,
   });
-  return { renderer: vi.fn() };
+  return { renderer: vi.fn(), onSettled: new Map<string, () => void>() };
 });
 vi.mock("./tabletop-dice-stage", () => {
   mocked.renderer();
-  return { default: ({ faces }: { faces: number[] }) => <output aria-label="Faces">{faces.join(",")}</output> };
+  return { default: ({ faces, onSettled }: TabletopDiceStageProps) => {
+    const value = faces.join(",");
+    if (onSettled) mocked.onSettled.set(value, onSettled);
+    return <output aria-label="Faces">{value}</output>;
+  } };
 });
 function json(data: unknown) { return new Response(JSON.stringify(data), { status: 200 }); }
 const getToken = async () => "fixture-token";
@@ -24,7 +29,7 @@ function Fixture({ version = 1, mayManage = false }: { version?: number; mayMana
   return <>
     <TabletopDiceOptions {...dice} />
     <button type="button" onClick={() => dice.presentAuthorizedOwnRoll([17])}>Receber resultado privado</button>
-    {dice.shown && <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />}
+    {dice.shown && <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} onSettled={dice.shown.onSettled} />}
   </>;
 }
 const prefs = { viewerEnabled: false, ownSharing: false, canManage: false, eligible: true };
@@ -40,6 +45,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  mocked.onSettled.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -106,6 +113,42 @@ describe("tabletop dice presentation client", () => {
     expect((await screen.findByLabelText("Faces")).textContent).toBe("17");
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/encounters/table/dice-receipts");
     expect(fetchMock.mock.calls.at(-1)?.[1]?.body).toBeUndefined();
+  });
+
+  it("starts reading time on final paint and ignores stale and duplicate completion", async () => {
+    let packet = { after: "1", eligible: true, receipts: [] as { id: string; faces: number[] }[] };
+    fetchMock.mockImplementation(async (input) => String(input).endsWith("/dice-settings")
+      ? json({ ...prefs, viewerEnabled: true }) : json(packet));
+    const view = render(<Fixture />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const deliver = async (version: number, face: number) => {
+      packet = { ...packet, after: String(version), receipts: [{ id: String(version), faces: [face] }] };
+      view.rerender(<Fixture version={version} />);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(screen.getByLabelText("Faces").textContent).toBe(String(face));
+    };
+    const advance = async (ms: number) => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    };
+    await deliver(2, 11);
+    await advance(1_400); // delayed renderer: reading time has not started yet
+    const stale = mocked.onSettled.get("11")!;
+    stale();
+    await advance(DICE_READING_MS - 1);
+    expect(screen.getByLabelText("Faces").textContent).toBe("11");
+    stale(); // duplicate must not extend it
+    await advance(1);
+    expect(screen.queryByLabelText("Faces")).toBeNull();
+
+    await deliver(3, 12);
+    await advance(700);
+    await deliver(4, 13);
+    mocked.onSettled.get("12")!(); // stale completion cannot start a timer for 13
+    await advance(DICE_READING_MS + 1);
+    expect(screen.getByLabelText("Faces").textContent).toBe("13");
+    await advance(DICE_STAGE_TIMEOUT_MS - DICE_READING_MS - 1);
+    expect(screen.queryByLabelText("Faces")).toBeNull(); // watchdog if 13 never paints
   });
 
   it("requests an admin-only participant list only when permitted and writes eligibility separately", async () => {

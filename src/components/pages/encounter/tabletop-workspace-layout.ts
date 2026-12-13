@@ -52,10 +52,9 @@ export function placeWorkspaceDice(size: WorkspaceSize, viewport: WorkspaceSize,
     const { best } = findWorkspaceRect(scaled, viewport, occupied, { x: gap, y: viewport.height - scaled.height - gap }, true);
     if (best) return { ...best, scale };
   }
-  const scale = 0.7;
-  const { fallback } = findWorkspaceRect({ width: size.width * scale, height: size.height * scale }, viewport, [],
-    { x: gap, y: viewport.height - size.height * scale - gap }, true);
-  return { ...fallback, scale };
+  // The optional animation must never cover controls when the workspace
+  // cannot fit it. The normal roll result remains in the activity feed.
+  return undefined;
 }
 
 type WorkspaceLayout = {

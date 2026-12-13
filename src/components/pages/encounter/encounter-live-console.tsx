@@ -2330,9 +2330,9 @@ export function EncounterLiveConsole({
           <div aria-hidden="true" className={styles.workspaceSafeFrame} data-tabletop-safe-frame="" />
           {dice.shown && (
             <div data-tabletop-dice-dock="" className={styles.diceDock}
-              style={workspaceLayout.dice ? { left: workspaceLayout.dice.x, top: workspaceLayout.dice.y, bottom: "auto",
-                transform: `scale(${workspaceLayout.dice.scale})` } : undefined}>
-              <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} />
+              style={workspaceLayout.dice ? { left: workspaceLayout.dice.x, top: workspaceLayout.dice.y,
+                transform: `scale(${workspaceLayout.dice.scale})`, opacity: 1 } : undefined}>
+              <dice.shown.Stage key={dice.shown.receipt.id} faces={dice.shown.receipt.faces} onSettled={dice.shown.onSettled} />
             </div>
           )}
           <EncounterSpatialPosition
