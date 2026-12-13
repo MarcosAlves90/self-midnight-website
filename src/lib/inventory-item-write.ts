@@ -1,5 +1,16 @@
 import type { Firestore } from "firebase-admin/firestore";
 import type { CharacterAsset } from "@/modules/character-assets";
+import { getAffectedDevices } from "@/modules/character-assets/domain/preserve-device-links";
+import { planCanonicalAssetEdit } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
+import type { Power } from "@/modules/powers/domain/types";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import {
+  canonicalInventoryFingerprint,
+  canonicalInventoryReceiptKey,
+  parseCanonicalInventoryIntent,
+  readCanonicalInventoryReceipts,
+  type CanonicalInventoryIntent,
+} from "./canonical-inventory-intent";
 import type { CampaignVehicleFundingRecord } from "@/modules/campaigns";
 import { getCharacterAssetValidationViolations } from "@/modules/character-assets/domain/asset-budget";
 import {
@@ -25,11 +36,15 @@ export type InventoryItemMutation = {
   item: CharacterAsset | null;
   managedUploadId?: string;
   keepManaged?: boolean;
+  removeImage?: true;
+  canonical?: CanonicalInventoryIntent;
 };
 type Actor = { uid: string; admin: boolean };
 type InventoryReceipt = {
   newVersion: number;
   inventoryItemMedia: InventoryItemMediaMap;
+  committedVersion?: number;
+  replayed?: true;
 };
 type Database = Pick<Firestore, "collection" | "runTransaction">;
 
@@ -37,7 +52,8 @@ export class InventoryWriteError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly code?: "cover-conflict",
+    readonly code?: "cover-conflict" | "canonical-conflict",
+    readonly diagnosis?: string,
   ) {
     super(message);
   }
@@ -61,13 +77,14 @@ const writableKeys = new Set([
 export function parseInventoryMutation(value: unknown): InventoryItemMutation {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new InventoryWriteError(400, "Item inválido.");
-  const { itemId, item, managedUploadId, keepManaged } = value as Record<
+  const { itemId, item, managedUploadId, keepManaged, removeImage, canonical: rawIntent } = value as Record<
     string,
     unknown
   >;
   if (
     !isInventoryKey(itemId) ||
     (keepManaged !== undefined && typeof keepManaged !== "boolean") ||
+    (removeImage !== undefined && (removeImage !== true || keepManaged || managedUploadId !== undefined || item === null)) ||
     (managedUploadId !== undefined &&
       (!isInventoryOwnedMediaId(managedUploadId) || keepManaged))
   )
@@ -75,6 +92,9 @@ export function parseInventoryMutation(value: unknown): InventoryItemMutation {
       400,
       "Identificador do item ou da imagem inválido.",
     );
+  const canonical = rawIntent === undefined ? undefined : parseCanonicalInventoryIntent(rawIntent);
+  if (rawIntent !== undefined && (!canonical || item === null))
+    throw new InventoryWriteError(400, "Solicitação canônica inválida.");
   if (item === null && managedUploadId === undefined && !keepManaged)
     return { itemId, item };
   if (
@@ -87,7 +107,7 @@ export function parseInventoryMutation(value: unknown): InventoryItemMutation {
     throw new InventoryWriteError(400, "Dados do item inválidos.");
   const data = item as unknown as CharacterAsset;
   if (data.imageUrl !== undefined) {
-    if (managedUploadId || !externalInventoryImageUrl(data.imageUrl)) {
+    if (removeImage || managedUploadId || !externalInventoryImageUrl(data.imageUrl)) {
       throw new InventoryWriteError(
         400,
         "Use um link HTTPS externo ou envie a imagem diretamente.",
@@ -100,6 +120,7 @@ export function parseInventoryMutation(value: unknown): InventoryItemMutation {
     item: data,
     ...(typeof managedUploadId === "string" ? { managedUploadId } : {}),
     ...(keepManaged === true ? { keepManaged } : {}),
+    ...(canonical ? { canonical } : {}),
   };
 }
 
@@ -128,6 +149,21 @@ function protectedItem(
       (row.id === itemId && row.campaignVehicleContribution) ||
       row.campaignVehicleCostShare?.groupAssetIds.includes(itemId),
   );
+}
+
+function restorePowerMedia(next: Power, before: Power): Power {
+  return {
+    ...next,
+    ...(before.image ? { image: before.image } : {}),
+    ...(before.notes !== undefined ? { notes: before.notes } : {}),
+    ...(before.primaryArrangementName !== undefined ? { primaryArrangementName: before.primaryArrangementName } : {}),
+    ...(before.primaryArrangementDescriptors !== undefined ? { primaryArrangementDescriptors: before.primaryArrangementDescriptors } : {}),
+    ...(before.effectDescriptors !== undefined ? { effectDescriptors: before.effectDescriptors } : {}),
+    ...(next.alternatives ? { alternatives: next.alternatives.map((entry) => {
+      const previous = before.alternatives?.find(({ id }) => id === entry.id);
+      return previous ? restorePowerMedia(entry, previous) : entry;
+    }) } : {}),
+  };
 }
 
 export async function writeInventoryItem(
@@ -171,6 +207,23 @@ export async function writeInventoryItem(
     if (!sheet || sheet.userId !== userId)
       throw new InventoryWriteError(404, "Ficha indisponível.");
     const version = Number(sheet.version ?? 0);
+    const canonical = mutation.canonical;
+    if (canonical && (canonical.powerChange || sheet.adminHidden === true) && actor.uid !== userId)
+      throw new InventoryWriteError(404, "Ficha indisponível.");
+    const receipts = canonical ? readCanonicalInventoryReceipts(sheet.canonicalAssetReceipts) : [];
+    const receiptKey = canonical ? canonicalInventoryReceiptKey(actor.uid, canonical.operationId) : undefined;
+    const fingerprint = canonical ? canonicalInventoryFingerprint(baseVersion, mutation) : undefined;
+    const previous = receipts.find(({ key }) => key === receiptKey);
+    if (previous) {
+      if (previous.fingerprint !== fingerprint || version < previous.committedVersion)
+        throw new InventoryWriteError(409, "Identificador de operação já utilizado.", "canonical-conflict", "idempotency-conflict");
+      return {
+        newVersion: version,
+        committedVersion: previous.committedVersion,
+        replayed: true,
+        inventoryItemMedia: readInventoryItemMedia(inventorySnapshot.data()?.photos),
+      };
+    }
     if (version !== baseVersion)
       throw new InventoryWriteError(
         409,
@@ -196,7 +249,7 @@ export async function writeInventoryItem(
         "Remova primeiro os veículos alternativos vinculados.",
       );
     const index = assets.findIndex((row) => row.id === mutation.itemId);
-    const next = mutation.item
+    let next = mutation.item
       ? index < 0
         ? [...assets, mutation.item]
         : assets.map((row, i) => (i === index ? mutation.item! : row))
@@ -206,7 +259,41 @@ export async function writeInventoryItem(
         ? sheet.powers.map((row: { id: string }) => row?.id).filter(Boolean)
         : [],
     );
-    if (mutation.item) {
+    let revisedPowers: Power[] | undefined;
+    if (canonical && mutation.item) {
+      const current = mapFirestoreToCharacter(characterId, sheet);
+      const changes = canonical.powerChange;
+      const oldPower = changes?.type === "replace"
+        ? current.powers.find((power) => power.id === changes.power.id) : undefined;
+      // The constrained wire editor cannot write the stored media or annotation
+      // metadata, and cannot drop it from a retained root or alternate.
+      const powerChange = changes && oldPower
+        ? { ...changes, power: restorePowerMedia(changes.power, oldPower) }
+        : changes;
+      const savedImage = index < 0 ? undefined : assets[index].imageUrl;
+      const preserveExistingImage = !mutation.removeImage && !mutation.item.imageUrl && !mutation.managedUploadId;
+      const proposed = preserveExistingImage && savedImage
+        ? { ...mutation.item, imageUrl: savedImage } : mutation.item;
+      const proposal = planCanonicalAssetEdit({
+        powerLevel: current.status.powerLevel,
+        extraPoints: current.status.extraPoints,
+        awardedPowerPoints: current.awardedPowerPoints,
+        constructProfile: current.constructProfile,
+        attributes: current.attributes,
+        defenses: current.defenses ?? { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+        advantages: current.advantages,
+        skills: current.skills,
+        powers: current.powers,
+        assets,
+      }, proposed, canonical.quote, powerChange);
+      if (proposal.status !== "ready") {
+        const conflict = proposal.reason === "price-mismatch" || proposal.reason === "power-conflict";
+        throw new InventoryWriteError(conflict ? 409 : 422,
+          "Não foi possível confirmar o custo ou as regras do item.", "canonical-conflict", proposal.reason);
+      }
+      next = proposal.assets;
+      revisedPowers = powerChange ? proposal.powers : undefined;
+    } else if (mutation.item) {
       // Do not strand existing valid edits on an unrelated legacy item.
       const path = "assets[" + (index < 0 ? assets.length : index) + "]";
       if (
@@ -220,12 +307,20 @@ export async function writeInventoryItem(
         );
       }
     }
+    const storedPowers = Array.isArray(sheet.powers) ? sheet.powers as Power[] : [];
+    const affected = getAffectedDevices({ assets, powers: storedPowers },
+      { assets: next, powers: revisedPowers ?? storedPowers });
+    if (affected.length)
+      throw new InventoryWriteError(409, "Revise os vínculos dos dispositivos no Inventário.",
+        "canonical-conflict", "device-link-conflict");
     const attachments = readInventoryItemMedia(
       inventorySnapshot.data()?.photos,
     );
     const binding = { userId, characterId, itemId: mutation.itemId };
     const displaced = attachments[mutation.itemId]?.publicId;
-    const incoming = mutation.keepManaged
+    const preserveManaged = mutation.keepManaged ||
+      (canonical && !mutation.removeImage && !mutation.managedUploadId && !mutation.item?.imageUrl);
+    const incoming = preserveManaged
       ? displaced
       : mutation.managedUploadId;
     if (incoming && incoming !== displaced && actor.uid !== userId)
@@ -300,15 +395,21 @@ export async function writeInventoryItem(
       });
     }
     const newVersion = version + 1;
+    if (!Number.isSafeInteger(newVersion))
+      throw new InventoryWriteError(409, "Versão da ficha indisponível.");
     tx.update(character, {
       assets: next,
+      ...(revisedPowers ? { powers: revisedPowers } : {}),
+      ...(receiptKey && fingerprint ? { canonicalAssetReceipts: [
+        ...receipts.slice(-31), { key: receiptKey, fingerprint, committedVersion: newVersion },
+      ] } : {}),
       version: newVersion,
       updatedAt: new Date(now),
     });
     if (Object.keys(attachments).length > 0)
       tx.set(inventory, { photos: attachments });
     else if (inventorySnapshot.exists) tx.delete(inventory);
-    return { newVersion, inventoryItemMedia: attachments };
+    return { newVersion, inventoryItemMedia: attachments, ...(canonical ? { committedVersion: newVersion } : {}) };
   });
 }
 

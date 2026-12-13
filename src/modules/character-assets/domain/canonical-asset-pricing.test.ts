@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { getHandbookModifierDefinition } from "../../powers/domain/handbook-modifier-catalog";
 import type { ModifierInstance, Power } from "../../powers/domain/types";
 import { deriveCanonicalAssetPrice, diagnoseAssetPricing } from "./canonical-asset-pricing";
 import { SESSION_EQUIPMENT_PRESETS } from "./session-equipment";
@@ -134,6 +135,26 @@ describe("canonical asset price candidates", () => {
       .toMatchObject({ reason: "unsupported-power-price" });
     expect(price({ ...root, alternatives: [power(6, "alternate")] }))
       .toMatchObject({ reason: "alternate-over-budget" });
+  });
+
+  it("does not price repeatable flat ranks or use a switch fee to raise the array budget", () => {
+    const flat = getHandbookModifierDefinition("afeta-tangivel")!;
+    const marker = getHandbookModifierDefinition("efeito-alternativo")!;
+    const price = (input: Power) => deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [input] });
+    expect(price({ ...power(5), modifiers: [{ id: "flat", modifierId: flat.id, modifier: flat,
+      options: { rank: 5 } }] })).toMatchObject({ reason: "invalid-power-price" });
+    expect(price({ ...power(5), modifiers: [{ id: "marker", modifierId: marker.id, modifier: marker }],
+      alternatives: [power(6, "alt")] })).toMatchObject({ reason: "invalid-array" });
+    expect(price({ ...power(5), alternatives: [power(5, "alt")] })).toMatchObject({ points: 6 });
+  });
+
+  it("reports malformed legacy links and ignores a stray link on an Equipment row", () => {
+    const sheet = { powers: [power(5)], assets: [baseAsset, {
+      ...baseAsset, kind: "equipment" as const, id: "legacy",
+    }] };
+    expect(deriveCanonicalAssetPrice(baseAsset, sheet)).toMatchObject({ points: 5 });
+    expect(deriveCanonicalAssetPrice({ ...baseAsset, linkedPowerIds: "main" as unknown as string[] }, sheet))
+      .toMatchObject({ reason: "invalid-reference-shape" });
   });
 
 });

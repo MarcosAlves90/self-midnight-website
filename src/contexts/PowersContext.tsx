@@ -1,6 +1,10 @@
 ﻿"use client";
 
 import React, { createContext, useContext, useCallback, useMemo } from "react";
+import { toast } from "@/lib/toast";
+import { deriveCanonicalAssetPrice } from "@/modules/character-assets/domain/canonical-asset-pricing";
+import { listPowerAssetDependencies } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
+import { assertDeviceLinksPreserved } from "@/modules/character-assets/domain/preserve-device-links";
 import type { Power } from "@/modules/powers/domain/types";
 import { useCharacterSheet } from "./CharacterSheetContext";
 
@@ -62,18 +66,45 @@ export const PowersProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updatePower = useCallback(
     (power: Power) => {
+      if (state) {
+        const before = { powers: state.powers, assets: state.assets };
+        const next = { ...before, powers: before.powers.map((p) => p.id === power.id ? power : p) };
+        try {
+          assertDeviceLinksPreserved(before, next);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "Revise os vínculos do dispositivo.");
+          return;
+        }
+        const affected = new Set(listPowerAssetDependencies(power.id, before.assets, before.powers));
+        const changed = before.assets.filter((asset) => affected.has(asset.id) &&
+          JSON.stringify(deriveCanonicalAssetPrice(asset, before)) !==
+          JSON.stringify(deriveCanonicalAssetPrice(asset, next)));
+        if (changed.length) toast.info("Revise o custo de " + changed.map(({ name }) => name).join(", ") +
+          " no Inventário. O valor informado não foi alterado.");
+      }
       updatePowers((prev) => prev.map((p) => (p.id === power.id ? power : p)));
       markFieldDirty("powers");
     },
-    [updatePowers, markFieldDirty],
+    [state, updatePowers, markFieldDirty],
   );
 
   const deletePower = useCallback(
     (id: string) => {
+      if (state) {
+        try {
+          assertDeviceLinksPreserved(
+            { assets: state.assets, powers: state.powers },
+            { assets: state.assets, powers: state.powers.filter((power) => power.id !== id) },
+          );
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "Revise os vínculos do dispositivo.");
+          return;
+        }
+      }
       updatePowers((prev) => prev.filter((p) => p.id !== id));
       markFieldDirty("powers");
     },
-    [updatePowers, markFieldDirty],
+    [state, updatePowers, markFieldDirty],
   );
 
   const value = useMemo(

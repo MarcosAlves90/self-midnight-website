@@ -57,6 +57,7 @@ import {
   externalInventoryImageUrl,
   type InventoryItemMediaMap,
 } from "@/lib/inventory-media-reference";
+import { deriveCanonicalAssetPrice, diagnoseInventoryPrices } from "@/modules/character-assets/domain/canonical-asset-pricing";
 import type { InventoryItemMutation } from "@/lib/inventory-item-write";
 import { useAuth } from "@/contexts/AuthContext";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -238,6 +239,11 @@ function InventoryEditor({
       newVersion = result.newVersion;
       if (liveSheet.current === submitted)
         setMedia({ version: newVersion, photos: result.inventoryItemMedia });
+      if (result.replayed && result.committedVersion !== newVersion) {
+        const current = await repository.getCharacter(submitted.id);
+        if (current && liveSheet.current === submitted) onPersisted(current);
+        return newVersion;
+      }
     }
     if (liveSheet.current === submitted) {
       onPersisted({
@@ -266,6 +272,9 @@ function InventoryEditor({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<AssetDraft>(() => createEmptyAssetDraft());
   const [errors, setErrors] = useState<AssetDraftErrors>({});
+  const [useCalculatedPrice, setUseCalculatedPrice] = useState(false);
+  const stableAssetId = useRef<string | undefined>(undefined);
+  const operation = useRef<{ payload: string; id: string } | undefined>(undefined);
 
   const assets = useMemo(() => character.assets ?? [], [character.assets]);
   const powers = character.powers;
@@ -325,9 +334,26 @@ function InventoryEditor({
   const spent = equipmentBudget?.spent ?? 0;
   const allowance = equipmentBudget?.allowance ?? 0;
 
+  const candidatePrice = formOpen && !isLocalMode ? deriveCanonicalAssetPrice({
+    id: editingId ?? stableAssetId.current ?? "draft-inventory",
+    kind: draft.kind,
+    name: draft.name,
+    pointCost: Number(draft.pointCost),
+    linkedPowerIds: draft.kind === "device" ? draft.linkedPowerIds : undefined,
+    profile: draft.kind === "equipment" ? draft.preservedProfile : undefined,
+  }, { assets, powers }) : undefined;
+  const calculated = candidatePrice?.status === "derived" ? candidatePrice : undefined;
+  const canonicalDevice = useCalculatedPrice && calculated?.unit === "PP" ? calculated : undefined;
+  const priceDiscrepancies = useMemo(() => isLocalMode ? 0 :
+    diagnoseInventoryPrices({ assets, powers }).filter(({ diagnosis }) =>
+      diagnosis.status === "discrepancy").length, [assets, powers]);
+
   if (!isReady) return <InventorySkeleton />;
 
   const resetForm = () => {
+    setUseCalculatedPrice(false);
+    stableAssetId.current = createClientAssetId();
+    operation.current = undefined;
     setEditingId(null);
     setImage(emptyImageDraft);
     setImageError("");
@@ -351,8 +377,21 @@ function InventoryEditor({
       });
       return;
     }
+    if (useCalculatedPrice && !calculated) {
+      setSaveError("Este item não tem um custo calculável. Revise os vínculos ou desmarque o custo calculado.");
+      return;
+    }
+    const priced = useCalculatedPrice ? calculated : undefined;
+    const effectiveDraft: AssetDraft = priced ? {
+      ...draft,
+      pointCost: String(priced.points),
+      ...(priced.unit === "PP" ? {
+        deviceRemovability: priced.removability,
+        deviceIndestructible: priced.indestructible,
+      } : {}),
+    } : draft;
     const nextErrors = validateAssetDraft(
-      draft,
+      effectiveDraft,
       assets,
       editingId ?? undefined,
     );
@@ -361,8 +400,8 @@ function InventoryEditor({
 
     const previousAsset = assets.find((item) => item.id === editingId);
     const asset = createCharacterAssetFromDraft(
-      draft,
-      editingId ?? createClientAssetId(),
+      effectiveDraft,
+      editingId ?? (stableAssetId.current ??= createClientAssetId()),
     );
     savingRef.current = true;
     setSaving(true);
@@ -396,6 +435,16 @@ function InventoryEditor({
               ? { imageUrl: result.image.imageUrl }
               : {}),
           };
+          const keepManaged = image.mode === "keep";
+          const removeImage = image.mode === "remove";
+          const managedUploadId = result.image.managedUploadId;
+          const payload = priced ? JSON.stringify([finalAsset, keepManaged, removeImage, managedUploadId, priced.unit, priced.points]) : undefined;
+          if (payload !== undefined && operation.current?.payload !== payload)
+            operation.current = { payload, id: createClientAssetId() };
+          const canonical = priced && operation.current ? {
+            operationId: operation.current.id,
+            quote: { unit: priced.unit, points: priced.points },
+          } : undefined;
           return {
             assets: editingId
               ? assets.map((item) =>
@@ -406,10 +455,10 @@ function InventoryEditor({
             mutation: {
               itemId: asset.id,
               item: finalAsset,
-              ...(image.mode === "keep" ? { keepManaged: true } : {}),
-              ...(result.image.managedUploadId
-                ? { managedUploadId: result.image.managedUploadId }
-                : {}),
+              ...(keepManaged ? { keepManaged: true } : {}),
+              ...(removeImage && canonical ? { removeImage: true } : {}),
+              ...(managedUploadId ? { managedUploadId } : {}),
+              ...(canonical ? { canonical } : {}),
             },
           };
         },
@@ -447,6 +496,8 @@ function InventoryEditor({
     setImageError("");
     setSaveError("");
     setFormOpen(true);
+    setUseCalculatedPrice(false);
+    operation.current = undefined;
     setEditingId(asset.id);
     setDraft(assetToDraft(asset));
     setErrors({});
@@ -645,6 +696,12 @@ function InventoryEditor({
         }
       />
       {!formOpen && saveError && <FieldError message={saveError} />}
+      {priceDiscrepancies > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {priceDiscrepancies === 1 ? "1 item tem custo diferente do cálculo." :
+            `${priceDiscrepancies} itens têm custo diferente do cálculo.`} Nada é alterado sem confirmação.
+        </p>
+      )}
       {spent > allowance && (
         <p role="status" className="text-sm text-destructive">
           O custo dos equipamentos excede a vantagem Equipamento.
@@ -806,7 +863,10 @@ function InventoryEditor({
                   </Label>
                   <NativeSelect
                     id="asset-device-removability"
-                    value={draft.deviceRemovability ?? "removable"}
+                    value={canonicalDevice
+                      ? (canonicalDevice.removability ?? "no-discount")
+                      : (draft.deviceRemovability ?? "removable")}
+                    disabled={Boolean(canonicalDevice)}
                     className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
                     onChange={(event) => {
                       const mode =
@@ -819,6 +879,8 @@ function InventoryEditor({
                       }));
                     }}
                   >
+                    {canonicalDevice && !canonicalDevice.removability &&
+                      <option value="no-discount">Sem desconto Removível</option>}
                     <option value="removable">Removível</option>
                     <option value="easily-removable">
                       Facilmente removível
@@ -826,7 +888,8 @@ function InventoryEditor({
                   </NativeSelect>
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
-                      checked={draft.deviceIndestructible === true}
+                      checked={canonicalDevice?.indestructible ?? draft.deviceIndestructible === true}
+                      disabled={Boolean(canonicalDevice)}
                       onCheckedChange={(state) =>
                         setDraft((previous) => ({
                           ...previous,
@@ -837,8 +900,9 @@ function InventoryEditor({
                     Indestrutível contra dano normal
                   </label>
                   <p className="text-xs text-muted-foreground">
-                    Registre as características já pagas nos poderes vinculados.
-                    Esta ficha de Device não recalcula o custo em PP.
+                    {canonicalDevice
+                      ? "O custo calculado usa os ajustes do poder vinculado."
+                      : "Ao aplicar o custo calculado, estes ajustes virão do poder vinculado."}
                   </p>
                 </div>
               )}
@@ -888,7 +952,7 @@ function InventoryEditor({
                   <Label htmlFor="asset-cost">
                     {draft.kind === "equipment"
                       ? "Custo (pontos de equipamento)"
-                      : "Custo informativo (PP)"}
+                      : canonicalDevice ? "Custo calculado (PP)" : "Custo informativo (PP)"}
                   </Label>
                   <Input
                     id="asset-cost"
@@ -896,10 +960,11 @@ function InventoryEditor({
                     min="0"
                     step="1"
                     value={
+                      useCalculatedPrice && calculated ? String(calculated.points) :
                       draft.alternateVehicleBaseAssetId ? "1" : draft.pointCost
                     }
                     disabled={Boolean(
-                      draft.alternateVehicleBaseAssetId ||
+                      useCalculatedPrice || draft.alternateVehicleBaseAssetId ||
                       draft.preservedProfile?.sessionPreset,
                     )}
                     onChange={(event) =>
@@ -915,6 +980,31 @@ function InventoryEditor({
                   )}
                 </div>
               </div>
+
+              {(calculated || useCalculatedPrice) && (
+                <div className="space-y-1 rounded-md border p-3">
+                  <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                    <Checkbox checked={useCalculatedPrice}
+                      onCheckedChange={(selected) => {
+                        setUseCalculatedPrice(selected === true);
+                        setSaveError("");
+                      }} />
+                    Aplicar custo calculado
+                  </label>
+                  <p className="text-sm text-muted-foreground" role="status">
+                    {calculated
+                      ? useCalculatedPrice
+                        ? `${calculated.points} ${calculated.unit === "EP" ? "PE" : "PP"} serão registrados ao salvar.`
+                        : `${calculated.points} ${calculated.unit === "EP" ? "PE" : "PP"} calculados. O custo informado fica como está até você optar por aplicar.`
+                      : "O perfil ou os vínculos atuais não têm um custo calculável."}
+                  </p>
+                  {calculated?.unit === "PP" && (
+                    <p className="text-sm text-muted-foreground">
+                      O poder já conta no orçamento de PP da ficha. Este vínculo não cobra PP novamente.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <InventoryImageFields
                 draft={image}

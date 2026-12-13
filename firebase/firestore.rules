@@ -74,12 +74,18 @@ service cloud.firestore {
           && request.resource.data.userId == request.auth.uid
           && !("campaignVehicleFunding" in request.resource.data)
           && !("awardedPowerPoints" in request.resource.data)
+          && !("canonicalAssetReceipts" in request.resource.data)
         ) || (
           isAdmin()
           && !("campaignVehicleFunding" in request.resource.data)
           && !("awardedPowerPoints" in request.resource.data)
+          && !("canonicalAssetReceipts" in request.resource.data)
         ));
-        allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
+        allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints", "canonicalAssetReceipts"])
+          && (!("canonicalAssetReceipts" in resource.data) ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(["assets", "powers", "version"]) ||
+            (resource.data.version is int && request.resource.data.version is int &&
+              request.resource.data.version > resource.data.version))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["defenses"]) ||
             (hasValidDefenseManualBonuses(request.resource.data) && preservesStoredDefenseManualBonuses(resource.data, request.resource.data)))
           && (

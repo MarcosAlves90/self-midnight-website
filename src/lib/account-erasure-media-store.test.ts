@@ -23,6 +23,7 @@ function fixture() {
   const lookups: string[] = [];
   const refs = new Map<string, Ref>();
   let tail: Promise<unknown> = Promise.resolve();
+  let rejectNextCommit = false;
   const collection = (name: string) => ({
     doc: (id: string): Ref => {
       const key = name + "/" + id;
@@ -58,6 +59,10 @@ function fixture() {
           set(ref: Ref, row: Row) { pending.set(String(ref), row); },
           delete(ref: Ref) { pending.set(String(ref), null); },
         });
+        if (rejectNextCommit) {
+          rejectNextCommit = false;
+          throw new Error("Synthetic transaction interruption");
+        }
         for (const [path, row] of pending) {
           if (row) records.set(path, structuredClone(row));
           else records.delete(path);
@@ -68,7 +73,7 @@ function fixture() {
       return result;
     },
   } as unknown as Firestore;
-  return { firestore, records, lookups };
+  return { firestore, records, lookups, failNextCommit: () => { rejectNextCommit = true; } };
 }
 
 describe("account media ownership transactions", () => {
@@ -269,5 +274,69 @@ describe("exact inventory ownership and cleanup", () => {
     expect(await reconcileInventoryMedia(firestore, pending.assetKey, destroy,
       Number(records.get(pathFor(pending.assetKey))?.inventoryCleanupAfter))).toBe(true);
     expect(records.has(bindingPath)).toBe(false);
+  });
+});
+
+
+describe("canonical asset and power transaction", () => {
+  const asset = { id: "device", name: "Synthetic Protection Device", kind: "device", pointCost: 5,
+    linkedPowerIds: ["shield"] };
+  const operation = {
+    operationId: "synthetic-checkout",
+    quote: { unit: "PP", points: 5 },
+    powerChange: { type: "add", power: {
+      id: "shield", name: "Synthetic Protection", rank: 5, effectIds: ["protecao"],
+      descriptors: [], modifiers: [],
+    } },
+  };
+  const makePayload = () => ({ itemId: asset.id, item: asset, canonical: operation });
+  const setup = () => {
+    const f = fixture();
+    f.records.set(sheetPath, { userId: "owner", version: 10,
+      assets: [{ ...redBag, imageUrl: "https://example.com/legacy-cover.png" }], powers: [] });
+    return f;
+  };
+
+  it("checks the quote and authorization, atomically commits, and replays without a new debit", async () => {
+    const { records, firestore } = setup();
+    const write = (override?: unknown, version = 10) => writeInventoryItem(firestore, actor, "owner", "sheet", version,
+      parseInventoryMutation(override ?? makePayload()));
+    await expect(write({ ...makePayload(), item: { ...asset, pointCost: 1 },
+      canonical: { ...operation, quote: { unit: "PP", points: 1 } } }))
+      .rejects.toMatchObject({ status: 409, diagnosis: "price-mismatch" });
+    await expect(writeInventoryItem(firestore, { uid: "admin", admin: true }, "owner", "sheet", 10,
+      parseInventoryMutation(makePayload()))).rejects.toMatchObject({ status: 404 });
+    expect(records.get(sheetPath)).toMatchObject({ version: 10, powers: [] });
+    expect(await write()).toMatchObject({ newVersion: 11, committedVersion: 11 });
+    expect(await write()).toMatchObject({ newVersion: 11, committedVersion: 11, replayed: true });
+    await expect(write({ ...makePayload(), item: { ...asset, name: "Stale alternative" } }))
+      .rejects.toMatchObject({ status: 409, diagnosis: "idempotency-conflict" });
+    await expect(write({ ...makePayload(), canonical: { ...operation, operationId: "different" } }))
+      .rejects.toMatchObject({ status: 409 });
+    expect(records.get(sheetPath)).toMatchObject({
+      version: 11, assets: [{ ...redBag, imageUrl: "https://example.com/legacy-cover.png" }, asset],
+      powers: [{ id: "shield", rank: 5 }], canonicalAssetReceipts: [{ committedVersion: 11 }],
+    });
+  });
+
+  it("rolls back every queued write after a simulated interruption and retries the same intent once", async () => {
+    const { records, firestore, failNextCommit } = setup();
+    const before = structuredClone(records.get(sheetPath));
+    failNextCommit();
+    const write = () => writeInventoryItem(firestore, actor, "owner", "sheet", 10,
+      parseInventoryMutation(makePayload()));
+    await expect(write()).rejects.toThrow("Synthetic transaction interruption");
+    expect(records.get(sheetPath)).toEqual(before);
+    expect(records.has(bindingPath)).toBe(false);
+    expect(await write()).toMatchObject({ newVersion: 11 });
+    expect(await write()).toMatchObject({ newVersion: 11, replayed: true });
+  });
+
+  it("does not accept caller-supplied effect definitions or computed surcharge fields", () => {
+    expect(() => parseInventoryMutation({ ...makePayload(), canonical: {
+      ...operation, powerChange: { ...operation.powerChange, power: {
+        ...operation.powerChange.power, effects: [{ id: "protecao", baseCost: 0 }],
+      } },
+    } })).toThrow("canônica");
   });
 });

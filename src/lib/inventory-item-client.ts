@@ -5,7 +5,8 @@ import { readInventoryItemMedia } from "@/lib/inventory-media-reference";
 export class InventoryItemRequestError extends Error {
   constructor(
     message: string,
-    readonly code?: "cover-conflict",
+    readonly code?: "cover-conflict" | "canonical-conflict",
+    readonly diagnosis?: string,
   ) {
     super(message);
   }
@@ -41,6 +42,9 @@ async function inventoryRequest(
     | {
         error?: unknown;
         code?: unknown;
+        diagnosis?: unknown;
+        committedVersion?: number;
+        replayed?: unknown;
         newVersion?: number;
         inventoryItemMedia?: unknown;
       }
@@ -54,14 +58,17 @@ async function inventoryRequest(
       typeof data?.error === "string"
         ? data.error
         : "Não foi possível salvar o item.",
-      response.status === 409 && data?.code === "cover-conflict"
+      data?.code === "cover-conflict" || data?.code === "canonical-conflict"
         ? data.code
         : undefined,
+      typeof data?.diagnosis === "string" ? data.diagnosis : undefined,
     );
   }
   return {
     newVersion: data.newVersion,
     inventoryItemMedia: readInventoryItemMedia(data.inventoryItemMedia),
+    ...(Number.isSafeInteger(data.committedVersion) ? { committedVersion: data.committedVersion } : {}),
+    ...(data.replayed === true ? { replayed: true } : {}),
   };
 }
 

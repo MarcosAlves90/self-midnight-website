@@ -10,7 +10,7 @@ import {
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, or, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimMediaDeletion, finalizeMediaUpload, reserveMediaUpload } from "../src/lib/account-erasure-media-store";
-import { readInventoryMedia, writeInventoryItem } from "../src/lib/inventory-item-write";
+import { parseInventoryMutation, readInventoryMedia, writeInventoryItem } from "../src/lib/inventory-item-write";
 
 import { DELETE as deleteAccount, PATCH as patchAccount } from "../src/app/api/admin/users/[userId]/route";
 import { GET as personalPrefs, PATCH as updatePersonalPrefs } from "../src/app/api/account/tabletop-preferences/route";
@@ -85,6 +85,43 @@ firestoreRulesDescribe("Firestore security rules", () => {
         { amount: 1, createdBy: "gm" },
       );
     });
+  });
+
+  it("protects canonical receipts and commits a Device and its linked power in one server transaction", async () => {
+    if (!testEnvironment || !serverDb) throw new Error("Firestore fixture unavailable");
+    const path = "users/player/characters/hero";
+    const player = testEnvironment.authenticatedContext("player").firestore();
+    const admin = testEnvironment.authenticatedContext("admin", { admin: true }).firestore();
+    const hero = doc(player, path);
+    await assertFails(updateDoc(hero, { canonicalAssetReceipts: [] }));
+    await assertFails(updateDoc(doc(admin, path), { canonicalAssetReceipts: [] }));
+    await assertFails(setDoc(doc(player, "users/player/characters/copy"), {
+      userId: "player", canonicalAssetReceipts: [],
+    }));
+    await assertSucceeds(updateDoc(hero, { name: "Fixture owner can still edit" }));
+    await serverDb.doc(path).set({ version: 10, assets: [], powers: [] }, { merge: true });
+    const mutation = parseInventoryMutation({
+      itemId: "device",
+      item: { id: "device", kind: "device", name: "Synthetic", pointCost: 3, linkedPowerIds: ["power-a"] },
+      canonical: { operationId: "purchase-a", quote: { unit: "PP", points: 3 },
+        powerChange: { type: "add", power: {
+          id: "power-a", name: "Protection", rank: 3, effectIds: ["protecao"], modifiers: [], descriptors: [],
+        } } },
+    });
+    const actor = { uid: "player", admin: false };
+    const calls = await Promise.all([
+      writeInventoryItem(serverDb, actor, "player", "hero", 10, mutation),
+      writeInventoryItem(serverDb, actor, "player", "hero", 10, mutation),
+    ]);
+    expect(calls.filter((receipt) => receipt.replayed)).toHaveLength(1);
+    expect(calls.map(({ committedVersion }) => committedVersion)).toEqual([11, 11]);
+    const after = (await getDoc(hero)).data();
+    expect(after).toMatchObject({ version: 11, assets: [{ id: "device", linkedPowerIds: ["power-a"] }],
+      powers: [{ id: "power-a", rank: 3 }], canonicalAssetReceipts: [{ committedVersion: 11 }] });
+    await assertFails(updateDoc(hero, { canonicalAssetReceipts: [] }));
+    await assertFails(updateDoc(hero, { version: 10 }));
+    await assertFails(updateDoc(hero, { powers: [] }));
+    await assertSucceeds(updateDoc(hero, { status: { powerLevel: 10 } }));
   });
 
   it("keeps account-wide tabletop preferences server-only even for the owner and a claimed admin", async () => {

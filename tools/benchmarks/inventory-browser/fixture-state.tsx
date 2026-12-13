@@ -23,8 +23,18 @@ type Stored = {
   serial: number;
 };
 const uid = "synthetic-owner";
+const pricing = query.get("pricing") === "1";
+const power: CharacterDocument["powers"][number] = {
+  id: "barreira", name: "Barreira sintética", rank: 5, descriptors: [],
+  effects: [{ id: "protecao", name: "Proteção", description: "", category: "defesa",
+    action: "nenhuma", range: "pessoal", duration: "permanente", baseCost: 1 }],
+  modifiers: [{ id: "rem", modifierId: "removivel", modifier: {
+    id: "removivel", name: "Removível", description: "", type: "falha", costPerRank: -1,
+  } }],
+};
 const initial: Stored = {
-  assets: [],
+  assets: pricing ? [{ id: "device", name: "Dispositivo sintético", kind: "device",
+    pointCost: 7, linkedPowerIds: [power.id] }] : [],
   photos: {},
   version: 1,
   serial: 0,
@@ -41,7 +51,7 @@ const doc = (): FixtureCharacter => ({
   userId: uid,
   version: board.version,
   assets: board.assets,
-  powers: [],
+  powers: pricing ? [power] : [],
   updatedAt: new Date(0),
 });
 let character = doc();
@@ -79,6 +89,7 @@ const trace = {
   previewReads: 0,
   failNextAttachment: false,
   statuses: [] as number[],
+  canonicalQuotes: [] as Array<{ unit: string; points: number }>,
 };
 declare global {
   interface Window {
@@ -146,6 +157,12 @@ window.fetch = async (input, init) => {
     if (baseVersion !== board.version || !mutation.item)
       throw Error("Unexpected fixture write.");
     const { item, itemId, managedUploadId, keepManaged } = mutation;
+    if (mutation.canonical) {
+      if (!pricing || mutation.canonical.quote.unit !== "PP" ||
+          mutation.canonical.quote.points !== 4 || item.pointCost !== 4)
+        throw Error("The preview and submitted quote must agree.");
+      trace.canonicalQuotes.push(mutation.canonical.quote);
+    }
     const assets = board.assets ?? [];
     board = {
       ...board,

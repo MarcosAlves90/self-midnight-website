@@ -27,6 +27,7 @@ type UnpricedReason =
   | "duplicate-reference"
   | "invalid-removable"
   | "invalid-power-price"
+  | "invalid-reference-shape"
   | "unsupported-power-price"
   | "alternate-over-budget";
 
@@ -73,6 +74,10 @@ function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
   for (const entry of power.modifiers) {
     if (!entry?.id || instanceIds.has(entry.id) || entry.modifierId !== entry.modifier?.id) return "invalid-power-price";
     instanceIds.add(entry.id);
+    // A saved static switch-fee marker alongside actual alternatives is not
+    // an extra member trait. Reject that shape rather than buying the fee twice
+    // or using it to increase the primary member budget.
+    if (entry.modifierId === "efeito-alternativo") return "invalid-array";
     // Their costs are driven by the existing dedicated array/Removable rules.
     if (isRemovableModifier(entry) || entry.modifierId === DYNAMIC_ALTERNATE_MODIFIER_ID) continue;
     const definition = getHandbookModifierDefinition(entry.modifierId);
@@ -93,7 +98,8 @@ function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
       const canonicalEntry = { ...entry, modifier: definition, options: { ...entry.options, costPerRank: undefined } };
       const flatByRank = expected.isFlat && ["acurado", "alcance", "penetrante"].includes(entry.modifierId);
       const expectedCost = flatByRank ? rank : getPowerModifierCostPerRankDomain(effect, options, canonicalEntry);
-      if (actual.isFlat !== expected.isFlat || actual.rankBasis !== expected.rankBasis ||
+      if ((expected.isFlat && !flatByRank && rank !== 1) ||
+          actual.isFlat !== expected.isFlat || actual.rankBasis !== expected.rankBasis ||
           getPowerModifierCostPerRankDomain(effect, options, entry) !== expectedCost)
         return "invalid-power-price";
     }
@@ -122,18 +128,23 @@ export function deriveCanonicalAssetPrice(
       : unpriced("EP", "unrecognized-equipment");
   }
 
+  if (!Array.isArray(sheet.assets) || !Array.isArray(sheet.powers) ||
+      (asset.linkedPowerIds !== undefined && !Array.isArray(asset.linkedPowerIds)))
+    return unpriced("PP", "invalid-reference-shape");
   const ids = asset.linkedPowerIds ?? [];
-  if (new Set(ids).size !== ids.length || sheet.assets.filter((row) => row.id === asset.id).length > 1)
+  // Preserve unrelated legacy records when they cannot name an owned root.
+  const powers: readonly Power[] = sheet.powers.filter((power: Power) => typeof power?.id === "string");
+  if (new Set(ids).size !== ids.length || sheet.assets.filter((row) => row?.id === asset.id).length > 1)
     return unpriced("PP", "duplicate-reference");
   if (!ids.length || ids.some((id) => typeof id !== "string" || !id.trim()))
     return unpriced("PP", "missing-power");
   if (ids.length !== 1) return unpriced("PP", "multiple-powers");
 
   const [rootId] = ids;
-  const roots = sheet.powers.filter((power) => power.id === rootId);
-  const matchingChildren = sheet.powers.flatMap((power) =>
+  const roots = powers.filter((power) => power.id === rootId);
+  const matchingChildren = powers.flatMap((power) =>
     Array.isArray(power.alternatives)
-      ? power.alternatives.filter((child) => child.id === rootId)
+      ? power.alternatives.filter((child) => child?.id === rootId)
       : [],
   );
   if (roots.length > 1 || (roots.length === 1 && matchingChildren.length))
@@ -143,12 +154,12 @@ export function deriveCanonicalAssetPrice(
     return unpriced("PP", matchingChildren.length ? "non-root-power" : "missing-power");
   if (power.alternatives !== undefined && !Array.isArray(power.alternatives))
     return unpriced("PP", "invalid-array");
-  const membership = findAlternateArrayMembership(sheet.powers, rootId);
+  const membership = findAlternateArrayMembership(powers, rootId);
   if (power.alternatives?.length && membership?.arrayId !== rootId)
     return unpriced("PP", "invalid-array");
   const memberIds = membership?.memberIds ?? [rootId];
-  if (sheet.assets.some((other) => other.id !== asset.id &&
-      other.linkedPowerIds?.some((id) => memberIds.includes(id))))
+  if (sheet.assets.some((other) => other?.kind === "device" && other.id !== asset.id &&
+      Array.isArray(other.linkedPowerIds) && other.linkedPowerIds.some((id: unknown) => typeof id === "string" && memberIds.includes(id))))
     return unpriced("PP", "competing-device");
   for (const member of [power, ...(power.alternatives ?? [])]) {
     const priceError = validatePowerPriceInput(member);
@@ -218,4 +229,12 @@ export function diagnoseAssetPricing(
     expected: result.points,
     modifiersDiffer,
   };
+}
+
+
+/** A dry run over an already authorized sheet; never accesses remote data. */
+export function diagnoseInventoryPrices(
+  sheet: Parameters<typeof deriveCanonicalAssetPrice>[1],
+): Array<{ assetId: string; diagnosis: AssetPricingDiagnosis }> {
+  return sheet.assets.map((asset) => ({ assetId: asset.id, diagnosis: diagnoseAssetPricing(asset, sheet) }));
 }

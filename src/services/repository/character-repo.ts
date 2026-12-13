@@ -1,5 +1,6 @@
 "use client";
 
+import { assertDeviceLinksPreserved } from "@/modules/character-assets/domain/preserve-device-links";
 import { assertManualDefenseBonusWrite, reconcileDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 
 import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
@@ -192,10 +193,21 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       const snapshot = await transaction.get(docRef);
       const stored = snapshot.exists() ? snapshot.data() : undefined;
       const awardedPowerPoints = stored?.awardedPowerPoints;
+      const canonicalAssetReceipts = stored?.canonicalAssetReceipts;
+      if (stored) {
+        const existing = this.mapCharacter(id, stored);
+        assertDeviceLinksPreserved({ assets: existing.assets ?? [], powers: existing.powers },
+          { assets: data.assets ?? [], powers: data.powers });
+      }
+      const nextVersion = stored ? Number(stored.version ?? 0) + 1 : 1;
+      if (!Number.isSafeInteger(nextVersion) || nextVersion < 1)
+        throw new Error("Versão da ficha indisponível.");
       transaction.set(docRef, {
         ...savePayload,
+        version: nextVersion,
         defenses: reconcileDefenseManualBonuses(payload.defenses, stored?.defenses),
         ...(awardedPowerPoints === undefined ? {} : { awardedPowerPoints }),
+        ...(canonicalAssetReceipts === undefined ? {} : { canonicalAssetReceipts }),
       });
     });
     return id;
@@ -312,6 +324,13 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         };
       }
 
+      if (updates.powers || updates.assets) {
+        const existing = this.mapCharacter(characterId, serverData);
+        assertDeviceLinksPreserved(
+          { assets: existing.assets ?? [], powers: existing.powers },
+          { assets: updates.assets ?? existing.assets ?? [], powers: updates.powers ?? existing.powers },
+        );
+      }
       const newVersion = serverVersion + 1;
       t.update(docRef, {
         ...payload,
@@ -329,7 +348,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     characterId: string,
     updates: Partial<CharacterData>,
   ): Promise<void> {
-    if (updates.defenses) {
+    if (updates.defenses || updates.powers || updates.assets) {
       await this.updateCharacter(characterId, updates);
       return;
     }
