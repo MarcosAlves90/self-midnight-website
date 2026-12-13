@@ -1,0 +1,2 @@
+   × releases the art pointer when membership becomes unknown mid-drag and permits the next gesture 29ms
+     → expected "spy" to be called once, but got 0 times
