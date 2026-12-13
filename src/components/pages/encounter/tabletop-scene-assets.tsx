@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
-import { Box, NotebookPen, Plus, Bike } from "lucide-react";
+import { Box, NotebookPen, Pencil, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { canvasObjectActions, CanvasObjectMenu, CanvasObjectMenuButton, CanvasPositionControl, CanvasPositionLockCue, type CanvasObjectPosition } from "./tabletop-canvas-object";
@@ -18,7 +17,7 @@ const MATERIAL_LABELS = {
 } satisfies Record<Extract<SceneAssetDraft, { kind: "object" }>["material"], string>;
 
 // Post-it colors stay legible against the dark and light MidNight themes.
-const NOTE_PRESENTATION: Record<NoteColor, { name: string; style: CSSProperties }> = {
+export const NOTE_PRESENTATION: Record<NoteColor, { name: string; style: CSSProperties }> = {
   yellow: { name: "Amarelo", style: { borderColor: "#fbbf24", backgroundColor: "#fef3c7", color: "#78350f" } },
   pink: { name: "Rosa", style: { borderColor: "#f472b6", backgroundColor: "#fce7f3", color: "#831843" } },
   blue: { name: "Azul", style: { borderColor: "#38bdf8", backgroundColor: "#e0f2fe", color: "#0c4a6e" } },
@@ -109,7 +108,7 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   piecePositioned(id: string): boolean;
 }) {
   if (category === "notes") return <div className="grid gap-2">
-    <p className="text-muted-foreground text-sm">Escolha uma cor, posicione no mapa e clique na anotação para escrever.</p>
+    <p className="text-muted-foreground text-sm">Escolha a cor e posicione no mapa para escrever. A anotação só é criada ao salvar.</p>
     <div className="flex flex-wrap gap-2">
       {NOTE_COLORS.map((color) => {
         const { name, style } = NOTE_PRESENTATION[color];
@@ -139,11 +138,12 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, save, move, remove, setPositionLock, onRemoved, select, selected, onPointerDown }: {
+export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, move, remove, setPositionLock, onRemoved, select, selected, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
-  save?: (text: string, version: number) => Promise<void>;
+  onEdit?: () => void;
+  noteFrame?: { size: number; fontSize: number };
   move?: (position: CanvasObjectPosition, version: number) => Promise<void>;
   remove?: (version: number) => Promise<void>;
   setPositionLock?: (locked: boolean, version: number) => Promise<void>;
@@ -153,8 +153,6 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState("");
-  const [loadedText, setLoadedText] = useState("");
   const [removalVersion, setRemovalVersion] = useState<number>();
   const markerSurface = useRef<HTMLButtonElement>(null);
   const markerViewport = useRef<HTMLElement | null>(null);
@@ -171,26 +169,24 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
   const label = note ? (note.text ? "Anotação: " + note.text : "Anotação vazia") : (mountLabel ?? "Montaria");
-  const changed = !!note && loadedText !== note.text;
   const color = note ? NOTE_PRESENTATION[note.color] : undefined;
-  const Icon = note ? NotebookPen : Bike;
   function openDetails() {
-    setValue(note?.text ?? "");
-    setLoadedText(note?.text ?? "");
     setRemovalVersion(undefined);
     clearError();
     setOpen(true);
   }
   const layer = useTabletopLayer()?.actions({ kind: "marker", id: marker.id });
-  const actions = withTabletopLayerAction(canvasObjectActions([{
-    id: "view-scene-marker", label: note ? save ? "Editar anotação" : "Ler anotação" : "Ver montaria",
-    icon: Icon, onSelect: openDetails,
-  }], {
+  function closeMenuFocus(event: Event) {
+    if (document.activeElement?.closest("[data-map-text-editor]")) event.preventDefault();
+  }
+  const actions = withTabletopLayerAction(canvasObjectActions([
+    ...(note && onEdit ? [{ id: "edit-scene-marker", label: "Editar anotação", icon: Pencil, onSelect: onEdit }] : []),
+    { id: "view-scene-marker", label: note ? "Ler anotação" : "Ver montaria",
+      icon: note ? NotebookPen : Bike, onSelect: openDetails },
+  ], {
     busy,
     positionLock: setPositionLock ? { locked: marker.positionLocked === true, toggle: () => void run(() => setPositionLock(!marker.positionLocked, version)) } : undefined,
     remove: remove ? () => {
-      setValue(note?.text ?? "");
-      setLoadedText(note?.text ?? "");
       setRemovalVersion(version);
       setOpen(true);
     } : undefined,
@@ -201,22 +197,25 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
     setOpen(next);
     setRemovalVersion(undefined);
     clearError();
-    if (next) { setValue(note?.text ?? ""); setLoadedText(note?.text ?? ""); }
   }}>
-    <CanvasObjectMenu title={label} actions={actions}>
+    <CanvasObjectMenu title={label} actions={actions} onCloseAutoFocus={closeMenuFocus}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
     <DialogTrigger asChild>
       <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label + (marker.positionLocked ? ", posição travada" : "")}
         aria-pressed={select ? Boolean(selected) : undefined}
         onPointerDown={marker.positionLocked ? undefined : onPointerDown}
         onClick={select ? (event) => { event.preventDefault(); select(); } : undefined}
-        className={"h-auto justify-start px-2 text-xs shadow-md" + (onPointerDown && !marker.positionLocked ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
-        style={{ maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX, ...color?.style }}>
-        <Icon aria-hidden="true" /><span className="truncate">{note ? note.text || "Anotação" : label}</span>
+        className={(note ? "h-auto items-start justify-start overflow-hidden whitespace-pre-wrap break-words rounded-sm p-2 text-left font-medium leading-snug [overflow-wrap:anywhere]"
+          : "h-auto justify-start px-2 text-xs") + " relative shadow-md" +
+          (onPointerDown && !marker.positionLocked ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
+        data-sticky-note={note ? marker.id : undefined}
+        style={note ? { width: noteFrame?.size ?? 96, height: noteFrame?.size ?? 96,
+          fontSize: noteFrame?.fontSize, ...color?.style } : { maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX }}>
+        {!note && <Bike aria-hidden="true" />}<span className={note ? "min-w-0" : "truncate"}>{note ? note.text || "Anotação" : label}</span>
         {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
-    {(select || save || remove || setPositionLock) && <CanvasObjectMenuButton title={label} actions={actions} />}
+    {(select || onEdit || remove || setPositionLock) && <CanvasObjectMenuButton title={label} actions={actions} onCloseAutoFocus={closeMenuFocus} />}
     {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
       move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}
     </div>
@@ -228,30 +227,18 @@ export function SceneMarkerControl({ marker, mountLabel, version, save, move, re
         <DialogTitle>{note ? "Anotação" : label}</DialogTitle>
         <DialogDescription>{note ? `Anotação ${color?.name.toLowerCase()} visível para a mesa.` : "Montaria visual, sem ficha própria."}</DialogDescription>
       </DialogHeader>
-      {note && (save ? <label className="grid gap-1">Texto
-        <Textarea maxLength={400} value={value} disabled={busy || confirmRemove} onChange={(event) => setValue(event.currentTarget.value)} />
-      </label> : <p className="whitespace-pre-wrap break-words">{note.text || "Sem texto."}</p>)}
+      {note && <p className="whitespace-pre-wrap break-words">{note.text || "Sem texto."}</p>}
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-      {changed && save && <div className="space-y-2 text-sm" role="status">
-        <p>Outra pessoa atualizou esta anotação. Leia a versão atual antes de salvar.</p>
-        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
-          setValue(note.text); setLoadedText(note.text); clearError();
-        }}>Carregar versão atual</Button>
-      </div>}
       {confirmRemove && <p role="status">{version !== removalVersion ? "A cena mudou. Abra novamente o menu da peça." : "Remover " + label + " da mesa?"}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={() => confirmRemove ? setRemovalVersion(undefined) : setOpen(false)}>
-          {(save && note) || confirmRemove ? "Cancelar" : "Fechar"}
+          {confirmRemove ? "Cancelar" : "Fechar"}
         </Button>
         {remove && <Button type="button" variant="destructive" disabled={busy || (confirmRemove && version !== removalVersion)}
           onClick={() => removalVersion !== undefined ? void run(async () => {
             await remove(removalVersion); setOpen(false); setRemovalVersion(undefined); onRemoved?.();
           }) : setRemovalVersion(version)}>
           {confirmRemove ? "Confirmar remoção" : "Remover do mapa"}
-        </Button>}
-        {note && save && !confirmRemove && <Button type="button" disabled={busy || changed || value.trim() === note.text}
-          onClick={() => void run(async () => { await save(value, version); setOpen(false); })}>
-          {busy ? "Salvando…" : "Salvar anotação"}
         </Button>}
       </DialogFooter>
     </DialogContent>

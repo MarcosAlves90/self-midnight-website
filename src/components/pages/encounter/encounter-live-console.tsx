@@ -2298,10 +2298,10 @@ export function EncounterLiveConsole({
           )}
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
-            mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: () => {
+            mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: (returnFocus = true) => {
               const label = mapArtTool === "draw" ? "Lápis" : mapArtTool === "pointer" ? "Ponteiro" : mapArtTool === "text" ? "Texto" : "Cursor";
               setMapArtTool(null);
-              mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
+              if (returnFocus) mapArtControlsRef.current?.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')?.focus();
             } } : undefined}
             onRemoveTabletopPiece={onRemoveTabletopPiece}
             onChangeTabletopCombatMembership={onChangeTabletopCombatMembership}

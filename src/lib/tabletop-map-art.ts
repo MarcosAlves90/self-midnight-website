@@ -1,3 +1,5 @@
+import { parseTabletopLabelStyle, parseTabletopPlainText, type TabletopLabelStyle } from "./tabletop-text-style";
+
 export const maxMapImageBytes = 768 * 1024;
 export const maxMapStrokePoints = 96;
 export const maxMapStrokes = 100;
@@ -17,7 +19,7 @@ export const maxMapArtBrushWidth = 16;
 export type MapArtBrush = { color?: string; width: number };
 export const defaultMapArtBrush: MapArtBrush = { width: defaultMapArtBrushWidth };
 export type MapArtStroke = { brush?: MapArtBrush; id: string; points: MapArtPoint[]; placement?: MapArtPlacement; revision?: number; positionLocked?: true };
-export type MapArtText = { id: string; text: string; anchor: MapArtPoint; revision?: number; positionLocked?: true };
+export type MapArtText = { id: string; text: string; anchor: MapArtPoint; revision?: number; positionLocked?: true; style?: TabletopLabelStyle };
 export type MapArtTextManifest = { texts: MapArtText[] };
 export type MapArtTarget = { kind: "stroke" | "image" | "text"; id: string; revision: number };
 export type MapArtPointer = MapArtPoint & { expiresAt: number };
@@ -76,8 +78,8 @@ export function placeStroke(stroke: MapArtStroke, placement: MapArtPlacement): M
 export type MapArtCommand =
   | { type: "pointer"; point: MapArtPoint }
   | { type: "stroke"; stroke: MapArtStroke }
-  | { type: "create-text"; id: string; anchor: MapArtPoint; text: string }
-  | { type: "edit-text"; target: MapArtTarget & { kind: "text" }; text: string }
+  | { type: "create-text"; id: string; anchor: MapArtPoint; text: string; style?: TabletopLabelStyle }
+  | { type: "edit-text"; target: MapArtTarget & { kind: "text" }; text: string; style?: TabletopLabelStyle }
   | { type: "place-object"; target: MapArtTarget; placement: MapArtPlacement }
   | { type: "delete-object"; target: MapArtTarget }
   | { type: "set-object-position-lock"; target: MapArtTarget; locked: boolean }
@@ -106,10 +108,7 @@ function validArtId(value: unknown): value is string {
 }
 
 export function parseMapArtText(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > maxMapTextLength) return null;
-  const text = value.replace(/\r\n?/g, "\n").trim();
-  // Keep tabs/newlines in plain text but reject control characters that never render.
-  return text && !/[\x00-\x08\x0b-\x1f\x7f]/.test(text) ? text : null;
+  return parseTabletopPlainText(value, maxMapTextLength);
 }
 
 function parseTarget(value: unknown): MapArtTarget | null {
@@ -126,12 +125,16 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
   if (command.type === "create-text") {
     const anchor = parseMapArtPoint(command.anchor);
     const text = parseMapArtText(command.text);
-    return validArtId(command.id) && anchor && text ? { type: command.type, id: command.id, anchor, text } : null;
+    const style = command.style === undefined ? undefined : parseTabletopLabelStyle(command.style);
+    return validArtId(command.id) && anchor && text && style !== null
+      ? { type: command.type, id: command.id, anchor, text, ...(style ? { style } : {}) } : null;
   }
   if (command.type === "edit-text") {
     const target = parseTarget(command.target);
     const text = parseMapArtText(command.text);
-    return target?.kind === "text" && text ? { type: command.type, target: { ...target, kind: "text" }, text } : null;
+    const style = command.style === undefined ? undefined : parseTabletopLabelStyle(command.style);
+    return target?.kind === "text" && text && style !== null
+      ? { type: command.type, target: { ...target, kind: "text" }, text, ...(style ? { style } : {}) } : null;
   }
   if (command.type === "pointer") {
     const point = parseMapArtPoint(command.point);

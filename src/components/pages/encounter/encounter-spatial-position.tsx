@@ -5,8 +5,10 @@ import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
 import { MapArtBackdrop, MapArtMarks, useMapArt } from "./tabletop-map-art-layer";
-import { TabletopMapText } from "./tabletop-map-text";
+import { TabletopMapText, type VisibleTextSize } from "./tabletop-map-text";
+import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
+import { tabletopFontPixels } from "@/lib/tabletop-text-style";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
 import { TabletopGroupArtContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
@@ -28,7 +30,7 @@ import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-for
 import { EncounterDockPanel, type EncounterDockPlacement } from "./encounter-dock-panel";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
-import { isNarrativePieceId, isSceneMarkerPosition, sceneObjectParticipantId } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { isNarrativePieceId, isNoteColor, isSceneMarkerPosition, sceneNoteStyle, sceneObjectParticipantId } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { SCENE_MARKER_HEIGHT_PX, SCENE_MARKER_WIDTH_PX, SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
 import { getTabletopPlacementError } from "@/modules/encounter-state/domain/tabletop-placement";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
@@ -46,7 +48,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   ClipboardCheck,
   Ear,
@@ -152,7 +154,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 };
 
 export interface EncounterSpatialPositionProps {
-  mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: () => void };
+  mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: (returnFocus?: boolean) => void };
   underFloatingControls?: boolean;
   settingsDock?: EncounterDockPlacement;
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
@@ -891,6 +893,19 @@ export function EncounterSpatialPosition({
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
   const trayReturnRef = useRef<HTMLButtonElement>(null);
+  const [textSizes, setTextSizes] = useState<Record<string, VisibleTextSize>>({});
+  const measureMapText = useCallback((id: string, size?: VisibleTextSize) => {
+    setTextSizes((current) => {
+      const previous = current[id];
+      if (previous?.width === size?.width && previous?.height === size?.height) return current;
+      if (size) return { ...current, [id]: size };
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
+  const [noteDraft, setNoteDraft] = useState<SceneNoteDraft>();
+  const cancelNoteDraft = useRef<(() => void) | null>(null);
   const [placingPiece, setPlacingPiece] = useState<TablePiece & { expectedVersion: number }>();
   const [placementCell, setPlacementCell] = useState<{ column: number; row: number }>();
   const [placementError, setPlacementError] = useState<string>();
@@ -1206,9 +1221,10 @@ export function EncounterSpatialPosition({
     const tokenSize = member.kind === "participant" ? positioned.get(member.id)?.occupiedCells ?? 1 : 1;
     const x = visibleMap.originX + (position.column + (offset?.columns ?? 0)) * visibleMap.cellSize;
     const y = visibleMap.originY + (position.row + (offset?.rows ?? 0)) * visibleMap.cellSize;
+    const textSize = member.kind === "text" ? textSizes[member.id] : undefined;
     return { x, y,
-      width: (member.artSize?.width ?? tokenSize) * visibleMap.cellSize,
-      height: (member.artSize?.height ?? tokenSize) * visibleMap.cellSize };
+      width: textSize?.width ?? (member.artSize?.width ?? tokenSize) * visibleMap.cellSize,
+      height: textSize?.height ?? (member.artSize?.height ?? tokenSize) * visibleMap.cellSize };
   }
 
   const groupFrames = groupUi.groups.flatMap((group) => {
@@ -1336,6 +1352,9 @@ export function EncounterSpatialPosition({
   const savedObjectIds = useMemo(() => new Set(sceneAssets?.library.flatMap((asset) =>
     asset.kind === "object" ? [sceneObjectParticipantId(asset.id)] : [])), [sceneAssets?.library]);
   const updateSceneAssets = isGm ? tabletopPieces?.updateSceneAssets : undefined;
+  if (noteDraft && (!updateSceneAssets || noteDraft.tableId !== encounter.id || noteDraft.authorId !== currentUserId)) {
+    setNoteDraft(undefined);
+  }
   const validatePiecePlacement = (id: string, position: { x: number; y: number }) =>
     isNarrativePieceId(id)
       ? !isSceneMarkerPosition(position) ? "Posição fora da grade."
@@ -1370,7 +1389,7 @@ export function EncounterSpatialPosition({
   }
 
   function selectTablePiece(piece: TablePiece) {
-    if (!isGm || isApplying || placementPending.current) return;
+    if (!isGm || isApplying || placementPending.current || noteDraft) return;
     const rect = viewportRef.current?.getBoundingClientRect();
     const initial = rect && getPointerCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (!initial) return;
@@ -1382,7 +1401,7 @@ export function EncounterSpatialPosition({
   }
 
   function submitPiecePlacement(pieceId: string, cell: { column: number; row: number }, expectedVersion = placingPiece?.expectedVersion) {
-    if (!isGm || isApplying || !tabletopPieces || placementPending.current) return;
+    if (!isGm || isApplying || !tabletopPieces || placementPending.current || noteDraft) return;
     const { column, row } = cell;
     const position = { x: column * MAP_CELL_FEET, y: row * MAP_CELL_FEET };
     if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
@@ -1395,6 +1414,16 @@ export function EncounterSpatialPosition({
     const error = validatePiecePlacement(pieceId, position);
     if (error) {
       setPlacementError(error);
+      return;
+    }
+    const color = pieceId.startsWith("note:") ? pieceId.slice(5) : undefined;
+    if (updateSceneAssets && isNoteColor(color)) {
+      flushSync(() => {
+        clearPiecePlacement();
+        if (mapArt?.tool) mapArt.stopTool();
+        setNoteDraft({ tableId: encounter.id, authorId: currentUserId, expectedVersion, position, color,
+          restoreFocus: () => (trayReturnRef.current ?? viewportRef.current)?.focus({ preventScroll: true }) });
+      });
       return;
     }
     placementPending.current = true;
@@ -1723,6 +1752,11 @@ export function EncounterSpatialPosition({
   };
 
   const handleMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (noteDraft && event.target === event.currentTarget && event.key === "Escape") {
+      event.preventDefault();
+      cancelNoteDraft.current?.();
+      return;
+    }
     if (event.key === "Escape" && tokenDragRef.current) {
       event.preventDefault();
       clearTokenDrag(tokenDragRef.current.pointerId);
@@ -2242,6 +2276,12 @@ export function EncounterSpatialPosition({
   const backdrop = mapArt && <MapArtBackdrop snapshot={{ data: artImagesData }} tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
     selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
     select={(id) => setSelectedArt({ table: encounter.id, key: "image:" + id })} />;
+  const noteEditor = noteDraft && updateSceneAssets && noteDraft.tableId === encounter.id &&
+    noteDraft.authorId === currentUserId && <TabletopSceneNoteEditor draft={noteDraft} view={artView}
+      anchor={{ x: noteDraft.position.x / MAP_CELL_FEET, y: noteDraft.position.y / MAP_CELL_FEET }}
+      mapPlane={interactiveLayer} stale={noteDraft.expectedVersion !== encounter.version}
+      close={() => setNoteDraft(undefined)} commit={updateSceneAssets} cancelRef={cancelNoteDraft} />;
+  const notePlane = interactiveLayer?.closest("[data-encounter-workspace]") ?? interactiveLayer;
   const map = (
     <CanvasObjectMenuScope tableId={encounter.id}>
     <div
@@ -2342,8 +2382,9 @@ export function EncounterSpatialPosition({
           {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm && activeMapTool !== "text" ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
             selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
-          {mapArt && <TabletopMapText key={encounter.id} tableId={encounter.id} view={artView} texts={artTextData?.texts ?? []}
-            placing={isGm && activeMapTool === "text"} editing={canSelectMapArt} canAuthor={isGm} pointerOwnership={artPointerOwnership}
+          {mapArt && <TabletopMapText key={encounter.id + ":" + currentUserId} tableId={encounter.id} view={artView} texts={artTextData?.texts ?? []}
+            sizes={textSizes} onMeasure={measureMapText}
+            placing={!noteDraft && isGm && activeMapTool === "text"} editing={!noteDraft && canSelectMapArt} canAuthor={isGm} pointerOwnership={artPointerOwnership}
             stopTool={mapArt.stopTool} selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
             select={(key) => setSelectedArt({ table: encounter.id, key })} />}
           {placingPiece && placementCell && (
@@ -2377,22 +2418,27 @@ export function EncounterSpatialPosition({
             const preview = tokenDragPreview?.marker?.id === marker.id ? tokenDragPreview
               : !marker.positionLocked ? sharedGridDrags.get("marker:" + marker.id) : undefined;
             const { column, row } = projectGroupCell("marker", marker.id, preview ?? getPositionCell(marker.position));
-            if (column < visibleMap.firstColumn || column > visibleMap.lastColumn ||
-                row < visibleMap.firstRow || row > visibleMap.lastRow) return null;
+            const noteStyle = marker.kind === "note" ? sceneNoteStyle(marker) : undefined;
+            const footprint = noteStyle?.size ?? 0;
+            if (column + footprint < visibleMap.firstColumn || column > visibleMap.lastColumn ||
+                row + footprint < visibleMap.firstRow || row > visibleMap.lastRow) return null;
             const mountLabel = marker.kind === "mount"
               ? sceneAssetLabels.get(marker.assetId) : undefined;
-            const left = visibleMap.originX + (column + 0.5) * visibleMap.cellSize;
+            const left = visibleMap.originX + (column + (noteStyle ? 0 : 0.5)) * visibleMap.cellSize;
             const top = visibleMap.originY + row * visibleMap.cellSize;
             const padding = 4;
             return <TabletopLayerPlane target={{ kind: "marker", id: marker.id }} key={encounter.id + ":" + marker.id} data-map-drag-preview={preview ? "true" : undefined}
                 className="absolute z-[12]" style={{
-              left: Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding)),
-              top: Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
+              left: noteStyle ? left : Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding)),
+              top: noteStyle ? top : Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
             }}>
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
                 selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
                 select={canSelectMapArt ? () => { if (!artPointerOwnership.hasOwner()) setSelectedArt({ table: encounter.id, key: "marker:" + marker.id }); } : undefined}
-                onPointerDown={canSelectMapArt && updateSceneAssets && !marker.positionLocked ? (event) => {
+                noteFrame={noteStyle ? { size: noteStyle.size * visibleMap.cellSize,
+                  fontSize: tabletopFontPixels(noteStyle.fontSize, visibleMap.cellSize) } : undefined}
+                onPointerDown={canSelectMapArt && updateSceneAssets && !marker.positionLocked &&
+                  (!noteStyle || canPositionGridPiece("marker", marker.id)) ? (event) => {
                   if (markerMovePending.current) return;
                   if (beginGridDrag(event, getPositionCell(marker.position), {
                     marker: { id: marker.id, tableId: encounter.id, version: encounter.version },
@@ -2401,9 +2447,14 @@ export function EncounterSpatialPosition({
                 onRemoved={() => requestAnimationFrame(() => {
                   if (document.activeElement === document.body) viewportRef.current?.focus();
                 })}
-                save={updateSceneAssets && ((text, expectedVersion) => updateSceneAssets({
-                  type: "edit-scene-note", markerId: marker.id, text, expectedVersion,
-                }))}
+                onEdit={canSelectMapArt && updateSceneAssets && marker.kind === "note"
+                  ? () => setNoteDraft((draft) => draft ?? { tableId: encounter.id, authorId: currentUserId, original: marker,
+                    expectedVersion: encounter.version, position: marker.position, color: marker.color, restoreFocus: () => {
+                      const viewport = viewportRef.current;
+                      const surface = [...(viewport?.querySelectorAll<HTMLElement>("[data-sticky-note]") ?? [])]
+                        .find((entry) => entry.dataset.stickyNote === marker.id);
+                      (surface ?? viewport)?.focus({ preventScroll: true });
+                    } }) : undefined}
                 setPositionLock={isGm && updateSceneAssets ? (locked, expectedVersion) => updateSceneAssets({
                   type: "set-scene-marker-position-lock", markerId: marker.id, locked, expectedVersion,
                 }) : undefined}
@@ -3253,7 +3304,9 @@ export function EncounterSpatialPosition({
     </div>
     </CanvasObjectMenuScope>
   );
-  const mapWithPositionDock = <CanvasPositionDockContext.Provider key={encounter.id} value={actionDock}>{map}</CanvasPositionDockContext.Provider>;
+  const mapWithPositionDock = <CanvasPositionDockContext.Provider key={encounter.id} value={actionDock}>{map}
+    {notePlane ? createPortal(noteEditor, notePlane) : noteEditor}
+  </CanvasPositionDockContext.Provider>;
   return orderedLayers ? <TabletopGroupArtContext.Provider value={groupArtScope}>
     <TabletopArtDragContext.Provider value={artDragScope}>
     <TabletopLayerScope key={encounter.id} tableId={encounter.id}

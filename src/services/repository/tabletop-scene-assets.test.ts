@@ -153,3 +153,29 @@ it("locks individual marker positions without affecting editing or other markers
   const unlocked = applyTabletopSceneAssetCommand(edited, { ...lock, locked: false, expectedVersion: 4 }, "unused");
   expect(applyTabletopSceneAssetCommand(unlocked, { ...move, expectedVersion: 5 }, "unused").state.tabletopAssets?.markers).toMatchObject([{ position: move.position }]);
 });
+
+it("commits a styled note in one versioned operation and updates style without moving a locked note", () => {
+  const input = { type: "place-scene-note", color: "yellow", position, expectedVersion: 1,
+    text: " Entrada\r\n Norte ", style: { size: 3.5, fontSize: 18 } };
+  const command = parseTabletopCommand(input);
+  if (command.type !== "place-scene-note") throw Error("Expected note placement");
+  const placed = applyTabletopSceneAssetCommand(table(), command, "sticky");
+  expect(placed.version).toBe(2);
+  expect(placed.state.tabletopAssets?.markers).toEqual([{
+    id: "sticky", kind: "note", position, color: "yellow", text: "Entrada\n Norte", style: input.style,
+  }]);
+  const locked = applyTabletopSceneAssetCommand(placed, {
+    type: "set-scene-marker-position-lock", markerId: "sticky", locked: true, expectedVersion: 2,
+  }, "unused");
+  const edit = parseTabletopCommand({ type: "edit-scene-note", markerId: "sticky", text: "Entrada\n Norte",
+    color: "pink", style: { size: 4, fontSize: 18 }, expectedVersion: 3 });
+  if (edit.type !== "edit-scene-note") throw Error("Expected note edit");
+  const updated = applyTabletopSceneAssetCommand(locked, edit, "unused");
+  expect(updated.state.tabletopAssets?.markers[0]).toMatchObject({
+    positionLocked: true, position, color: "pink", style: { size: 4, fontSize: 18 },
+  });
+  expect(() => applyTabletopSceneAssetCommand(updated, edit, "unused")).toThrow("A mesa mudou");
+  expect(() => parseTabletopCommand({ ...input, text: " \n " })).toThrow("inválida");
+  expect(() => parseTabletopCommand({ ...input, style: { size: 3.333, fontSize: 18 } })).toThrow("inválida");
+  expect(() => parseTabletopCommand({ ...input, style: { size: 4, fontSize: 180 } })).toThrow("inválida");
+});

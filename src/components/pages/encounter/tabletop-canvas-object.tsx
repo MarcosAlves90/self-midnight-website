@@ -122,25 +122,27 @@ export function useCanvasObjectMenu() {
   };
 }
 
-export function CanvasObjectMenu({ children, title, actions, onOpenChange }: {
-  children: ReactNode; title: string; actions: CardAction[]; onOpenChange?: (open: boolean) => void;
+export function CanvasObjectMenu({ children, title, actions, onOpenChange, onCloseAutoFocus }: {
+  children: ReactNode; title: string; actions: CardAction[]; onOpenChange?: (open: boolean) => void; onCloseAutoFocus?: (event: Event) => void;
 }) {
   const menu = useCanvasObjectMenu();
   const responsiveActions = useResponsiveCanvasActions(actions);
   return <CardActionsMenu title={title} actions={responsiveActions} disabled={!responsiveActions.length} modal={false} {...menu}
-    onOpenChange={(open) => { menu.onOpenChange(open); onOpenChange?.(open); }}>{children}</CardActionsMenu>;
+    onOpenChange={(open) => { menu.onOpenChange(open); onOpenChange?.(open); }}
+    onCloseAutoFocus={(event) => { menu.onCloseAutoFocus(event); onCloseAutoFocus?.(event); }}>{children}</CardActionsMenu>;
 }
 
 export function CanvasObjectActionsButton(props: ComponentProps<typeof CardActionsButton>) {
   const menu = useCanvasObjectMenu();
   const actions = useResponsiveCanvasActions(props.actions);
   return <CardActionsButton {...props} actions={actions} {...menu}
-    onOpenChange={(open) => { menu.onOpenChange(open); props.onOpenChange?.(open); }} />;
+    onOpenChange={(open) => { menu.onOpenChange(open); props.onOpenChange?.(open); }}
+    onCloseAutoFocus={(event) => { menu.onCloseAutoFocus(event); props.onCloseAutoFocus?.(event); }} />;
 }
 
-export function CanvasObjectMenuButton({ title, actions }: { title: string; actions: CardAction[] }) {
+export function CanvasObjectMenuButton({ title, actions, onCloseAutoFocus }: { title: string; actions: CardAction[]; onCloseAutoFocus?: (event: Event) => void }) {
   return actions.length ? <CanvasObjectActionsButton menuTitle={title} ariaLabel={"Ações de " + title} actions={actions}
-    className="size-11 opacity-100 sm:opacity-100" /> : null;
+    className="size-11 opacity-100 sm:opacity-100" onCloseAutoFocus={onCloseAutoFocus} /> : null;
 }
 
 export function CanvasObjectMenuContents({ title, actions }: { title: string; actions: CardAction[] }) {

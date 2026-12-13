@@ -1,3 +1,4 @@
+import { sceneNoteStyle } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { groupMemberKey, type GroupMember, type GroupMemberStamp } from "./tabletop-groups";
 import { imageFrame, mapArtTextWidth, strokeFrame, type MapArtImage, type MapArtPoint, type MapArtStroke, type MapArtText } from "./tabletop-map-art";
 import { isCreatedObjectParticipant, listEncounterMapParticipantIds } from "@/modules/encounter-state/domain/created-object-participants";
@@ -32,7 +33,10 @@ export function listGroupableCanvasMembers(board: CanvasGroupBoard) {
     if (token.vehicleControlMode === "remote" && token.vehiclePosition)
       add("remote-vehicle", id, token.vehiclePosition, token.vehiclePositionLocked);
   }
-  for (const marker of state.tabletopAssets?.markers ?? []) add("marker", marker.id, marker.position, marker.positionLocked);
+  for (const marker of state.tabletopAssets?.markers ?? []) {
+    const size = marker.kind === "note" ? sceneNoteStyle(marker).size : undefined;
+    add("marker", marker.id, marker.position, marker.positionLocked, version, size ? { width: size, height: size } : undefined);
+  }
   for (const item of board.images) {
     const { x, y, width, height } = imageFrame(item);
     add("image", item.id, { x, y }, item.positionLocked, item.revision ?? 0, { width, height });

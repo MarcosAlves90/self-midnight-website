@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
 import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "@/modules/encounter-state";
 import { changeDragLease, parseDragMessage, type DragLease, type DragProjection } from "@/lib/tabletop-drag";
+import { applyTabletopSceneAssetCommand } from "@/services/repository/tabletop-scene-assets";
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
@@ -15,6 +16,7 @@ if (!["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("Lo
 const parameters = new URLSearchParams(location.search);
 const player = parameters.get("role") === "player";
 const positionControls = parameters.get("positionControls") === "1";
+const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const storagePrefix = parameters.get("artReload") === "1" && room && /^[a-f0-9-]{36}$/.test(room)
   ? "mesa-regression-art:" + room + ":" : undefined;
@@ -54,6 +56,15 @@ let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserId
   createdAt: new Date(0), updatedAt: new Date(0),
 };
 
+if (stickyNotes && storagePrefix) {
+  const recovered = localStorage.getItem(storagePrefix + "scene-notes");
+  if (recovered) {
+    const saved = JSON.parse(recovered) as Pick<EncounterDocument, "version"> & { assets: EncounterDocument["state"]["tabletopAssets"] };
+    if (saved.assets && saved.version >= canonical.version)
+      canonical = { ...canonical, version: saved.version, state: { ...canonical.state, tabletopAssets: saved.assets } };
+  }
+}
+
 type Gate = "preview" | "write" | "snapshot";
 type Delivery = { encounter: EncounterDocument } | { drag: DragProjection } | { art: FixtureArtDelivery };
 const listeners = new Set<(data: EncounterDocument) => void>();
@@ -70,6 +81,7 @@ const trace = {
   artWrites: [] as { target: string; x: number; y: number }[],
   textWrites: [] as Parameters<typeof changeFixtureText>[0][],
   strokeWrites: [] as Parameters<typeof addFixtureStroke>[0]["stroke"][],
+  sceneWrites: [] as TabletopSceneAssetCommand[],
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
@@ -171,6 +183,23 @@ async function writeEncounter(command: { type: string }) {
   }));
 }
 
+async function writeStickyNotes(command: TabletopSceneAssetCommand) {
+  if (player || !stickyNotes) throw new Error("Player cannot edit the synthetic scene");
+  trace.sceneWrites.push(command);
+  return new Promise<void>((resolve, reject) => through("write", () => {
+    try {
+      if (trace.failWrite) throw new Error("A cena mudou. Tente novamente (409).");
+      canonical = applyTabletopSceneAssetCommand(canonical, command, "sticky-" + (canonical.version + 1));
+      trace.canonicalVersion = canonical.version;
+      if (storagePrefix) localStorage.setItem(storagePrefix + "scene-notes", JSON.stringify({
+        version: canonical.version, assets: canonical.state.tabletopAssets,
+      }));
+      broadcast({ encounter: canonical });
+      resolve();
+    } catch (error) { reject(error); }
+  }));
+}
+
 async function moveSceneAsset(command: TabletopSceneAssetCommand) {
   if (player || command.type !== "move-scene-marker" || command.expectedVersion !== canonical.version ||
       command.markerId !== "note" || !canonical.state.tabletopAssets) throw new Error("Unsupported synthetic marker update");
@@ -204,7 +233,8 @@ window.fetch = async (input, init) => {
     if (command.type === "group") {
       const occupied = new Set(next.flatMap(({ members }) => members.map(groupMemberKey)));
       const available = new Set(["participant:lead", "participant:group-a", "participant:group-b",
-        "image:parchment", "stroke:ink", "text:caption", "marker:note"]);
+        "image:parchment", "stroke:ink", "text:caption",
+        ...(canonical.state.tabletopAssets?.markers ?? []).map(({ id }) => "marker:" + id)]);
       if (command.members.some((member) => {
         const key = groupMemberKey(member);
         return !available.has(key) || occupied.has(key);
@@ -274,7 +304,7 @@ function Fixture() {
     isAdministrator: !player, isApplying: false,
     onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
     tabletopPieces: { load: async () => [], place: unavailablePreview,
-      ...(positionControls && !player ? { updateSceneAssets: moveSceneAsset } : {}) },
+      ...(!player && (positionControls || stickyNotes) ? { updateSceneAssets: stickyNotes ? writeStickyNotes : moveSceneAsset } : {}) },
     onLoadDamageAttackOptions: unavailablePreview,
     onExecuteDamageAttack: unavailablePreview,
     onLoadCureOptions: unavailablePreview,
