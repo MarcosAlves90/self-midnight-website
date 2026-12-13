@@ -28,7 +28,7 @@ const stored = { image };
 let strokes = [stroke];
 let texts = [text];
 type StrokeCommand = Extract<MapArtCommand, { type: "stroke" }>;
-let writeStroke: ((input: StrokeCommand) => Promise<Response>) | undefined;
+let writeStroke: ((input: StrokeCommand, signal?: AbortSignal) => Promise<Response>) | undefined;
 
 export function setResizeFixtureStroke(shape: string, width: number) {
   const geometry = {
@@ -46,7 +46,7 @@ export function setResizeFixtureStroke(shape: string, width: number) {
   publishFixtureArt({ channel: "drawing", value: { strokes } });
 }
 
-export function observeStroke(handler: (input: StrokeCommand) => Promise<Response>) {
+export function observeStroke(handler: (input: StrokeCommand, signal?: AbortSignal) => Promise<Response>) {
   writeStroke = handler;
 }
 
@@ -146,12 +146,12 @@ export async function watchMapArt<T>(id: string, channel: Channel, update: (valu
   return () => { subscribers.delete(listen); if (cacheOnly) cacheListeners.delete(cacheOnly); };
 }
 
-export async function requestMapArt(id: string, input: File | MapArtCommand | string) {
+export async function requestMapArt(id: string, input: File | MapArtCommand | string, signal?: AbortSignal) {
   if (id !== tableId) throw new Error("Unexpected synthetic table");
   if (typeof input !== "string" && !(input instanceof File)) {
     const command = parseMapArtCommand(input);
     if (command?.type === "place-object" && writePlacement) return writePlacement(command);
-    if (command?.type === "stroke" && writeStroke) return writeStroke(command);
+    if (command?.type === "stroke" && writeStroke) return writeStroke(command, signal);
     if ((command?.type === "create-text" || command?.type === "edit-text") && writeText) return writeText(command);
   }
   if (input !== image.id) throw new Error("Unsupported synthetic art request");

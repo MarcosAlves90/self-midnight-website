@@ -180,6 +180,7 @@ const trace = {
   artWrites: [] as { target: string; x: number; y: number }[],
   textWrites: [] as Parameters<typeof changeFixtureText>[0][],
   strokeWrites: [] as Parameters<typeof addFixtureStroke>[0]["stroke"][],
+  strokeAborts: 0,
   libraryReads: [] as { category: string; query: string; cursor?: string }[],
   libraryPlacements: [] as { id: string; x: number; y: number }[],
   sceneWrites: [] as TabletopSceneAssetCommand[],
@@ -283,12 +284,15 @@ observeText((input) => {
   }));
 });
 
-observeStroke((input) => {
+observeStroke((input, signal) => {
   if (player) throw new Error("Player cannot draw on the synthetic board");
   trace.strokeWrites.push(input.stroke);
+  const aborted = () => { trace.strokeAborts++; };
+  signal?.addEventListener("abort", aborted, { once: true });
   const commit = recordCanvasTiming("drawing");
   return new Promise<Response>((resolve, reject) => through("write", () => {
     try {
+      signal?.throwIfAborted();
       if (trace.failWrite) throw new Error("Fixture rejected stroke (409)");
       const art = addFixtureStroke(input);
       commit?.();
@@ -296,6 +300,7 @@ observeStroke((input) => {
       broadcast({ art });
       resolve(Response.json({ ok: true }));
     } catch (error) { reject(error); }
+    finally { signal?.removeEventListener("abort", aborted); }
   }));
 });
 

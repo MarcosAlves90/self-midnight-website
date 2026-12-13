@@ -286,7 +286,7 @@ export function MapArtMarks({ tableId, view, tool, stopTool, brush = defaultMapA
         }
       }}
     />}
-    {saving && <span aria-live="polite" className="sr-only">Salvando marcação do mapa.</span>}
+    {saving && <span data-tabletop-write-pending="" aria-live="polite" className="sr-only">Salvando marcação do mapa.</span>}
     {notice && <span role="alert" className="pointer-events-none absolute bottom-20 left-3 z-30 max-w-[70%] rounded-md border bg-background p-2 text-xs">{notice}</span>}
   </>;
   return <>

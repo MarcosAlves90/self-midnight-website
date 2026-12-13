@@ -614,3 +614,9 @@ restoration, and an independent viewer. Leaving with a changed text draft
 requires explicit confirmation; cancel leaves the draft intact, and navigating
 does not submit a write. Use `baseline:true` on the parent source for the old
 header measurement.
+
+The review regression `immersive-navigation-review-ego.mjs` holds pencil and
+inline text writes while X is activated. It checks that a pencil request is
+not aborted and explicitly restores focus to X if the saved editor unmounts
+before the busy dialog is dismissed. Set `exitReviewOptions={space,actor,port,evidence}`
+or add `original:true` only against the initially reviewed source.

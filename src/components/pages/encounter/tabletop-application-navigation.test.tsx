@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TabletopApplicationNavigation } from "./tabletop-application-navigation";
@@ -16,17 +16,18 @@ vi.hoisted(() => {
 afterEach(cleanup);
 
 const exit = () => screen.getByRole("button", { name: "Voltar à lista de mesas" });
-function Workbench({ leave, commit, active = true, busy = false }: {
-  leave: () => void; commit: () => Promise<unknown>; active?: boolean; busy?: boolean;
+function Workbench({ leave, commit, active = true, busy = false, closeAfterWrite = false }: {
+  leave: () => void; commit: () => Promise<unknown>; active?: boolean; busy?: boolean; closeAfterWrite?: boolean;
 }) {
+  const [editorOpen, setEditorOpen] = useState(true);
   const workspace = useRef<HTMLElement>(null);
   return <section ref={workspace} data-encounter-workspace>
     <TabletopApplicationNavigation workspace={workspace} onReturn={leave} busy={busy} />
-    <TabletopInlineTextEditor label="Rascunho" fieldLabel="Texto da mesa" saveLabel="Salvar"
-      initialStyle={undefined} anchor={{ x: 0, y: 0 }} close={() => {}}
+    {editorOpen && <TabletopInlineTextEditor label="Rascunho" fieldLabel="Texto da mesa" saveLabel="Salvar"
+      initialStyle={undefined} anchor={{ x: 0, y: 0 }} close={() => { if (closeAfterWrite) setEditorOpen(false); }}
       view={{ originX: 0, originY: 0, cellSize: 24 }} active={active} stale={false}
       maxLength={100} parseText={(s) => s.trim() || null} sameStyle={() => true}
-      commit={commit} fieldSize={() => ({ width: 160, height: 80 })} />
+      commit={commit} fieldSize={() => ({ width: 160, height: 80 })} />}
   </section>;
 }
 
@@ -86,7 +87,7 @@ it("blocks exit while the actual inline write is pending, without aborting it", 
   let finish!: () => void;
   const held = new Promise<void>((resolve) => { finish = resolve; });
   const commit = vi.fn(() => held);
-  render(<Workbench leave={leave} commit={commit} />);
+  render(<Workbench leave={leave} commit={commit} closeAfterWrite />);
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Salvando rascunho" } });
   fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
@@ -96,4 +97,7 @@ it("blocks exit while the actual inline write is pending, without aborting it", 
   expect((commit.mock.calls as unknown[][])[0][2]).toMatchObject({ aborted: false });
   expect(leave).not.toHaveBeenCalled();
   await act(async () => finish());
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Continuar na mesa" }));
+  await waitFor(() => expect(document.activeElement).toBe(exit()));
 });

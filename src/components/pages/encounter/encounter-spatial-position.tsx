@@ -1037,6 +1037,7 @@ export function EncounterSpatialPosition({
   const [draggingGridPreview, setTokenDragPreview] =
     useState<TokenDragPreview | null>(null);
   const [pendingGridDrop, setPendingGridDrop] = useState<TokenDragPreview | null>(null);
+  const [gridWrites, setGridWrites] = useState(0);
   const [localGesture, setLocalGesture] = useState<string>();
   const gridDropTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridDropFence = useRef<ReturnType<typeof createDropFence> | null>(null);
@@ -1706,10 +1707,14 @@ export function EncounterSpatialPosition({
       setPendingGridDrop((current) => current === pending ? null : current);
     };
     gridDropTimer.current = setTimeout(() => { fence.cancel(); expire(); }, GRID_DROP_CONFIRM_TIMEOUT_MS);
+    setGridWrites((count) => count + 1);
     void fence.commit(commit).then((committed) => { if (!committed) expire(); }).catch((error: unknown) => {
       expire();
       setMarkerMoveError({ tableId, label: error instanceof Error ? error.message : "Não foi possível mover a peça." });
-    }).finally(() => { if (gridDropFence.current === fence) gridDropFence.current = null; });
+    }).finally(() => {
+      setGridWrites((count) => count - 1);
+      if (gridDropFence.current === fence) gridDropFence.current = null;
+    });
   }
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -2480,7 +2485,7 @@ export function EncounterSpatialPosition({
         aria-label="Área interativa do mapa"
         aria-describedby="encounter-map-keyboard"
         data-map-viewport="true"
-        data-tabletop-write-pending={placingBusy || undefined}
+        data-tabletop-write-pending={placingBusy || groupUi.writing || gridWrites > 0 || undefined}
         data-map-table={encounter.id}
         tabIndex={0}
         onPointerDownCapture={groupUi.pointerCapture}

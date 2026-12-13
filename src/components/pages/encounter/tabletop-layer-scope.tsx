@@ -174,6 +174,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
 
   return <LayerContext.Provider value={value}>
     {children}
+    {busy && <span hidden data-tabletop-write-pending="" />}
     {notice && <div className={styles.sceneNotice + " pointer-events-none z-40 rounded-md border bg-background p-2 text-xs"}>
       <p role="alert">{notice}</p>
       {canRetry && <button type="button" data-map-control="true" onClick={refresh}

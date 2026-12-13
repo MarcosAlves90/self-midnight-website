@@ -22,10 +22,12 @@ export function TabletopApplicationNavigation({ workspace, onReturn, busy, mapsB
   const sidebar = useOptionalSidebar();
   const [dialog, setDialog] = useState<"draft" | "busy">();
   const returnFocus = useRef<HTMLElement | null>(null);
+  const invokingButton = useRef<HTMLButtonElement | null>(null);
   const leaving = useRef(false);
   const pending = () => busy || !!workspace.current?.querySelector("[data-tabletop-write-pending]");
 
   function requestReturn(trigger: HTMLButtonElement) {
+    invokingButton.current = trigger;
     returnFocus.current = workspace.current?.querySelector<HTMLElement>(
       '[data-map-text-active][data-tabletop-draft-dirty] textarea',
     ) ?? trigger;
@@ -49,7 +51,14 @@ export function TabletopApplicationNavigation({ workspace, onReturn, busy, mapsB
     <AlertDialog open={!!dialog} onOpenChange={(open) => { if (!open) setDialog(undefined); }}>
       <AlertDialogContent data-tabletop-exit="" onCloseAutoFocus={(event) => {
         event.preventDefault();
-        if (!leaving.current && returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
+        if (leaving.current) return;
+        const board = workspace.current?.querySelector<HTMLElement>("[data-map-viewport]");
+        for (const target of [returnFocus.current, invokingButton.current, board]) {
+          if (!target?.isConnected || target.matches(":disabled") ||
+            target.closest("[hidden],[inert],[data-map-text-editor]:not([data-map-text-active])")) continue;
+          target.focus({ preventScroll: true });
+          if (target.ownerDocument.activeElement === target) break;
+        }
       }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{dialog === "busy" ? "Ainda há uma ação em andamento" : "Voltar sem salvar o rascunho?"}</AlertDialogTitle>
