@@ -36,9 +36,11 @@ function findWorkspaceRect(size: WorkspaceSize, viewport: WorkspaceSize, occupie
 }
 
 export function placeWorkspaceRect(size: WorkspaceSize, viewport: WorkspaceSize, occupied: readonly WorkspaceBox[],
-  preferred: WorkspacePoint) {
-  const { best, fallback } = findWorkspaceRect(size, viewport, occupied, preferred);
-  return best ?? fallback;
+  preferred: WorkspacePoint, soft: readonly WorkspaceBox[] = []) {
+  // Prefer staying off the object's ink. If its bounds fill the board, keep
+  // docks and earlier handles protected before falling back to a clamped point.
+  const first = findWorkspaceRect(size, viewport, [...occupied, ...soft], preferred);
+  return first.best ?? (soft.length ? findWorkspaceRect(size, viewport, occupied, preferred).best : undefined) ?? first.fallback;
 }
 
 export function placeWorkspaceDice(size: WorkspaceSize, viewport: WorkspaceSize, occupied: readonly WorkspaceBox[]) {

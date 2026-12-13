@@ -94,7 +94,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
     const origin = { x: x - 22, y: y - 22 };
     const ink = { left, top, right: left + width, bottom: top + height };
     const point = view.viewport ? placeWorkspaceRect({ width: 44, height: 44 }, view.viewport,
-      avoidInk ? [...placedControls, ink] : placedControls, origin) : origin;
+      placedControls, origin, avoidInk ? [ink] : undefined) : origin;
     placedControls.push({ left: point.x, top: point.y, right: point.x + 44, bottom: point.y + 44 });
     return { left: point.x - left, top: point.y - top };
   }

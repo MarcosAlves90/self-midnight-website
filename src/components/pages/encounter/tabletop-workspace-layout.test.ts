@@ -39,6 +39,19 @@ describe("shared tabletop dock clearance", () => {
     expect(clear(box(next.x, next.y, next.x + 44, next.y + 44), rail)).toBe(true);
   });
 
+  it("relaxes ink avoidance before letting a grip cross any dock or earlier grip", () => {
+    const view = { width: 320, height: 568 }, handle = { width: 44, height: 44 };
+    const ink = box(-100, -100, 400, 650);
+    const dock = box(100, 485, 308, 556);
+    const preferred = { x: -100, y: 650 };
+    const first = placeWorkspaceRect(handle, view, [dock], preferred, [ink]);
+    const previous = box(first.x, first.y, first.x + 44, first.y + 44);
+    const second = placeWorkspaceRect(handle, view, [dock, previous], preferred, [ink]);
+    const secondBox = box(second.x, second.y, second.x + 44, second.y + 44);
+    expect(clear(secondBox, previous)).toBe(true);
+    expect(clear(secondBox, dock)).toBe(true);
+  });
+
   it("uses a bounded fallback when every candidate is obscured", () => {
     expect(placeWorkspaceRect({ width: 44, height: 44 }, { width: 100, height: 100 },
       [box(0, 0, 100, 100)], { x: 120, y: 103 })).toEqual({ x: 50, y: 50 });

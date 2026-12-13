@@ -34,6 +34,7 @@ export function setResizeFixtureStroke(shape: string, width: number) {
     vertical: [[0, 0], [0, 1], [0, 2]],
     diagonal: [[0, 0], [1, 0.7], [2, 1.4]],
     closed: [[0, 0], [2, 0], [2, 1.4], [0, 1.4], [0, 0]],
+    oversized: [[-8, -8], [2, 2], [15, 15]],
     point: [[0, 0], [0, 0]],
   } as const;
   const points = Object.hasOwn(geometry, shape) ? geometry[shape as keyof typeof geometry] : undefined;

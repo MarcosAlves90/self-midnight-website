@@ -205,3 +205,37 @@ if(!baseline){
   console.log(JSON.stringify({viewport:"844x390",scenario:"CDP touch pans the map after dismissal",cameraMoved:true,writes:0}));
 
 }
+
+
+// A large diagonal's bounding rectangle may fill the viewport although its ink does not.
+if(!baseline){
+  await p.cdp("Emulation.setDeviceMetricsOverride",{width:320,height:568,mobile:true,deviceScaleFactor:1});
+  await p.cdp("Emulation.setTouchEmulationEnabled",{enabled:true});
+  await p.goto("http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?resizeShape=oversized&inkWidth=12&room="+randomUUID(),{timeout:26000});
+  const move='[data-map-art-object="stroke"] button[data-map-art-select-control]';
+  const resize='[data-map-art-object="stroke"] button[aria-label="Redimensionar desenho"]';
+  await p.cdp("Page.bringToFront",{});
+  await wait(()=>{
+    const rect=document.querySelector('[data-stroke-ink="ink"]')?.getBoundingClientRect();
+    return innerWidth===320&&innerHeight===568&&rect&&rect.left<0&&rect.top<0&&rect.right>innerWidth&&rect.bottom>innerHeight;
+  });
+  await p.waitForSelector(move);
+  await p.focus('[data-map-viewport]');
+  await p.focus(move);
+  await p.waitForSelector(resize);
+  await settle();
+  const result=await p.evaluate(({move,resize})=>{
+    const svg=document.querySelector('[data-stroke-ink="ink"]').getBoundingClientRect();
+    const nodes=[document.querySelector(move),document.querySelector(resize)];
+    const rects=nodes.map(e=>e.getBoundingClientRect().toJSON());
+    const docks=[...document.querySelectorAll('[data-tabletop-zone="play"],[data-tabletop-zone="tools"],[data-tabletop-zone="pieces"],[data-tabletop-zone="camera"],[data-tabletop-zone="selection"],[data-tabletop-group-controls]')]
+      .map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height);
+    const separate=(a,b)=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top;
+    return {oversized:svg.left<0&&svg.top<0&&svg.right>innerWidth&&svg.bottom>innerHeight,
+      separate:separate(...rects),dockClear:rects.every(r=>docks.every(d=>separate(r,d))),
+      hittable:nodes.every((e,i)=>{const r=rects[i];return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),rects};
+  },{move,resize});
+  console.log(JSON.stringify({viewport:"320x568",scenario:"oversized stroke grips",...result}));
+  assert(result.oversized&&result.separate&&result.dockClear&&result.hittable);
+  await shot("320x568-oversized-stroke-grips");
+}
