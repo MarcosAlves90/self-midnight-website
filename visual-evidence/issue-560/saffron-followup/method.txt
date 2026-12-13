@@ -5,3 +5,11 @@ that control or its own lock, checks marker hit-through, and verifies a
 separate text lane for the truncated mount label. The 1440x900 and
 390x844 traces contain three zoom levels each. No physical touch,
 hosted data or permissions, spoken screen reader or Firefox was tested.
+
+Additional settled sample on the same candidate, without source changes:
+after each zoom, eight consecutive animation frames with unchanged marker,
+cue and selected action bounds precede the geometry capture. Both minimum
+zoom viewports assert full note text without cue/action intersection, a
+marker hit at the cue center, and mount text-box clearance. This separates
+settled sizing from transient zoom samples and does not imply that offscreen
+normal/max centers receive pointer events.
