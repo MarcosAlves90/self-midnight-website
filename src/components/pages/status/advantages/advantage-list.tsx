@@ -5,8 +5,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { Power } from "@/modules/powers";
 
 import { STATUS_FIELD } from "@/components/ui/status-controls";
-import { useMemo, useState } from "react";
-import { Plus, Search, Star, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { RuleViolation } from "@/modules/character-build";
@@ -25,7 +25,13 @@ import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { getBenefitSelections, isBenefitSelection, resizeBenefitSelections } from "@/modules/advantages/domain/benefit-profile";
 import { getSecondChanceFocuses, isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
 import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
-import AdvantageCard, { getAdvantageCategoryLabel } from "./advantage-card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getAdvantageCategoryLabel } from "./advantage-details";
+import AdvantageRow from "./advantage-row";
+
+function normalizeAcquiredSearch(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
+}
 
 type CategoryFilter = AdvantageCategory | "all";
 
@@ -282,6 +288,14 @@ export default function AdvantageList({
   powerLevel,
 }: AdvantageListProps) {
   const [searchTerm, setSearchTerm] = useState("");
+  const [ownedSearch, setOwnedSearch] = useState("");
+  const ownedSearchInput = useRef<HTMLInputElement>(null);
+  const ownedQuery = normalizeAcquiredSearch(ownedSearch);
+  const visibleAdvantages = advantages
+    .map((advantage, index) => ({ advantage, index, definition: getAdvantageDefinition(advantage.advantageId) }))
+    .filter(({ advantage, definition }) =>
+      normalizeAcquiredSearch(definition?.name ?? advantage.advantageId).includes(ownedQuery),
+    );
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [selectedDefinitionId, setSelectedDefinitionId] = useState(
     allDefinitions[0]?.id ?? "",
@@ -418,30 +432,56 @@ export default function AdvantageList({
         </div>
       )}
 
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border border-white/5 bg-background/30 px-3 py-2 text-xs">
-        <span className="text-muted-foreground">Total em vantagens</span>
-        <span className="font-mono font-bold text-foreground">
-          {advantagePointCost !== null
-            ? `${advantagePointCost} PP`
-            : "Orçamento indisponível"}
-        </span>
+      <div className="relative min-w-0">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          ref={ownedSearchInput}
+          type="search"
+          aria-label="Buscar vantagens adquiridas"
+          placeholder="Buscar vantagens adquiridas..."
+          value={ownedSearch}
+          onChange={(event) => setOwnedSearch(event.target.value)}
+          className={cn(STATUS_FIELD, "pl-8")}
+        />
       </div>
-
-      {advantages.length === 0 ? (
-        <div className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
-          <Star className="size-4 shrink-0" aria-hidden="true" />
-          <p>Nenhuma vantagem adicionada.</p>
-        </div>
-      ) : (
-        <div className="min-w-0 space-y-3">
-          {advantages.map((advantage, index) => {
-            const definition = getAdvantageDefinition(advantage.advantageId);
+      {ownedQuery && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {visibleAdvantages.length} de {advantages.length} vantagens
+        </p>
+      )}
+      <Table
+        aria-label="Vantagens adquiridas"
+        className="table-fixed"
+        containerProps={{
+          role: "region",
+          "aria-label": "Lista de vantagens adquiridas",
+          tabIndex: 0,
+          className: "max-h-[min(52svh,20rem)] scroll-pt-10 scroll-pb-9 overflow-auto rounded-md focus-visible:outline-2 focus-visible:outline-ring",
+        }}
+      >
+        <TableHeader className="sticky top-0 z-10 bg-background">
+          <TableRow className="border-muted/20 text-xs text-muted-foreground">
+            <TableHead scope="col" className="w-[72%] sm:w-[53%]">Vantagem</TableHead>
+            <TableHead scope="col" className="hidden w-[19%] sm:table-cell">Tipo</TableHead>
+            <TableHead scope="col" className="w-[14%] px-1 text-center">Graus</TableHead>
+            <TableHead scope="col" className="w-[14%] px-1 text-center">PP</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="divide-y divide-muted/10">
+          {visibleAdvantages.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={4} className="whitespace-normal py-3 text-center text-xs text-muted-foreground">
+                {advantages.length ? "Nenhuma vantagem encontrada." : "Nenhuma vantagem adicionada."}
+              </TableCell>
+            </TableRow>
+          )}
+          {visibleAdvantages.map(({ advantage, definition, index }) => {
             const instanceViolations = violations.filter((violation) =>
               violation.path.startsWith(`advantages[${index}]`),
             );
 
             return (
-              <AdvantageCard
+              <AdvantageRow
                 key={advantage.id}
                 advantage={advantage}
                 skills={skills}
@@ -537,16 +577,30 @@ export default function AdvantageList({
                     ),
                   )
                 }
-                onRemove={() =>
+                onRemove={() => {
                   onAdvantagesChange((previous) =>
                     removeAdvantage(previous, advantage.id),
-                  )
-                }
+                  );
+                  ownedSearchInput.current?.focus({ preventScroll: true });
+                }}
               />
             );
           })}
-        </div>
-      )}
+        </TableBody>
+        <TableFooter aria-label="Total de vantagens da ficha inteira" className="sticky bottom-0 bg-background">
+          <TableRow className="bg-muted/50">
+            <th scope="row" className="whitespace-normal px-2 py-2 text-left text-xs">Total em vantagens</th>
+            <TableCell className="hidden sm:table-cell" />
+            <TableCell />
+            <TableCell
+              aria-label={advantagePointCost === null ? "Orçamento indisponível" : `${advantagePointCost} PP`}
+              className="whitespace-normal wrap-anywhere px-1 py-2 text-center text-xs tabular-nums"
+            >
+              {advantagePointCost ?? "—"}
+            </TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
     </div>
   );
 }

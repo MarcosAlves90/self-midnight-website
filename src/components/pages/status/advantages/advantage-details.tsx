@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
+import { STATUS_FIELD } from "@/components/ui/status-controls";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
@@ -43,7 +43,7 @@ export function getAdvantageCategoryLabel(
   return categoryLabels[category];
 }
 
-interface AdvantageCardProps {
+export interface AdvantageDetailsProps {
   advantage: AdvantageInstance;
   skills: readonly Skill[];
   powers?: readonly Power[];
@@ -61,13 +61,12 @@ interface AdvantageCardProps {
   isEditMode: boolean;
   rankLimit: number | undefined;
   onRanksChange: (ranks: number) => void;
-  onNotesChange: (notes: string) => void;
   onMasteredSkillIdsChange: (skillIds: Array<string | null>) => void;
   onAdditionalLanguagesChange: (languages: string[]) => void;
   onRemove: () => void;
 }
 
-export default function AdvantageCard({
+export default function AdvantageDetails({
   advantage,
   skills,
   powers = [],
@@ -85,11 +84,10 @@ export default function AdvantageCard({
   isEditMode,
   rankLimit,
   onRanksChange,
-  onNotesChange,
   onMasteredSkillIdsChange,
   onAdditionalLanguagesChange,
   onRemove,
-}: AdvantageCardProps) {
+}: AdvantageDetailsProps) {
   const [languageDraft, setLanguageDraft] = useState("");
   const selections = isLanguageSelectionList(advantage.additionalLanguages) ? advantage.additionalLanguages : [];
   const capacity = getAdditionalLanguageCapacity(advantage.ranks);
@@ -102,47 +100,13 @@ export default function AdvantageCard({
     setLanguageDraft("");
   };
   const displayName = definition?.name ?? advantage.advantageId;
-  const category = definition
-    ? getAdvantageCategoryLabel(definition.category)
-    : "Desconhecida";
-  const ranksText = `${advantage.ranks} ${
-    advantage.ranks === 1 ? "grau" : "graus"
-  }`;
-  const costText = definition ? `${advantage.ranks} PP` : "Custo não avaliado";
   const dazeSkills = isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds : [];
   const environment = parseFavoredEnvironmentFocus(advantage.favoredEnvironmentFocus);
   const favoredFoe = parseFavoredFoeFocus(advantage.favoredFoeFocus);
   const isRankLocked = Boolean(definition && !definition.ranked);
 
   return (
-    <article
-      aria-label={`Vantagem ${displayName}`}
-      className="min-w-0 border border-white/5 bg-background/35 p-3 space-y-3"
-    >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 break-words text-sm font-semibold text-foreground">
-              {definition?.name ??
-                `Vantagem desconhecida: ${advantage.advantageId}`}
-            </h3>
-            <span className="border border-white/10 bg-muted/40 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-              {category}
-            </span>
-          </div>
-          <p className="break-words text-xs leading-relaxed text-muted-foreground">
-            {definition?.summary ??
-              "Vantagem não encontrada no catálogo; a instância foi preservada para revisão."}
-          </p>
-        </div>
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 text-xs font-mono">
-          <span className="text-muted-foreground">{ranksText}</span>
-          <span className="border border-blue-500/30 bg-blue-500/10 px-2 py-1 font-bold text-blue-300">
-            {costText}
-          </span>
-        </div>
-      </div>
-
+    <div className="min-w-0 space-y-3">
       {violations.length > 0 && (
         <div className="space-y-1" aria-label={`Avisos de ${displayName}`}>
           {violations.map((violation) => (
@@ -155,12 +119,6 @@ export default function AdvantageCard({
             </p>
           ))}
         </div>
-      )}
-
-      {advantage.notes && !isEditMode && (
-        <p className="break-words border-l border-white/10 pl-3 text-xs text-muted-foreground">
-          {advantage.notes}
-        </p>
       )}
 
       {advantage.advantageId === "maestria_em_pericia" && !isEditMode && (
@@ -277,7 +235,7 @@ export default function AdvantageCard({
       )}
 
       {isEditMode && (
-        <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid min-w-0 gap-3 grid-cols-[minmax(0,1fr)_auto] items-end">
           <div className="min-w-0 space-y-1.5">
             <label
               htmlFor={`${advantage.id}-ranks`}
@@ -294,11 +252,11 @@ export default function AdvantageCard({
               disabled={isRankLocked}
               onChange={(event) => onRanksChange(Number(event.target.value))}
               aria-label={`Graus de ${displayName}`}
-              className="h-9 w-full border border-white/5 bg-zinc-900/50 px-3 text-sm font-mono text-foreground outline-none transition-colors focus:border-blue-500/50 disabled:opacity-50"
+              className={STATUS_FIELD}
             />
           </div>
           {advantage.advantageId === "maestria_em_pericia" && (
-            <fieldset className="min-w-0 space-y-1.5 sm:col-span-2">
+            <fieldset className="min-w-0 col-span-full row-start-1 space-y-1.5">
               <legend className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
                 Perícias dominadas
               </legend>
@@ -349,34 +307,18 @@ export default function AdvantageCard({
               </p>
             </fieldset>
           )}
-          <div className="min-w-0 space-y-1.5">
-            <label
-              htmlFor={`${advantage.id}-notes`}
-              className="text-[10px] font-black uppercase tracking-widest text-muted-foreground"
-            >
-              Notas
-            </label>
-            <Textarea
-              id={`${advantage.id}-notes`}
-              value={advantage.notes ?? ""}
-              onChange={(event) => onNotesChange(event.target.value)}
-              aria-label={`Notas de ${displayName}`}
-              rows={2}
-              className="min-h-9 min-w-0 max-w-full w-full resize-y border border-white/5 bg-zinc-900/50 px-3 py-2 text-xs text-foreground outline-none transition-colors focus:border-blue-500/50"
-            />
-          </div>
           <Button
             type="button"
             variant="ghost"
             size="icon"
             onClick={onRemove}
             aria-label={`Remover ${displayName}`}
-            className="h-9 w-9 text-zinc-500 hover:text-red-400"
+            className="size-9 text-muted-foreground hover:text-destructive"
           >
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       )}
-    </article>
+    </div>
   );
 }
