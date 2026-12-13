@@ -4,7 +4,7 @@ const { randomUUID } = await import("node:crypto");
 const { mkdir } = await import("node:fs/promises");
 const { space, port=19642, evidence } = contextMenuOptions;
 const task=await taskSpace(space), p=task.page("p1");
-const base="http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?contextMenus=1&preferences=1&positionControls=1&room="+randomUUID()+"&preferenceRoom="+randomUUID();
+const base="http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?contextMenus=1&noteOverflow=1&preferences=1&positionControls=1&room="+randomUUID()+"&preferenceRoom="+randomUUID();
 const menu='[data-canvas-context-menu]';
 const hud='[data-tabletop-zone="selection"] [data-canvas-menu-button="hud"]';
 const fixtures=[
@@ -12,7 +12,7 @@ const fixtures=[
   ["image",'[data-art-select-key="image:parchment"]','[data-map-art-object="image"] [data-map-art-select-control]',"Mestre"],
   ["stroke",'[data-art-select-key="stroke:ink"]','[data-map-art-object="stroke"] [data-map-art-select-control]',"Mestre"],
   ["text",'[data-art-select-key="text:caption"]','[data-map-art-object="text"] [data-map-art-select-control]',"Editar texto"],
-  ["note",'[data-scene-marker-id="note"] [data-scene-marker-surface]','[data-scene-marker-id="note"] [data-scene-marker-surface]',"Ler anotação"],
+  ["note",'[data-scene-marker-id="note"] [data-scene-marker-surface]','[data-scene-marker-id="note"] [data-scene-marker-surface]',"Ver anotação completa"],
   ["mount",'[data-scene-marker-id="bike"] [data-scene-marker-surface]','[data-scene-marker-id="bike"] [data-scene-marker-surface]',"Ver montaria"],
   ["remote",'[data-remote-vehicle-id="lead"]','[data-remote-vehicle-id="lead"]',"Mestre"],
   ["group",'[data-canvas-group="synthetic-group"] button[aria-pressed]','[data-canvas-group="synthetic-group"] button[aria-pressed]',"Desagrupar"],
@@ -167,10 +167,10 @@ assert.equal(await p.evaluate(()=>document.querySelectorAll('[data-canvas-menu-b
 assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-position-trigger]").length),0);
 await p.focus(hud);
 await p.keyboard.press("Enter");
-assert.deepEqual(await actions(),["Ler anotação"]);
+assert.deepEqual(await actions(),["Ver anotação completa"]);
 await close(hud);
 await right(noteButton);
-assert.deepEqual(await actions(),["Ler anotação"]);
+assert.deepEqual(await actions(),["Ver anotação completa"]);
 await close(noteButton);
 await right(fixtures[1][1]);
 assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
@@ -183,13 +183,13 @@ await touch("touchStart",[{...readNote,id:1}]);await touch("touchEnd",[]);
 await p.waitForSelector(hud);
 const readHud=await point(p,hud);
 await touch("touchStart",[{...readHud,id:1}]);await touch("touchEnd",[]);
-assert.deepEqual(await actions(),["Ler anotação"]);
+assert.deepEqual(await actions(),["Ver anotação completa"]);
 await close(hud);
 const longNote=await point(p,noteButton);
 await touch("touchStart",[{...longNote,id:1}]);
-assert.deepEqual(await actions(),["Ler anotação"]);
+assert.deepEqual(await actions(),["Ver anotação completa"]);
 await touch("touchEnd",[]);
-assert.deepEqual(await actions(),["Ler anotação"]);
+assert.deepEqual(await actions(),["Ver anotação completa"]);
 await shot("390-player-note-actions");
 await close(noteButton);
 assert.equal(await writes(),0);

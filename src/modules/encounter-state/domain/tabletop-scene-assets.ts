@@ -1,4 +1,4 @@
-import { defaultTabletopFontSize, isTabletopFontSize, parseTabletopPlainText } from "@/lib/tabletop-text-style";
+import { defaultTabletopFontSize, parseTabletopLabelStyle, parseTabletopPlainText, type TabletopLabelStyle } from "@/lib/tabletop-text-style";
 import { isValidEncounterPosition } from "./area-geometry";
 import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state/domain/inanimate-object";
 
@@ -10,7 +10,7 @@ export type NoteColor = typeof NOTE_COLORS[number];
 export type SceneMapPosition = { x: number; y: number };
 export const maxSceneNoteTextLength = 400;
 export const sceneNoteSizes = [1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8] as const;
-export type SceneNoteStyle = { size: number; fontSize: number };
+export type SceneNoteStyle = TabletopLabelStyle & { size: number };
 export const defaultSceneNoteStyle: SceneNoteStyle = { size: 3, fontSize: defaultTabletopFontSize };
 export type SceneNote = { id: string; kind: "note"; position: SceneMapPosition; color: NoteColor; text: string;
   positionLocked?: true; style?: SceneNoteStyle };
@@ -18,10 +18,11 @@ export type SceneMarker = SceneNote |
   { id: string; kind: "mount"; position: SceneMapPosition; assetId: string; positionLocked?: true };
 
 export function parseSceneNoteStyle(value: unknown): SceneNoteStyle | null {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 2) return null;
-  const { size, fontSize } = value as Record<string, unknown>;
-  return typeof size === "number" && sceneNoteSizes.some((entry) => entry === size) && isTabletopFontSize(fontSize)
-    ? { size, fontSize } : null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { size, ...typography } = value as Record<string, unknown>;
+  const style = parseTabletopLabelStyle(typography);
+  return typeof size === "number" && sceneNoteSizes.some((entry) => entry === size) && style
+    ? { size, ...style } : null;
 }
 
 export function sceneNoteStyle(note: Pick<SceneNote, "style">): SceneNoteStyle {

@@ -137,7 +137,7 @@ it("moves an exact note instance and rejects collisions and stale writes without
   expect(moved.session).toBe(two.session);
 });
 
-it("locks individual marker positions without affecting editing or other markers", () => {
+it("blocks moving or editing a locked note until its canonical unlock", () => {
   const note = applyTabletopSceneAssetCommand(table(), { type: "place-scene-note", color: "pink", position, expectedVersion: 1 }, "note");
   const lock = parseTabletopCommand({ type: "set-scene-marker-position-lock", markerId: "note", locked: true, expectedVersion: 2 });
   const auth = { ...note, participantUserIds: ["player"] };
@@ -147,14 +147,17 @@ it("locks individual marker positions without affecting editing or other markers
   const locked = applyTabletopSceneAssetCommand(note, lock, "unused");
   const move = { type: "move-scene-marker", markerId: "note", position: { x: 20, y: 10 }, expectedVersion: 3 } as const;
   expect(() => applyTabletopSceneAssetCommand(locked, move, "unused")).toThrow("travada");
-  const edited = applyTabletopSceneAssetCommand(locked, { type: "edit-scene-note", markerId: "note", text: "Mapa", expectedVersion: 3 }, "unused");
-  expect(edited.state.tabletopAssets?.markers).toMatchObject([{ position, positionLocked: true, text: "Mapa" }]);
-  expect(() => applyTabletopSceneAssetCommand(edited, lock, "unused")).toThrow("A mesa mudou");
-  const unlocked = applyTabletopSceneAssetCommand(edited, { ...lock, locked: false, expectedVersion: 4 }, "unused");
-  expect(applyTabletopSceneAssetCommand(unlocked, { ...move, expectedVersion: 5 }, "unused").state.tabletopAssets?.markers).toMatchObject([{ position: move.position }]);
+  const edit = { type: "edit-scene-note", markerId: "note", text: "Mapa", expectedVersion: 3 } as const;
+  expect(() => applyTabletopSceneAssetCommand(locked, edit, "unused")).toThrow("Destrave");
+  expect(locked.state.tabletopAssets?.markers).toMatchObject([{ position, positionLocked: true, text: "" }]);
+  const unlocked = applyTabletopSceneAssetCommand(locked, { ...lock, locked: false, expectedVersion: 3 }, "unused");
+  expect(() => applyTabletopSceneAssetCommand(unlocked, edit, "unused")).toThrow("A mesa mudou");
+  const edited = applyTabletopSceneAssetCommand(unlocked, { ...edit, expectedVersion: 4 }, "unused");
+  expect(edited.state.tabletopAssets?.markers).toMatchObject([{ position, text: "Mapa" }]);
+  expect(applyTabletopSceneAssetCommand(edited, { ...move, expectedVersion: 5 }, "unused").state.tabletopAssets?.markers).toMatchObject([{ position: move.position }]);
 });
 
-it("commits a styled note in one versioned operation and updates style without moving a locked note", () => {
+it("commits validated note typography and background without moving the note", () => {
   const input = { type: "place-scene-note", color: "yellow", position, expectedVersion: 1,
     text: " Entrada\r\n Norte ", style: { size: 3.5, fontSize: 18 } };
   const command = parseTabletopCommand(input);
@@ -164,17 +167,17 @@ it("commits a styled note in one versioned operation and updates style without m
   expect(placed.state.tabletopAssets?.markers).toEqual([{
     id: "sticky", kind: "note", position, color: "yellow", text: "Entrada\n Norte", style: input.style,
   }]);
-  const locked = applyTabletopSceneAssetCommand(placed, {
-    type: "set-scene-marker-position-lock", markerId: "sticky", locked: true, expectedVersion: 2,
-  }, "unused");
   const edit = parseTabletopCommand({ type: "edit-scene-note", markerId: "sticky", text: "Entrada\n Norte",
-    color: "pink", style: { size: 4, fontSize: 18 }, expectedVersion: 3 });
+    color: "pink", style: { size: 4, fontSize: 18, color: "#AABBCC", bold: true, italic: true, align: "right" }, expectedVersion: 2 });
   if (edit.type !== "edit-scene-note") throw Error("Expected note edit");
-  const updated = applyTabletopSceneAssetCommand(locked, edit, "unused");
+  const updated = applyTabletopSceneAssetCommand(placed, edit, "unused");
   expect(updated.state.tabletopAssets?.markers[0]).toMatchObject({
-    positionLocked: true, position, color: "pink", style: { size: 4, fontSize: 18 },
+    position, color: "pink", style: { size: 4, fontSize: 18, color: "#aabbcc", bold: true, italic: true, align: "right" },
   });
+  expect(applyTabletopSceneAssetCommand(updated, { ...edit, expectedVersion: 3 }, "unused")).toBe(updated);
   expect(() => applyTabletopSceneAssetCommand(updated, edit, "unused")).toThrow("A mesa mudou");
+  expect(() => parseTabletopCommand({ ...input, style: { ...input.style, bold: "true" } })).toThrow("inválida");
+  expect(() => parseTabletopCommand({ ...input, style: { ...input.style, align: "justify" } })).toThrow("inválida");
   expect(() => parseTabletopCommand({ ...input, text: " \n " })).toThrow("inválida");
   expect(() => parseTabletopCommand({ ...input, style: { size: 3.333, fontSize: 18 } })).toThrow("inválida");
   expect(() => parseTabletopCommand({ ...input, style: { size: 4, fontSize: 180 } })).toThrow("inválida");

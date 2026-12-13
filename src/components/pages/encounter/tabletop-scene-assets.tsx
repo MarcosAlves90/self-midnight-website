@@ -12,6 +12,7 @@ import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scop
 import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasPositionDockContext, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
 import { markerLockClearance, type CanvasIndicatorBounds } from "./canvas-indicator-layout";
+import { tabletopTextPresentation } from "@/lib/tabletop-text-style";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -141,13 +142,14 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, adjoiningAction, move, remove, setPositionLock, onRemoved, select, selected, readOnly = false, onPointerDown }: {
+export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, adjoiningAction, inlineEditing = false, move, remove, setPositionLock, onRemoved, select, selected, readOnly = false, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
   onEdit?: () => void;
   noteFrame?: { size: number; fontSize: number };
   adjoiningAction?: CanvasIndicatorBounds;
+  inlineEditing?: boolean;
   move?: (position: CanvasObjectPosition, version: number) => Promise<void>;
   remove?: (version: number) => Promise<void>;
   setPositionLock?: (locked: boolean, version: number) => Promise<void>;
@@ -159,6 +161,8 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
 }) {
   const [open, setOpen] = useState(false);
   const [removalVersion, setRemovalVersion] = useState<number>();
+  const notePress = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
+  const lastNoteDrag = useRef(-Infinity);
   const markerSurface = useRef<HTMLButtonElement>(null);
   const actionDock = useContext(CanvasPositionDockContext);
   const showLocalAction = useShowCanvasObjectActionButtons() || !actionDock;
@@ -175,11 +179,14 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   const confirmRemove = removalVersion !== undefined;
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
+  const [textClipped, setTextClipped] = useState(false);
   const [measuredFrame, setMeasuredFrame] = useState<{ width: number; height: number }>();
   useLayoutEffect(() => {
     const surface = markerSurface.current;
-    if (!marker.positionLocked || !surface) return;
+    if ((!marker.positionLocked && !note) || !surface) return;
     const measure = () => {
+      if (note) setTextClipped(surface.scrollHeight > surface.clientHeight + 1);
+      if (!marker.positionLocked) return;
       const { width, height } = surface.getBoundingClientRect();
       if (width > 0 && height > 0) {
         setMeasuredFrame((frame) => frame?.width === width && frame.height === height ? frame : { width, height });
@@ -189,7 +196,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
     observer?.observe(surface, { box: "border-box" });
     return () => observer?.disconnect();
-  }, [marker.positionLocked]);
+  }, [marker.positionLocked, note, noteFrame?.size, noteFrame?.fontSize]);
   const noteSize = noteFrame?.size ?? 96;
   const indicatorFrame = measuredFrame ?? (note ? { width: noteSize, height: noteSize }
     : { width: SCENE_MARKER_WIDTH_PX, height: SCENE_MARKER_HEIGHT_PX });
@@ -207,10 +214,11 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   function closeMenuFocus(event: Event) {
     if (document.activeElement?.closest("[data-map-text-editor]")) event.preventDefault();
   }
+  const editNote = note && !readOnly && !marker.positionLocked && !inlineEditing ? onEdit : undefined;
   const actions = withTabletopLayerAction(canvasObjectActions([
-    ...(note && onEdit ? [{ id: "edit-scene-marker", label: "Editar anotação", icon: Pencil, onSelect: onEdit }] : []),
-    { id: "view-scene-marker", label: note ? "Ler anotação" : "Ver montaria",
-      icon: note ? NotebookPen : Bike, onSelect: openDetails },
+    ...(editNote ? [{ id: "edit-scene-marker", label: "Editar anotação", icon: Pencil, onSelect: editNote }] : []),
+    ...(!note || textClipped ? [{ id: "view-scene-marker", label: note ? "Ver anotação completa" : "Ver montaria",
+      icon: note ? NotebookPen : Bike, onSelect: openDetails }] : []),
   ], {
     busy,
     positionLock: setPositionLock ? { locked: marker.positionLocked === true, toggle: () => void run(() => setPositionLock(!marker.positionLocked, version)) } : undefined,
@@ -220,7 +228,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     } : undefined,
   }), layer);
 
-  return <><Dialog open={open} onOpenChange={(next) => {
+  return <><Dialog modal={!note || confirmRemove} open={open} onOpenChange={(next) => {
     if (busy) return;
     setOpen(next);
     setRemovalVersion(undefined);
@@ -229,16 +237,37 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     <CanvasObjectMenu title={label} actions={actions} onCloseAutoFocus={closeMenuFocus}
       prepare={() => { select?.(); return true; }} focusFallback={() => markerSurface.current}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
-    <div className="relative inline-flex">
+    <div className={"relative inline-flex" + (inlineEditing ? " invisible" : "")} aria-hidden={inlineEditing || undefined}>
     <DialogTrigger asChild>
       <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label + (marker.positionLocked ? ", posição travada" : "")}
-        aria-keyshortcuts="Shift+F10 ContextMenu" aria-pressed={select ? Boolean(selected) : undefined}
-        onPointerDown={marker.positionLocked ? undefined : onPointerDown}
-        onClick={select ? (event) => {
-          // A read-only viewer first selects the marker and can use its Actions
-          // HUD. Activating the already selected marker still reads it directly.
-          if (!readOnly || !selected) event.preventDefault();
-          select();
+        aria-keyshortcuts={editNote ? "Shift+F10 ContextMenu F2" : "Shift+F10 ContextMenu"} aria-pressed={select ? Boolean(selected) : undefined}
+        onPointerDown={marker.positionLocked || inlineEditing ? undefined : (event) => {
+          if (note && event.button === 0) notePress.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          onPointerDown?.(event);
+        }}
+        onPointerUp={note ? (event) => {
+          const press = notePress.current;
+          notePress.current = undefined;
+          if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 4)
+            lastNoteDrag.current = performance.now();
+        } : undefined}
+        onPointerCancel={note ? () => { notePress.current = undefined; } : undefined}
+        onDoubleClick={editNote ? (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (performance.now() - lastNoteDrag.current >= 500) editNote();
+        } : undefined}
+        onKeyDown={editNote ? (event) => {
+          if (event.key !== "F2") return;
+          event.preventDefault();
+          event.stopPropagation();
+          editNote();
+        } : undefined}
+        onClick={note || select ? (event) => {
+          // Notes are readable in place. Only offer the nonmodal full-content
+          // surface when the note actually clips, and never on a first click.
+          if (note || !readOnly || !selected) event.preventDefault();
+          select?.();
         } : undefined}
         className={(note ? "h-auto items-start justify-start overflow-hidden whitespace-pre-wrap break-words rounded-sm p-2 text-left font-medium leading-snug [overflow-wrap:anywhere]"
           : "h-auto justify-start px-2 text-xs") + " relative shadow-md" +
@@ -247,21 +276,22 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
         style={note ? { width: noteSize, height: noteSize,
           fontSize: noteFrame?.fontSize,
           paddingRight: lock?.reservedWidth ? Math.max(8, lock.reservedWidth) : undefined,
-          ...color?.style } : { maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX,
+          ...color?.style, ...tabletopTextPresentation(note.style) } : { maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX,
           paddingRight: lock?.reservedWidth ? Math.max(8, lock.reservedWidth) : undefined }}>
-        {!note && <Bike aria-hidden="true" />}<span className={note ? "min-w-0" : "truncate"}>{note ? note.text || "Anotação" : label}</span>
+        {!note && <Bike aria-hidden="true" />}<span className={note ? "w-full min-w-0" : "truncate"}>{note ? note.text || "Anotação" : label}</span>
       </Button>
     </DialogTrigger>
     {lock && <CanvasMapIndicators {...indicatorFrame} topInset={lock.topInset} cues={["positionLock"]} ownerNamesCues />}
     </div>
-    {selected && actionDock && createPortal(<CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />, actionDock)}
-    {selected && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
-    {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
+    {selected && !inlineEditing && actionDock && createPortal(<CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />, actionDock)}
+    {selected && !inlineEditing && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
+    {selected && !inlineEditing && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock
       move={{ position: marker.position, step: 5, version, commit: move, restoreFocus: restoreMarkerFocus }} />}
     </div>
     </CanvasObjectMenu>
     {!open && error && <p role="alert" className="rounded-md bg-background px-2 py-1 text-xs text-destructive">{error}</p>}
-    <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto"
+    <DialogContent data-map-control="true" showCloseButton={!busy} className={(note && !confirmRemove ? "sm:max-w-sm " : "") + "max-h-[calc(100dvh-2rem)] overflow-auto"}
+      onCloseAutoFocus={(event) => { event.preventDefault(); restoreMarkerFocus(); }}
       onKeyDown={(event) => event.stopPropagation()}>
       <DialogHeader>
         <DialogTitle>{note ? "Anotação" : label}</DialogTitle>

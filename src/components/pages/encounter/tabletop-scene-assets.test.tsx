@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SceneAssetTray, SceneMarkerControl } from "./tabletop-scene-assets";
-import { CanvasObjectMenuScope, CanvasPositionDockContext } from "./tabletop-canvas-object";
 
 vi.hoisted(() => {
   Object.defineProperty(globalThis, "navigator", {
@@ -94,10 +93,10 @@ describe("scene assets UI", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(field);
     fireEvent.change(field, { target: { value: "Entrada" } });
-    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
     expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão.");
     expect(field.value).toBe("Entrada");
-    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(!field.isConnected).toBe(true));
     expect(commit).toHaveBeenLastCalledWith({ type: "edit-scene-note", markerId: "note", expectedVersion: 8,
       text: "Entrada", color: "green", style: { size: 3, fontSize: 16 } });
@@ -112,7 +111,7 @@ describe("scene assets UI", () => {
     rerender(<NoteHarness version={9} commit={commit} />);
     expect((screen.getByRole("button", { name: "Salvar anotação" }) as HTMLButtonElement).disabled).toBe(true);
     expect(field.value).toBe("Meu rascunho");
-    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
     expect(commit).not.toHaveBeenCalled();
   });
 
@@ -125,34 +124,64 @@ describe("scene assets UI", () => {
       close={close} stale={false} commit={commit} />;
     const { unmount } = render(editor());
     const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Texto da anotação" });
-    fireEvent.keyDown(field(), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true });
     expect(close).toHaveBeenCalledOnce();
     expect(commit).not.toHaveBeenCalled();
     unmount();
     render(editor());
-    const details = screen.getByText("Estilo da anotação").closest("details")!;
+    const details = screen.getByLabelText("Mais opções de formatação").closest("details")!;
     details.open = true;
-    const original = field().style.width;
+    const original = field().closest("form")!.style.width;
     fireEvent.change(screen.getByLabelText("Tamanho da anotação"), { target: { value: "4" } });
-    const larger = field().style.width;
+    const larger = field().closest("form")!.style.width;
     expect(parseFloat(larger)).toBeGreaterThan(parseFloat(original));
     fireEvent.change(screen.getByLabelText("Tamanho da fonte"), { target: { value: "24" } });
-    expect(field().style.width).toBe(larger);
+    expect(field().closest("form")!.style.width).toBe(larger);
     expect(field().style.fontSize).toBe("24px");
-    fireEvent.click(screen.getByRole("radio", { name: "Azul" }));
+    fireEvent.click(within(screen.getByRole("group", {name: "Cor da anotação"})).getByRole("radio", { name: "Azul" }));
     fireEvent.change(field(), { target: { value: "  Entrada do leste  " } });
     expect(commit).not.toHaveBeenCalled();
-    fireEvent.keyDown(field(), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true });
     expect(commit).toHaveBeenCalledOnce();
     expect(commit).toHaveBeenCalledWith({ type: "place-scene-note", expectedVersion: 8, position: note.position,
       color: "blue", style: { size: 4, fontSize: 24 }, text: "Entrada do leste" });
   });
 
+  it("keeps camera and toolbar gestures local, and commits a valid outside click only once", async () => {
+    let finish!: () => void;
+    const commit = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const close = vi.fn();
+    render(<>
+      <div data-tabletop-zone="camera"><button type="button">Câmera</button></div>
+      <button type="button">Fora do editor</button>
+      <TabletopSceneNoteEditor draft={{ tableId: "mesa", authorId: "gm", expectedVersion: 8,
+        position: note.position, color: "green", restoreFocus: vi.fn() }}
+        view={noteView} anchor={{x:2,y:1}} close={close} stale={false} commit={commit} />
+    </>);
+    const pointer = (element: Element) => fireEvent(element, new MouseEvent("pointerdown", { bubbles:true, composed:true, button:0 }));
+    const field = screen.getByRole("textbox", {name:"Texto da anotação"});
+    fireEvent.change(field, {target:{value:"Uma linha\nOutra linha"}});
+    pointer(screen.getByRole("button",{name:"Câmera"}));
+    pointer(screen.getByRole("button",{name:"Negrito"}));
+    expect(commit).not.toHaveBeenCalled();
+    const outside = screen.getByRole("button",{name:"Fora do editor"});
+    pointer(outside);
+    pointer(outside);
+    expect(commit).toHaveBeenCalledOnce();
+    expect(commit.mock.calls[0]).toEqual([expect.objectContaining({text:"Uma linha\nOutra linha"})]);
+    await act(async () => finish());
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("shows the full note to a player but allows neither saving nor removing it", async () => {
     const longText = "O grupo pode entrar por aqui.\n" + "Conteúdo integral <literal>. ".repeat(11);
-    render(<SceneMarkerControl version={3} marker={{ id: "note", kind: "note", color: "yellow",
-      position: { x: 0, y: 0 }, text: longText }} />);
-    fireEvent.click(screen.getByRole("button", { name: /O grupo pode entrar/ }));
+    const marker = { id: "note", kind: "note", color: "yellow", position: {x:0,y:0}, text: longText } as const;
+    const view = render(<SceneMarkerControl version={3} marker={marker} readOnly />);
+    const surface = screen.getByRole("button", { name: /O grupo pode entrar/ });
+    Object.defineProperties(surface,{scrollHeight:{value:200},clientHeight:{value:44}});
+    view.rerender(<SceneMarkerControl version={3} marker={{...marker}} readOnly />);
+    fireEvent.contextMenu(surface);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ver anotação completa" }));
     expect(screen.getByRole("dialog").textContent).toContain(longText);
     expect(screen.getByRole("dialog").querySelector("literal")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -163,10 +192,6 @@ describe("scene assets UI", () => {
     const marker = { id: "focus-note", kind: "note", color: "yellow", position: { x: 5, y: 5 }, text: "Bilhete de foco" } as const;
     const view = render(<div data-map-viewport="true" tabIndex={0}><SceneMarkerControl version={3} move={move} selected
       marker={marker} /></div>);
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Anotação: Bilhete de foco" }));
-    expect(await screen.findByRole("menuitem", { name: "Ler anotação" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: /^Mover$/ })).toBeNull();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     const control = screen.getByRole("button", { name: "Ajustar posição de Anotação: Bilhete de foco" });
     control.focus();
     fireEvent.click(control);
@@ -184,33 +209,38 @@ describe("scene assets UI", () => {
   });
 });
 
-it("selects a read-only note without opening a dialog and exposes the same read action in the HUD", async () => {
-  const note = { id: "reader-note", kind: "note", color: "yellow", text: "Texto", position: { x: 0, y: 0 } } as const;
-  function Player({ extras = false }: { extras?: boolean }) {
-    const [selected, select] = useState(false);
-    const [dock, setDock] = useState<HTMLDivElement | null>(null);
-    return <CanvasObjectMenuScope tableId="reader" showObjectActionButtons={extras}>
-      <CanvasPositionDockContext.Provider value={dock}>
-        <div ref={setDock} />
-        <SceneMarkerControl marker={note} version={5} readOnly selected={selected} select={() => select(true)} />
-      </CanvasPositionDockContext.Provider>
-    </CanvasObjectMenuScope>;
-  }
-  const { rerender } = render(<Player />);
+it("selects a readable note without opening a dialog or publishing a redundant read action", () => {
+  const marker = { id: "reader-note", kind: "note", color: "yellow", text: "Texto", position: { x: 0, y: 0 } } as const;
+  const select = vi.fn();
+  render(<SceneMarkerControl marker={marker} version={5} readOnly select={select} />);
   const surface = screen.getByRole("button", { name: "Anotação: Texto" });
-  expect(screen.queryByRole("button", { name: /Abrir ações/ })).toBeNull();
   fireEvent.click(surface);
-  expect(surface.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.dblClick(surface);
+  expect(select).toHaveBeenCalledOnce();
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.queryByRole("button", { name: /Mais ações/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Abrir ações: Anotação: Texto" }));
-  expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Ler anotação"]);
-  fireEvent.click(screen.getByRole("menuitem", { name: "Ler anotação" }));
-  expect(await screen.findByRole("dialog", { name: "Anotação" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /remover|editar/i })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /^Fechar$/ }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  rerender(<Player extras />);
-  fireEvent.click(screen.getByRole("button", { name: "Mais ações: Anotação: Texto" }));
-  expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Ler anotação"]);
+  fireEvent.contextMenu(surface);
+  expect(screen.queryByRole("menuitem", { name: "Ler anotação" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Editar anotação" })).toBeNull();
+});
+
+it("does not edit from a single click, and gates double-click and F2 when locked", () => {
+  const marker = { id:"edit-note",kind:"note",color:"yellow",text:"Texto",position:{x:0,y:0} } as const;
+  const edit = vi.fn(), select = vi.fn();
+  const {rerender} = render(<SceneMarkerControl marker={marker} version={5} onEdit={edit} select={select} />);
+  const surface = screen.getByRole("button", {name:"Anotação: Texto"});
+  fireEvent.click(surface);
+  expect(select).toHaveBeenCalledOnce();
+  expect(edit).not.toHaveBeenCalled();
+  fireEvent.dblClick(surface);
+  fireEvent.keyDown(surface,{key:"F2"});
+  expect(edit).toHaveBeenCalledTimes(2);
+  rerender(<SceneMarkerControl marker={{...marker,positionLocked:true}} version={6} onEdit={edit} select={select} />);
+  fireEvent.dblClick(surface);
+  fireEvent.keyDown(surface,{key:"F2"});
+  fireEvent.contextMenu(surface);
+  expect(edit).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("menuitem",{name:"Editar anotação"})).toBeNull();
+  rerender(<SceneMarkerControl marker={marker} version={6} onEdit={edit} readOnly select={select} />);
+  fireEvent.dblClick(surface);
+  expect(edit).toHaveBeenCalledTimes(2);
 });

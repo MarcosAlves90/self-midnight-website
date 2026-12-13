@@ -2399,10 +2399,16 @@ export function EncounterSpatialPosition({
   const backdrop = mapArt && <MapArtBackdrop snapshot={{ data: artImagesData }} tableId={encounter.id} view={artView} editing={canSelectMapArt} pointerOwnership={artPointerOwnership}
     selected={selectedArt?.table === encounter.id && selectedArt.key.startsWith("image:") ? selectedArt.key.slice(6) : undefined}
     select={(id) => selectArtwork("image:" + id)} />;
+  const draftMarker = noteDraft?.original
+    ? sceneAssets?.markers.find((entry) => entry.id === noteDraft.original?.id)
+    : undefined;
   const noteEditor = noteDraft && updateSceneAssets && noteDraft.tableId === encounter.id &&
-    noteDraft.authorId === currentUserId && <TabletopSceneNoteEditor draft={noteDraft} view={artView}
+    noteDraft.authorId === currentUserId && <TabletopSceneNoteEditor
+      key={noteDraft.original?.id ?? `new:${noteDraft.position.x}:${noteDraft.position.y}:${noteDraft.expectedVersion}`}
+      draft={noteDraft} view={artView}
       anchor={{ x: noteDraft.position.x / MAP_CELL_FEET, y: noteDraft.position.y / MAP_CELL_FEET }}
-      mapPlane={interactiveLayer} stale={noteDraft.expectedVersion !== encounter.version}
+      mapPlane={interactiveLayer} stale={noteDraft.expectedVersion !== encounter.version ||
+        (!!noteDraft.original && (!draftMarker || draftMarker.kind !== "note" || !!draftMarker.positionLocked))}
       close={() => setNoteDraft(undefined)} commit={updateSceneAssets} cancelRef={cancelNoteDraft} />;
   const notePlane = interactiveLayer?.closest("[data-encounter-workspace]") ?? interactiveLayer;
   const map = (
@@ -2410,7 +2416,7 @@ export function EncounterSpatialPosition({
       disabled={!!activeMapTool || !!noteDraft || !!placingPiece}
       beforeOpen={({ kind, contact }) => {
         if (activeMapTool || noteDraft || placingPiece ||
-          viewportRef.current?.closest("[data-encounter-workspace]")?.querySelector("[data-map-text-editor]")) return false;
+          viewportRef.current?.closest("[data-encounter-workspace]")?.querySelector("[data-map-text-editor][data-map-text-active]")) return false;
         if (kind === "hold" && contact) {
           if (tokenDragRef.current?.pointerId === contact.id) clearTokenDrag(contact.id);
           if (panRef.current?.pointerId === contact.id) stopPanning(contact.id);
@@ -2572,12 +2578,13 @@ export function EncounterSpatialPosition({
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version} adjoiningAction={adjoiningAction}
                 selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
                 readOnly={!isGm}
+                inlineEditing={noteDraft?.original?.id === marker.id}
                 select={canSelectMapArt || !isGm ? () => {
                   if (!artPointerOwnership.hasOwner()) selectArtwork("marker:" + marker.id);
                 } : undefined}
                 noteFrame={noteStyle ? { size: noteStyle.size * visibleMap.cellSize,
                   fontSize: tabletopFontPixels(noteStyle.fontSize, visibleMap.cellSize) } : undefined}
-                onPointerDown={canSelectMapArt && updateSceneAssets && !marker.positionLocked &&
+                onPointerDown={!noteDraft && canSelectMapArt && updateSceneAssets && !marker.positionLocked &&
                   (!noteStyle || canPositionGridPiece("marker", marker.id)) ? (event) => {
                   if (markerMovePending.current) return;
                   if (beginGridDrag(event, getPositionCell(marker.position), {
@@ -2587,14 +2594,18 @@ export function EncounterSpatialPosition({
                 onRemoved={() => requestAnimationFrame(() => {
                   if (document.activeElement === document.body) viewportRef.current?.focus();
                 })}
-                onEdit={canSelectMapArt && updateSceneAssets && marker.kind === "note"
-                  ? () => setNoteDraft((draft) => draft ?? { tableId: encounter.id, authorId: currentUserId, original: marker,
+                onEdit={!noteDraft && canSelectMapArt && updateSceneAssets && marker.kind === "note" && !marker.positionLocked
+                  ? () => {
+                    if (markerMovePending.current || isCurrentGridPreview(pendingGridDrop) || artPointerOwnership.hasOwner()) return;
+                    selectArtwork("marker:" + marker.id);
+                    setNoteDraft((draft) => draft ?? { tableId: encounter.id, authorId: currentUserId, original: marker,
                     expectedVersion: encounter.version, position: marker.position, color: marker.color, restoreFocus: () => {
                       const viewport = viewportRef.current;
                       const surface = [...(viewport?.querySelectorAll<HTMLElement>("[data-sticky-note]") ?? [])]
                         .find((entry) => entry.dataset.stickyNote === marker.id);
-                      (surface ?? viewport)?.focus({ preventScroll: true });
-                    } }) : undefined}
+                      requestAnimationFrame(() => (surface ?? viewport)?.focus({ preventScroll: true }));
+                    } });
+                  } : undefined}
                 setPositionLock={isGm && updateSceneAssets ? (locked, expectedVersion) => updateSceneAssets({
                   type: "set-scene-marker-position-lock", markerId: marker.id, locked, expectedVersion,
                 }) : undefined}

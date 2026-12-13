@@ -132,6 +132,25 @@ it("creates independent text objects, edits without moving, moves without editin
   expect(state.docs.get(art + "image")?.id).toBe("legacy-image");
 });
 
+it("checks a text object's lock and revision inside its edit transaction", async () => {
+  const id = "lock-text";
+  const target = (revision: number) => ({ kind: "text", id, revision });
+  const lock = (revision: number, locked: boolean) =>
+    json({ type: "set-object-position-lock", target: target(revision), locked });
+  const edit = (revision: number) =>
+    json({ type: "edit-text", target: target(revision), text: "Editado",
+      style: { fontSize: 16, bold: true, italic: true, align: "center" } });
+  expect((await json({ type: "create-text", id, anchor: {x: 1, y: 2}, text: "Nota" })).status).toBe(200);
+  expect((await lock(0, true)).status).toBe(200);
+  expect((await edit(0)).status).toBe(409);
+  expect((await edit(1)).status).toBe(409);
+  expect(state.writes).toBe(2);
+  expect((await lock(1, false)).status).toBe(200);
+  expect((await edit(2)).status).toBe(200);
+  expect(state.docs.get(art + "text")?.texts).toMatchObject([{id,revision:3,text:"Editado",
+    style:{fontSize:16,bold:true,italic:true,align:"center"}}]);
+});
+
 it.each([
   { kind: "stroke", id: "legacy-line", anchor: { x: 1, y: 2 }, width: 0.5 },
   { kind: "image", id: "legacy-image", anchor: { x: 0, y: 0 }, width: 10 },

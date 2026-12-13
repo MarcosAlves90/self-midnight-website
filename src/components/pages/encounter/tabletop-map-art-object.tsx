@@ -289,7 +289,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
 
   const menuTitle = isText ? "Texto no mapa" : target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
   const layerAction = layers?.actions(target);
-  const actions = withTabletopLayerAction(editing ? canvasObjectActions(onEditText ? [{
+  const actions = withTabletopLayerAction(editing ? canvasObjectActions(onEditText && !positionLocked ? [{
     id: "edit-map-text", label: "Editar texto", icon: Pencil, disabled: busy,
     onSelect: () => {
       handingOffToEditor.current = true;

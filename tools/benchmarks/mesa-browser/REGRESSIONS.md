@@ -171,8 +171,34 @@ square note style and width vs font, failed inline edits preserving drafts,
 focus staying on a newer camera control after a held save completes,
 text style, measured mixed group bounds, and a second fictional viewer plus
 reload. The touch run uses CDP, not a physical touchscreen. The isolated real
-Auth/Firestore suite also checks the styled map-art command and atomic locked
-scene-note edits through their respective production routes.
+Auth/Firestore suite also checks styled map-art commands, rejection while a
+note is locked, and atomic style updates after an authorized unlock.
+
+## Direct note and map-text editing (#572)
+
+The shared editor now uses Enter for a newline. Use Control+Enter,
+Command+Enter, or the visible save button to save. Escape discards the draft.
+Clicking outside can save a valid change, but camera controls keep the editor
+open. A blank new draft or unchanged existing draft does not write. Text-tool
+placement and note-tray placement still use Enter when focus is on the map.
+
+Run the opt-in synthetic fixture in a disposable Ego workspace with two
+agent-owned tabs. Set `baselinePort` only when a verified earlier build runs:
+
+```sh
+{
+  printf '%s
+' 'const directNoteOptions = {space:24,actor:"p2",peer:"p3",port:19649,evidence:"/tmp/direct-note-proof"};'
+  cat tools/benchmarks/mesa-browser/direct-note-ego.mjs
+} | ego-browser nodejs
+```
+
+Covers display-frame caret placement, distinct note and label styling, no-op
+save, remote lock and unlock, keyboard and touch input, outside commit, camera
+zoom, watcher synchronization and reload. A clipped note offers a non-modal
+full-content view instead of a redundant read action on a readable note. The
+local backend case separately covers a rejected locked edit and a valid style
+update after unlocking. Browser touch is emulated, not physical.
 
 ## Stroke resizing (#537)
 
