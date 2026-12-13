@@ -5,3 +5,5 @@ candidate the same stroke-resize-ego.mjs uses fresh contact IDs and samples
 the grip after three animation frames; all 22 cases pass.
 The separate mounted oversized-stroke regression failed before the P2 fix
 with two coincident grips and passes on the corrected application.
+
+The -healthy capture repeats the oversized fixture on the same application SHA with the optional synthetic layer-order endpoint available.
