@@ -888,7 +888,12 @@ export function EncounterLiveConsole({
   const [mobileAdvanceDock, setMobileAdvanceDock] = useState<HTMLDivElement | null>(null);
   const [mobileSelection, setMobileSelection] = useState<{ tableId: string; panel: TabletopMobilePanel }>();
   const mobile = encounter.tabletop === true && workspaceLayout.mobile;
-  const mobilePanel = mobile && mobileSelection?.tableId === encounter.id ? mobileSelection.panel : null;
+  // A nested surface owns its destination, including when the workspace
+  // crosses a breakpoint while that surface is already open.
+  const nestedMobileOwner: TabletopMobilePanel | null = !dockPanel ? null : dockPanel === "map" ? "camera"
+    : dockPanel === "layers" ? "tools"
+    : dockPanel === "inventory" || dockPanel === "preferences" ? "scene" : "play";
+  const mobilePanel = mobile ? nestedMobileOwner ?? (mobileSelection?.tableId === encounter.id ? mobileSelection.panel : null) : null;
   const selectMobilePanel = (panel: TabletopMobilePanel | null) => {
     if (panel !== mobilePanel) setDockPanel(null);
     setMobileSelection(panel ? { tableId: encounter.id, panel } : undefined);
@@ -909,16 +914,6 @@ export function EncounterLiveConsole({
     if (panel && mapArtTool) setMapArtTool(null);
     setDockPanel(panel);
   };
-  // A nested surface keeps its owning destination after crossing the layout
-  // breakpoint. Hidden primary panels must not strand their modal or focus.
-  useEffect(() => {
-    if (!mobile || !dockPanel) return;
-    const owner: TabletopMobilePanel = dockPanel === "map" ? "camera"
-      : dockPanel === "layers" ? "tools"
-      : dockPanel === "inventory" || dockPanel === "preferences" ? "scene" : "play";
-    setMobileSelection((selection) => selection?.tableId === encounter.id && selection.panel === owner
-      ? selection : { tableId: encounter.id, panel: owner });
-  }, [mobile, dockPanel, encounter.id]);
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
   const playExtrasOutside = useRef(false);
@@ -937,7 +932,11 @@ export function EncounterLiveConsole({
   const closeDockPanel = () => {
     setDockPanel(null);
     const trigger = (dockPanel === "map" ? mapButtonRef : extrasMenuRef).current;
-    const restoreFocus = () => focusTabletopControl(workspaceRef.current, trigger ?? playRailToggleRef.current);
+    const restoreFocus = () => {
+      const mobileReturn = mobile && nestedMobileOwner && workspaceRef.current?.querySelector<HTMLElement>(
+        `[data-tabletop-mobile-command="${nestedMobileOwner}"]`);
+      focusTabletopControl(workspaceRef.current, mobileReturn || trigger || playRailToggleRef.current);
+    };
     // The inline map control never unmounts; extras must wait for the dock to release focus.
     if (dockPanel === "map") restoreFocus();
     else requestAnimationFrame(restoreFocus);
