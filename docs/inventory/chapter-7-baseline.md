@@ -48,11 +48,16 @@ other implementation exists.
 | 232 | Construct abilities and exempt/absent traits; command, powers and advantages | Not applicable is not rank zero; explicit NPC agency, control, action economy and PP funding are distinct from inventory. |
 | 233 | Sample Constructs (Zombie, Robot and Robot (Giant)); damage/repair | Use printed character-style PP totals as published; buybacks, immunities and repair boundaries must be checked before claiming character-sheet compatibility. |
 
-This index locates each pricing and example section. It intentionally does not copy
-the publisher's catalogs. Rows whose individual totals have not been reconstructed
-and verified remain open; #603 owns the catalog and #604/#605 own structured
-repricing. Until those gates, the printed cost is reference data, not a source of
-authority for accepting an edited profile.
+This index locates pricing, rule and example sections. The matrix records the
+49 tabulated gear examples at pp. 217, 219–221 by page and ordinal, with
+normalized game ranks/traits, published price, reconstructed components where
+available, prerequisites and unresolved differences. Other chapter pages
+include property, availability and descriptive examples with no fixed price,
+plus invention/ritual and utility belt worked examples. This is not a catalog
+import: null means unknown or inapplicable according to the row, never zero.
+#603–605 own implementation and unresolved pricing. PP, EP and PL evidence
+and authorization are tracked separately in each capability's boundary
+results. “Established” applies to the stated bounded assertion only.
 
 ## Reconstructed and discrepant examples
 
@@ -105,8 +110,9 @@ git ls-files src | grep -Ei '(inventory|asset-budget|session-equipment|device|eq
 npx vitest run src/modules/character-assets/domain/chapter-7-baseline.test.ts
 ```
 
-The 68 existing files returned **346 passes, 1 skipped emulator case**; the added
-characterization file returned **4 passes**. Examples exercised price rounding
+The 68 existing files returned **346 passes, 1 skipped emulator case**; the
+additional Damage/Affliction sample returned **107 passes**. Five added
+characterization assertions passed. [Exact case and browser reproduction](chapter-7-reproduce.md). Examples exercised price rounding
 and its negative cases, unresolved Device references, exact versus nonmatching
 game presets, authorization and repairs, operation and deployment paths,
 shared funding, and construct and invention semantics. No mixed result was
@@ -116,7 +122,7 @@ retry/reload, table/card, admin link without unauthorized upload, and owner
 draft preservation. The separate synthetic Mesa Ego position fixture validated
 image, drawing, text, marker, token and remote vehicle position paths, with
 role-denial checks and revision evidence. This does not certify an opt-in
-loadout, construct command or mounted combat action. [Pinned desktop and mobile captures](https://github.com/MarcosAlves90/self-midnight-website/tree/be72fdc8ef2a26ec0d1920d4e9dc2522d6f630a0/visual-evidence/issue-597). Environment evidence is not authorization to claim a
+loadout, construct command or mounted combat action. [Pinned desktop and mobile captures](https://github.com/MarcosAlves90/self-midnight-website/tree/9248b01c063ae324353f8371c01caf202dd50b6b/visual-evidence/issue-597). Environment evidence is not authorization to claim a
 production workflow or hardware test.
 
 Next owner: #598 for canonical pricing and references, then the dependency order

@@ -192,6 +192,21 @@ describe("Removable power point pricing", () => {
     ).toBe(cost);
   });
 
+  it("Q03: a normal Indestructible Removable power at 5 gross PP costs 5 net PP", () => {
+    expect(calculatePowerCostDomain([first], [], {}, 5)).toBe(5);
+    expect(
+      calculatePowerCostDomain([first], [makeInstance(removable)], {}, 5),
+    ).toBe(4);
+    expect(
+      calculatePowerCostDomain(
+        [first],
+        [makeInstance(removable, { indestructible: true })],
+        {},
+        5,
+      ),
+    ).toBe(5);
+  });
+
   it("counts all effects and other modifiers before the whole-power discount", () => {
     const flaw = makeInstance(removable, {
       removableMode: "easy",

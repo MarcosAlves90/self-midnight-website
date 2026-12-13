@@ -51,7 +51,20 @@
     "constructCommand": "src/modules/encounter-session-state/domain/execute-encounter-construct-command.ts",
     "constructRepair": "src/modules/session-state/domain/construct-damage-repair.ts",
     "constructTests": "src/modules/constructs/domain/construct-profile.test.ts",
-    "auditTests": "src/modules/character-assets/domain/chapter-7-baseline.test.ts"
+    "auditTests": "src/modules/character-assets/domain/chapter-7-baseline.test.ts",
+    "attackCommand": "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+    "reactionCommand": "src/modules/encounter-session-state/application/execute-defense-weapon-reaction.ts",
+    "encounterDamageRoute": "src/app/api/encounters/[encounterId]/damage/route.ts",
+    "encounterEventRoute": "src/app/api/encounters/[encounterId]/events/route.ts",
+    "attackPL": "src/modules/encounter-session-state/application/check-projected-attack-power-level.ts",
+    "attackTests": "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+    "sessionReducer": "src/modules/session-state/domain/session-state.ts",
+    "deviceRouteTests": "src/app/api/encounters/[encounterId]/devices/route.test.ts",
+    "constructCommandTests": "src/modules/encounter-session-state/domain/execute-encounter-construct-command.test.ts",
+    "inventionRouteTests": "src/app/api/encounters/[encounterId]/inventions/route.test.ts",
+    "inventoryBrowser": "tools/benchmarks/inventory-browser/cover-ego.mjs",
+    "mesaBrowser": "tools/benchmarks/mesa-browser/position-control-ego.mjs",
+    "targetResistance": "src/modules/combat-resolution/domain/create-character-saving-throw-modifier.ts"
   },
   "capabilities": [
     {
@@ -104,9 +117,59 @@
         "tests": [
           "auditTests",
           "routeTests"
-        ]
+        ],
+        "authorization": [
+          "inventoryRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "The allowance and ledger aggregate are executable. Authored cost is declared; profile-derived pricing, migration and cross-record integrity are not certified."
+      "gap": "The allowance and ledger aggregate are executable. Authored cost is declared; profile-derived pricing, migration and cross-record integrity are not certified.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "established",
+          "result": "5 Equipment ranks yield 25 EP, 17 declared EP leaves 8; linked Device does not debit EP. No profile-derived certification."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Versioned owner/authorized-editor route; individual profile eligibility is a different gate."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "D01",
@@ -166,9 +229,59 @@
           "auditTests",
           "powerTests",
           "deviceTests"
-        ]
+        ],
+        "authorization": [
+          "inventoryRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "The Device form links a pre-existing power. The power engine prices Removable; the Device row can report an unrelated PP amount, so linkage alone does not prove a reconciled charge."
+      "gap": "The Device form links a pre-existing power. The power engine prices Removable; the Device row can report an unrelated PP amount, so linkage alone does not prove a reconciled charge.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "established",
+          "result": "Declared PP is not calculated from linked powers in validation; 5 and 12 pass with the same valid ID. No second EP debit."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Inventory write scope does not confer a permanent effect or a Mesa Device action."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "D02",
@@ -223,10 +336,61 @@
         ],
         "tests": [
           "powerTests",
-          "deviceTests"
-        ]
+          "deviceTests",
+          "deviceRouteTests"
+        ],
+        "authorization": [
+          "deviceRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "Existing Device suppression/recovery must be preserved. Temporary acquisition, redeploy, loss and repair do not share a proven end-to-end contract for all effect consumers."
+      "gap": "Existing Device suppression/recovery must be preserved. Temporary acquisition, redeploy, loss and repair do not share a proven end-to-end contract for all effect consumers.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Existing whole-power Removable cost and Indestructible modifier arithmetic exists; Device metadata can still disagree."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Verified source: administrator check and encounter version comparison in transaction before state write."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "D03",
@@ -274,9 +438,57 @@
         ],
         "tests": [
           "powerTests"
-        ]
+        ],
+        "authorization": [],
+        "powerLevel": []
       },
-      "gap": "A stored descriptor neither grants an effect nor implies a runtime capability. Personal/situational distinctions are a GM ruling."
+      "gap": "A stored descriptor neither grants an effect nor implies a runtime capability. Personal/situational distinctions are a GM ruling.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "E02",
@@ -317,23 +529,81 @@
           "sessionGear"
         ],
         "projection": [
-          "sessionGear"
+          "attackCommand",
+          "targetResistance"
         ],
         "command": [
-          "sessionGear"
+          "encounterDamageRoute",
+          "attackCommand",
+          "reactionCommand"
         ],
         "lifecycle": [
-          "gearLife"
+          "sessionGear",
+          "sessionReducer"
         ],
         "persistence": [
-          "inventoryRoute"
+          "encounterDamageRoute"
         ],
         "tests": [
           "auditTests",
-          "gearLifeTests"
+          "attackTests"
+        ],
+        "authorization": [
+          "encounterDamageRoute"
+        ],
+        "powerLevel": [
+          "attackPL",
+          "attackCommand",
+          "attackTests"
         ]
       },
-      "gap": "The three exact profiles are recognized. This baseline does not certify all authorization, reload and second-viewer boundaries for each preset, nor any lookalike or arbitrary profile."
+      "gap": "The three exact profiles are recognized. This baseline does not certify all authorization, reload and second-viewer boundaries for each preset, nor any lookalike or arbitrary profile.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Budget aggregates declared EP; exact preset matching enforces its fixture cost only. General profile pricing is not established."
+        },
+        "projection": {
+          "status": "established",
+          "result": "Damage command forms options from recognized available weapons; this is not a permanent sheet projection. The target resistance provider consumes recognized Protection and held/lifecycle state, with tests for broken and repaired snapshots."
+        },
+        "command": {
+          "status": "established",
+          "result": "Damage POST executes the scoped command, whose recognized source profiles participate in hit/resistance; reaction is separately routed."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Damage POST reads and writes scoped encounter state transactionally; no hosted integration was run for arbitrary imported profiles."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Synthetic domain and static route evidence: linked actor or scoped GM guard and transaction; not broad generic gear authorization."
+        },
+        "powerLevel": {
+          "status": "established",
+          "result": "Existing projected Attack/Effect and active defense/Toughness cap guards in scoped Damage; tested exact cap and above-cap armor; no blanket PL approval."
+        }
+      }
     },
     {
       "id": "E03",
@@ -384,9 +654,57 @@
         ],
         "tests": [
           "auditTests"
-        ]
+        ],
+        "authorization": [],
+        "powerLevel": []
       },
-      "gap": "Freeform or structured storage can exist while execution is rejected. No generic Chapter 7 catalog or sheet-to-session runtime for every table row."
+      "gap": "Freeform or structured storage can exist while execution is rejected. No generic Chapter 7 catalog or sheet-to-session runtime for every table row.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "A01",
@@ -432,9 +750,57 @@
         "tests": [
           "vehicleLedgerTests",
           "powerTests"
-        ]
+        ],
+        "authorization": [],
+        "powerLevel": []
       },
-      "gap": "Vehicle-specific alternate relationships and power arrays are existing narrow paths, not a general group. No double-discount or duplicate use certification."
+      "gap": "Vehicle-specific alternate relationships and power arrays are existing narrow paths, not a general group. No double-discount or duplicate use certification.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "L01",
@@ -490,9 +856,59 @@
           "presenceTests",
           "gearLifeTests",
           "auditTests"
-        ]
+        ],
+        "authorization": [
+          "encounterEventRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "On-hand state and narrow equipment operations exist. Switching, loss, transfer, fatigue and scene lifetime do not share a fully verified authoring-to-runtime contract."
+      "gap": "On-hand state and narrow equipment operations exist. Switching, loss, transfer, fatigue and scene lifetime do not share a fully verified authoring-to-runtime contract.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Action must be scoped to the acting participant and live session; inventory visibility is not permission."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "L02",
@@ -545,9 +961,59 @@
           "gearLifeTests",
           "deviceTests",
           "presenceTests"
-        ]
+        ],
+        "authorization": [
+          "encounterEventRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "Existing rules and authorization are foundations. Validate all projected bonuses and repair transitions, including duplicate commands and second-viewer reconciliation, before broad certification."
+      "gap": "Existing rules and authorization are foundations. Validate all projected bonuses and repair transitions, including duplicate commands and second-viewer reconciliation, before broad certification.",
+      "boundaryResults": {
+        "editor": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Route and specific operation policy; not one universal repair permission."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "L03",
@@ -598,9 +1064,57 @@
         "tests": [
           "presenceTests",
           "routeTests"
-        ]
+        ],
+        "authorization": [],
+        "powerLevel": []
       },
-      "gap": "Ownership and present availability are distinct. Scene loans, setting restrictions, consumables and GM-granted temporary options must not become permanent ownership or unpurchased effects."
+      "gap": "Ownership and present availability are distinct. Scene loans, setting restrictions, consumables and GM-granted temporary options must not become permanent ownership or unpurchased effects.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "V01",
@@ -651,9 +1165,59 @@
           "auditTests",
           "vehicleTests",
           "vehicleLedgerTests"
-        ]
+        ],
+        "authorization": [
+          "vehicleRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "Size baselines, supported movements, passenger and remote routes exist. Feature strings and non-ground builds are not inherently priced/executable; source examples may include details not present in the headline table."
+      "gap": "Size baselines, supported movements, passenger and remote routes exist. Feature strings and non-ground builds are not inherently priced/executable; source examples may include details not present in the headline table.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Campaign membership, scope and vehicle-specific operation permission are distinct."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "V02",
@@ -698,9 +1262,59 @@
         ],
         "tests": [
           "vehicleLedgerTests"
-        ]
+        ],
+        "authorization": [
+          "vehicleRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "Existing ledger and alternate deployment are foundations. No certification for automatic reprice, all alternate modes or concurrent funding on a complete build."
+      "gap": "Existing ledger and alternate deployment are foundations. No certification for automatic reprice, all alternate modes or concurrent funding on a complete build.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Scope and contributor financing are independently validated."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "H01",
@@ -746,9 +1360,59 @@
         "tests": [
           "auditTests",
           "hqTests"
-        ]
+        ],
+        "authorization": [
+          "hqRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "A bounded minimum and communications-related workflow exist. Free-text features do not prove Parameterized Features, Power Level checks or complete operation."
+      "gap": "A bounded minimum and communications-related workflow exist. Free-text features do not prove Parameterized Features, Power Level checks or complete operation.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "established",
+          "result": "Verified in route fixture: campaign GM can configure paid authorized links; non-GM cannot mutate."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "H02",
@@ -789,9 +1453,57 @@
         ],
         "tests": [
           "hqTests"
-        ]
+        ],
+        "authorization": [],
+        "powerLevel": []
       },
-      "gap": "Ordinary HQ records and access are not general shared financing or an alternate group. Published feature and sample review remains separate from executable pricing."
+      "gap": "Ordinary HQ records and access are not general shared financing or an alternate group. Published feature and sample review remains separate from executable pricing.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "I01",
@@ -838,10 +1550,63 @@
         ],
         "tests": [
           "inventionTests",
-          "powerTests"
+          "powerTests",
+          "inventionRouteTests"
+        ],
+        "authorization": [
+          "inventionRoute"
+        ],
+        "powerLevel": [
+          "inventionTests"
         ]
       },
-      "gap": "Project calculations and session routes exist; inventory workshop, supported recipe parity, timed effects and permanent acquisition are distinct unverified boundaries."
+      "gap": "Project calculations and session routes exist; inventory workshop, supported recipe parity, timed effects and permanent acquisition are distinct unverified boundaries.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Participant-owned project and GM offer/approval rules; confirmed in bounded domain tests."
+        },
+        "powerLevel": {
+          "status": "partial",
+          "result": "Recipe test distinguishes utility diagnostics from an actual above-PL no-roll Area attack, not arbitrary use."
+        }
+      }
     },
     {
       "id": "I02",
@@ -884,10 +1649,61 @@
           "inventionRoute"
         ],
         "tests": [
-          "inventionTests"
-        ]
+          "inventionTests",
+          "inventionRouteTests"
+        ],
+        "authorization": [
+          "inventionRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "Do not conflate ritual/work-plan paths with technology or permanent Equipment. Secret outcomes and temporary effects require separate integration evidence."
+      "gap": "Do not conflate ritual/work-plan paths with technology or permanent Equipment. Secret outcomes and temporary effects require separate integration evidence.",
+      "boundaryResults": {
+        "editor": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "No broad certification for every exclusive result, arbitrary ritual use or unattended execution."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "C01",
@@ -928,10 +1744,61 @@
         ],
         "persistence": [],
         "tests": [
-          "constructTests"
-        ]
+          "constructTests",
+          "constructCommandTests"
+        ],
+        "authorization": [
+          "encounterEventRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "These are a dedicated character/entity domain, not ordinary EP inventory. Character financing, absent abilities, command ownership and repair must stay within their existing domains."
+      "gap": "These are a dedicated character/entity domain, not ordinary EP inventory. Character financing, absent abilities, command ownership and repair must stay within their existing domains.",
+      "boundaryResults": {
+        "editor": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "partial",
+          "result": "Referenced domain or application helper projects a subset; generic sheet or Mesa consumption remains unverified."
+        },
+        "command": {
+          "status": "partial",
+          "result": "Referenced execution surface only supports a bounded typed operation; broad authoritative execution not established."
+        },
+        "lifecycle": {
+          "status": "partial",
+          "result": "Referenced lifecycle tracks known transitions; full runtime/transfer/reload combinations may be unverified."
+        },
+        "persistence": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Verified domain command rejects unauthorized controller; route authority not exhaustively executed."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     },
     {
       "id": "U01",
@@ -983,10 +1850,62 @@
         ],
         "tests": [
           "inventoryTests",
-          "routeTests"
-        ]
+          "routeTests",
+          "inventoryBrowser",
+          "mesaBrowser"
+        ],
+        "authorization": [
+          "inventoryRoute"
+        ],
+        "powerLevel": []
       },
-      "gap": "Editor safeguards and table/card media round-trip are verified in synthetic cases, not evidence for real combat or pricing. Unsupported items must not look operational."
+      "gap": "Editor safeguards and table/card media round-trip are verified in synthetic cases, not evidence for real combat or pricing. Unsupported items must not look operational.",
+      "boundaryResults": {
+        "editor": {
+          "status": "partial",
+          "result": "Referenced authoring/presentation surface exists; full authoring and field/role combinations are not certified."
+        },
+        "schema": {
+          "status": "partial",
+          "result": "Referenced representation exists; required semantics and legacy variants are not all enforced by representation."
+        },
+        "validation": {
+          "status": "partial",
+          "result": "Referenced guard covers a bounded path; canonical authored inputs and write-time coverage require separate proof."
+        },
+        "cost": {
+          "status": "partial",
+          "result": "Pricing/ledger code covers this bounded path; declared costs and model financing do not certify all prices or NP."
+        },
+        "projection": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "command": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "lifecycle": {
+          "status": "planned",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        },
+        "persistence": {
+          "status": "partial",
+          "result": "Referenced write/storage surface exists; exact scopes and production reload are not assumed."
+        },
+        "tests": {
+          "status": "established",
+          "result": "Named existing test suites were selected and executed; see per-case actual/expected evidence and individual limits."
+        },
+        "authorization": {
+          "status": "partial",
+          "result": "Cover management is owner-only; synthetic UI and component assertions do not substitute for skipped emulator cover route."
+        },
+        "powerLevel": {
+          "status": "unverified",
+          "result": "No applicable route evidence established in this baseline; see category gap and owner."
+        }
+      }
     }
   ],
   "caseSource": "The descriptions below are the working baseline inferred from the published parent/child issue references. They are not quotations from the unavailable original 2026-12-13 audit report. Owners and related boundaries remain traceable.",
@@ -997,7 +1916,20 @@
       "owner": "#598",
       "rows": [
         "E01"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Synthetic Equipment 5 and declared 17 EP, plus linked Device at 5 PP.",
+        "expectedAssertions": "25 EP available, 17 used, 8 left; no Device EP debit.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/character-assets/domain/chapter-7-baseline.test.ts",
+            "test": "Q01: five Equipment ranks budget 25 EP; an unrelated Device is not charged EP",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Budget characterization, no general canonical cost."
+      }
     },
     {
       "id": "Q02",
@@ -1006,7 +1938,20 @@
       "rows": [
         "E01",
         "D01"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Same Device + one valid power ID at 5/12 declared PP, then remove the ID from scope.",
+        "expectedAssertions": "Both prices accepted with known link, unresolved link rejected.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/character-assets/domain/chapter-7-baseline.test.ts",
+            "test": "Q02: validates a linked Device but does not certify its declared PP as a derived price",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Does not verify canonical derived PP or additional duplicate-owner boundaries."
+      }
     },
     {
       "id": "Q03",
@@ -1016,7 +1961,35 @@
         "E01",
         "D01",
         "D02"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Gross 98 PP normal Removable, gross 5 PP with no flaw/normal/normal plus Indestructible, and alternate-power scope cases.",
+        "expectedAssertions": "78 PP on 98 gross; 5 without flaw, 4 normal, 5 normal Indestructible at 5 gross. An ambiguous member flaw is not expanded.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/powers/domain/power-cost.test.ts",
+            "test": "calculates rank 98 as 78 PP (Handbook p.201)",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/powers/domain/power-cost.test.ts",
+            "test": "does not apply a member flaw or expand a targeted legacy flaw to the whole array",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/powers/domain/power-cost.test.ts",
+            "test": "prices the canonical whole array with mode easy and Indestructible true",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/powers/domain/power-cost.test.ts",
+            "test": "Q03: a normal Indestructible Removable power at 5 gross PP costs 5 net PP",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Separate Device lifecycle authorization is Q12."
+      }
     },
     {
       "id": "Q04",
@@ -1045,7 +2018,20 @@
         "E02",
         "E03",
         "L01"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Recognized rank-three game profile readied in frozen session, then attack with test dice.",
+        "expectedAssertions": "Attack total 17, effective rank 3; no unavailable or empty profile falsely listed.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+            "test": "uses frozen profiles and canonical range, while dramatic ammo depletion survives reloading",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Single supported preset, no general item catalog."
+      }
     },
     {
       "id": "Q07",
@@ -1054,7 +2040,20 @@
       "rows": [
         "E02",
         "E03"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Mark out of game ammo, reload, attempt attack; outside-range attack.",
+        "expectedAssertions": "Depleted options empty after reload; game action refused if depleted or outside range.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+            "test": "uses frozen profiles and canonical range, while dramatic ammo depletion survives reloading",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "No generalized consumable or game range editor certification."
+      }
     },
     {
       "id": "Q08",
@@ -1064,7 +2063,25 @@
         "D03",
         "E02",
         "E03"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Base Toughness test 2, exact Protection preset +3, overlapping rank-four power, lower PL and repair.",
+        "expectedAssertions": "2→5; overlap chooses 6 rather than stacks; lower PL/broken return to 2, repair restores 5.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+            "test": "armor takes the larger Protection, respects PL and becomes usable again after repair",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/character-assets/domain/chapter-7-baseline.test.ts",
+            "test": "Q06–08: accepts exactly the three explicitly recognized game presets",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "No generic armor bonus, shield or Limited/Impervious runtime claim."
+      }
     },
     {
       "id": "Q09",
@@ -1074,7 +2091,25 @@
         "D03",
         "E02",
         "E03"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Permanent Attack +10 plus effect rank 10 at PL10; weakened and aided temporary effects; rank 11 overflow.",
+        "expectedAssertions": "Totals 21/18/23 with fixed roll 11 on admitted outcomes; overflow rejected before RNG. Armor counterpart in Q08.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+            "test": "keeps permanent and temporary modifiers separate at the exact power level cap",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+            "test": "armor takes the larger Protection, respects PL and becomes usable again after repair",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "PP ledger and NPC exceptions are different gates."
+      }
     },
     {
       "id": "Q10",
@@ -1104,7 +2139,30 @@
         "L01",
         "L02",
         "L03"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Easily Removable Device vs ineligible ordinary Device, save and reload, test linked power.",
+        "expectedAssertions": "Eligible disarm updates authoritative session state and preserves power linkage; noneligible disarm refused.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/asset-uses/domain/device-lifecycle.test.ts",
+            "test": "allows adjudicated disarm only for an easily removable Device and preserves its links on reload and edits",
+            "observed": "passed"
+          },
+          {
+            "file": "src/app/api/encounters/[encounterId]/devices/route.test.ts",
+            "test": "reads the owner sheet, preserves it, and records an authorized loss (array: true)",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/asset-uses/domain/device-lifecycle.test.ts",
+            "test": "requires inability to resist for defeated removal, but supports GM off-action loss",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Route also verified for positive authorized loss; exhaustive negative HTTP matrix not executed."
+      }
     },
     {
       "id": "Q13",
@@ -1134,7 +2192,35 @@
         "A01",
         "V01",
         "V02"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Typed attached vehicle, live turn, admissible move; test range/turn denies below.",
+        "expectedAssertions": "One move action used, shared initiative remains; inactive/out-of-mode range rejects.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+            "test": "moves the attached vehicle, consumes one move action, and keeps shared initiative",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+            "test": "rejects inactive turns and destinations beyond the selected mode range",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/character-assets/domain/vehicle-features.test.ts",
+            "test": "does not treat similar feature names as Remote Control",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/character-assets/domain/chapter-7-baseline.test.ts",
+            "test": "Q15/Q17: records vehicle and HQ bases without inferring new operational capabilities",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Exact remote feature and sizing supplemented by tests; no full pricing."
+      }
     },
     {
       "id": "Q16",
@@ -1145,7 +2231,35 @@
         "V01",
         "V02",
         "H02"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "6 + 3 EP shares at cost 9 versus 10 and a noninteger share.",
+        "expectedAssertions": "9 accepted; mismatched cost or fractional share refused.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/vehicle-sharing/domain/vehicle-cost-share.test.ts",
+            "test": "requires integer contributions to sum to the group's current Equipment cost",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/vehicle-sharing/domain/vehicle-cost-share.test.ts",
+            "test": "uses full base cost plus one point for each eligible alternate",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+            "test": "rejects a first retrieval without a Hero Point and leaves both states unchanged",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+            "test": "spends once for the first retrieval, then switches to an already on-hand vehicle without cost or actions",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Alternate deployment checked separately; no entire cross-contributor hosted persistence."
+      }
     },
     {
       "id": "Q17",
@@ -1154,7 +2268,35 @@
       "rows": [
         "H01",
         "H02"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "GM and ordinary member with campaign asset link; separately untyped free-text communications.",
+        "expectedAssertions": "Only GM mutates authorized paid link; free text does not grant channel.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/app/api/campaigns/[campaignId]/headquarters/route.test.ts",
+            "test": "restricts mutations to campaign GMs and links only an authorized paid asset",
+            "observed": "passed"
+          },
+          {
+            "file": "src/app/api/campaigns/[campaignId]/headquarters/route.test.ts",
+            "test": "does not infer Operations from text; only a paid explicit Communications selection enables the channel",
+            "observed": "passed"
+          },
+          {
+            "file": "src/app/api/campaigns/[campaignId]/headquarters/route.test.ts",
+            "test": "persists attributed transmissions once and enforces current membership on all reads and writes",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/character-assets/domain/chapter-7-baseline.test.ts",
+            "test": "Q15/Q17: records vehicle and HQ bases without inferring new operational capabilities",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Not a certified alternate/shared feature authoring test."
+      }
     },
     {
       "id": "Q18",
@@ -1162,7 +2304,30 @@
       "owner": "#606",
       "rows": [
         "I01"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Standard design/build vs fast technology project using the rule work plan.",
+        "expectedAssertions": "Fast spends one Hero Point, raises DC, skips design, and cannot be routine or accelerated.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/advantages/domain/invention-work-plan.test.ts",
+            "test": "fast assembly costs one Hero Point, skips design, raises DC and cannot be routine or accelerated",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/advantages/domain/invention-work-plan.test.ts",
+            "test": "separates technology, magical devices and rituals without inventing a permanent asset",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-session-state/application/execute-invention.test.ts",
+            "test": "requires the live advantage and does not consume another member's Hero Points",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Separate from effect execution; utility not silently certified."
+      }
     },
     {
       "id": "Q19",
@@ -1171,7 +2336,25 @@
       "rows": [
         "I01",
         "I02"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Functioning temporary device at next scene, replay and missing permission checks.",
+        "expectedAssertions": "Controlled renewal requires a new consent and eligible scene; replay inert.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/advantages/domain/invention-project.test.ts",
+            "test": "renews a functioning device only with consent and a new approved scene, keeping replays inert",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/advantages/domain/invention-project.test.ts",
+            "test": "lets the GM confirm time and grants only one scene, never a permanent item",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "No ordinary permanent item granted."
+      }
     },
     {
       "id": "Q20",
@@ -1179,7 +2362,30 @@
       "owner": "#606",
       "rows": [
         "I02"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Frozen recipe, GM offer and explicit owner consent, replay; invalid operation fixtures.",
+        "expectedAssertions": "Owner debit happens only once after consent; invalid markup, roll, payment or erasure-locked entry denied.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/app/api/encounters/[encounterId]/inventions/route.test.ts",
+            "test": "separates the GM offer from explicit owner consent and never debits a replay",
+            "observed": "passed"
+          },
+          {
+            "file": "src/app/api/encounters/[encounterId]/inventions/route.test.ts",
+            "test": "does not settle an invalid markup, roll, payment or erasure-locked entry",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-session-state/application/execute-invention.test.ts",
+            "test": "freezes the actual GM library power without Removable, uses the appropriate trained skill and confirms work before dice",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Authorized ritual/artificer recipe classes are scoped, not broad private-result or generic operation coverage."
+      }
     },
     {
       "id": "Q21",
@@ -1187,7 +2393,35 @@
       "owner": "#607",
       "rows": [
         "C01"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Typed Construct control; owner move action and order across reload and transfer; unauthorized controller.",
+        "expectedAssertions": "Persists a literal order and spends owner move; rejects unauthorized actor and revokes on departure.",
+        "actual": "All named synthetic assertions below passed.",
+        "tests": [
+          {
+            "file": "src/modules/encounter-session-state/domain/execute-encounter-construct-command.test.ts",
+            "test": "costs the current owner's move action and persists a literal order across reload and transfer",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/encounter-session-state/domain/execute-encounter-construct-command.test.ts",
+            "test": "uses the typed profile, rejects unauthorized authority, and revokes automatically when the controller leaves",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/session-state/domain/construct-damage-repair.test.ts",
+            "test": "repairs damage-resistance consequences while preserving unrelated state and history",
+            "observed": "passed"
+          },
+          {
+            "file": "src/modules/session-state/domain/construct-damage-repair.test.ts",
+            "test": "rejects repair without damage and rejects failed Technology evidence",
+            "observed": "passed"
+          }
+        ],
+        "notEstablished": "Construct damage/repair is separate from ordinary item ownership."
+      }
     },
     {
       "id": "Q22",
@@ -1198,7 +2432,30 @@
         "E02",
         "E03",
         "U01"
-      ]
+      ],
+      "verification": {
+        "syntheticInput": "Owner/rejected attachment/retry, admin on another owner sheet; two Ego viewports.",
+        "expectedAssertions": "Draft/cover kept on error and retry works; admin no managed upload, allowed link; synthetic reload succeeds.",
+        "actual": "Named synthetic assertions below passed; a skipped test did not execute.",
+        "tests": [
+          {
+            "file": "src/components/pages/inventory/inventory-save.interaction.test.tsx",
+            "test": "keeps the draft and existing cover on attachment failure and permits a fresh retry",
+            "observed": "passed"
+          },
+          {
+            "file": "src/components/pages/inventory/inventory-save.interaction.test.tsx",
+            "test": "does not offer a managed upload while an administrator edits another user's sheet",
+            "observed": "passed"
+          },
+          {
+            "file": "src/app/api/inventory/inventory-cover-emulator.test.ts",
+            "test": "keeps the current owner-only policy and persists valid owner covers",
+            "observed": "skipped"
+          }
+        ],
+        "notEstablished": "Auth/Firestore cover emulator skipped in this run; browser fixture has synthetic transport."
+      }
     },
     {
       "id": "Q23",
@@ -1600,7 +2857,21 @@
           },
           "visibleNonMovementEP": 4,
           "unallocatedEP": 6,
-          "singleModeDiagnosticEP": 10
+          "singleModeDiagnosticEP": 10,
+          "source": {
+            "size": "medium",
+            "strength": 1,
+            "toughness": 8,
+            "defenseScore": 10,
+            "speedRank": 6
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": 10,
+          "requiredInterpretation": "Single-mode example matches and has no additional paid components identified."
         },
         {
           "reference": "ground-02",
@@ -1613,7 +2884,21 @@
           },
           "visibleNonMovementEP": 3,
           "unallocatedEP": 7,
-          "singleModeDiagnosticEP": 8
+          "singleModeDiagnosticEP": 8,
+          "source": {
+            "size": "large",
+            "strength": 5,
+            "toughness": 8,
+            "defenseScore": 8,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-03",
@@ -1626,7 +2911,21 @@
           },
           "visibleNonMovementEP": 5,
           "unallocatedEP": 6,
-          "singleModeDiagnosticEP": 11
+          "singleModeDiagnosticEP": 11,
+          "source": {
+            "size": "large",
+            "strength": 6,
+            "toughness": 9,
+            "defenseScore": 8,
+            "speedRank": 6
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-04",
@@ -1639,7 +2938,21 @@
           },
           "visibleNonMovementEP": 2,
           "unallocatedEP": 4,
-          "singleModeDiagnosticEP": 7
+          "singleModeDiagnosticEP": 7,
+          "source": {
+            "size": "huge",
+            "strength": 8,
+            "toughness": 9,
+            "defenseScore": 6,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-05",
@@ -1652,7 +2965,21 @@
           },
           "visibleNonMovementEP": 3,
           "unallocatedEP": 4,
-          "singleModeDiagnosticEP": 8
+          "singleModeDiagnosticEP": 8,
+          "source": {
+            "size": "huge",
+            "strength": 9,
+            "toughness": 9,
+            "defenseScore": 6,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-06",
@@ -1665,7 +2992,21 @@
           },
           "visibleNonMovementEP": 5,
           "unallocatedEP": 3,
-          "singleModeDiagnosticEP": 10
+          "singleModeDiagnosticEP": 10,
+          "source": {
+            "size": "huge",
+            "strength": 8,
+            "toughness": 12,
+            "defenseScore": 6,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-07",
@@ -1678,7 +3019,21 @@
           },
           "visibleNonMovementEP": 7,
           "unallocatedEP": 58,
-          "singleModeDiagnosticEP": 11
+          "singleModeDiagnosticEP": 11,
+          "source": {
+            "size": "huge",
+            "strength": 10,
+            "toughness": 12,
+            "defenseScore": 6,
+            "speedRank": 4
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-08",
@@ -1691,7 +3046,21 @@
           },
           "visibleNonMovementEP": 9,
           "unallocatedEP": 26,
-          "singleModeDiagnosticEP": 13
+          "singleModeDiagnosticEP": 13,
+          "source": {
+            "size": "huge",
+            "strength": 12,
+            "toughness": 12,
+            "defenseScore": 6,
+            "speedRank": 4
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-09",
@@ -1704,7 +3073,21 @@
           },
           "visibleNonMovementEP": 3,
           "unallocatedEP": 5,
-          "singleModeDiagnosticEP": 8
+          "singleModeDiagnosticEP": 8,
+          "source": {
+            "size": "gargantuan",
+            "strength": 12,
+            "toughness": 11,
+            "defenseScore": 4,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-10",
@@ -1717,7 +3100,21 @@
           },
           "visibleNonMovementEP": 4,
           "unallocatedEP": 5,
-          "singleModeDiagnosticEP": 9
+          "singleModeDiagnosticEP": 9,
+          "source": {
+            "size": "gargantuan",
+            "strength": 13,
+            "toughness": 11,
+            "defenseScore": 4,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "ground-11",
@@ -1730,7 +3127,21 @@
           },
           "visibleNonMovementEP": 5,
           "unallocatedEP": 5,
-          "singleModeDiagnosticEP": 10
+          "singleModeDiagnosticEP": 10,
+          "source": {
+            "size": "huge",
+            "strength": 10,
+            "toughness": 10,
+            "defenseScore": 6,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-01",
@@ -1743,7 +3154,21 @@
           },
           "visibleNonMovementEP": 3,
           "unallocatedEP": 5,
-          "singleModeDiagnosticEP": 8
+          "singleModeDiagnosticEP": 8,
+          "source": {
+            "size": "medium",
+            "strength": 1,
+            "toughness": 7,
+            "defenseScore": 10,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-02",
@@ -1756,7 +3181,21 @@
           },
           "visibleNonMovementEP": 3,
           "unallocatedEP": 5,
-          "singleModeDiagnosticEP": 9
+          "singleModeDiagnosticEP": 9,
+          "source": {
+            "size": "large",
+            "strength": 6,
+            "toughness": 7,
+            "defenseScore": 8,
+            "speedRank": 6
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-03",
@@ -1769,7 +3208,21 @@
           },
           "visibleNonMovementEP": 4,
           "unallocatedEP": 5,
-          "singleModeDiagnosticEP": 9
+          "singleModeDiagnosticEP": 9,
+          "source": {
+            "size": "huge",
+            "strength": 10,
+            "toughness": 9,
+            "defenseScore": 6,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-04",
@@ -1782,7 +3235,21 @@
           },
           "visibleNonMovementEP": 5,
           "unallocatedEP": 22,
-          "singleModeDiagnosticEP": 10
+          "singleModeDiagnosticEP": 10,
+          "source": {
+            "size": "gargantuan",
+            "strength": 13,
+            "toughness": 12,
+            "defenseScore": 4,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-05",
@@ -1795,7 +3262,21 @@
           },
           "visibleNonMovementEP": 5,
           "unallocatedEP": 33,
-          "singleModeDiagnosticEP": 10
+          "singleModeDiagnosticEP": 10,
+          "source": {
+            "size": "colossal",
+            "strength": 16,
+            "toughness": 14,
+            "defenseScore": 2,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-06",
@@ -1808,7 +3289,21 @@
           },
           "visibleNonMovementEP": 7,
           "unallocatedEP": 3,
-          "singleModeDiagnosticEP": 12
+          "singleModeDiagnosticEP": 12,
+          "source": {
+            "size": "awesome",
+            "strength": 20,
+            "toughness": 15,
+            "defenseScore": 0,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-07",
@@ -1821,7 +3316,21 @@
           },
           "visibleNonMovementEP": 8,
           "unallocatedEP": 38,
-          "singleModeDiagnosticEP": 13
+          "singleModeDiagnosticEP": 13,
+          "source": {
+            "size": "awesome",
+            "strength": 20,
+            "toughness": 16,
+            "defenseScore": 0,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": 1,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "water-08",
@@ -1834,8 +3343,20 @@
           },
           "visibleNonMovementEP": 4,
           "unallocatedEP": 26,
-          "sourceFootnoteOrNonNumericSpeed": true,
-          "singleModeDiagnosticEP": 9
+          "source": {
+            "size": "colossal",
+            "strength": 16,
+            "toughness": 13,
+            "defenseScore": 2,
+            "speedRank": 5
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": true
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Restricted cost footnote, not interpreted as a different speed."
         },
         {
           "reference": "air-01",
@@ -1847,7 +3368,21 @@
             "toughness": 0
           },
           "visibleNonMovementEP": 2,
-          "unallocatedEP": 14
+          "unallocatedEP": 14,
+          "source": {
+            "size": "huge",
+            "strength": 8,
+            "toughness": 9,
+            "defenseScore": 6,
+            "speedRank": 7
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "air-02",
@@ -1859,7 +3394,21 @@
             "toughness": 2
           },
           "visibleNonMovementEP": 4,
-          "unallocatedEP": 41
+          "unallocatedEP": 41,
+          "source": {
+            "size": "huge",
+            "strength": 8,
+            "toughness": 11,
+            "defenseScore": 6,
+            "speedRank": 8
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "air-03",
@@ -1871,7 +3420,21 @@
             "toughness": 0
           },
           "visibleNonMovementEP": 3,
-          "unallocatedEP": 16
+          "unallocatedEP": 16,
+          "source": {
+            "size": "gargantuan",
+            "strength": 12,
+            "toughness": 11,
+            "defenseScore": 4,
+            "speedRank": 8
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "air-04",
@@ -1883,7 +3446,21 @@
             "toughness": 0
           },
           "visibleNonMovementEP": 4,
-          "unallocatedEP": 14
+          "unallocatedEP": 14,
+          "source": {
+            "size": "colossal",
+            "strength": 16,
+            "toughness": 13,
+            "defenseScore": 2,
+            "speedRank": 7
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "air-05",
@@ -1895,7 +3472,21 @@
             "toughness": 1
           },
           "visibleNonMovementEP": 5,
-          "unallocatedEP": 61
+          "unallocatedEP": 61,
+          "source": {
+            "size": "huge",
+            "strength": 10,
+            "toughness": 10,
+            "defenseScore": 6,
+            "speedRank": 12
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "air-06",
@@ -1907,7 +3498,21 @@
             "toughness": 0
           },
           "visibleNonMovementEP": 4,
-          "unallocatedEP": 55
+          "unallocatedEP": 55,
+          "source": {
+            "size": "colossal",
+            "strength": 13,
+            "toughness": 13,
+            "defenseScore": 2,
+            "speedRank": 9
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "space-01",
@@ -1919,7 +3524,21 @@
             "toughness": 0
           },
           "visibleNonMovementEP": 4,
-          "unallocatedEP": 24
+          "unallocatedEP": 24,
+          "source": {
+            "size": "colossal",
+            "strength": 16,
+            "toughness": 13,
+            "defenseScore": 2,
+            "speedRank": 12
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "space-02",
@@ -1931,7 +3550,21 @@
             "toughness": 2
           },
           "visibleNonMovementEP": 6,
-          "unallocatedEP": 50
+          "unallocatedEP": 50,
+          "source": {
+            "size": "huge",
+            "strength": 10,
+            "toughness": 11,
+            "defenseScore": 6,
+            "speedRank": 14
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "space-03",
@@ -1943,7 +3576,21 @@
             "toughness": 2
           },
           "visibleNonMovementEP": 8,
-          "unallocatedEP": 71
+          "unallocatedEP": 71,
+          "source": {
+            "size": "colossal",
+            "strength": 18,
+            "toughness": 15,
+            "defenseScore": 2,
+            "speedRank": 14
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "space-04",
@@ -1955,7 +3602,21 @@
             "toughness": 3
           },
           "visibleNonMovementEP": 12,
-          "unallocatedEP": 81
+          "unallocatedEP": 81,
+          "source": {
+            "size": "awesome",
+            "strength": 22,
+            "toughness": 18,
+            "defenseScore": 0,
+            "speedRank": 16
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "exotic-01",
@@ -1968,7 +3629,20 @@
           },
           "visibleNonMovementEP": 2,
           "unallocatedEP": 6,
-          "sourceFootnoteOrNonNumericSpeed": true
+          "source": {
+            "size": "huge",
+            "strength": 8,
+            "toughness": 9,
+            "defenseScore": 6,
+            "speedRank": null
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": true,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve nonnumeric movement using row text."
         },
         {
           "reference": "exotic-02",
@@ -1980,7 +3654,21 @@
             "toughness": 3
           },
           "visibleNonMovementEP": 8,
-          "unallocatedEP": 2
+          "unallocatedEP": 2,
+          "source": {
+            "size": "huge",
+            "strength": 11,
+            "toughness": 12,
+            "defenseScore": 6,
+            "speedRank": 4
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": false,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Verify movement effect and any discounted, bundled or additional features against p.223/225."
         },
         {
           "reference": "exotic-03",
@@ -1993,7 +3681,20 @@
           },
           "visibleNonMovementEP": 2,
           "unallocatedEP": 6,
-          "sourceFootnoteOrNonNumericSpeed": true
+          "source": {
+            "size": "huge",
+            "strength": 8,
+            "toughness": 9,
+            "defenseScore": 6,
+            "speedRank": null
+          },
+          "sourceNotes": {
+            "speedRequiresReadingNote": true,
+            "costHasSourceNote": false
+          },
+          "diagnosticMovementRateEPPerRank": null,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve nonnumeric movement using row text."
         }
       ]
     },
@@ -2011,7 +3712,10 @@
           "size": "medium",
           "toughnessAboveBaseline": 2,
           "structureBeforeFeaturesEP": 2,
-          "unallocatedEP": 8
+          "unallocatedEP": 8,
+          "sourceToughness": 8,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "left-02",
@@ -2019,7 +3723,10 @@
           "size": "awesome",
           "toughnessAboveBaseline": 14,
           "structureBeforeFeaturesEP": 13,
-          "unallocatedEP": 15
+          "unallocatedEP": 15,
+          "sourceToughness": 20,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "left-03",
@@ -2027,7 +3734,10 @@
           "size": "colossal",
           "toughnessAboveBaseline": 14,
           "structureBeforeFeaturesEP": 12,
-          "unallocatedEP": 13
+          "unallocatedEP": 13,
+          "sourceToughness": 20,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "left-04",
@@ -2035,7 +3745,10 @@
           "size": "medium",
           "toughnessAboveBaseline": 4,
           "structureBeforeFeaturesEP": 3,
-          "unallocatedEP": 9
+          "unallocatedEP": 9,
+          "sourceToughness": 10,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "right-01",
@@ -2043,7 +3756,10 @@
           "size": "gargantuan",
           "toughnessAboveBaseline": 8,
           "structureBeforeFeaturesEP": 8,
-          "unallocatedEP": 8
+          "unallocatedEP": 8,
+          "sourceToughness": 14,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "right-02",
@@ -2051,7 +3767,10 @@
           "size": "large",
           "toughnessAboveBaseline": 4,
           "structureBeforeFeaturesEP": 4,
-          "unallocatedEP": 13
+          "unallocatedEP": 13,
+          "sourceToughness": 10,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "right-03",
@@ -2059,7 +3778,10 @@
           "size": "huge",
           "toughnessAboveBaseline": 4,
           "structureBeforeFeaturesEP": 5,
-          "unallocatedEP": 14
+          "unallocatedEP": 14,
+          "sourceToughness": 10,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "right-04",
@@ -2067,7 +3789,10 @@
           "size": "huge",
           "toughnessAboveBaseline": 8,
           "structureBeforeFeaturesEP": 7,
-          "unallocatedEP": 12
+          "unallocatedEP": 12,
+          "sourceToughness": 14,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         },
         {
           "reference": "right-05",
@@ -2075,7 +3800,10 @@
           "size": "large",
           "toughnessAboveBaseline": 6,
           "structureBeforeFeaturesEP": 5,
-          "unallocatedEP": 17
+          "unallocatedEP": 17,
+          "sourceToughness": 12,
+          "fullReconstructedEP": null,
+          "requiredInterpretation": "Resolve each paid feature, scope and any alternate footprint; unallocated points are not a proposed bill."
         }
       ]
     },
@@ -2125,6 +3853,1192 @@
           "reconstructedSubtotalSumPP": 57
         }
       ]
-    }
+    },
+    "closeGear": {
+      "printedPage": 217,
+      "owner": 603,
+      "rows": [
+        {
+          "ordinal": 1,
+          "gameEffectRanks": {
+            "damage": 1
+          },
+          "tags": [],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 1,
+          "reconstructedEP": 1,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 2,
+          "gameEffectRanks": {
+            "damage": 2
+          },
+          "tags": [],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 2,
+          "reconstructedEP": 2,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 3,
+          "gameEffectRanks": {
+            "damage": 1
+          },
+          "tags": [
+            "expanded-critical"
+          ],
+          "printedCriticalThreshold": "19-20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 2,
+          "reconstructedEP": 2,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 1
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 4,
+          "gameEffectRanks": {
+            "dazzle": 4
+          },
+          "tags": [
+            "perception-limited"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 2,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 5,
+          "gameEffectRanks": {
+            "affliction": 5
+          },
+          "tags": [],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 5,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 6,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 3,
+          "reconstructedEP": 3,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 7,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [
+            "expanded-critical"
+          ],
+          "printedCriticalThreshold": "19-20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 4,
+          "reconstructedEP": 4,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 1
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 8,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [
+            "expanded-critical"
+          ],
+          "printedCriticalThreshold": "19-20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 4,
+          "reconstructedEP": 4,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 1
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 9,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 3,
+          "reconstructedEP": 3,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 10,
+          "gameEffectRanks": {
+            "damage": 2,
+            "reach": 2
+          },
+          "tags": [
+            "improved-grab",
+            "improved-trip",
+            "reach"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 6,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 11,
+          "gameEffectRanks": {
+            "damage": 6
+          },
+          "tags": [],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 6,
+          "reconstructedEP": 6,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 12,
+          "gameEffectRanks": {
+            "damage": 2
+          },
+          "tags": [
+            "expanded-critical"
+          ],
+          "printedCriticalThreshold": "19-20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 3,
+          "reconstructedEP": 3,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 1
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 13,
+          "gameEffectRanks": {
+            "reach": 3
+          },
+          "tags": [
+            "improved-grab",
+            "improved-trip",
+            "reach"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 5,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        }
+      ],
+      "provenance": "Table order, normalized game metadata only; a null derivation is unknown, not free."
+    },
+    "rangedGear": {
+      "printedPage": 219,
+      "owner": 603,
+      "rows": [
+        {
+          "ordinal": 1,
+          "gameEffectRanks": {
+            "damage": 2
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 4,
+          "reconstructedEP": 4,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 2,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 6,
+          "reconstructedEP": 6,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 3,
+          "gameEffectRanks": {
+            "damage": 4
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 8,
+          "reconstructedEP": 8,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 4,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [
+            "multiattack",
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 9,
+          "reconstructedEP": 9,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 5,
+          "gameEffectRanks": {
+            "damage": 4
+          },
+          "tags": [
+            "multiattack",
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 12,
+          "reconstructedEP": 12,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 6,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": true,
+          "publishedEP": 10,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 7,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "multiattack",
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 15,
+          "reconstructedEP": 15,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 8,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "expanded-critical",
+            "ranged"
+          ],
+          "printedCriticalThreshold": "19-20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 11,
+          "reconstructedEP": 11,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 1
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 9,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 6,
+          "reconstructedEP": 6,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 10,
+          "gameEffectRanks": {
+            "damage": 3
+          },
+          "tags": [
+            "expanded-critical",
+            "ranged"
+          ],
+          "printedCriticalThreshold": "19-20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 7,
+          "reconstructedEP": 7,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 1
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 11,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 10,
+          "reconstructedEP": 10,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 12,
+          "gameEffectRanks": {
+            "damage": 8
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 16,
+          "reconstructedEP": 16,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 13,
+          "gameEffectRanks": {
+            "affliction": 5
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": true,
+          "publishedEP": 10,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 14,
+          "gameEffectRanks": {
+            "damage": 6
+          },
+          "tags": [
+            "cone-or-line",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 13,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 15,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "ranged",
+            "burst",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 15,
+          "reconstructedEP": 15,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 16,
+          "gameEffectRanks": {
+            "damage": 10,
+            "partial-area-rank": 7
+          },
+          "tags": [
+            "ranged",
+            "burst",
+            "area"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 27,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 17,
+          "gameEffectRanks": {
+            "snare": 3
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": true,
+          "publishedEP": 6,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 18,
+          "gameEffectRanks": {
+            "damage": 1
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 2,
+          "reconstructedEP": 2,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 19,
+          "gameEffectRanks": {
+            "damage": 2
+          },
+          "tags": [
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 4,
+          "reconstructedEP": 4,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 20,
+          "gameEffectRanks": {
+            "damage": 1
+          },
+          "tags": [
+            "multiattack",
+            "ranged"
+          ],
+          "printedCriticalThreshold": "20",
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 3,
+          "reconstructedEP": 3,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        }
+      ],
+      "provenance": "Table order, normalized game metadata only; a null derivation is unknown, not free."
+    },
+    "areaGear": {
+      "printedPage": 220,
+      "owner": 603,
+      "rows": [
+        {
+          "ordinal": 1,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "ranged",
+            "burst",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 15,
+          "sourceHasFootnote": false,
+          "publishedEP": 15,
+          "reconstructedEP": 15,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0,
+            "printedResistanceDC": 15
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 2,
+          "gameEffectRanks": {
+            "concealment-attack": 4
+          },
+          "tags": [
+            "ranged",
+            "cloud",
+            "area",
+            "attack"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 14,
+          "sourceHasFootnote": false,
+          "publishedEP": 12,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 3,
+          "gameEffectRanks": {
+            "dazzle": 4
+          },
+          "tags": [
+            "ranged",
+            "burst",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 14,
+          "sourceHasFootnote": false,
+          "publishedEP": 16,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 4,
+          "gameEffectRanks": {
+            "sleep": 4
+          },
+          "tags": [
+            "ranged",
+            "cloud",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 14,
+          "sourceHasFootnote": true,
+          "publishedEP": 12,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 5,
+          "gameEffectRanks": {
+            "affliction": 4
+          },
+          "tags": [
+            "ranged",
+            "cloud",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 14,
+          "sourceHasFootnote": true,
+          "publishedEP": 16,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 6,
+          "gameEffectRanks": {
+            "damage": 5
+          },
+          "tags": [
+            "ranged",
+            "burst",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 15,
+          "sourceHasFootnote": false,
+          "publishedEP": 15,
+          "reconstructedEP": 15,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0,
+            "printedResistanceDC": 15
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 7,
+          "gameEffectRanks": {
+            "damage": 10
+          },
+          "tags": [
+            "ranged",
+            "burst",
+            "area"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": 20,
+          "sourceHasFootnote": false,
+          "publishedEP": 30,
+          "reconstructedEP": 30,
+          "derivation": {
+            "rateEPPerRank": 3,
+            "flatEP": 0,
+            "printedResistanceDC": 20
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Resolve game effect prerequisites, range, resistance and purchase availability independently.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        }
+      ],
+      "provenance": "Table order, normalized game metadata only; a null derivation is unknown, not free."
+    },
+    "protectionGear": {
+      "printedPage": 221,
+      "owner": 603,
+      "rows": [
+        {
+          "ordinal": 1,
+          "gameEffectRanks": {
+            "protection": 1
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 1,
+          "reconstructedEP": 1,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 2,
+          "gameEffectRanks": {
+            "protection": 3
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 3,
+          "reconstructedEP": 3,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 3,
+          "gameEffectRanks": {
+            "protection": 5
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 5,
+          "reconstructedEP": 5,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 4,
+          "gameEffectRanks": {
+            "protection": 6
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 6,
+          "reconstructedEP": 6,
+          "derivation": {
+            "rateEPPerRank": 1,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 5,
+          "gameEffectRanks": {
+            "protection": 2
+          },
+          "tags": [
+            "limited"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 2,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 6,
+          "gameEffectRanks": {
+            "protection": 4
+          },
+          "tags": [
+            "limited"
+          ],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 3,
+          "reconstructedEP": null,
+          "derivation": null,
+          "disposition": "unresolved-effect-breakdown",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Read the associated example/effect description; do not infer omitted modifiers or turn unknowns into zero."
+        },
+        {
+          "ordinal": 7,
+          "gameEffectRanks": {
+            "active-defense-bonus": 1
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 2,
+          "reconstructedEP": 2,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 8,
+          "gameEffectRanks": {
+            "active-defense-bonus": 2
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 4,
+          "reconstructedEP": 4,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        },
+        {
+          "ordinal": 9,
+          "gameEffectRanks": {
+            "active-defense-bonus": 3
+          },
+          "tags": [],
+          "printedCriticalThreshold": null,
+          "printedResistanceDC": null,
+          "sourceHasFootnote": false,
+          "publishedEP": 6,
+          "reconstructedEP": 6,
+          "derivation": {
+            "rateEPPerRank": 2,
+            "flatEP": 0
+          },
+          "disposition": "matches-visible-components",
+          "prerequisite": "Apply valid active-defense/Protection projection without stacking; limited Protection requires its condition.",
+          "reviewNote": "Paper calculation only, not a certified authoring or runtime path."
+        }
+      ],
+      "provenance": "Table order, normalized game metadata only; a null derivation is unknown, not free."
+    },
+    "workedPricing": [
+      {
+        "printedPages": [
+          212
+        ],
+        "reference": "technology-conventional",
+        "publishedRecipePP": 5,
+        "derived": {
+          "designDC": 15,
+          "constructionDC": 15,
+          "designHours": 5,
+          "constructionHours": 20
+        },
+        "prerequisite": "Appropriate trained skill; successful design before construction; routine checks only when allowed. Project not a financed permanent Device.",
+        "owner": 606
+      },
+      {
+        "printedPages": [
+          212
+        ],
+        "reference": "technology-fast",
+        "publishedRecipePP": 5,
+        "derived": {
+          "constructionDC": 20,
+          "rounds": 5,
+          "heroPointCost": 1
+        },
+        "prerequisite": "Skip design, not a routine check. Same recipe separate from persistent ownership.",
+        "owner": 606
+      },
+      {
+        "printedPages": [
+          212
+        ],
+        "reference": "ritual",
+        "publishedRecipePP": 10,
+        "derived": {
+          "studyHours": 40,
+          "castMinutes": 100,
+          "standardDC": 20,
+          "fastDC": 25
+        },
+        "prerequisite": "Expertise path, distinct activity/time and GM judgment; no lasting item implied.",
+        "owner": 606
+      },
+      {
+        "printedPages": [
+          216
+        ],
+        "reference": "utility-alternate-set",
+        "publishedEP": 25,
+        "reconstructedEP": 25,
+        "derived": {
+          "highestOptionEP": 16,
+          "alternateCount": 9,
+          "EPPerAlternate": 1,
+          "equipmentRanks": 5
+        },
+        "prerequisite": "One funded alternate active at a time; temporary paid option and cost-one items are separate cases. Authored groups are not established.",
+        "owner": 601
+      },
+      {
+        "printedPages": [
+          212,
+          213,
+          214
+        ],
+        "reference": "ordinary-property-and-on-hand",
+        "publishedEP": null,
+        "reconstructedEP": null,
+        "prerequisite": "Distinguish uncosted background from gameplay benefits; use GM availability permission and temporary on-hand action rather than fixed universal point cost.",
+        "owner": 602
+      },
+      {
+        "printedPages": [
+          210,
+          211,
+          227,
+          228,
+          229,
+          230,
+          232,
+          233
+        ],
+        "reference": "feature-effect-examples",
+        "publishedEP": null,
+        "reconstructedEP": null,
+        "prerequisite": "Descriptors are free only absent a benefit; independently priced ranks, alternate footprint, funding, control, resistance and omitted traits use their own rules. Never convert omitted values to zero.",
+        "owner": 605
+      }
+    ],
+    "sizeAndTraitTables": [
+      {
+        "printedPage": 222,
+        "reference": "vehicle-size",
+        "normalizedBasis": {
+          "sizes": [
+            "medium",
+            "large",
+            "huge",
+            "gargantuan",
+            "colossal",
+            "awesome"
+          ],
+          "mediumSizeEP": 0,
+          "EPPerSizeAboveMedium": 1,
+          "baseStrength": {
+            "medium": 0,
+            "incrementPerRow": 4
+          },
+          "baseToughness": {
+            "medium": 5,
+            "incrementPerRow": 2
+          },
+          "defenseReductionBySize": [
+            0,
+            1,
+            2,
+            4,
+            8,
+            12
+          ]
+        },
+        "limitation": "Defense penalty is not a Defense score or paid improvement. Campaign fit is separate.",
+        "owner": 604
+      },
+      {
+        "printedPage": 222,
+        "reference": "vehicle-traits",
+        "normalizedBasis": {
+          "EPPerAddedStrengthRank": 1,
+          "EPPerAddedToughnessRank": 1,
+          "EPPerDefensePenaltyRemoved": 1,
+          "standardEPPerFeature": 1
+        },
+        "limitation": "Speed uses the appropriate priced movement mode; special features and alternate effects can have further dependencies.",
+        "owner": 604
+      },
+      {
+        "printedPage": 226,
+        "reference": "headquarters-structure",
+        "normalizedBasis": {
+          "baseSize": "small",
+          "baseToughness": 6,
+          "orderedSizeSteps": [
+            "miniscule",
+            "fine",
+            "diminutive",
+            "tiny",
+            "small",
+            "medium",
+            "large",
+            "huge",
+            "gargantuan",
+            "colossal",
+            "awesome"
+          ],
+          "signedEPPerSizeStep": 1,
+          "toughnessRanksPerEP": 2,
+          "standardEPPerFeature": 1
+        },
+        "limitation": "Signed size reductions interact with actual priced features; dual-size and shared/alternate arrangements need separate adjudication.",
+        "owner": 605
+      }
+    ]
   }
 }
