@@ -350,6 +350,12 @@ for (const [width, height, touch] of [
     );
     await p.keyboard.press("Escape");
     await waitState("image", "aria-expanded", "false");
+    await p.waitForFunction(
+      () =>
+        ![...document.querySelectorAll('[role="menuitem"]')].some((item) =>
+          item.textContent?.includes("Adicionar imagem ao mapa"),
+        ),
+    );
     await waitState("cursor", "aria-pressed", "true");
     await tap(button("layers"), touch);
     await waitState("layers", "aria-expanded", "true");
@@ -357,6 +363,9 @@ for (const [width, height, touch] of [
     await p.waitForSelector("[data-tabletop-layers-panel] ol li button");
     await p.keyboard.press("Escape");
     await waitState("layers", "aria-expanded", "false");
+    await p.waitForFunction(
+      () => !document.querySelector("[data-tabletop-layers-panel]"),
+    );
     await p.waitForFunction(
       (sel) => document.activeElement?.matches(sel),
       button("layers"),
@@ -368,7 +377,52 @@ for (const [width, height, touch] of [
           .getPropertyValue("--tabletop-tray-priority")
           .trim() === "1",
     );
-    await tap(`${tray} button[aria-label="Expandir bandeja"]`, touch);
+    let trayCategories;
+    if (row.direction === "grid") {
+      const categoryButtons = `${tray} [aria-label="Categorias de peças"] button`;
+      trayCategories = await p.evaluate((selector) => {
+        const elements = [...document.querySelectorAll(selector)];
+        return elements.map((b) => {
+          b.scrollIntoView({
+            block: "nearest",
+            inline: "nearest",
+            behavior: "instant",
+          });
+          const r = b.getBoundingClientRect();
+          const target = document.elementFromPoint(
+            (r.left + r.right) / 2,
+            (r.top + r.bottom) / 2,
+          );
+          return {
+            label: b.title,
+            hit: target?.closest("button") === b,
+            target: target?.closest("button")?.title ?? target?.tagName,
+            xy: [r.x, r.y],
+            scroll: b.closest("[data-tabletop-zone=pieces]")?.scrollTop,
+          };
+        });
+      }, categoryButtons);
+      assert.equal(trayCategories.length, 4);
+      assert.ok(
+        trayCategories.every((b) => b.hit),
+        JSON.stringify(trayCategories),
+      );
+      assert.ok(row.buttons.every((b) => !overlaps(b.rect, row.tray)));
+      const objects = `${categoryButtons}[title="Objetos"]`;
+      await p.evaluate(
+        (s) =>
+          document
+            .querySelector(s)
+            ?.scrollIntoView({ block: "nearest", behavior: "instant" }),
+        objects,
+      );
+      await p.screenshot({
+        path: `${output}/after-${width}x${height}-tray.png`,
+      });
+      await tap(objects, touch);
+    } else {
+      await tap(`${tray} button[aria-label="Expandir bandeja"]`, touch);
+    }
     await p.waitForFunction(
       (sel) => document.querySelector(sel)?.dataset.trayMode === "expanded",
       tray,
@@ -395,6 +449,7 @@ for (const [width, height, touch] of [
     result.interaction = {
       brush,
       states,
+      trayCategories,
       expandedTrayPriority: expanded.inert,
       errors: (await geometric()).errors,
     };

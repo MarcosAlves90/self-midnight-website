@@ -522,4 +522,5 @@ label hit targets, the full-size clickable controls, active and expanded states,
 thin borders, decorative hit-through,
 and keyboard or touch selection. It opens brush options, the image menu and
 Layers without turning either menu into a mode, verifies focus return, then
-expands and collapses the tray. Synthetic local UI only; no claim of hosted or physical-touch testing.
+expands and collapses the tray. At the two narrowest landscapes, it scrolls
+the compact tray and verifies each category hit before activating Objects. Synthetic local UI only; no claim of hosted or physical-touch testing.

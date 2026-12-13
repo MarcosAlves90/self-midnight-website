@@ -673,17 +673,49 @@
    exceptionally narrow viewports. Keep the right-anchored horizontal order,
    wrapping to three columns while leaving the bottom camera dock alone. */
 @media (orientation: landscape) and (max-width: 375px) and (max-height: 544px) {
+  .workspace {
+    --tabletop-tiny-tools-width: 10.25rem;
+    --tabletop-tool-width: var(--tabletop-tiny-tools-width);
+  }
+
   .toolRail {
     inset-block-start: 5rem;
   }
 
   .toolSurface {
     display: grid;
-    grid-template-columns: repeat(3, minmax(2.75rem, max-content));
+    grid-template-columns: repeat(3, minmax(2.75rem, 1fr));
+    inline-size: var(--tabletop-tiny-tools-width);
     padding-inline: 0.375rem 0.25rem;
   }
 
   .brushSettings {
     max-block-size: 4.5rem;
+  }
+
+  /* Keep the shortcuts in the space beside the tools. The narrow tray
+     scrolls as one column; expanded mode still takes over the map. */
+  .workspace:has(.playRail) .piecesDock[data-tray-mode="compact"] {
+    max-block-size: calc(100svh - var(--tabletop-camera-stack) - var(--tabletop-top));
+    overflow-y: auto;
+  }
+
+  .piecesDock[data-tray-mode="compact"] > div:has(> button[aria-controls="table-pieces-body"]) {
+    display: grid;
+    justify-items: start;
+  }
+
+  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] {
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  .piecesDock[data-tray-mode="compact"] > [id="table-pieces-body"] > [role="group"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .piecesDock[data-tray-mode="compact"] .trayCategoryLabel {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
