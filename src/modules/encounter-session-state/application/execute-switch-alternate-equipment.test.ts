@@ -46,6 +46,7 @@ describe("switch ordinary alternate equipment during a turn", () => {
       kind: "character",
       equipmentAssets: planned.assets,
       equipmentBudgetVerified: true,
+      verifiedAlternateEquipmentGroupIds: ["gear"],
     }).state;
     expect(() =>
       executeSwitchAlternateEquipment(

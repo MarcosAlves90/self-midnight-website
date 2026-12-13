@@ -48,6 +48,7 @@ export function AlternateEquipmentSessionFixture() {
       kind: "character",
       equipmentAssets: assets,
       equipmentBudgetVerified: true,
+      verifiedAlternateEquipmentGroupIds: [group.groupId],
     }).state;
     const session = applySessionEvent(admission, {
       type: "adjudicate-session-equipment",

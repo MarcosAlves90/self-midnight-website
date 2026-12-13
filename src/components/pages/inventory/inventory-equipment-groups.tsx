@@ -55,6 +55,8 @@ export function InventoryEquipmentGroups({
   >(undefined);
   const savingRef = useRef(false);
   const trigger = useRef<HTMLElement | undefined>(undefined);
+  const createTrigger = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const groups = [
     ...new Set(
       assets.flatMap((asset) =>
@@ -137,9 +139,12 @@ export function InventoryEquipmentGroups({
       className="space-y-3 rounded-lg border p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">Equipamentos alternativos</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold">
+          Equipamentos alternativos
+        </h2>
         {canEdit && (
           <Button
+            ref={createTrigger}
             type="button"
             variant="outline"
             size="sm"
@@ -202,7 +207,17 @@ export function InventoryEquipmentGroups({
           className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            trigger.current?.focus();
+            const prior = trigger.current;
+            if (prior?.isConnected && !prior.matches(":disabled")) {
+              prior.focus();
+              if (document.activeElement === prior) return;
+            }
+            if (
+              createTrigger.current?.isConnected &&
+              !createTrigger.current.disabled
+            )
+              createTrigger.current.focus();
+            else heading.current?.focus();
           }}
         >
           <DialogHeader className="px-6 sm:pl-0 sm:pr-8">

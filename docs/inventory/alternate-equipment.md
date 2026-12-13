@@ -14,8 +14,9 @@ The owner confirms the preview in Inventory. The server recomputes membership
 and both quoted totals in the same versioned transaction, with replay protection.
 Removing a member restores its ordinary price and leaves its ID, cover and
 references intact. An edited group with an unavailable or invalid canonical
-record does not grant a discount or affect combat. Pricing changes are not
-silently pushed to an active scene's frozen snapshot.
+record does not grant a discount or affect combat. Admission certifies a group
+against the complete source sheet before omitting non-equipment rows from the
+Mesa snapshot. Pricing changes are not silently pushed into an active scene.
 
 ## Using a group in the Mesa
 

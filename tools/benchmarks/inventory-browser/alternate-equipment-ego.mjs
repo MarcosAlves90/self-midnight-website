@@ -166,6 +166,29 @@ try {
       ),
       0,
     );
+    await p.goto(url, { timeout: 25000 });
+    await p.focus(edit);
+    await p.keyboard.press("Space");
+    await p.waitForSelector(role("button", "Preparar dissolução"));
+    await p.focus(role("button", "Preparar dissolução"));
+    await p.keyboard.press("Space");
+    await readQuote("7 → 10 PE");
+    await p.focus(role("button", "Confirmar dissolução"));
+    await p.keyboard.press("Space");
+    await p.waitForFunction(
+      () =>
+        document.activeElement?.textContent.trim() ===
+        "Criar grupo de equipamentos",
+    );
+    assert.equal(
+      await p.evaluate(
+        () =>
+          [...document.querySelectorAll("button")].filter(
+            (button) => button.textContent.trim() === "Editar Cinto Eclipse",
+          ).length,
+      ),
+      0,
+    );
     console.log(
       JSON.stringify({
         viewport: `${width}×${height}`,
@@ -175,6 +198,7 @@ try {
         cancelWithoutWrite: true,
         reload: true,
         tabletopSwitch: true,
+        dissolutionFocus: true,
         overflow: false,
       }),
     );

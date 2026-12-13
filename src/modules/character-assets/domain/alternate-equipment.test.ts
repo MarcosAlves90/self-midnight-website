@@ -146,6 +146,7 @@ it("makes a readied shield and an alternate attack mutually exclusive on the fro
     participantId: "hero",
     kind: "character",
     equipmentBudgetVerified: true,
+      verifiedAlternateEquipmentGroupIds: ["practice"],
     equipmentAssets: staged.assets,
   }).state;
   const ready = (assetId: string) => {
@@ -188,6 +189,7 @@ it.each([
       participantId: "hero",
       kind: "character",
       equipmentBudgetVerified: true,
+      verifiedAlternateEquipmentGroupIds: ["practice"],
       equipmentAssets: staged.assets,
     }).state;
     session = applySessionEvent(session, {

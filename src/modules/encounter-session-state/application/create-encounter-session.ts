@@ -62,6 +62,13 @@ export function createCharacterEncounterSessionRegistration(
     (asset) => asset.kind === "equipment",
   );
 
+  // Non-equipment rows still participate in group validation. Funding or
+  // activation must not change merely because they are omitted from the Mesa.
+  const confirmedCharges = getAlternateEquipmentCharges(character.assets ?? []);
+  const verifiedGroupIds = [...new Set(equipmentAssets?.flatMap((asset) =>
+    asset.alternateEquipment && confirmedCharges.has(asset.id) ? [asset.alternateEquipment.groupId] : [],
+  ) ?? [])];
+
   const equipment = (() => {
     if (!equipmentAssets?.length || !Array.isArray(character.advantages)) return;
     try {
@@ -69,7 +76,6 @@ export function createCharacterEncounterSessionRegistration(
       // ledger. Use gross stored costs except for ordinary groups re-priced from
       // their verified member profiles. No display-only campaign funding.
       if (equipmentAssets.some(({ pointCost }) => !Number.isSafeInteger(pointCost) || pointCost < 0)) return;
-      const confirmedCharges = getAlternateEquipmentCharges(equipmentAssets);
       const ordinaryAssets = equipmentAssets.map(({ id, name, kind, pointCost }) => ({
         id, name, kind, pointCost: confirmedCharges.get(id) ?? pointCost,
       }));
@@ -83,6 +89,7 @@ export function createCharacterEncounterSessionRegistration(
   })();
   const equipmentSnapshot = equipmentAssets === undefined ? {} : {
     equipmentAssets,
+    ...(verifiedGroupIds.length ? { verifiedAlternateEquipmentGroupIds: verifiedGroupIds } : {}),
     ...(equipment && Number.isSafeInteger(equipment.remaining) && equipment.remaining >= 0
       ? { equipmentBudgetVerified: true as const } : {}),
   };

@@ -54,6 +54,8 @@ export function getSessionEquipmentCapability(
     ? session.participants[participantId] : undefined;
   const grouped = Object.hasOwn(asset, "alternateEquipment");
   if (grouped && (!asset.alternateEquipment || !participant?.equipmentAssets ||
+      !Array.isArray(participant.verifiedAlternateEquipmentGroupIds) ||
+      !participant.verifiedAlternateEquipmentGroupIds.includes(asset.alternateEquipment.groupId) ||
       !readAlternateEquipmentGroup(participant.equipmentAssets, asset.alternateEquipment.groupId)
         ?.members.some(({ assetId }) => assetId === asset.id)))
     return { status: "assisted", reason: "invalid-alternate-group" };
