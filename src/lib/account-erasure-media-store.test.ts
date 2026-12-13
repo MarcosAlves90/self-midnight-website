@@ -279,7 +279,7 @@ describe("exact inventory ownership and cleanup", () => {
 
 
 describe("canonical asset and power transaction", () => {
-  const asset = { id: "device", name: "Synthetic Protection Device", kind: "device", pointCost: 5,
+  const asset = { id: "device", name: "Synthetic Protection Device", kind: "device" as const, pointCost: 5,
     linkedPowerIds: ["shield"] };
   const operation = {
     operationId: "synthetic-checkout",
