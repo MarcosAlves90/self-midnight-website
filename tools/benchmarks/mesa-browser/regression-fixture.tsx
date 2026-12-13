@@ -88,6 +88,9 @@ const session = layerListing ? setPersonalForm(applySessionEvent(createSessionSt
   alternateAppearance: "Máscara visível" }) : undefined;
 let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
+  ...(contextMenus && parameters.has("contextGroupMarkers") ? [
+    { kind: "marker" as const, id: "note" }, { kind: "marker" as const, id: "bike" },
+  ] : []),
   ...(parameters.has("groupedResize") ? [{ kind: "stroke" as const, id: "ink" }] : []),
 ] }] };
 const groupStorage = layerOrder ? "mesa-regression-groups:" + room : undefined;
@@ -291,7 +294,9 @@ window.fetch = async (input, init) => {
     const key = "mesa-regression-personal:" + preferenceRoom + ":" + fixtureAccount();
     if (init?.method === "GET") {
       trace.preferenceReads++;
-      return Response.json({ showObjectActionButtons: localStorage.getItem(key) === "true" });
+      const saved = localStorage.getItem(key);
+      return Response.json({ showObjectActionButtons: saved === "true" ||
+        (saved === null && contextMenus && parameters.has("contextPreferenceOn")) });
     }
     if (init?.method === "PATCH" && typeof init.body === "string") {
       const { showObjectActionButtons } = JSON.parse(init.body);

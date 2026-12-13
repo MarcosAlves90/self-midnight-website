@@ -2625,6 +2625,7 @@ export function EncounterSpatialPosition({
           })}
           {remoteVehicleParticipants.map((participant) => {
             const vehiclePosition = participant.vehiclePosition;
+            const selectedRemote = remoteDockActive && !artDockActive && selectedId === participant.id;
             if (!vehiclePosition) return null;
             const baseCell = tokenDragPreview && !tokenDragPreview.marker && tokenDragPreview.remote && tokenDragPreview.participantId === participant.id
               ? tokenDragPreview : (!participant.vehiclePositionLocked ? sharedGridDrags.get("remote-vehicle:" + participant.id) : undefined)
@@ -2693,7 +2694,7 @@ export function EncounterSpatialPosition({
                     data-remote-vehicle-id={participant.id}
                     className={
                       "flex items-center justify-center rounded-full border-2 border-amber-300 bg-amber-950 text-xs font-bold text-amber-100 shadow-lg " +
-                      (selectedId === participant.id
+                      (selectedRemote
                         ? "ring-2 ring-amber-200"
                         : "")
                     }
@@ -2708,17 +2709,16 @@ export function EncounterSpatialPosition({
                       participant.label + (participant.vehiclePositionLocked ? ", posição travada" : "")
                     }
                     aria-keyshortcuts={available.length ? "Shift+F10 ContextMenu" : undefined}
-                    aria-pressed={remoteDockActive && selectedId === participant.id}
+                    aria-pressed={selectedRemote}
                     onPointerDown={(event) => handleTokenPointerDown(event, participant.id, true)}
                     onClick={() => selectParticipant(participant.id, true)}
                   >
                     V
                   </button>
                   {participant.vehiclePositionLocked && <CanvasPositionLockCue className="absolute right-0 top-0" />}
-                  {showObjectActionButtons && remoteDockActive && selectedId === participant.id && available.length > 0 &&
+                  {showObjectActionButtons && selectedRemote && available.length > 0 &&
                     <CanvasSelectedActionButton embedded label="Mais ações do veículo" className="absolute left-full top-0" />}
-                  {(available.length > 0 || moveRemote) && remoteDockActive && selectedId === participant.id &&
-                    !artDockActive && actionDock && createPortal((
+                  {(available.length > 0 || moveRemote) && selectedRemote && actionDock && createPortal((
                     <div className="flex items-center border-l border-border/70 pl-1">
                       {moveRemote && <CanvasPositionControl name={participant.vehicleLabel ?? "veículo remoto"} move={moveRemote} disabled={isApplying} />}
                       {available.length > 0 && <CanvasSelectedActionButton label={"Abrir ações do veículo de " + participant.label} />}

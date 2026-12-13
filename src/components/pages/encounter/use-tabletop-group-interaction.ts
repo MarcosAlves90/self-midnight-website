@@ -34,7 +34,8 @@ export const isTabletopGroupTouch = (event: globalThis.PointerEvent) => groupCla
 const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
 
 function memberKey(target: EventTarget | null): string | undefined {
-  if (!(target instanceof Element)) return;
+  if (!(target instanceof Element) ||
+      target.closest("[data-canvas-menu-button],[data-canvas-position-trigger]")) return;
   const element = target.closest("[data-encounter-participant-id],[data-remote-vehicle-id],[data-scene-marker-id],[data-art-select-key]");
   if (!element) return;
   for (const [attribute, kind] of [["data-encounter-participant-id", "participant"], ["data-remote-vehicle-id", "remote-vehicle"],

@@ -122,6 +122,33 @@ await p.keyboard.press("Escape");
 await p.waitForSelector('[data-map-text-editor]',{state:"hidden"});
 assert.equal(await writes(),0);
 console.log(JSON.stringify({scenario:"owner handoff and editing",singleMenu:true,editorHasFocus:true,blockedWhileEditing:true,writes:0}));
+// Opt-in buttons are controls, not group member hits.
+await openBoard(1440,900,false,"&contextGroupMarkers=1&contextPreferenceOn=1");
+const remoteSurface=fixtures[6][1];
+await right(remoteSurface);await actions();await close(remoteSurface);
+await p.waitForSelector('[data-canvas-menu-button="object"][aria-label="Mais ações do veículo"]');
+for(const [markerId,fixture] of [["note",fixtures[4]],["bike",fixtures[5]]]){
+  const [,surface,focus]=fixture;
+  await right(surface);
+  const direct=await actions();
+  await close(focus);
+  const embedded='[data-scene-marker-id="'+markerId+'"] [data-canvas-menu-button="object"]';
+  await p.waitForSelector(embedded);
+  const visible=await p.evaluate(s=>({remotePressed:document.querySelector(s)?.getAttribute("aria-pressed"),
+    objects:document.querySelectorAll('[data-canvas-menu-button="object"]').length}),remoteSurface);
+  assert.deepEqual(visible,{remotePressed:"false",objects:1});
+  const pos=await point(p,embedded);
+  await p.mouse.click(pos.x,pos.y,{label:"Open grouped marker actions"});
+  assert.deepEqual(await actions(),direct);
+  await close(embedded);
+  const member=await point(p,surface);
+  await p.mouse.click(member.x,member.y,{label:"Select group from member"});
+  await p.waitForFunction(()=>document.querySelector('[data-canvas-group] button[aria-pressed]')?.getAttribute("aria-pressed")==="true",undefined,{timeout:5500});
+  assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,menu),0);
+}
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"opt-in grouped marker and remote-to-art handoff",noteAndMountButtons:true,ordinaryClickSelectsGroup:true,oneActiveEllipsis:true,writes:0}));
+
 // Explicitly hit an SVG child; focus belongs to the enclosing button, not body.
 const groupButton=fixtures[7][2], groupSvg=groupButton+" svg";
 await p.evaluate(s=>{document.querySelector(s).style.pointerEvents="auto";},groupSvg);
@@ -245,3 +272,22 @@ await shot("844-image-touch-hold");
 await close();
 assert.equal(await writes(),0);
 console.log(JSON.stringify({scenario:"landscape",viewport:"844x390",touch:"CDP",menuInBounds:true,writes:0}));
+await openBoard(844,390,true,"&contextGroupMarkers=1&contextPreferenceOn=1");
+const mountSurface=fixtures[5][1];
+const heldMount=await point(p,mountSurface);
+await touch("touchStart",[{...heldMount,id:6}]);
+const mountActions=await actions();
+assert.ok(mountActions.includes("Ver montaria"));
+await touch("touchEnd",[]);
+await close(mountSurface);
+const mountEmbedded='[data-scene-marker-id="bike"] [data-canvas-menu-button="object"]';
+const mountActionPoint=await point(p,mountEmbedded);
+await touch("touchStart",[{...mountActionPoint,id:6}]);await touch("touchEnd",[]);
+assert.deepEqual(await actions(),mountActions);
+await shot("844-grouped-mount-embedded-actions");
+await close(mountEmbedded);
+const ordinaryMount=await point(p,mountSurface);
+await touch("touchStart",[{...ordinaryMount,id:6}]);await touch("touchEnd",[]);
+await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",groupButton,{timeout:5500});
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"opt-in grouped mount touch",holdAndEmbeddedParity:true,normalTapSelectsGroup:true,writes:0}));
