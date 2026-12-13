@@ -1,0 +1,7 @@
+Ego Browser loopback software fixture with synthetic names/content only.
+Candidate: 5 viewport/role cases before/after toggle and 2 additional
+interaction cases. Separate adjacent dock test covers 27 measured layouts
+and 4 behavior checks. Touch is Chromium CDP rather than a handset.
+The before capture used the initial layer transport stub, so it can
+show a layer-order retry notice that is unrelated to the sidebar.
+Candidate uses the synthetic healthy layer transport.
