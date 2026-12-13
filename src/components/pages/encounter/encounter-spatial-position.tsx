@@ -160,6 +160,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 export interface EncounterSpatialPositionProps {
   mapArt?: { tool: MapArtTool; brush?: MapArtBrush; stopTool: (returnFocus?: boolean) => void };
   underFloatingControls?: boolean;
+  showObjectActionButtons?: boolean;
   settingsDock?: EncounterDockPlacement;
   layersControl?: { open: boolean; close: () => void; trigger: import("react").RefObject<HTMLButtonElement | null> };
   mapSettingsControl?: { ref: import("react").Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
@@ -724,6 +725,7 @@ function EncounterMapSettings({ dock, children }: { dock?: EncounterDockPlacemen
 export function EncounterSpatialPosition({
   mapArt,
   underFloatingControls = false,
+  showObjectActionButtons = true,
   settingsDock,
   layersControl,
   mapSettingsControl,
@@ -2347,7 +2349,7 @@ export function EncounterSpatialPosition({
       close={() => setNoteDraft(undefined)} commit={updateSceneAssets} cancelRef={cancelNoteDraft} />;
   const notePlane = interactiveLayer?.closest("[data-encounter-workspace]") ?? interactiveLayer;
   const map = (
-    <CanvasObjectMenuScope tableId={encounter.id}>
+    <CanvasObjectMenuScope tableId={encounter.id} showObjectActionButtons={showObjectActionButtons}>
     <div
       className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
       onPointerMove={handlePointerMove}

@@ -155,6 +155,10 @@ service cloud.firestore {
               || request.auth.uid in table.participantUserIds));
     }
 
+    match /privateTabletopPreferences/{userId} {
+      allow read, write: if false;
+    }
+
     match /privateTabletopDicePreferences/{userId} {
       allow read, write: if false;
     }
@@ -298,6 +302,7 @@ service cloud.firestore {
         && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "privateTableAccountRoles"
         && collectionName != "privateTabletopDicePreferences"
+        && collectionName != "privateTabletopPreferences"
         && collectionName != "campaignHeadquarters"
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"
@@ -324,6 +329,7 @@ service cloud.firestore {
         && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "privateTableAccountRoles"
         && collectionName != "privateTabletopDicePreferences"
+        && collectionName != "privateTabletopPreferences"
         && collectionName != "campaignHeadquarters"
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"

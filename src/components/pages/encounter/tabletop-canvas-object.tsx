@@ -62,6 +62,8 @@ export function compactCanvasObjectActions(actions: CardAction[]): CardAction[] 
 
 const COMPACT_CANVAS_MENU = "(max-width: 480px)";
 const CanvasCompactMenu = createContext(false);
+const CanvasObjectActionButtons = createContext(true);
+export function useShowCanvasObjectActionButtons() { return useContext(CanvasObjectActionButtons); }
 function subscribeToCompactCanvasMenu(listener: () => void) {
   if (typeof window.matchMedia !== "function") return () => {};
   const media = window.matchMedia(COMPACT_CANVAS_MENU);
@@ -93,11 +95,15 @@ export function createCanvasMenuOwner() {
 
 const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> | undefined>(undefined);
 
-export function CanvasObjectMenuScope({ children, tableId }: { children: ReactNode; tableId: string }) {
+export function CanvasObjectMenuScope({ children, tableId, showObjectActionButtons = true }: {
+  children: ReactNode; tableId: string; showObjectActionButtons?: boolean;
+}) {
   const owner = useMemo(() => ({ tableId, ...createCanvasMenuOwner() }), [tableId]);
   const compact = useSyncExternalStore(subscribeToCompactCanvasMenu, isCompactCanvasMenu, isClosed);
   return <CanvasMenuOwner.Provider value={owner}>
-    <CanvasCompactMenu.Provider value={compact}>{children}</CanvasCompactMenu.Provider>
+    <CanvasCompactMenu.Provider value={compact}>
+      <CanvasObjectActionButtons.Provider value={showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
+    </CanvasCompactMenu.Provider>
   </CanvasMenuOwner.Provider>;
 }
 

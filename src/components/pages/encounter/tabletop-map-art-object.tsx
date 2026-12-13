@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, minMapStrokeWidth, parseMapArtPoint, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasPositionControl, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
@@ -44,6 +44,8 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   children: (frame: MapArtFrame, openMenu: ShowArtContextMenu, drag?: ArtMoveHandlers) => ReactNode;
 }) {
   const layers = useTabletopLayer();
+  const actionDock = useContext(CanvasPositionDockContext);
+  const showLocalAction = useShowCanvasObjectActionButtons() || !actionDock;
   const rank = layers?.index(target);
   const [preview, setPreview] = useState<Preview>();
   const [ownGesture, setOwnGesture] = useState<string>();
@@ -195,7 +197,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   async function save(command: MapArtCommand, publisher?: TabletopDragPublisher) {
     if (request.current) return;
     request.current = true;
-    const focusAfterDelete = trigger.current?.closest<HTMLElement>("[data-map-viewport]");
+    const focusAfterDelete = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
     setBusy(true);
     setError(undefined);
     const fence = publisher && command.type === "place-object" ? createDropFence(publisher, command.placement) : undefined;
@@ -361,6 +363,21 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
       {...bodyDrag} style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
         width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={editing || layerAction ? showMenu : undefined} />}
   </>;
+  const dockedAction = !showLocalAction && active && actionDock;
+  const menuTrigger = <DropdownMenuTrigger asChild>
+    <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary"
+      style={active && showLocalAction ? {
+        left: xAt(isStroke ? strokeToolsX + 96 : isText ? textToolsX + 48 : left + width),
+        top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top - 22),
+      } : undefined}
+      className={dockedAction ? "pointer-events-auto size-11 shrink-0" : "absolute size-11 " +
+        (active && showLocalAction ? "pointer-events-auto" : showLocalAction ? "sr-only focus:not-sr-only" : "sr-only")}
+      tabIndex={showLocalAction || dockedAction ? undefined : -1}
+      aria-label={isText ? "Opções do texto" : "Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")}
+      disabled={busy} onPointerDown={(event) => event.stopPropagation()}>
+      <Ellipsis aria-hidden />
+    </Button>
+  </DropdownMenuTrigger>;
   const controls = <>
     {(editing || layerAction) && onScreen && <div ref={frameRef} data-map-control="true" data-map-art-object={target.kind} data-map-art-id={target.id}
       aria-label={menuTitle}
@@ -373,7 +390,14 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
         onFocus={selectWhenIdle}
         title={positionLocked ? "Posição travada" : grouped ? "Esta peça se move com o grupo" : !canMoveIndividually
           ? "Aguarde os grupos da mesa carregarem" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
-        onKeyDown={(event) => { if (canMoveIndividually) keyboardAdjust(event, "move"); }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
+        aria-keyshortcuts="Shift+F10 ContextMenu"
+        onKeyDown={(event) => {
+          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+            if (actions.length && !busy) showMenu(event);
+            return;
+          }
+          if (canMoveIndividually) keyboardAdjust(event, "move");
+        }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         {positionLocked ? <CanvasPositionLockCue /> : <Move className="mx-auto size-4" aria-hidden="true" />}
       </button>}
       {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
@@ -388,16 +412,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
         if (open) select();
         menu.onOpenChange(open);
       }}>
-        <DropdownMenuTrigger asChild>
-          <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary" style={active ? {
-            left: xAt(isStroke ? strokeToolsX + 96 : isText ? textToolsX + 48 : left + width), top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top - 22),
-          } : undefined}
-            className={"absolute size-11 " + (active ? "pointer-events-auto" : "sr-only focus:not-sr-only")}
-            aria-label={isText ? "Opções do texto" : "Opções da " + (target.kind === "stroke" ? "marcação" : "imagem")} disabled={busy}
-            onPointerDown={(event) => event.stopPropagation()}>
-            <Ellipsis aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
+        {dockedAction ? createPortal(menuTrigger, dockedAction) : menuTrigger}
         {menu.open && <DropdownMenuContent onCloseAutoFocus={(event) => {
           if (handingOffToEditor.current) {
             handingOffToEditor.current = false;
@@ -413,7 +428,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
       <AlertDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open && !busy) setRemoval(undefined); }}>
         <AlertDialogContent data-map-control="true" onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const fallback = document.querySelector<HTMLElement>("[data-map-viewport]");
+          const fallback = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
           const focusTarget = trigger.current?.isConnected && !trigger.current.disabled ? trigger.current : fallback;
           focusTarget?.focus({ preventScroll: true });
         }}>

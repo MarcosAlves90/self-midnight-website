@@ -86,6 +86,23 @@ firestoreRulesDescribe("Firestore security rules", () => {
     });
   });
 
+  it("keeps account-wide tabletop preferences server-only even for the owner and a claimed admin", async () => {
+    if (!testEnvironment) throw new Error("Firestore fixture unavailable");
+    const path = "privateTabletopPreferences/player";
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), path), { showObjectActionButtons: true });
+    });
+    const contexts = [testEnvironment.unauthenticatedContext(), testEnvironment.authenticatedContext("player"),
+      testEnvironment.authenticatedContext("other"), testEnvironment.authenticatedContext("gm", { admin: true })];
+    for (const context of contexts) {
+      const db = context.firestore();
+      const ref = doc(db, path);
+      await assertFails(getDoc(ref));
+      await assertFails(updateDoc(ref, { showObjectActionButtons: false }));
+      await assertFails(getDocs(collection(db, "privateTabletopPreferences")));
+    }
+  });
+
   it("keeps manual defense bonuses owner-editable and validates the signed fields", async () => {
     if (!testEnvironment) throw new Error("Firestore fixture unavailable");
     const own = doc(testEnvironment.authenticatedContext("player").firestore(), "users/player/characters/hero");

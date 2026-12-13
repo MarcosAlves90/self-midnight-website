@@ -42,6 +42,8 @@ import { getDropProneBlockReason } from "@/modules/encounter-session-state/appli
 
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
 import { defaultMapArtBrush, type MapArtBrush } from "@/lib/tabletop-map-art";
+import { TabletopPersonalPreferencesPanel } from "./tabletop-personal-preferences";
+import { useTabletopPersonalPreferences } from "./use-tabletop-personal-preferences";
 import { TabletopMapArtControls, type MapArtTool } from "./tabletop-map-art-controls";
 import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import { type Skill } from "@/lib/types/character";
@@ -105,7 +107,7 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Bell, Car, ChevronDown, CircleDot, Ellipsis, Flag, Layers, LoaderCircle, Map, Package, PanelLeftClose, PanelLeftOpen, Shapes, Users, Wrench } from "lucide-react";
+import { Bell, Car, ChevronDown, CircleDot, Ellipsis, Flag, Layers, LoaderCircle, Map, Package, PanelLeftClose, PanelLeftOpen, Shapes, SlidersHorizontal, Users, Wrench } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -844,7 +846,8 @@ export function EncounterLiveConsole({
   mapsButtonRef,
   onViewTableList,
 }: EncounterLiveConsoleProps) {
-  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | "layers" | null>(null);
+  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | "layers" | "preferences" | null>(null);
+  const personalPreferences = useTabletopPersonalPreferences(encounter.tabletop ? currentUserId : undefined);
   const dice = useTabletopDice({ tableId: encounter.id, version: encounter.version, getToken: tabletopDiceToken,
     settingsOpen: dockPanel === "session", mayManage: isAdministrator });
   const applyWithDice = async (event: EncounterEventCommand) => {
@@ -1475,6 +1478,16 @@ export function EncounterLiveConsole({
               <SheetDescription>Ofereça ou receba itens da história.</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">{tabletopInventory}</div>
+          </SheetContent>
+        </Sheet>}
+        {encounter.tabletop && <Sheet open={dockPanel === "preferences"} onOpenChange={(open) => setDockPanel(open ? "preferences" : null)}>
+          <SheetContent side="right" closeLabel="Fechar preferências pessoais" className="w-full overflow-y-auto sm:max-w-lg"
+            onCloseAutoFocus={(event) => restoreToolbarFocus(event, extrasMenuRef.current)}>
+            <SheetHeader className="pr-14">
+              <SheetTitle>Minhas preferências da mesa</SheetTitle>
+              <SheetDescription>Estas escolhas acompanham sua conta em todas as mesas. Elas não alteram o que outras pessoas veem.</SheetDescription>
+            </SheetHeader>
+            <TabletopPersonalPreferencesPanel model={personalPreferences} />
           </SheetContent>
         </Sheet>}
         <Sheet open={sessionOpen} onOpenChange={(open) => setDockPanel(open ? "session" : null)}>
@@ -2273,6 +2286,9 @@ export function EncounterLiveConsole({
                 <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("tools"))}>
                   <Wrench aria-hidden="true" /> Recursos da mesa
                 </DropdownMenuItem>
+                {encounter.tabletop && <DropdownMenuItem className="min-h-11" onSelect={() => handoffMenu(() => openDockPanel("preferences"))}>
+                  <SlidersHorizontal aria-hidden="true" /> Minhas preferências da mesa
+                </DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -2306,6 +2322,7 @@ export function EncounterLiveConsole({
           )}
           <EncounterSpatialPosition
             tabletopPieces={tabletopPieces}
+            showObjectActionButtons={personalPreferences.showObjectActionButtons}
             mapArt={encounter.tabletop ? { tool: isEncounterGm ? mapArtTool : null, brush: mapArtBrush, stopTool: (returnFocus = true) => {
               const label = mapArtTool === "draw" ? "Lápis" : mapArtTool === "pointer" ? "Ponteiro" : mapArtTool === "text" ? "Texto" : "Cursor";
               setMapArtTool(null);
