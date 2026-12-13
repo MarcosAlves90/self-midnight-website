@@ -993,3 +993,23 @@
   inset-block-end: max(var(--tabletop-mobile-stack), calc(var(--tabletop-tray-clearance, 0px) + var(--tabletop-gap)));
   max-width: calc(100% - var(--tabletop-start) - var(--tabletop-end));
 }
+
+.mobileFeedback {
+  position: absolute;
+  z-index: 3;
+  inset: var(--tabletop-play-top) var(--tabletop-end) auto var(--tabletop-start);
+  width: fit-content;
+  max-inline-size: calc(100% - var(--tabletop-start) - var(--tabletop-end));
+  pointer-events: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.workspace[data-tabletop-mobile] [data-tabletop-zone="text-notice"] {
+  inset-block-start: calc(var(--tabletop-play-top) + var(--tabletop-mobile-feedback-height, 0px) + var(--tabletop-gap));
+}

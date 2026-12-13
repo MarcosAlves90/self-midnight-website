@@ -78,6 +78,7 @@ type WorkspaceLayout = {
   cameraHeight?: number;
   commandHeight?: number;
   keyboardInset?: number;
+  mobileFeedbackHeight?: number;
   appNavigationHeight?: number;
   appNavigationWidth?: number;
   trayClearance?: number;
@@ -105,11 +106,12 @@ const slots = {
   commands: '[data-tabletop-zone="mobile-commands"]',
   mobileCombat: '[data-tabletop-zone="mobile-combat"]',
   textNotice: '[data-tabletop-zone="text-notice"]',
+  mobileFeedback: '[data-tabletop-zone="mobile-feedback"]',
 } as const;
 type Slot = keyof typeof slots;
 const keys = Object.keys(slots) as Slot[];
 const slotSelector = Object.values(slots).join(",");
-const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "application", "camera", "selection", "pieces", "panel", "commands", "mobileCombat", "textNotice"];
+const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "application", "camera", "selection", "pieces", "panel", "commands", "mobileCombat", "textNotice", "mobileFeedback"];
 
 function relativeBox(rect: DOMRect, origin: DOMRect): WorkspaceBox {
   return { left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top };
@@ -141,6 +143,37 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
     let frame = 0;
     let snapshot = "";
     let blocked = false;
+    let lastMobile: boolean | undefined;
+    let focusFrame = 0;
+
+    function handOffResponsiveFocus(mobile: boolean) {
+      const doc = root!.ownerDocument;
+      const before = doc.activeElement;
+      if (!(before instanceof HTMLElement) || !root!.contains(before)) return;
+      const advance = before.matches("[data-tabletop-advance]");
+      const currentCommand = before.closest<HTMLElement>("[data-tabletop-mobile-command]")?.dataset.tabletopMobileCommand;
+      const desktopOwner = (["play", "pieces", "tools", "camera", "navigation"] as const)
+        .find((name) => elements.get(name)?.contains(before));
+      if (!advance && !currentCommand && !desktopOwner) return;
+      const key = desktopOwner === "navigation" ? "scene" : desktopOwner;
+      const desktopSlot = currentCommand === "scene" ? "navigation" : currentCommand;
+      const selector = advance
+        ? (mobile ? slots.mobileCombat : slots.play) + " [data-tabletop-advance]"
+        : mobile && key ? `[data-tabletop-mobile-command="${key}"]`
+        : desktopSlot && Object.hasOwn(slots, desktopSlot) ? slots[desktopSlot as Slot] + " button" : undefined;
+      if (focusFrame) win!.cancelAnimationFrame(focusFrame);
+      let attempts = 4;
+      function restore() {
+        focusFrame = 0;
+        if (!root!.isConnected || (doc.activeElement !== doc.body && doc.activeElement !== before)) return;
+        const active = selector ? root!.querySelector<HTMLElement>(selector) : null;
+        if (visibleControl(active) && active.getClientRects().length) {
+          active.focus({ preventScroll: true });
+        } else if (--attempts) focusFrame = win!.requestAnimationFrame(restore);
+        else focusTabletopControl(root);
+      }
+      focusFrame = win!.requestAnimationFrame(restore);
+    }
     const coarse = win.matchMedia?.("(any-pointer: coarse)");
     const visual = win.visualViewport;
     const measure = () => {
@@ -151,6 +184,8 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       const box = canvas.getBoundingClientRect();
       const viewport = board.getBoundingClientRect();
       const mobile = isMobileTabletopComposition(viewport, coarse?.matches ?? false);
+      if (lastMobile !== undefined && lastMobile !== mobile) handOffResponsiveFocus(mobile);
+      lastMobile = mobile;
       // Pin the mobile controls to the visual viewport when the keyboard
       // overlays, rather than resizing, the document. Don't confuse pinch-zoom
       // of browser chrome with a keyboard.
@@ -202,11 +237,12 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       const application = worldBoxes.find(({ name }) => name === "application")?.rect;
       const appNavigationHeight = application?.height;
       const appNavigationWidth = application?.width;
+      const mobileFeedbackHeight = worldBoxes.find(({ name }) => name === "mobileFeedback")?.rect.height;
       const commandHeight = worldBoxes.find(({ name }) => name === "commands")?.rect.height;
       const cameraHeight = worldBoxes.find(({ name }) => name === "camera")?.rect.height;
       const tray = worldBoxes.find(({ name }) => name === "pieces")?.rect;
       const trayClearance = tray && Math.max(0, box.bottom - tray.top);
-      const next = { controls, trayPriority, mobile, cameraHeight, commandHeight, keyboardInset, appNavigationHeight, appNavigationWidth, trayClearance, group, dice };
+      const next = { controls, trayPriority, mobile, cameraHeight, commandHeight, keyboardInset, mobileFeedbackHeight, appNavigationHeight, appNavigationWidth, trayClearance, group, dice };
       const serialized = JSON.stringify(next);
       if (serialized !== snapshot) {
         snapshot = serialized;
@@ -244,6 +280,7 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
     root.addEventListener("scroll", queue, { passive: true });
     return () => {
       if (frame) win.cancelAnimationFrame(frame);
+      if (focusFrame) win.cancelAnimationFrame(focusFrame);
       resized.disconnect();
       mutations.disconnect();
       win.removeEventListener("resize", queue);

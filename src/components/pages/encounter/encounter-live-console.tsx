@@ -895,6 +895,7 @@ export function EncounterLiveConsole({
   };
   const closeMobilePanel = (panel: TabletopMobilePanel, restoreFocus = true) => {
     setMobileSelection((selection) => selection?.panel === panel ? undefined : selection);
+    setDockPanel(null);
     if (restoreFocus) workspaceRef.current?.querySelector<HTMLElement>(`[data-tabletop-mobile-command="${panel}"]`)?.focus({ preventScroll: true });
   };
   const mobilePanelProps = (panel: TabletopMobilePanel) => mobile ? {
@@ -908,6 +909,16 @@ export function EncounterLiveConsole({
     if (panel && mapArtTool) setMapArtTool(null);
     setDockPanel(panel);
   };
+  // A nested surface keeps its owning destination after crossing the layout
+  // breakpoint. Hidden primary panels must not strand their modal or focus.
+  useEffect(() => {
+    if (!mobile || !dockPanel) return;
+    const owner: TabletopMobilePanel = dockPanel === "map" ? "camera"
+      : dockPanel === "layers" ? "tools"
+      : dockPanel === "inventory" || dockPanel === "preferences" ? "scene" : "play";
+    setMobileSelection((selection) => selection?.tableId === encounter.id && selection.panel === owner
+      ? selection : { tableId: encounter.id, panel: owner });
+  }, [mobile, dockPanel, encounter.id]);
   const mapButtonRef = useRef<HTMLButtonElement>(null);
   const menuHandoff = useRef<(() => void) | null>(null);
   const playExtrasOutside = useRef(false);
@@ -1457,6 +1468,7 @@ export function EncounterLiveConsole({
       ref={workspaceRef}
       data-tabletop-tray-priority={workspaceLayout.trayPriority || undefined}
       style={{
+        "--tabletop-mobile-feedback-height": workspaceLayout.mobileFeedbackHeight ? workspaceLayout.mobileFeedbackHeight + "px" : undefined,
         "--tabletop-keyboard-inset": workspaceLayout.keyboardInset ? workspaceLayout.keyboardInset + "px" : undefined,
         "--tabletop-command-height": workspaceLayout.commandHeight ? workspaceLayout.commandHeight + "px" : undefined,
         "--tabletop-camera-height": workspaceLayout.cameraHeight ? workspaceLayout.cameraHeight + "px" : undefined,
@@ -1489,6 +1501,12 @@ export function EncounterLiveConsole({
           toolLabel={layersOpen ? "Camadas" : mapArtTool === "draw" ? "Lápis" : mapArtTool === "text" ? "Texto"
             : mapArtTool === "pointer" ? "Ponteiro" : undefined}
           onChange={selectMobilePanel} />}
+        {mobile && (isApplying || (error && !sessionOpen && !(preparationOpen && !combatStarted))) &&
+          <div className={styles.mobileFeedback} data-map-control="true" data-tabletop-zone="mobile-feedback">
+            {error && !sessionOpen && !(preparationOpen && !combatStarted)
+              ? <EncounterActionError message={error} />
+              : <p role="status">Salvando alterações.</p>}
+          </div>}
         {mobile && combatStarted && <div className={styles.mobileCombat} data-map-control="true"
           data-tabletop-zone="mobile-combat" role="group" aria-label="Combate em andamento">
           <span role="status" title={turnLabel}>{turnIsYours ? "Sua vez" : turnLabel || phaseLabel}</span>
@@ -1941,14 +1959,14 @@ export function EncounterLiveConsole({
                 className={styles.playStatusText + " break-words text-xs font-medium text-primary"}>
                 {activityLabel}
               </p>}
-              <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
+              {!mobile && <div role="status" className={styles.saveStatus} data-saving={isApplying || undefined}>
                 {isApplying && <><LoaderCircle aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" />
                   <span className={styles.playStatusText}>Salvando alterações.</span></>}
-              </div>
+              </div>}
             </div>
             <div ref={setPlayPanelDock} className={styles.playPanelDock} />
           </div>
-          {error && !sessionOpen && !(preparationOpen && !combatStarted) && (
+          {!mobile && error && !sessionOpen && !(preparationOpen && !combatStarted) && (
             <div className={styles.dockError}><EncounterActionError message={error} /></div>
           )}
           <div className={styles.playRailControls} id={playControlsId}>

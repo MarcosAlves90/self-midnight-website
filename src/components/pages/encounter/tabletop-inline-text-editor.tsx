@@ -179,7 +179,7 @@ export function TabletopInlineTextEditor<Style>({
       // Camera and mobile navigation are not attempts to submit the draft.
       if (
         event.target instanceof Element &&
-        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-zone="mobile-commands"],[data-mobile-panel-layout],[data-tabletop-exit]') ||
+        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-zone="mobile-commands"],[data-mobile-panel-layout],[data-tabletop-panel-dock][data-position="camera"],[data-tabletop-exit]') ||
           document.querySelector('[data-tabletop-exit][role="alertdialog"]'))
       )
         return;

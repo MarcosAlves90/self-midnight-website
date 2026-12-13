@@ -1306,6 +1306,7 @@ export function EncounterTurnSidebar({
           type="button"
           className={advanceDock ? "min-h-11 min-w-11 shrink-0 px-2" : control}
           data-turn-control="true"
+          data-tabletop-advance=""
           title="Próximo turno"
           aria-label="Próximo turno"
           disabled={!canAdvanceTurn}
