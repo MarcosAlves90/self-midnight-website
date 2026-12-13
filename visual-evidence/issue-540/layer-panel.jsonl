@@ -1,0 +1,6 @@
+{"scenario":"desktop ordered layers","rows":["Barreira visível","Texto distante MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM…","Veículo remoto 1","Máscara visível","Eco duplicado (1)","Eco duplicado (2)","Synthetic note","Desenho 1","Synthetic caption","Imagem 1"],"matchesPaint":true,"noExtraFetch":true,"maskedAndUnplacedExcluded":true,"keyboard":true,"offscreenLocatedWithoutZoomOrWrites":true,"centerErrorPx":0,"focusInsideMap":true}
+{"scenario":"optimistic layer list","sharedPaintDuringHold":true,"unchangedLabels":true,"delegateAfterCommit":true,"reloaded":true,"canonicalWrites":1,"observerWrites":0}
+{"scenario":"compact layers","screen":[390,844],"fitted":true,"scrollable":false,"closeReachable":true,"editingTool":false,"who":"player","touch":"CDP","write":false}
+{"scenario":"compact layers","screen":[500,400],"fitted":true,"scrollable":true,"closeReachable":true,"editingTool":true,"who":"gm","touch":"CDP","write":false}
+{"scenario":"compact player locates art","viewport":"320x568","tap":true,"focusOnMap":true,"hasEditingTool":false,"writes":0}
+{"scenario":"compact layers","screen":[320,568],"fitted":true,"scrollable":true,"closeReachable":true,"editingTool":false,"who":"player","touch":"CDP","write":false}
