@@ -9,7 +9,7 @@ import { TabletopMapText } from "./tabletop-map-text";
 import { artImages, imageFrame, strokeFrame, type MapArtImage, type MapArtImageManifest, type MapArtStroke, type MapArtTextManifest } from "@/lib/tabletop-map-art";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
-import { TabletopGroupOffsetContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
+import { TabletopGroupArtContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
 import type { MapArtTool } from "./tabletop-map-art-controls";
 import { resolveTabletopGmSheetPerspective } from "@/lib/tabletop-account-client";
@@ -1176,6 +1176,11 @@ export function EncounterSpatialPosition({
     setSelectedParticipantId(null);
     setRemoteVehicleSelected(false);
   });
+
+  const groupArtScope = useMemo(() => ({
+    offsets: groupUi.artOffsets, grouped: groupUi.grouped,
+    ready: isLocalMode || encounter.status !== "active" || groupUi.groupSnapshotReady,
+  }), [groupUi.artOffsets, groupUi.grouped, groupUi.groupSnapshotReady, isLocalMode, encounter.status]);
 
   function projectGroupCell<T extends { column: number; row: number }>(kind: GroupMember["kind"], id: string, cell: T): T {
     const preview = groupUi.preview;
@@ -3243,10 +3248,10 @@ export function EncounterSpatialPosition({
     </div>
     </CanvasObjectMenuScope>
   );
-  return orderedLayers ? <TabletopGroupOffsetContext.Provider value={groupUi.artOffsets}>
+  return orderedLayers ? <TabletopGroupArtContext.Provider value={groupArtScope}>
     <TabletopArtDragContext.Provider value={artDragScope}>
     <TabletopLayerScope key={encounter.id} tableId={encounter.id}
       version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{map}</TabletopLayerScope>
     </TabletopArtDragContext.Provider>
-  </TabletopGroupOffsetContext.Provider> : map;
+  </TabletopGroupArtContext.Provider> : map;
 }

@@ -1,30 +1,33 @@
 "use client";
 
 import { Ellipsis, Maximize2, Move, Pencil } from "lucide-react";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type DOMAttributes, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, CanvasPositionLockCue, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenuContents, useCanvasObjectMenu, CanvasObjectMoveDialog, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
 import { createDropFence, createTabletopDragPublisher, type TabletopDragPublisher } from "@/lib/tabletop-drag-client";
 import { dragDropLifetimeMs, sameDragTarget } from "@/lib/tabletop-drag";
 import { TabletopArtDragContext } from "./use-tabletop-drag-preview";
-import { TabletopGroupOffsetContext } from "./use-tabletop-group-interaction";
+import { TabletopGroupArtContext } from "./use-tabletop-group-interaction";
 
 export type MapArtPointerOwnership = {
   claim: (pointerId: number) => (() => void) | null;
   hasOwner: () => boolean;
 };
 type Operation = "move" | "resize";
-type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number; view: MapArtView; capture: HTMLButtonElement; release?: () => void; publisher?: TabletopDragPublisher };
+type Surface = HTMLElement | SVGElement;
+type Gesture = { id: number; clientX: number; clientY: number; operation: Operation; revision: number;
+  view: MapArtView; capture: Surface; viewport?: HTMLElement; release?: () => void; publisher?: TabletopDragPublisher };
 type Preview = { revision: number; frame: MapArtFrame };
 type ArtContextEvent = { preventDefault(): void; stopPropagation(): void };
 type ShowArtContextMenu = (event: ArtContextEvent) => void;
+type ArtMoveHandlers = Pick<DOMAttributes<Surface>, "onClick" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture">;
 
 export function EditableMapArt({ tableId, view, target, frame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
   tableId: string;
@@ -37,14 +40,18 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   pointerOwnership?: MapArtPointerOwnership;
   positionLocked?: boolean;
   onEditText?: (restoreFocus: () => void) => void;
-  children: (frame: MapArtFrame, openMenu: ShowArtContextMenu) => ReactNode;
+  children: (frame: MapArtFrame, openMenu: ShowArtContextMenu, drag?: ArtMoveHandlers) => ReactNode;
 }) {
   const layers = useTabletopLayer();
   const rank = layers?.index(target);
   const [preview, setPreview] = useState<Preview>();
   const [ownGesture, setOwnGesture] = useState<string>();
   const sharedDrag = useContext(TabletopArtDragContext);
-  const groupOffset = useContext(TabletopGroupOffsetContext).get(target.kind + ":" + target.id);
+  const groupState = useContext(TabletopGroupArtContext);
+  const memberKey = target.kind + ":" + target.id;
+  const groupOffset = groupState?.offsets.get(memberKey);
+  const grouped = groupState?.grouped.has(memberKey) === true;
+  const canMoveIndividually = !positionLocked && !grouped && (groupState?.ready ?? true);
   const menu = useCanvasObjectMenu();
   const [moveRequest, setMoveRequest] = useState<CanvasMoveAdapter>();
   const [removal, setRemoval] = useState<MapArtTarget>();
@@ -132,11 +139,20 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   // A pointer still in motion is bound to the view used at capture. A
   // released drop is not: selection, zoom or pan can change while its preview
   // is being acknowledged without changing the authoritative move request.
-  useLayoutEffect(() => () => cancel(), [cancel, onScreen, selected, view.cellSize, view.originX, view.originY,
+  useLayoutEffect(() => () => cancel(), [cancel, onScreen, view.cellSize, view.originX, view.originY,
     view.viewport?.width, view.viewport?.height]);
+  useLayoutEffect(() => { if (!selected) cancel(); }, [cancel, selected]);
 
   useLayoutEffect(() => () => { abortBeforeCommit(); },
-    [abortBeforeCommit, editing, positionLocked, tableId, target.id, target.kind, target.revision]);
+    [abortBeforeCommit, editing, tableId, target.id, target.kind, target.revision]);
+
+  useLayoutEffect(() => {
+    if (canMoveIndividually) return;
+    // Losing membership readiness also removes the surface handlers. Release
+    // the pointer owner ourselves; a later lost-capture event has no handler.
+    if (gesture.current?.operation === "move") cancel();
+    if (pendingDrop.current?.cancel()) setPreview(undefined);
+  }, [canMoveIndividually, cancel]);
 
   useLayoutEffect(() => {
     if (!editing || (!selected && !busy)) return;
@@ -147,15 +163,20 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       event.preventDefault();
       event.stopPropagation();
     };
+    const multiTouch = (event: globalThis.PointerEvent) => {
+      if (event.pointerType === "touch" && event.isPrimary === false) cancel();
+    };
+    window.addEventListener("pointerdown", multiTouch, true);
     window.addEventListener("blur", abortBeforeCommit);
     window.addEventListener("offline", abortBeforeCommit);
     window.addEventListener("keydown", escape, true);
     return () => {
+      window.removeEventListener("pointerdown", multiTouch, true);
       window.removeEventListener("blur", abortBeforeCommit);
       window.removeEventListener("offline", abortBeforeCommit);
       window.removeEventListener("keydown", escape, true);
     };
-  }, [abortBeforeCommit, busy, editing, selected]);
+  }, [abortBeforeCommit, busy, cancel, editing, selected]);
 
 
   async function save(command: MapArtCommand, publisher?: TabletopDragPublisher) {
@@ -183,15 +204,17 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     }
   }
 
-  function begin(event: PointerEvent<HTMLButtonElement>, operation: Operation) {
-    if ((operation === "move" && positionLocked) || event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
+  function begin(event: PointerEvent<Surface>, operation: Operation, direct = false) {
+    if ((operation === "move" && !canMoveIndividually) || event.isPrimary === false || event.button !== 0 || request.current || preview?.revision === target.revision || gesture.current) return;
     const release = pointerOwnership?.claim(event.pointerId);
     if (release === null) return;
     event.stopPropagation();
+    if (direct) event.preventDefault();
     select();
     const publisher = sharedDrag?.enabled && operation === "move" ? createTabletopDragPublisher(tableId, target) : undefined;
     if (publisher) setOwnGesture(publisher.gesture);
-    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view, capture: event.currentTarget, release, publisher };
+    gesture.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, operation, revision: target.revision, view, capture: event.currentTarget, release, publisher,
+      viewport: direct ? event.currentTarget.closest<HTMLElement>("[data-map-viewport]") ?? undefined : undefined };
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
     } catch {
@@ -200,7 +223,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     }
   }
 
-  function next(event: PointerEvent<HTMLButtonElement>) {
+  function next(event: PointerEvent<Surface>) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId || start.revision !== target.revision ||
         start.view.cellSize !== view.cellSize || start.view.originX !== view.originX || start.view.originY !== view.originY) return;
@@ -216,7 +239,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     return { ...frame, width: frame.width * scale, height: frame.height * scale };
   }
 
-  function move(event: PointerEvent<HTMLButtonElement>) {
+  function move(event: PointerEvent<Surface>) {
     const updated = next(event);
     if (updated) {
       if (updated !== frame) gesture.current?.publisher?.move({ x: updated.x, y: updated.y });
@@ -224,10 +247,12 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     }
   }
 
-  function finish(event: PointerEvent<HTMLButtonElement>) {
+  function finish(event: PointerEvent<Surface>) {
     const current = gesture.current;
     if (!current || current.id !== event.pointerId) return;
-    const updated = next(event);
+    const hit = current.viewport?.ownerDocument.elementFromPoint?.(event.clientX, event.clientY);
+    const dropAllowed = !current.viewport || isCanvasObjectDropSurface(current.viewport, hit);
+    const updated = dropAllowed ? next(event) : undefined;
     gesture.current = undefined;
     current.release?.();
     if (current.capture.hasPointerCapture?.(current.id)) current.capture.releasePointerCapture(current.id);
@@ -243,7 +268,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   function keyboardAdjust(event: KeyboardEvent<HTMLButtonElement>, operation: Operation) {
     const dx = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     const dy = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (!dx && !dy) return;
+    if ((!dx && !dy) || (operation === "move" && !canMoveIndividually)) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat || pointerOwnership?.hasOwner() || gesture.current || request.current || preview?.revision === target.revision) return;
@@ -275,7 +300,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     onSelect: () => onEditText(() => trigger.current?.focus({ preventScroll: true })),
   }] : [], {
     busy,
-    move: positionLocked ? undefined : () => {
+    move: !canMoveIndividually ? undefined : () => {
       const anchor = target;
       const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
       setMoveRequest({ position: frame, step: 1, version: anchor.revision,
@@ -289,17 +314,21 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     remove: () => setRemoval(target),
   }) : [], layerAction);
 
-  const cancelPointer = (event: PointerEvent<HTMLButtonElement>) => cancel(event.pointerId);
+  const cancelPointer = (event: PointerEvent<Surface>) => cancel(event.pointerId);
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
+  const bodyDrag: ArtMoveHandlers | undefined = editing ? {
+    onClick: selectWhenIdle,
+    ...(canMoveIndividually ? { onPointerDown: (event: PointerEvent<Surface>) => begin(event, "move", true), ...movementButtons } : {}),
+  } : undefined;
   const visual = <>
-    {children(display, showMenu)}
+    {children(display, showMenu, bodyDrag)}
     {positionLocked && onScreen && !active && <span className="pointer-events-none absolute z-[18]" style={{ left, top }}>
       <CanvasPositionLockCue />
     </span>}
     {(editing || rank !== undefined) && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
-      className="pointer-events-auto absolute z-[1] cursor-grab"
-      style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
+      className={"pointer-events-auto absolute z-[1] " + (bodyDrag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer")}
+      {...bodyDrag} style={rank !== undefined ? { left, top, width, height } : { left: left + Math.min(0, width - 44) / 2, top: top + Math.min(0, height - 44) / 2,
         width: Math.max(44, width), height: Math.max(44, height) }} onContextMenu={editing || layerAction ? showMenu : undefined} />}
   </>;
   const controls = <>
@@ -308,12 +337,13 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       className={"pointer-events-none absolute z-[19] " + (active && !isText ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
       onContextMenu={showMenu}>
-      {editing && <button type="button" aria-label={(positionLocked ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
+      {editing && <button type="button" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
         style={active ? { left: xAt(isText ? textToolsX : left + 22), top: yAt(isText ? textToolsY : top + 22) } : undefined}
         onFocus={selectWhenIdle}
-        title={positionLocked ? "Posição travada" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
-        onKeyDown={(event) => { if (!positionLocked) keyboardAdjust(event, "move"); }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
+        title={positionLocked ? "Posição travada" : grouped ? "Esta peça se move com o grupo" : !canMoveIndividually
+          ? "Aguarde os grupos da mesa carregarem" : target.kind === "image" ? "Mover imagem. Clique com o botão direito para opções." : "Arraste ou use as setas para mover"}
+        onKeyDown={(event) => { if (canMoveIndividually) keyboardAdjust(event, "move"); }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
         {positionLocked ? <CanvasPositionLockCue /> : <Move className="mx-auto size-4" aria-hidden="true" />}
       </button>}
       {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}

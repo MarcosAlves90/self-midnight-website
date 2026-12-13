@@ -23,7 +23,8 @@ function pointerCapabilities() {
   return (window.matchMedia(primaryCoarse).matches ? 2 : 0) | (window.matchMedia(anyCoarse).matches ? 1 : 0);
 }
 const serverPointerCapabilities = () => 0;
-export const TabletopGroupOffsetContext = createContext(emptyArtwork);
+type GroupArtState = { offsets: ReadonlyMap<string, ArtworkShift>; grouped: ReadonlyMap<string, string>; ready: boolean };
+export const TabletopGroupArtContext = createContext<GroupArtState | undefined>(undefined);
 
 const stamp = ({ kind, id, revision }: GroupMemberStamp): GroupMemberStamp => ({ kind, id, revision });
 
@@ -267,6 +268,6 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   }
 
   return { groups, keys, selected, locked, multi, touchToggle, busy: busy || (loaded && !current), notice: notice?.table === table ? notice.text : undefined,
-    inventory, artOffsets, canEdit: canEdit && loaded, preview: activeShift, select, clearChoices, toggleMulti, pointerCapture, clickCapture,
+    inventory, artOffsets, grouped: byMember, groupSnapshotReady: current, canEdit: canEdit && loaded, preview: activeShift, select, clearChoices, toggleMulti, pointerCapture, clickCapture,
     create, remove, start, track, finish, cancel, nudge };
 }

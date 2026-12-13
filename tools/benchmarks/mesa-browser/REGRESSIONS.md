@@ -78,6 +78,25 @@ observer snapshots, a stale update, and fresh sign-in after the commit.
 Group offsets remain an independent path; these art traces do not prove
 group movement semantics.
 
+## Direct artwork movement (#534)
+
+The focused runner demonstrates starting on the visible body of an unselected
+image, stroke or text at desktop and mobile sizes. It tests the stroke above
+an overlapping image, one placement for the hit object, grab offset, and reload
+from the same isolated synthetic store. The default matrix covers Shift and
+individual/group actions; the component suite separately covers tap selection,
+pinch, locked and grouped guards, cancellation and controls at drop.
+
+```sh
+{
+  printf '%s\n' 'const directOptions = {"space":9,"port":19634,"evidence":"/tmp/direct-art-evidence"};'
+  cat tools/benchmarks/mesa-browser/direct-art-ego.mjs
+} | ego-browser nodejs
+```
+
+Use the opt-in Vite server on the matching port. This is not hosted permission
+or physical touchscreen proof.
+
 ## Real local Auth + Firestore (separate Node SDKs)
 
 Use Java 21 and Firebase Tools from the repository. Start fresh disposable
