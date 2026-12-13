@@ -63,7 +63,7 @@ type WorkspaceLayout = {
   cameraHeight?: number;
   trayClearance?: number;
   group?: WorkspacePoint;
-  dice?: WorkspacePoint & { scale: number };
+  dice?: WorkspacePoint & { scale: number; receipt: string };
 };
 const empty: WorkspaceLayout = { controls: [], trayPriority: false };
 export const TabletopWorkspaceLayout = createContext<readonly WorkspaceBox[]>([]);
@@ -165,7 +165,9 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       }
       const dicePoint = diceEl?.offsetWidth && diceEl.offsetHeight ?
         placeWorkspaceDice({ width: diceEl.offsetWidth, height: diceEl.offsetHeight }, diceBounds, diceOccupied) : undefined;
-      const dice = dicePoint && { ...dicePoint, x: dicePoint.x + diceBounds.left - box.left, y: dicePoint.y + diceBounds.top - box.top };
+      const receipt = diceEl?.dataset.tabletopDiceDock;
+      const dice = dicePoint && receipt ? { ...dicePoint, receipt,
+        x: dicePoint.x + diceBounds.left - box.left, y: dicePoint.y + diceBounds.top - box.top } : undefined;
       const cameraHeight = worldBoxes.find(({ name }) => name === "camera")?.rect.height;
       const tray = worldBoxes.find(({ name }) => name === "pieces")?.rect;
       const trayClearance = tray && Math.max(0, box.bottom - tray.top);

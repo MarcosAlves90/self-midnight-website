@@ -18,7 +18,8 @@ async function open(width,height,mobile,extra="",reduced=false){
   await wait(()=>document.visibilityState==="visible"&&window.mesaRegression?.layerReads>0);
   await p.evaluate(dock=>{
     const canvasRecords=new WeakMap();
-    const trace=window.egoDiceTrace={rolls:[]};
+    const trace=window.egoDiceTrace={rolls:[],mounts:[]};
+    const seenMounts=new WeakSet();
     const ctx=CanvasRenderingContext2D.prototype;
     const clear=ctx.clearRect;
     const fill=ctx.fillText;
@@ -40,10 +41,25 @@ async function open(width,height,mobile,extra="",reduced=false){
       if(row)row.glyphs.push(Number(text));
       return fill.call(this,text,...args);
     };
-    const markRemoval=()=>{
+    const sampleMount=()=>{
+      const wrapper=document.querySelector(dock);
+      const canvas=wrapper?.querySelector("canvas");
+      if(!canvas||seenMounts.has(canvas))return;
+      seenMounts.add(canvas);
+      const r=wrapper.getBoundingClientRect();
+      const safe=document.querySelector("[data-tabletop-safe-frame]").getBoundingClientRect();
+      const tray=document.querySelector('[data-tabletop-zone="pieces"]').getBoundingClientRect();
+      trace.mounts.push({
+        opacity:getComputedStyle(wrapper).opacity,
+        withinSafe:r.left>=safe.left-1&&r.right<=safe.right+1&&r.top>=safe.top-1&&r.bottom<=safe.bottom+1,
+        clearOfTray:r.right<=tray.left+1||r.left>=tray.right-1||r.bottom<=tray.top+1||r.top>=tray.bottom-1,
+      });
+    };
+    const sample=()=>{
+      sampleMount();
       for(const row of trace.rolls) if(!row.canvas.isConnected&&!row.removed)row.removed=performance.now();
     };
-    new MutationObserver(markRemoval).observe(document.body,{childList:true,subtree:true});
+    new MutationObserver(sample).observe(document.body,{childList:true,subtree:true});
   },dock);
 }
 const readRoll=i=>p.evaluate(i=>{
@@ -125,6 +141,24 @@ if(!baseline){
   assert(second.removed-second.last>=1500);
   assert.equal(await noWrites(),true);
   console.log(JSON.stringify({case:"consecutive authorized receipts",animated:2,secondSettledMs:Math.round(second.removed-second.last),noWrites:true}));
+  await open(844,390,true);
+  await trayMode("expanded");
+  await roll(faces(1),0);
+  const large=await roll(faces(128),1);
+  assert.deepEqual(large.glyphs,faces(128).slice(0,6));
+  const mounts=await p.evaluate(()=>window.egoDiceTrace.mounts);
+  console.log(JSON.stringify({case:"small-to-large receipt during reading",replacementMount:mounts[1]}));
+  assert.equal(mounts[1]?.opacity,"0","replacement must not show previous receipt's coordinates");
+  const largeVisible=await p.evaluate(dock=>{
+    const pop=document.querySelector(dock),r=pop.getBoundingClientRect();
+    const tray=document.querySelector('[data-tabletop-zone="pieces"]').getBoundingClientRect();
+    return getComputedStyle(pop).opacity==="1"&&(r.right<=tray.left+1||r.left>=tray.right-1||r.bottom<=tray.top+1||r.top>=tray.bottom-1);
+  },dock);
+  assert.equal(largeVisible,true);
+  await roll(faces(1,4),2);
+  const downsized=await p.evaluate(()=>window.egoDiceTrace.mounts[2]);
+  assert.equal(downsized?.opacity,"0","smaller replacement also awaits its own measurement");
+  assert.equal(await noWrites(),true);
   for(const [params,reduced] of [["&diceOptOut",false],["&dicePrivate",false],["",true]]){
     await open(390,844,true,params,reduced);
     const initialReads=await p.evaluate(()=>window.mesaRegression.diceReceiptReads);

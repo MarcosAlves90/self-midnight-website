@@ -440,5 +440,6 @@ stage. Test closed, compact and expanded trays at desktop, 320 px, 390 px and
 short landscape, with 1, 3, 25 and 128 authorized faces. Only six dice may use
 Canvas; all remaining faces are static. Assert no control intersections,
 input interception, or Tabletop writes. Also test consecutive, private and
-opted-out receipts, reduced motion, and disconnect during the reading window.
+opted-out receipts, reduced motion, and disconnect during the reading window. Swap one die for 128 and back
+while the tray is expanded; a replacement waits for its own safe placement.
 This is synthetic transport; the route/privacy tests remain separate.
