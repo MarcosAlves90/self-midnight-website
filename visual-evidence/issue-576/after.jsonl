@@ -1,0 +1,7 @@
+{"width":1440,"height":900,"mapHeight":884,"headerHeight":0,"group":{"x":20,"y":20,"width":101,"height":48,"top":20,"right":121,"bottom":68,"left":20},"playRailBelow":true,"sidebarReused":true,"listFocus":true,"headerRestored":true,"noWrites":true}
+{"width":820,"height":1180,"mapHeight":1164,"headerHeight":0,"group":{"x":20,"y":20,"width":101,"height":48,"top":20,"right":121,"bottom":68,"left":20},"playRailBelow":true,"sidebarReused":true,"listFocus":true,"headerRestored":true,"noWrites":true}
+{"width":390,"height":844,"mapHeight":844,"headerHeight":0,"group":{"x":12,"y":12,"width":101,"height":48,"top":12,"right":113,"bottom":60,"left":12},"playRailBelow":true,"sidebarReused":true,"listFocus":true,"headerRestored":true,"noWrites":true}
+{"width":320,"height":568,"mapHeight":568,"headerHeight":0,"group":{"x":12,"y":12,"width":101,"height":48,"top":12,"right":113,"bottom":60,"left":12},"playRailBelow":true,"sidebarReused":true,"listFocus":true,"headerRestored":true,"noWrites":true}
+{"width":844,"height":390,"mapHeight":374,"headerHeight":0,"group":{"x":20,"y":20,"width":101,"height":48,"top":20,"right":121,"bottom":68,"left":20},"playRailBelow":true,"sidebarReused":true,"listFocus":true,"headerRestored":true,"noWrites":true}
+{"scenario":"draft-exit","canceledRetainsDraft":true,"explicitDiscard":true,"peerStillOpen":true,"noWrites":true}
+{"scenario":"guard-pending","retainedWorkspace":true}
