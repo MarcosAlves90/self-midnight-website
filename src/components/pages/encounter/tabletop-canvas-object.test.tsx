@@ -233,6 +233,26 @@ it("does not turn nested text inputs, position controls or an inactive board int
   expect(screen.queryByRole("menu")).toBeNull();
 });
 
+it("hides an action button created by an opted-in caller while the canvas scope is unavailable", async () => {
+  const action = { id: "read", label: "Ler", icon: Wrench, onSelect: vi.fn() };
+  const scene = (disabled: boolean) => <CanvasObjectMenuScope tableId="board" disabled={disabled}>
+    <CanvasObjectMenu title="Veículo" actions={[action]}>
+      <div><button type="button">Veículo</button>
+        <CanvasSelectedActionButton embedded label="Mais ações do veículo" />
+      </div>
+    </CanvasObjectMenu>
+  </CanvasObjectMenuScope>;
+  const { rerender } = render(scene(false));
+  fireEvent.click(screen.getByRole("button", { name: "Mais ações do veículo" }));
+  expect(await screen.findByRole("menu")).toBeTruthy();
+  rerender(scene(true));
+  expect(screen.queryByRole("button", { name: "Mais ações do veículo" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  rerender(scene(false));
+  expect(screen.getByRole("button", { name: "Mais ações do veículo" })).toBeTruthy();
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
 it("does not revive an open menu if all actions were revoked and then restored", async () => {
   const action = { id: "read", label: "Ler", icon: Wrench, onSelect: vi.fn() };
   const content = (allowed: boolean) => <CanvasObjectMenuScope tableId="board">

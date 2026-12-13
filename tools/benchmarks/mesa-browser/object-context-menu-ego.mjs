@@ -405,22 +405,30 @@ console.log(JSON.stringify({scenario:"scene object and narrow locked artwork",ob
 
 // Switching tools must not reveal the previously selected token row while
 // still rendering the marker row. Preserve the selected marker for Cursor.
-await openBoard(1440,900,false,"&contextPreferenceOn=1");
-await right(fixtures[0][1]);await actions();await close(fixtures[0][2]);
-await right(fixtures[5][1]);await actions();await close(fixtures[5][2]);
-for(const tool of ["draw","text","pointer"]){
-  await p.click('[data-art-tool="'+tool+'"]',{label:"Activate "+tool+" with a placed mount selected"});
-  await p.waitForFunction(t=>document.querySelector('[data-art-tool="'+t+'"]').getAttribute("aria-pressed")==="true",tool);
-  assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-selection-toolbar],[data-canvas-menu-button]").length),0,tool);
-  await p.click('[data-art-tool="cursor"]',{label:"Return to Cursor"});
-  await p.waitForSelector(dock+" [data-canvas-selection-toolbar]");
-  await toolbar(true,true);
-  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll("[data-canvas-selection-toolbar]")].map(e=>e.getAttribute("aria-label"))),
-    ["Peça selecionada: Synthetic Bike"]);
+for(const [index,name,embedded] of [
+  [5,"Synthetic Bike","Mais ações: Synthetic Bike"],
+  [6,"Synthetic Rover","Mais ações do veículo"],
+]){
+  await openBoard(1440,900,false,"&contextPreferenceOn=1");
+  await right(fixtures[0][1]);await actions();await close(fixtures[0][2]);
+  await right(fixtures[index][1]);await actions();await close(fixtures[index][2]);
+  const embeddedSelector='[data-canvas-menu-button="object"][aria-label="'+embedded+'"]';
+  await p.waitForSelector(embeddedSelector);
+  for(const tool of ["draw","text","pointer"]){
+    await p.click('[data-art-tool="'+tool+'"]',{label:"Activate "+tool+" with "+name+" selected"});
+    await p.waitForFunction(t=>document.querySelector('[data-art-tool="'+t+'"]').getAttribute("aria-pressed")==="true",tool);
+    assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-selection-toolbar],[data-canvas-menu-button]").length),0,tool);
+    await p.click('[data-art-tool="cursor"]',{label:"Return to Cursor"});
+    await p.waitForSelector(dock+" [data-canvas-selection-toolbar]");
+    await toolbar(true,true);
+    assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll("[data-canvas-selection-toolbar]")].map(e=>e.getAttribute("aria-label"))),
+      ["Peça selecionada: "+name]);
+    await p.waitForSelector(embeddedSelector);
+  }
+  await shot("1440-restored-single-"+fixtures[index][0]+"-dock");
+  assert.equal(await writes(),0);
+  console.log(JSON.stringify({scenario:"cursor-tool-cursor",selected:name,tools:["draw","text","pointer"],controlsWhileTool:0,restoredDock:1,restoredPreference:true,writes:0}));
 }
-await shot("1440-restored-single-mount-dock");
-assert.equal(await writes(),0);
-console.log(JSON.stringify({scenario:"cursor-tool-cursor with prior token and selected mount",tools:["draw","text","pointer"],controlsWhileTool:0,restoredMountDock:1,writes:0}));
 
 await openBoard(320,720,true);
 const narrowImage=await point(p,fixtures[1][1]);

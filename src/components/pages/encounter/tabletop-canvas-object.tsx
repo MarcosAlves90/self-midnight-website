@@ -209,7 +209,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
     x: 0, y: 0, kind: "context",
   });
   const returnTo = useRef<HTMLElement | null>(null);
-  const enabled = responsiveActions.length > 0;
+  const enabled = !shared?.disabled && responsiveActions.length > 0;
   const menuId = useId();
   const shown = enabled && owner.open;
   const lastShown = useRef(false);
@@ -228,7 +228,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
     return surface instanceof HTMLElement && surface.tabIndex >= 0 ? surface : null;
   }
   function open(opening: CanvasMenuOpening, focus: HTMLElement | null, point?: { x: number; y: number }) {
-    if (!enabled || shared?.disabled || shared?.beforeOpen?.(opening) === false || prepare?.(opening) === false) return false;
+    if (!enabled || shared?.beforeOpen?.(opening) === false || prepare?.(opening) === false) return false;
     returnTo.current = focus;
     const rect = (focus ?? focusFallback?.())?.getBoundingClientRect();
     setAnchor({ ...(point ?? { x: rect?.left ?? 16, y: rect?.bottom ?? 16 }), kind: opening.kind });
