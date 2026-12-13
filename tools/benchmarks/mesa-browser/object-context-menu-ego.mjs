@@ -48,6 +48,7 @@ async function actions(){
   return p.evaluate(s=>{
     const roots=document.querySelectorAll(s);
     if(roots.length!==1)throw Error("Multiple menu owners");
+    if(!roots[0].getAttribute("aria-label"))throw Error("The menu has no accessible name");
     return [...roots[0].querySelectorAll('[role="menuitem"]')].map(e=>e.textContent.trim());
   },menu);
 }

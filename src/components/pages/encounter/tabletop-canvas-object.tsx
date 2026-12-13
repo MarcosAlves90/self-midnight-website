@@ -209,6 +209,10 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
   const shown = enabled && owner.open;
   const lastShown = useRef(false);
   useEffect(() => {
+    // A live role/selection update can revoke the last action while open.
+    if (!enabled && owner.open) owner.onOpenChange(false);
+  }, [enabled, owner]);
+  useEffect(() => {
     if (lastShown.current === shown) return;
     lastShown.current = shown;
     onOpenChange?.(shown);
@@ -262,7 +266,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
       <button type="button" aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed size-px opacity-0"
         style={{ left: anchor.x, top: anchor.y }} />
     </DropdownMenuTrigger>, document.body)}
-    {shown && <DropdownMenuContent id={menuId} align="start" collisionPadding={8} data-canvas-context-menu="true" data-map-control="true"
+    {shown && <DropdownMenuContent id={menuId} aria-label={title} aria-labelledby={undefined} align="start" collisionPadding={8} data-canvas-context-menu="true" data-map-control="true"
       className="w-56 max-w-[calc(100vw-1rem)]"
       onCloseAutoFocus={(event) => {
         owner.onCloseAutoFocus(event);

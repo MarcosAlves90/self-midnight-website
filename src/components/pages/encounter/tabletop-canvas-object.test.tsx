@@ -171,7 +171,7 @@ it("uses one accessible action list and restores the exact keyboard or HUD opene
     opener.focus();
     if (key === "button") fireEvent.click(opener);
     else fireEvent.keyDown(opener, { key, shiftKey: key === "F10" });
-    const menu = await screen.findByRole("menu");
+    const menu = await screen.findByRole("menu", { name: "Anotação" });
     expect(hud.getAttribute("aria-controls")).toBe(menu.id);
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["Ler"]);
     fireEvent.keyDown(menu, { key: "Escape" });
@@ -197,5 +197,19 @@ it("does not turn nested text inputs, position controls or an inactive board int
   rerender(content(true));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Imagem" }));
   expect(prepare).not.toHaveBeenCalled();
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+it("does not revive an open menu if all actions were revoked and then restored", async () => {
+  const action = { id: "read", label: "Ler", icon: Wrench, onSelect: vi.fn() };
+  const content = (allowed: boolean) => <CanvasObjectMenuScope tableId="board">
+    <CanvasObjectMenu title="Anotação" actions={allowed ? [action] : []}><button type="button">Objeto</button></CanvasObjectMenu>
+  </CanvasObjectMenuScope>;
+  const { rerender } = render(content(true));
+  fireEvent.contextMenu(screen.getByRole("button", { name: "Objeto" }));
+  expect(await screen.findByRole("menu", { name: "Anotação" })).toBeTruthy();
+  rerender(content(false));
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  rerender(content(true));
   expect(screen.queryByRole("menu")).toBeNull();
 });
