@@ -14,6 +14,7 @@ import { strokePaintGeometry } from "@/lib/tabletop-stroke-geometry";
 import { nearbyExposedStroke } from "./tabletop-stroke-touch-target";
 import { tabletopFontPixels } from "@/lib/tabletop-text-style";
 import { groupMemberKey, isGroupArtKind, type GroupMember } from "@/lib/tabletop-groups";
+import { focusTabletopControl } from "./tabletop-workspace-layout";
 import { TabletopGroupOverlay, type CanvasGroupFrame } from "./tabletop-group-overlay";
 import { isTabletopGroupTouch, TabletopGroupArtContext, useTabletopGroupInteraction } from "./use-tabletop-group-interaction";
 import type { MapArtBrush } from "@/lib/tabletop-map-art";
@@ -3436,7 +3437,8 @@ export function EncounterSpatialPosition({
         const entry = layerFocusTarget.current;
         layerFocusTarget.current = null;
         if (entry) focusCanvasEntry(entry);
-        else (layersControl.trigger.current ?? viewportRef.current)?.focus({ preventScroll: true });
+        else focusTabletopControl(viewportRef.current?.closest<HTMLElement>("[data-encounter-workspace]") ?? null,
+          layersControl.trigger.current ?? viewportRef.current);
       }} />}
   </CanvasPositionDockContext.Provider>;
   return orderedLayers ? <TabletopGroupArtContext.Provider value={groupArtScope}>

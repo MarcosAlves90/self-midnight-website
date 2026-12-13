@@ -112,7 +112,7 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
           <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {tool === "draw" && setBrush && <fieldset className={styles.brushSettings} disabled={disabled || !!busy} aria-label="Ajustes do lápis">
+      {tool === "draw" && setBrush && <fieldset data-tabletop-tool-panel="" className={styles.brushSettings} disabled={disabled || !!busy} aria-label="Ajustes do lápis">
         <TabletopColorSwatches label="Cor do pincel" options={brushColors} value={brush.color ?? ""}
           onChange={(color) => setBrush({ ...brush, color: color || undefined })} />
         <label className="grid gap-1">

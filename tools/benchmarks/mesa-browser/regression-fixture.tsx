@@ -126,6 +126,7 @@ const trace = {
   previews: [] as string[],
   groupWrites: [] as string[],
   preferenceReads: 0,
+  diceReceiptReads: 0,
   preferenceWrites: [] as boolean[],
   failPreferenceWrite: false,
   layerReads: 0,
@@ -381,6 +382,7 @@ window.fetch = async (input, init) => {
   }
   if (path === "dice-settings") return Response.json({ viewerEnabled: true, ownSharing: true });
   if (path === "dice-receipts") {
+    trace.diceReceiptReads++;
     const after = String(requestedDice);
     const ready = requestedDice > Number(url.searchParams.get("after") ?? 0);
     return Response.json({ after, eligible: true, receipts: ready ? [{ id: "fixture-" + after, faces: [17, 6] }] : [] });
