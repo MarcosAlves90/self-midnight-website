@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, minMapStrokeWidth, parseMapArtPoint, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasTargetActionButton, useCanvasTargetMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasTargetActionButton, useCanvasTargetMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasPositionLockControlGlyph, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { CanvasMapIndicators } from "./canvas-map-indicators";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import type { MapArtView } from "./tabletop-map-art-layer";
@@ -337,8 +338,9 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   } : undefined;
   const visual = <>
     {children(display, menu.surface, bodyDrag)}
-    {positionLocked && onScreen && !active && <span className="pointer-events-none absolute z-[18]" style={{ left, top }}>
-      <CanvasPositionLockCue />
+    {positionLocked && onScreen && !active && <span data-canvas-art-indicator={target.kind}
+      className="pointer-events-none absolute z-[18]" style={{ left, top, width, height }}>
+      <CanvasMapIndicators width={width} height={height} cues={["positionLock"]} />
     </span>}
     {(editing || rank !== undefined) && onScreen && target.kind === "image" && <div
       aria-hidden="true" data-map-art-image-surface="true" data-art-select-key={"image:" + target.id}
@@ -363,7 +365,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
           menu.surface.onKeyDown(event);
           if (!event.defaultPrevented && canMoveIndividually) keyboardAdjust(event, "move");
         }} onPointerDown={(event) => begin(event, "move")} {...movementButtons} onClick={selectWhenIdle}>
-        {positionLocked ? <CanvasPositionLockCue /> : <Move className="mx-auto size-4" aria-hidden="true" />}
+        {positionLocked ? <CanvasPositionLockControlGlyph /> : <Move className="mx-auto size-4" aria-hidden="true" />}
       </button>}
       {active && !isText && <button ref={resizeGrip} type="button" aria-label={"Redimensionar " + label} disabled={busy}
         className="pointer-events-auto absolute flex size-11 touch-none cursor-nwse-resize items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-primary"

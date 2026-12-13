@@ -22,14 +22,15 @@ const usePersonalFixture = parameters.get("preferences") === "1";
 const preferenceRoom = parameters.get("preferenceRoom");
 const layerListing = parameters.has("layerList");
 const heavyLayerListing = layerListing && parameters.has("heavyLayers");
-const positionControls = parameters.get("positionControls") === "1" || layerListing;
-const contextMenus = parameters.has("contextMenus");
+const indicators = parameters.get("indicators") === "1";
+const positionControls = parameters.get("positionControls") === "1" || layerListing || indicators;
+const contextMenus = parameters.has("contextMenus") || indicators;
 const sidebarFixture = parameters.get("sidebar") === "1";
 const sidebarReaction = sidebarFixture && player && parameters.has("sidebarReaction");
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
-const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture) && room
+const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture || indicators) && room
   ? layerOrderFixture(usePersonalFixture ? room + ":" + tableId : room, layerListing, heavyLayerListing) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
 if (layerListing) restoreFixtureArt({ channel: "text", value: { texts: [
@@ -53,12 +54,16 @@ for (const [id, label, userId, x, y, initiative] of [
 ] as const) {
   state = applyEncounterEvent(state, { type: "add-participant",
     participant: { id, label: layerListing ? (id === "lead" ? "Original Hidden Driver" : "Eco duplicado") : label,
-      userId: sidebarFixture && player && !sidebarReaction && id === "lead" ? guest : userId, initiative, position: { x, y } },
+      userId: sidebarFixture && player && !sidebarReaction && id === "lead" ? guest : userId, initiative, position: { x, y },
+      ...(indicators ? { sizeRank: id === "group-a" ? -4 : id === "group-b" ? -1 : -2,
+        characterId: "indicator-fixture-" + id } : {}) },
   }).state;
 }
 state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
-  { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 } },
-  ...(contextMenus ? [{ id: "bike", kind: "mount" as const, assetId: "bike-asset", position: { x: -20, y: -10 } }] : []),
+  { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 },
+    ...(indicators ? { positionLocked: true as const, style: { size: 1, fontSize: 12 } } : {}) },
+  ...(contextMenus ? [{ id: "bike", kind: "mount" as const, assetId: "bike-asset", position: { x: -20, y: -10 },
+    ...(indicators ? { positionLocked: true as const } : {}) }] : []),
   ...Array.from({ length: heavyLayerListing ? 16 : 0 }, (_, index) => ({
     id: "cover-" + index, kind: "note" as const, color: "pink" as const, text: "Cover " + index,
     position: { x: 5, y: 5 }, style: { size: 4, fontSize: 12 },
@@ -69,9 +74,18 @@ if (positionControls) {
   state = { ...state, participants: { ...state.participants, lead: { ...lead,
     characterId: "synthetic-driver", vehicleAssetId: "synthetic-vehicle", vehicleLabel: layerListing ? "Original Private Rover" : "Synthetic Rover", vehicleControlMode: "remote",
     vehiclePosition: { x: -5, y: 15 },
+    ...(indicators ? { positionLocked: true, vehiclePositionLocked: true } : {}),
     vehicleProfile: { kind: "vehicle", size: "large", strength: 4, defense: -1, toughness: 7, features: ["Remote Control"],
       speed: [{ mode: "ground", effectId: "speed", rank: 2 }] },
   } } };
+}
+if (indicators) {
+  restoreFixtureArt({ channel: "image", value: { images: [{ id: "parchment", width: 200, height: 140, revision: 0,
+    positionLocked: true, placement: { x: 0, y: 0, width: 4 } }] } });
+  restoreFixtureArt({ channel: "drawing", value: { strokes: [{ id: "ink", revision: 0, positionLocked: true,
+    brush: { color: "#F2AD41", width: 5 }, points: [{ x: 0, y: 2 }, { x: 4, y: 2 }, { x: 5, y: 3 }] }] } });
+  restoreFixtureArt({ channel: "text", value: { texts: [{ id: "caption", text: "Synthetic caption",
+    revision: 0, positionLocked: true, anchor: { x: 1, y: -1 } }] } });
 }
 if (layerListing) {
   state = applyEncounterEvent(state, { type: "add-participant", participant: {
