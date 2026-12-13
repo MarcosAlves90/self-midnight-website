@@ -33,7 +33,7 @@ async function noOverflow() {
     };
   });
   assert.ok(
-    measured.content <= measured.viewport + 1,
+    measured.content <= measured.viewport + 1 && measured.titleClear,
     JSON.stringify(measured),
   );
 }
