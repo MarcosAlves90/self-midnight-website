@@ -1,0 +1,3 @@
+{ mobile: 'Próximo turno' }
+{ desktop: 'BODY' }
+
