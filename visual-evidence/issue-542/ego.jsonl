@@ -1,0 +1,15 @@
+{"kind":"token","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"image","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"stroke","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"text","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Editar texto","MestreSó GM"]}
+{"kind":"note","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Editar anotação","Ler anotação","MestreSó GM"]}
+{"kind":"mount","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Ver montaria","MestreSó GM"]}
+{"kind":"remote","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["MestreSó GM"]}
+{"kind":"group","viewport":"1440x900","mouse":true,"keyboard":true,"hud":true,"restoredFocus":true,"actions":["Desagrupar"]}
+{"scenario":"owner handoff and editing","singleMenu":true,"editorHasFocus":true,"blockedWhileEditing":true,"writes":0}
+{"scenario":"player role","readNoteOnly":true,"noArtMenuForPlayer":true,"writes":0}
+{"kind":"image","viewport":"390x844","touch":"CDP","holdActions":["Travar posiçãoSó GM","Remover da mesaSó GM","CamadasSó GM"],"hudParity":true,"touchReleasePreservesMenu":true}
+{"kind":"note","viewport":"390x844","touch":"CDP","holdActions":["Editar anotação","Ler anotação","Travar posiçãoSó GM","Remover da mesaSó GM","CamadasSó GM"],"hudParity":true,"touchReleasePreservesMenu":true}
+{"kind":"group","viewport":"390x844","touch":"CDP","holdActions":["Desagrupar"],"hudParity":true,"touchReleasePreservesMenu":true}
+{"scenario":"competing gestures","stationaryHoldOpens":true,"dragDoesNotOpen":true,"pinchDoesNotOpen":true,"sceneWrites":0}
+{"scenario":"landscape","viewport":"844x390","touch":"CDP","menuInBounds":true,"writes":0}
