@@ -13,6 +13,7 @@ import { claimMediaDeletion, finalizeMediaUpload, reserveMediaUpload } from "../
 import { readInventoryMedia, writeInventoryItem } from "../src/lib/inventory-item-write";
 
 import { DELETE as deleteAccount, PATCH as patchAccount } from "../src/app/api/admin/users/[userId]/route";
+import { GET as personalPrefs, PATCH as updatePersonalPrefs } from "../src/app/api/account/tabletop-preferences/route";
 import { GET as discover } from "../src/app/api/encounters/discovery/route";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
 import { mapStoredEncounter } from "../src/app/api/encounters/encounter-document";
@@ -433,6 +434,11 @@ firestoreRulesDescribe("Firestore security rules", () => {
 
     const notFound = () => Object.assign(new Error("Synthetic account absent"), { code: "auth/user-not-found" });
     const auth = {
+      verifyIdToken: vi.fn(async (uid: string) => {
+        const identity = identities.get(uid);
+        if (!identity) throw notFound();
+        return { uid, admin: identity.customClaims.admin };
+      }),
       getUser: vi.fn(async (uid: string) => {
         const identity = identities.get(uid);
         if (!identity) throw notFound();
@@ -456,6 +462,11 @@ firestoreRulesDescribe("Firestore security rules", () => {
     backend.getAdminAuth.mockReturnValue(auth);
     backend.verifyIdToken.mockImplementation(async (uid: string) =>
       ({ uid, admin: uid === "operator" || uid === "host" || uid === "legacy-admin" }));
+    const preferenceRequest = (uid: string, patch?: boolean) => new Request("http://localhost/api/account/tabletop-preferences", {
+      method: patch === undefined ? "GET" : "PATCH",
+      headers: { authorization: "Bearer " + uid, "content-type": "application/json" },
+      ...(patch === undefined ? {} : { body: JSON.stringify({ showObjectActionButtons: patch }) }),
+    });
     const context = (uid: string) => ({ params: Promise.resolve({ userId: uid }) });
     const adminRequest = (method: "PATCH" | "DELETE", change?: object) => new Request("http://localhost/admin/users", {
       method, headers: { authorization: "Bearer operator", "content-type": "application/json" },
@@ -463,6 +474,9 @@ firestoreRulesDescribe("Firestore security rules", () => {
     });
     return {
       db, paths, table, auth,
+      preference: (uid: string) => db.doc("privateTabletopPreferences/" + uid),
+      readPreference: (uid: string) => personalPrefs(preferenceRequest(uid)),
+      setPreference: (uid: string, value: boolean) => updatePersonalPrefs(preferenceRequest(uid, value)),
       role: async (uid: string) => (await db.doc("privateTableAccountRoles/" + uid).get()).data(),
       fenced: async (uid: string) => (await db.doc("privateAccountPrivilegeMutations/" + uid).get()).exists,
       patch: (uid: string, change: object) => patchAccount(adminRequest("PATCH", change), context(uid)),
@@ -479,9 +493,13 @@ firestoreRulesDescribe("Firestore security rules", () => {
     const f = await privateLifecycleFixture();
     const host = testEnvironment!.authenticatedContext("host", { admin: true }).firestore();
     const player = testEnvironment!.authenticatedContext("player").firestore();
+    for (const uid of ["player", "host", "legacy-admin"])
+      await f.preference(uid).set({ showObjectActionButtons: true });
     for (const [uid, client] of [["player", player], ["host", host]] as const) {
       for (const path of Object.values(f.paths)) await assertSucceeds(getDoc(doc(client, path)));
       expect((await f.remove(uid)).status).toBe(200);
+      expect((await f.preference(uid).get()).exists).toBe(false);
+      expect((await f.preference("legacy-admin").get()).data()).toEqual({ showObjectActionButtons: true });
       expect(await f.fenced(uid)).toBe(false);
       expect(await f.role(uid)).toMatchObject({ blocked: true, deletionPending: false, deleted: true });
       expect(await f.access(uid)).toBe("unavailable");
@@ -494,8 +512,12 @@ firestoreRulesDescribe("Firestore security rules", () => {
   it("stays unavailable after an uncertain deletion, with recovery only through idempotent deletion", async () => {
     const f = await privateLifecycleFixture();
     const player = testEnvironment!.authenticatedContext("player").firestore();
+    expect((await f.setPreference("player", false)).status).toBe(200);
     f.auth.deleteUser.mockRejectedValueOnce(new Error("Synthetic provider timeout"));
     expect((await f.remove("player")).status).toBe(500);
+    expect((await f.readPreference("player")).status).toBe(409);
+    expect((await f.setPreference("player", true)).status).toBe(409);
+    expect((await f.preference("player").get()).data()).toEqual({ showObjectActionButtons: false });
     expect(await f.fenced("player")).toBe(false);
     expect(await f.role("player")).toMatchObject({ blocked: true, deletionPending: true });
     expect(await f.access("player")).toBe("unavailable");

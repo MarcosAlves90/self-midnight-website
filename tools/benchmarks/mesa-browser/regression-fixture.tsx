@@ -26,7 +26,8 @@ const positionControls = parameters.get("positionControls") === "1" || layerList
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
-const layerOrder = (parameters.has("layerTiming") || layerListing) && room ? layerOrderFixture(room, layerListing, heavyLayerListing) : undefined;
+const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture) && room
+  ? layerOrderFixture(usePersonalFixture ? room + ":" + tableId : room, layerListing, heavyLayerListing) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
 if (layerListing) restoreFixtureArt({ channel: "text", value: { texts: [
   { id: "caption", text: "Synthetic caption", anchor: { x: 1, y: -1 }, revision: 0 },

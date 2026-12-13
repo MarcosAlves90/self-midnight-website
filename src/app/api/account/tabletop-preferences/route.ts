@@ -47,7 +47,7 @@ async function dispatch(request: Request, write: boolean) {
     const db = getAdminDb();
     const prefs = tabletopPersonalPreference(db, identity.uid);
     const stored = await db.runTransaction(async (transaction) => {
-      await assertEligibleTabletopAccount(db, transaction, identity.uid);
+      await assertEligibleTabletopAccount(db, transaction, identity.uid, true);
       if (change) {
         transaction.set(prefs, change, { merge: true });
         return change;

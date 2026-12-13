@@ -1372,10 +1372,17 @@ export function EncounterSpatialPosition({
   function focusCanvasEntry(entry: Pick<CanvasListedEntry, "kind" | "id">, fallback?: HTMLElement | null) {
     const viewport = viewportRef.current;
     if (viewport?.dataset.mapTable !== encounter.id) return;
-    const mounted = viewport && canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
-    const target = mounted && (entry.kind === "participant" || entry.kind === "remote-vehicle" ? mounted.element :
-      mounted.element.querySelector<HTMLElement>("[data-card-actions-trigger], [data-map-art-options], [data-scene-marker-surface]"));
-    (target ?? (fallback?.isConnected ? fallback : viewport))?.focus({ preventScroll: true });
+    const mounted = canvasMountedEntries(viewport).find(({ kind, id }) => kind === entry.kind && id === entry.id);
+    const artKey = layerRowKey(entry);
+    const docked = actionDock && Array.from(actionDock.querySelectorAll<HTMLButtonElement>("button[data-map-art-action-key]"))
+      .find((button) => button.dataset.mapArtActionKey === artKey && !button.disabled && button.tabIndex >= 0);
+    const focusable = (button: HTMLButtonElement | null | undefined) =>
+      button && !button.disabled && button.tabIndex >= 0 ? button : undefined;
+    const localAction = mounted?.element.querySelector<HTMLButtonElement>("button[data-card-actions-trigger], button[data-map-art-options]");
+    const surface = mounted?.element.querySelector<HTMLButtonElement>("button[data-scene-marker-surface], button[data-map-art-select-control]");
+    const target = docked || (entry.kind === "participant" || entry.kind === "remote-vehicle" ? mounted?.element :
+      focusable(localAction) ?? focusable(surface));
+    (target ?? (fallback?.isConnected ? fallback : viewport)).focus({ preventScroll: true });
   }
 
   const isMapInteractionTarget = (target: EventTarget | null): boolean => {

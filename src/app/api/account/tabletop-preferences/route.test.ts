@@ -51,8 +51,8 @@ it("uses only the authenticated account, persists a strict boolean, and reveals 
   expect(await (await GET(request("b"))).json()).toEqual(decision(false));
   expect(await (await PATCH(request("b", decision(false)))).json()).toEqual(decision(false));
   expect(await (await GET(request())).json()).toEqual(decision(true));
-  expect(backend.eligible).toHaveBeenCalledWith(db, tx, "user-a");
-  expect(backend.eligible).toHaveBeenCalledWith(db, tx, "user-b");
+  expect(backend.eligible).toHaveBeenCalledWith(db, tx, "user-a", true);
+  expect(backend.eligible).toHaveBeenCalledWith(db, tx, "user-b", true);
 });
 
 it("rejects caller-selected accounts, table ids, malformed and oversized input before accessing Firestore", async () => {

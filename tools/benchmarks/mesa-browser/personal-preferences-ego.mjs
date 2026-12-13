@@ -5,7 +5,7 @@ const { randomUUID } = await import("node:crypto");
 const { mkdir } = await import("node:fs/promises");
 const { space, port=19641, evidence } = personalOptions;
 const task=await taskSpace(space), actor=task.page("p1"), observer=task.page("p2");
-const base="http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?preferences=1&preferenceRoom="+randomUUID();
+const base="http://127.0.0.1:"+port+"/tools/benchmarks/mesa-browser/regression.html?preferences=1&preferenceRoom="+randomUUID()+"&room="+randomUUID();
 const prefs="Minhas preferências da mesa";
 const popup='loc=role:dialog[name="'+prefs+'"]';
 const toggle='loc=role:switch[name="Mostrar botões de ações nos objetos"]';

@@ -1,3 +1,4 @@
+import { tabletopPersonalPreference } from "@/lib/tabletop-personal-preference-storage";
 import { diceViewerPreference } from "@/lib/tabletop-dice-storage";
 import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { withAccountAdministrativeFence } from "@/lib/account-erasure-write-guard";
@@ -125,6 +126,7 @@ export async function DELETE(
 
       // 2. Excluir dados do Firestore (recursivo)
       await diceViewerPreference(adminDb, userId).delete();
+      await tabletopPersonalPreference(adminDb, userId).delete();
       const userRef = adminDb.collection("users").doc(userId);
       if (typeof adminDb.recursiveDelete === "function") {
         await adminDb.recursiveDelete(userRef);

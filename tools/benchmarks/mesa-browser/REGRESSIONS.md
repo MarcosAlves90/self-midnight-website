@@ -332,3 +332,18 @@ denied cross-account input, direct-client rule denial, a second session, and
 no encounter version change. The preference is server-only and is deleted
 with the account; it does not share the dice store or participate in the
 scene audit.
+
+Also run the default-off chooser-to-action keyboard handoff:
+
+```sh
+{
+  printf '%s\n' 'const prefLocateOptions={"space":18,"port":19641};'
+  cat tools/benchmarks/mesa-browser/pref-locate-focus-ego.mjs
+} | ego-browser nodejs
+```
+
+It covers image, stroke and text through Layers plus the existing piece finder,
+then opens each correct dock menu with Enter without writing the scene.
+The emulator rules suite covers successful administrative deletion and a
+provider failure that leaves a durable deletion fence: the private setting
+is retained for recovery but cannot be read or changed until resolved.

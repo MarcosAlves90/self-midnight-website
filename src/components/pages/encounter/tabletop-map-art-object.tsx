@@ -365,7 +365,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   </>;
   const dockedAction = !showLocalAction && active && actionDock;
   const menuTrigger = <DropdownMenuTrigger asChild>
-    <Button ref={trigger} data-map-art-options="" size="icon" variant="secondary"
+    <Button ref={trigger} data-map-art-options="" data-map-art-action-key={memberKey} size="icon" variant="secondary"
       style={active && showLocalAction ? {
         left: xAt(isStroke ? strokeToolsX + 96 : isText ? textToolsX + 48 : left + width),
         top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top - 22),
@@ -384,7 +384,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
       className={"pointer-events-none absolute z-[19] " + (active && !isText ? "border border-primary bg-primary/5" : "")}
       style={{ left, top, width, height }}
       onContextMenu={showMenu}>
-      {editing && <button type="button" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
+      {editing && <button type="button" data-map-art-select-control="" aria-label={(!canMoveIndividually ? "Selecionar " : "Selecionar e mover ") + label} disabled={busy}
         className={active ? "pointer-events-auto absolute size-11 touch-none rounded-md border border-primary bg-background/85 focus-visible:outline-2 focus-visible:outline-primary" : "sr-only"}
         style={active ? { left: xAt(isStroke ? strokeToolsX : isText ? textToolsX : left + 22), top: yAt(isStroke ? strokeToolsY : isText ? textToolsY : top + 22) } : undefined}
         onFocus={selectWhenIdle}
