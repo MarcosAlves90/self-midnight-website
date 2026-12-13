@@ -103,6 +103,7 @@ const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> |
 export type CanvasMenuOpening = { kind: "context" | "keyboard" | "hold" | "button"; contact?: MenuContact };
 const CanvasGestureContext = createContext<{
   gesture: ReturnType<typeof createCanvasMenuGesture>;
+  disabled?: boolean;
   beforeOpen?: (opening: CanvasMenuOpening) => boolean;
 } | undefined>(undefined);
 
@@ -161,8 +162,8 @@ export function CanvasObjectMenuScope({ children, tableId, showObjectActionButto
 
   return <CanvasMenuOwner.Provider value={owner}>
     <CanvasCompactMenu.Provider value={compact}>
-      <CanvasGestureContext.Provider value={{ gesture, beforeOpen: disabled ? () => false : beforeOpen }}>
-        <CanvasObjectActionButtons.Provider value={showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
+      <CanvasGestureContext.Provider value={{ gesture, disabled, beforeOpen }}>
+        <CanvasObjectActionButtons.Provider value={!disabled && showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
       </CanvasGestureContext.Provider>
     </CanvasCompactMenu.Provider>
   </CanvasMenuOwner.Provider>;
@@ -227,7 +228,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
     return surface instanceof HTMLElement && surface.tabIndex >= 0 ? surface : null;
   }
   function open(opening: CanvasMenuOpening, focus: HTMLElement | null, point?: { x: number; y: number }) {
-    if (!enabled || shared?.beforeOpen?.(opening) === false || prepare?.(opening) === false) return false;
+    if (!enabled || shared?.disabled || shared?.beforeOpen?.(opening) === false || prepare?.(opening) === false) return false;
     returnTo.current = focus;
     const rect = (focus ?? focusFallback?.())?.getBoundingClientRect();
     setAnchor({ ...(point ?? { x: rect?.left ?? 16, y: rect?.bottom ?? 16 }), kind: opening.kind });
@@ -422,7 +423,10 @@ export function CanvasSelectionToolbar({ name, move, positionName, disabled, chi
   name: string; move?: CanvasMoveAdapter; positionName?: string; disabled?: boolean; children?: ReactNode;
 }) {
   const dock = useContext(CanvasPositionDockContext);
-  if (!dock || (!move && !children)) return null;
+  const scope = useContext(CanvasGestureContext);
+  // Active tools and inline editors temporarily own the canvas. Keep the
+  // selection for Cursor mode, but do not expose inert or duplicate controls.
+  if (!dock || scope?.disabled || (!move && !children)) return null;
   return createPortal(<div role="group" aria-label={"Peça selecionada: " + name}
     data-canvas-selection-toolbar="" className={styles.selectionToolbar}>
     <span title={name} className={styles.selectionToolbarLabel}>{name}</span>

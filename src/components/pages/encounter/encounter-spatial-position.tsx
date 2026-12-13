@@ -2583,7 +2583,7 @@ export function EncounterSpatialPosition({
             return <TabletopLayerPlane target={{ kind: "marker", id: marker.id }} key={encounter.id + ":" + marker.id} data-map-drag-preview={preview ? "true" : undefined}
                 className="absolute z-[12]" style={{ left: markerLeft, top: markerTop }}>
               <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version} adjoiningAction={adjoiningAction}
-                selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
+                selected={artDockActive && selectedArt?.key === "marker:" + marker.id}
                 readOnly={!isGm}
                 inlineEditing={noteDraft?.original?.id === marker.id}
                 select={canSelectMapArt || !isGm ? () => {

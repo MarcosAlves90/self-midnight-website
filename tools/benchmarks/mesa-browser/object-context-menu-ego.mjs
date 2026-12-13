@@ -65,24 +65,28 @@ async function actions(){
   },menu);
 }
 const dock='[data-tabletop-zone="selection"]';
-async function toolbar(hasPosition) {
+async function toolbar(hasPosition, verifyHit=false) {
   await p.waitForSelector(dock+" [data-canvas-selection-toolbar]");
-  const data=await p.evaluate(s=>{
-    const root=document.querySelector(s);
+  const data=await p.evaluate(({dock,verifyHit})=>{
+    const root=document.querySelector(dock);
     const row=root.querySelector("[data-canvas-selection-toolbar]");
-    const controls=[...row.querySelectorAll("button")].map(b=>({position:b.hasAttribute("data-canvas-position-trigger"),
-      top:b.getBoundingClientRect().top,x:b.getBoundingClientRect().x,width:b.getBoundingClientRect().width}));
+    const controls=[...row.querySelectorAll("button")].map(b=>{
+      const r=b.getBoundingClientRect();
+      return {position:b.hasAttribute("data-canvas-position-trigger"),top:r.top,x:r.x,width:r.width,
+        fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,
+        hittable:!verifyHit||b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+    });
     const box=row.getBoundingClientRect();
     const label=row.querySelector("span[title]")?.title;
     return {children:root.children.length,height:root.getBoundingClientRect().height,controls,label,
       fullName:row.getAttribute("aria-label"),fits:box.left>=0&&box.right<=innerWidth};
-  },dock);
+  },{dock,verifyHit});
   assert.equal(data.children,1);
   assert.equal(data.height,46);
   assert.ok(data.label&&data.fullName.includes(data.label));
   assert.ok(data.fits);
   assert.deepEqual(data.controls.map(c=>c.position),hasPosition?[true,false]:[false]);
-  assert.ok(data.controls.every(c=>c.width>=44&&c.top===data.controls[0].top));
+  assert.ok(data.controls.every(c=>c.width>=44&&c.top===data.controls[0].top&&c.fits&&c.hittable));
   if(hasPosition)assert.ok(data.controls[0].x<data.controls[1].x);
 }
 
@@ -93,14 +97,21 @@ const anchorOf=selector=>p.evaluate(s=>{
 
 async function anchored(kind, point) {
   const bounds=await p.evaluate(s=>{
-    const el=document.querySelector(s), r=el.getBoundingClientRect();
-    return {origin:el.dataset.canvasMenuOrigin,left:r.left,right:r.right,top:r.top,bottom:r.bottom,
-      width:innerWidth,height:innerHeight};
+    const el=document.querySelector(s);
+    // Radix animates the menu itself. Measure its positioned wrapper instead
+    // of making the anchor assertion depend on an animation frame.
+    const r=el.closest("[data-radix-popper-content-wrapper]").getBoundingClientRect();
+    return {origin:el.dataset.canvasMenuOrigin,side:el.dataset.side,left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+      menuWidth:el.offsetWidth,width:innerWidth,height:innerHeight};
   },menu);
   assert.equal(bounds.origin,kind);
   // Menus shift inward horizontally and can flip when the requested side lacks room.
   assert.ok(point.x>=bounds.left-3&&point.x<=bounds.right+9,JSON.stringify({kind,point,bounds}));
-  assert.ok(point.y>=bounds.top-9&&point.y<=bounds.bottom+9,JSON.stringify({kind,point,bounds}));
+  const clampX=Math.max(8,Math.min(point.x,bounds.width-8-bounds.menuWidth));
+  assert.ok(Math.abs(bounds.left-clampX)<=3,JSON.stringify({kind,point,bounds}));
+  const anchorEdge=bounds.side==="top"?bounds.bottom:bounds.top;
+  const offset=bounds.side==="top"?point.y-anchorEdge:anchorEdge-point.y;
+  assert.ok(offset>=-1&&offset<=9,JSON.stringify({kind,point,bounds}));
 }
 async function close(focus){
   await p.keyboard.press("Escape");
@@ -390,3 +401,31 @@ await close();
 await shot("320-locked-image-actions");
 assert.equal(await writes(),0);
 console.log(JSON.stringify({scenario:"scene object and narrow locked artwork",objectName:true,menuParity:true,lockedNoMove:true,width:320,writes:0}));
+
+
+// Switching tools must not reveal the previously selected token row while
+// still rendering the marker row. Preserve the selected marker for Cursor.
+await openBoard(1440,900,false,"&contextPreferenceOn=1");
+await right(fixtures[0][1]);await actions();await close(fixtures[0][2]);
+await right(fixtures[5][1]);await actions();await close(fixtures[5][2]);
+for(const tool of ["draw","text","pointer"]){
+  await p.click('[data-art-tool="'+tool+'"]',{label:"Activate "+tool+" with a placed mount selected"});
+  await p.waitForFunction(t=>document.querySelector('[data-art-tool="'+t+'"]').getAttribute("aria-pressed")==="true",tool);
+  assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-selection-toolbar],[data-canvas-menu-button]").length),0,tool);
+  await p.click('[data-art-tool="cursor"]',{label:"Return to Cursor"});
+  await p.waitForSelector(dock+" [data-canvas-selection-toolbar]");
+  await toolbar(true,true);
+  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll("[data-canvas-selection-toolbar]")].map(e=>e.getAttribute("aria-label"))),
+    ["Peça selecionada: Synthetic Bike"]);
+}
+await shot("1440-restored-single-mount-dock");
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"cursor-tool-cursor with prior token and selected mount",tools:["draw","text","pointer"],controlsWhileTool:0,restoredMountDock:1,writes:0}));
+
+await openBoard(320,720,true);
+const narrowImage=await point(p,fixtures[1][1]);
+await touch("touchStart",[{...narrowImage,id:8}]);await touch("touchEnd",[]);
+await toolbar(true,true);
+await shot("320-unlocked-image-toolbar");
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"unlocked two-control dock at 320px",bothButtonsVisibleAndHittable:true,writes:0}));

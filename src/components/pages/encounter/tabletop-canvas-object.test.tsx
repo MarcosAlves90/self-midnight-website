@@ -186,11 +186,13 @@ it("keeps one dock row, orders the available actions, and removes it when no act
   const dock = document.createElement("div");
   document.body.append(dock);
   const move = { position: { x: 0, y: 0 }, step: 1, version: 2, commit: vi.fn() };
-  const scene = (name: string, canMove: boolean, canRead: boolean) =>
+  const scene = (name: string, canMove: boolean, canRead: boolean, toolOwnsCanvas = false) =>
     <CanvasPositionDockContext.Provider value={dock}>
-      <CanvasSelectionToolbar name={name} move={canMove ? move : undefined}>
-        {canRead && <button type="button">Ler peça</button>}
-      </CanvasSelectionToolbar>
+      <CanvasObjectMenuScope tableId="board" disabled={toolOwnsCanvas}>
+        <CanvasSelectionToolbar name={name} move={canMove ? move : undefined}>
+          {canRead && <button type="button">Ler peça</button>}
+        </CanvasSelectionToolbar>
+      </CanvasObjectMenuScope>
     </CanvasPositionDockContext.Provider>;
   const { rerender, unmount } = render(scene("Título integral da peça", true, true));
   expect(dock.children).toHaveLength(1);
@@ -201,6 +203,10 @@ it("keeps one dock row, orders the available actions, and removes it when no act
   expect(dock.children).toHaveLength(1);
   expect(screen.queryByRole("button", { name: /Ajustar posição/ })).toBeNull();
   expect(dock.textContent).not.toContain("Título integral");
+  rerender(scene("Peça de outro jogador", false, true, true));
+  expect(dock.children).toHaveLength(0);
+  rerender(scene("Peça de outro jogador", false, true));
+  expect(dock.children).toHaveLength(1);
   rerender(scene("Sem ações", false, false));
   expect(dock.children).toHaveLength(0);
   unmount();
