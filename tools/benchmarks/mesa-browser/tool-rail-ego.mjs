@@ -41,6 +41,15 @@ const geometric = () =>
         border: getComputedStyle(icon).borderTopWidth,
         accent: style.getPropertyValue("--tool-accent").trim(),
         borderColor: getComputedStyle(icon).borderTopColor,
+        labelBackground: getComputedStyle(text).backgroundColor,
+        labelTarget: (() => {
+          const r = rect(text);
+          return (
+            document
+              .elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+              ?.closest("button") === b
+          );
+        })(),
         background: style.backgroundColor,
         target:
           document
@@ -58,11 +67,15 @@ const geometric = () =>
       surface: rect(surface),
       profile: profileBounds,
       camera: rect(camera),
+      play: rect(document.querySelector('[data-tabletop-zone="play"]')),
       tray: rect(tray),
       scene: rect(root.closest("[data-encounter-workspace]")),
       passThrough: !root.contains(whitespace),
       inert: root.inert,
-      direction: getComputedStyle(surface).flexDirection,
+      direction:
+        getComputedStyle(surface).display === "grid"
+          ? "grid"
+          : getComputedStyle(surface).flexDirection,
       buttons: [...root.querySelectorAll("button[data-art-tool]")].map(
         toolInfo,
       ),
@@ -101,11 +114,58 @@ const waitState = (tool, attr, value) =>
       document.querySelector(selector)?.getAttribute(attr) === value,
     { selector: button(tool), attr, value },
   );
+const tools = ["cursor", "pointer", "draw", "text", "image", "layers"];
+const labels = ["Cursor", "Ponteiro", "Lápis", "Texto", "Imagem", "Camadas"];
+const stateTrace = async (state, baseline) => {
+  const changed = await geometric();
+  assert.deepEqual(
+    changed.buttons.map((b) => b.tool),
+    tools,
+  );
+  assert.deepEqual(
+    changed.buttons.map((b) => b.label),
+    labels,
+  );
+  const b = changed.buttons.find((b) => b.tool === state);
+  const initial = baseline.buttons.find((b) => b.tool === state);
+  const activeRing =
+    b.borderColor !== initial.borderColor &&
+    b.background !== initial.background;
+  assert.ok(
+    activeRing,
+    "Full active border and selected background should differ from the initial inactive state",
+  );
+  if (state !== "layers" && state !== "image") {
+    assert.ok(
+      changed.buttons.every(
+        (b) =>
+          b.target &&
+          b.labelTarget &&
+          b.rect.width >= 44 &&
+          b.rect.height >= 44 &&
+          b.text.left >= b.rect.left &&
+          b.text.right <= b.rect.right,
+      ),
+    );
+    assert.equal(b.pressed, "true");
+  } else {
+    assert.equal(b.pressed, null);
+    assert.equal(b.expanded, "true");
+    assert.ok(b.text.left >= b.rect.left && b.text.right <= b.rect.right);
+    // The Layers modal traps focus and may intentionally cover its trigger.
+    if (state === "image") assert.ok(b.target && b.labelTarget);
+    else assert.ok(initial.target && initial.labelTarget);
+  }
+  assert.ok(b.labelBackground !== "rgba(0, 0, 0, 0)");
+  return b;
+};
 for (const [width, height, touch] of [
   [1440, 900, false],
   [768, 1024, true],
   [390, 844, true],
   [320, 740, true],
+  [320, 240, true],
+  [360, 280, true],
   [500, 400, true],
   [844, 390, true],
 ]) {
@@ -142,7 +202,24 @@ for (const [width, height, touch] of [
   if (phase === "after") {
     assert.equal(
       row.direction,
-      width > height && height <= 544 ? "row" : "column",
+      width > height && height <= 544
+        ? width <= 375
+          ? "grid"
+          : "row"
+        : "column",
+    );
+    assert.deepEqual(
+      row.buttons.map((b) => b.tool),
+      tools,
+    );
+    assert.deepEqual(
+      row.buttons.map((b) => b.label),
+      labels,
+    );
+    assert.ok(
+      row.buttons.every(
+        (b) => b.labelTarget && b.labelBackground !== "rgba(0, 0, 0, 0)",
+      ),
     );
     assert.ok(row.passThrough && !row.inert);
     assert.ok(Math.abs(row.rail.right - row.scene.right) < 0.6);
@@ -177,6 +254,14 @@ for (const [width, height, touch] of [
         .filter((b) => b.tool === "image")
         .every((b) => b.pressed === null && b.expanded === "false"),
     );
+    if (row.direction === "grid") {
+      assert.ok(
+        row.buttons.every(
+          (b) => !overlaps(b.rect, row.play) && !overlaps(b.rect, row.camera),
+        ),
+      );
+      assert.equal(new Set(row.buttons.map((b) => b.rect.top)).size, 2);
+    }
     if (row.direction === "column") {
       const centers = row.buttons.map((b) => (b.icon.left + b.icon.right) / 2);
       assert.ok(Math.max(...centers) - Math.min(...centers) < 1);
@@ -195,18 +280,54 @@ for (const [width, height, touch] of [
       await tap(button("pointer"), touch);
     }
     await waitState("pointer", "aria-pressed", "true");
+    const states = [await stateTrace("pointer", row)];
     await tap(button("draw"), touch);
     await waitState("draw", "aria-pressed", "true");
+    states.push(await stateTrace("draw", row));
     const brush = await p.evaluate(() => {
       const panel = document.querySelector("[data-tabletop-tool-panel]");
       return {
         bounds: panel.getBoundingClientRect().toJSON(),
         colors: panel.querySelectorAll("input[type=radio]").length,
         thickness: panel.querySelector("select").value,
+        thicknessHeadingVisible: (() => {
+          const label = panel.querySelector("select").closest("label");
+          const range = document.createRange();
+          range.selectNode(label.firstChild);
+          return [...range.getClientRects()].every((r) =>
+            label.contains(
+              document.elementFromPoint(
+                (r.left + r.right) / 2,
+                (r.top + r.bottom) / 2,
+              ),
+            ),
+          );
+        })(),
       };
     });
     assert.equal(brush.colors, 7);
     assert.equal(brush.thickness, "4");
+    if (row.direction === "grid") {
+      const reachable = await p.evaluate(() => {
+        const panel = document.querySelector("[data-tabletop-tool-panel]");
+        const select = panel.querySelector("select");
+        const originalScroll = panel.scrollTop;
+        panel.scrollTop = panel.scrollHeight;
+        const r = select.getBoundingClientRect();
+        const hit =
+          document.elementFromPoint(
+            (r.left + r.right) / 2,
+            (r.top + r.bottom) / 2,
+          ) === select;
+        panel.scrollTop = originalScroll;
+        return hit;
+      });
+      assert.ok(
+        reachable,
+        "Thickness select remains reachable inside the short scrollable panel",
+      );
+    }
+    if (width === 500) assert.ok(brush.thicknessHeadingVisible);
     assert.ok(
       !overlaps(brush.bounds, row.camera),
       "Brush settings must not cover zoom",
@@ -218,10 +339,12 @@ for (const [width, height, touch] of [
     });
     await tap(button("text"), touch);
     await waitState("text", "aria-pressed", "true");
+    states.push(await stateTrace("text", row));
     await tap(button("cursor"), touch);
     await waitState("cursor", "aria-pressed", "true");
     await tap(button("image"), touch);
     await waitState("image", "aria-expanded", "true");
+    states.push(await stateTrace("image", row));
     await p.waitForSelector(
       'loc=role:menuitem[name="Adicionar imagem ao mapa"]',
     );
@@ -230,9 +353,14 @@ for (const [width, height, touch] of [
     await waitState("cursor", "aria-pressed", "true");
     await tap(button("layers"), touch);
     await waitState("layers", "aria-expanded", "true");
+    states.push(await stateTrace("layers", row));
     await p.waitForSelector("[data-tabletop-layers-panel] ol li button");
     await p.keyboard.press("Escape");
     await waitState("layers", "aria-expanded", "false");
+    await p.waitForFunction(
+      (sel) => document.activeElement?.matches(sel),
+      button("layers"),
+    );
     const tray = '[data-tabletop-zone="pieces"]';
     const trayTakesPriority = await p.evaluate(
       () =>
@@ -266,6 +394,7 @@ for (const [width, height, touch] of [
     );
     result.interaction = {
       brush,
+      states,
       expandedTrayPriority: expanded.inert,
       errors: (await geometric()).errors,
     };

@@ -516,8 +516,10 @@ local Vite port for each build:
 ```
 
 Run `phase:"before"` against the old source for baseline geometry. The
-candidate checks four vertical widths and two short landscapes, user-visible
-labels, the full-size clickable targets, thin borders, decorative hit-through,
+candidate checks four vertical widths and four short landscapes, including
+the three-column fallback at 320×240 and 360×280. It checks label backing,
+label hit targets, the full-size clickable controls, active and expanded states,
+thin borders, decorative hit-through,
 and keyboard or touch selection. It opens brush options, the image menu and
-Layers without turning either menu into a mode, then expands and collapses
-the tray. Synthetic local UI only; no claim of hosted or physical-touch testing.
+Layers without turning either menu into a mode, verifies focus return, then
+expands and collapses the tray. Synthetic local UI only; no claim of hosted or physical-touch testing.

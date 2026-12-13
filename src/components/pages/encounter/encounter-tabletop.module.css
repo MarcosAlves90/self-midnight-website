@@ -334,6 +334,12 @@
   line-height: 1;
 }
 
+.toolSurface .toolButton > span:last-child {
+  /* Lower labels can extend beyond the decorative taper onto bright artwork. */
+  border-radius: 0.125rem;
+  background: var(--card);
+}
+
 .toolSurface .toolButton[data-art-tool="pointer"] {
   --tool-accent: #ff671f;
 }
@@ -360,6 +366,10 @@
 }
 
 .toolSurface .toolButton:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--tool-accent) 10%, var(--card));
+}
+
+.toolSurface .toolButton:is([aria-pressed="true"], [aria-expanded="true"]) > span:last-child {
   background: color-mix(in srgb, var(--tool-accent) 10%, var(--card));
 }
 
@@ -591,8 +601,10 @@
 @media (orientation: landscape) and (max-height: 544px) and (max-width: 539px) {
   .brushSettings {
     /* The expanded pieces tray sits directly under the rail on narrow boards. */
-    inset: auto 0 calc(100% + 0.25rem) auto;
-    inline-size: min(29rem, calc(100vw - 4.75rem));
+    inset-block: auto calc(100% + 0.25rem);
+    /* Stop before the compact scene control in the upper-right corner. */
+    inset-inline-end: calc(var(--tabletop-end) + 3.125rem - env(safe-area-inset-right, 0px));
+    inline-size: min(29rem, calc(100cqi - var(--tabletop-play-clearance) - var(--tabletop-end) - 3.125rem));
     max-block-size: 7rem;
     overflow: auto;
   }
@@ -655,4 +667,23 @@
 .playRail:not([data-collapsed="true"]) .compactFocusHint,
 .compactFocusHint:empty {
   display: none;
+}
+
+/* A single 44px-target row can reach across the play rail on very short,
+   exceptionally narrow viewports. Keep the right-anchored horizontal order,
+   wrapping to three columns while leaving the bottom camera dock alone. */
+@media (orientation: landscape) and (max-width: 375px) and (max-height: 544px) {
+  .toolRail {
+    inset-block-start: 5rem;
+  }
+
+  .toolSurface {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(2.75rem, max-content));
+    padding-inline: 0.375rem 0.25rem;
+  }
+
+  .brushSettings {
+    max-block-size: 4.5rem;
+  }
 }
