@@ -124,6 +124,33 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertSucceeds(updateDoc(hero, { status: { powerLevel: 10 } }));
   });
 
+  it("commits a two-effect Inventory draft with its descriptors, notes and a single Device reference", async () => {
+    if (!testEnvironment || !serverDb) throw new Error("Firestore fixture unavailable");
+    const path = "users/player/characters/hero";
+    await serverDb.doc(path).set({ version: 20, assets: [], powers: [] }, { merge: true });
+    const actor = { uid: "player", admin: false };
+    const payload = {
+      itemId: "device",
+      item: { id: "device", kind: "device", name: "Traje sintético", pointCost: 6, linkedPowerIds: ["power-new"] },
+      canonical: { operationId: "device-two-effects", quote: { unit: "PP", points: 6 },
+        powerChange: { type: "add", power: {
+          id: "power-new", name: "Núcleo sintético", rank: 3, effectIds: ["protecao", "salto"],
+          descriptors: ["Tecnológico"], effectDescriptors: { protecao: ["Escudo"] }, notes: "Notas sintéticas.",
+          modifiers: [],
+        } } },
+    };
+    // Before the outer save the Power exists only in the serialized draft.
+    expect((await serverDb.doc(path).get()).data()?.powers).toEqual([]);
+    const receipt = await writeInventoryItem(serverDb, actor, "player", "hero", 20, parseInventoryMutation(payload));
+    expect(receipt.committedVersion).toBe(21);
+    expect((await serverDb.doc(path).get()).data()).toMatchObject({
+      version: 21,
+      assets: [{ id: "device", pointCost: 6, linkedPowerIds: ["power-new"] }],
+      powers: [{ id: "power-new", effects: [{ id: "protecao" }, { id: "salto" }],
+        descriptors: ["Tecnológico"], effectDescriptors: { protecao: ["Escudo"] }, notes: "Notas sintéticas." }],
+    });
+  });
+
   it("keeps account-wide tabletop preferences server-only even for the owner and a claimed admin", async () => {
     if (!testEnvironment) throw new Error("Firestore fixture unavailable");
     const path = "privateTabletopPreferences/player";

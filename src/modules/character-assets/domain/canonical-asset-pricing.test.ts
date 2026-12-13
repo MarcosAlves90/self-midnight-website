@@ -171,4 +171,16 @@ describe("canonical asset price candidates", () => {
       .toMatchObject({ status: "derived", points: 5 });
   });
 
+  it("prices unconditional authorable Protection in EP without setting any session preset", () => {
+    const profile = { kind: "armor", category: "archaic", protectionRank: 4 } as const;
+    const asset: CharacterAsset = { id: "gear", name: "Synthetic", kind: "equipment", pointCost: 7, profile };
+    const sheet = { assets: [asset], powers: [] };
+    expect(deriveCanonicalAssetPrice(asset, sheet)).toEqual({
+      status: "derived", unit: "EP", points: 4, source: "protection-component",
+    });
+    expect(asset.profile?.kind === "armor" && asset.profile.sessionPreset).toBeUndefined();
+    expect(deriveCanonicalAssetPrice({ ...asset, profile: { ...profile, limitedTo: "Fictional condition" } }, sheet))
+      .toMatchObject({ status: "unpriced" });
+  });
+
 });

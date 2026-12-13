@@ -8,6 +8,7 @@ interface PowerSummaryHeaderProps {
   name: string;
   onNameChange: (name: string) => void;
   totalCost: number;
+  equipmentQuote?: number | null;
   rank: number;
   showName: boolean;
 }
@@ -16,6 +17,7 @@ export function PowerSummaryHeader({
   name,
   onNameChange,
   totalCost,
+  equipmentQuote,
   rank,
   showName,
 }: PowerSummaryHeaderProps) {
@@ -36,12 +38,12 @@ export function PowerSummaryHeader({
       )}
       <dl className="flex items-center gap-4 rounded-md border bg-muted/30 px-3 py-2 text-sm">
         <div>
-          <dt className="text-xs text-muted-foreground">Custo total</dt>
+          <dt className="text-xs text-muted-foreground">{equipmentQuote === undefined ? "Custo total" : "Custo do equipamento"}</dt>
           <dd
             className="font-semibold tabular-nums text-primary"
             aria-live="polite"
           >
-            {totalCost} PP
+            {equipmentQuote === undefined ? `${totalCost} PP` : equipmentQuote === null ? "Não confirmado" : `${equipmentQuote} PE`}
           </dd>
         </div>
         <div>

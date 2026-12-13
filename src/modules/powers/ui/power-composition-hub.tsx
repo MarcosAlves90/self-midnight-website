@@ -3,6 +3,7 @@
 import { Input } from "@/components/ui/input";
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { Check, Plus } from "lucide-react";
+import { pruneBuilderEffect } from "./prune-builder-effect";
 import { PowerSummaryHeader } from "./components/summary-header";
 import { HubGlobalConfig } from "./components/hub-global-config";
 import { EffectSelector } from "./effect-selector";
@@ -50,6 +51,8 @@ import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
 type BuilderStep = "base" | "effects" | "alternatives" | "review";
 
 interface PowerCompositionHubProps {
+  hideCover?: boolean;
+  equipmentQuote?: number | null;
   deviceSettings?: ReactNode;
   previewPower: Power;
   name: string;
@@ -111,6 +114,8 @@ export const PowerCompositionHub = memo(
     onUpdateAlternative,
     onSwapAlternativeWithPrimary,
     image,
+    hideCover,
+    equipmentQuote,
     onImageChange,
     pendingImageFile,
     onPendingImageChange,
@@ -271,8 +276,15 @@ export const PowerCompositionHub = memo(
               onNameChange={onNameChange}
               showName={activeStep === "base"}
               totalCost={totalCost}
+              equipmentQuote={equipmentQuote}
               rank={rank}
             />
+
+            {equipmentQuote !== undefined && (
+              <p className="text-xs text-muted-foreground">
+                Os valores em PP nos controles compartilhados são referência do editor. Equipamentos são cobrados só em PE, quando há um custo confirmado.
+              </p>
+            )}
 
             {activeStep === "base" && (
               <section className="space-y-4">
@@ -306,6 +318,7 @@ export const PowerCompositionHub = memo(
                   onNotesChange={onNotesChange}
                   customDescriptors={customDescriptors}
                   image={image}
+                  hideCover={hideCover}
                   onImageChange={onImageChange}
                   pendingImageFile={pendingImageFile}
                   onPendingImageChange={onPendingImageChange}
@@ -442,6 +455,7 @@ export const PowerCompositionHub = memo(
                 descriptors={selectedDescriptors}
                 notes={notes}
                 calculateCost={() => totalCost}
+                equipmentQuote={equipmentQuote}
                 previewPower={previewPower}
               />
             )}
@@ -557,12 +571,9 @@ const AlternativeSlotCard = memo(
 
     const handleRemoveEffect = useCallback(
       (effect: Effect) => {
-        onUpdateAlternative(alt.id, {
-          effects: alt.effects.filter((e) => e.id !== effect.id),
-          effectDescriptors: Object.fromEntries(Object.entries(alt.effectDescriptors ?? {}).filter(([id]) => id !== effect.id)),
-        });
+        onUpdateAlternative(alt.id, pruneBuilderEffect(alt, effect.id));
       },
-      [alt.id, alt.effects, alt.effectDescriptors, onUpdateAlternative],
+      [alt, onUpdateAlternative],
     );
 
     const handleUpdateEffectOptions = useCallback(
@@ -736,6 +747,7 @@ interface ReviewPanelProps {
   descriptors: string[];
   notes: string;
   calculateCost: () => number;
+  equipmentQuote?: number | null;
   previewPower: Power;
 }
 
@@ -748,6 +760,7 @@ const ReviewPanel = memo(
     descriptors,
     notes,
     calculateCost,
+    equipmentQuote,
     previewPower,
   }: ReviewPanelProps) => {
     const alternativeEffects = alternatives.reduce(
@@ -800,13 +813,15 @@ const ReviewPanel = memo(
           </CardContent>
         </Card>
         <div className="lg:hidden">
-          <PowerBuilderPreview
+          {equipmentQuote === undefined ? <PowerBuilderPreview
             power={previewPower}
             calculateCost={calculateCost}
             selectedModifierInstances={selectedModifiers}
             selectedEffects={selectedEffects}
             compact
-          />
+          /> : <p role="status" className="text-sm text-muted-foreground">{
+            equipmentQuote === null ? "Componente sem preço confirmado." : `Preço do componente: ${equipmentQuote} PE.`
+          }</p>}
         </div>
       </section>
     );

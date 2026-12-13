@@ -16,13 +16,17 @@ import { RemovablePricingControls } from "./removable-pricing-controls";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { usePowerBuilder } from "./use-power-builder";
 import { PowerCompositionHub } from "./power-composition-hub";
+import { selectInventoryProtectionComponent } from "@/lib/canonical-power-selection";
 import { useAuth } from "@/contexts/AuthContext";
 import { PowerService } from "@/services/power-service";
 import { toast } from "@/lib/toast";
 
 interface PowerBuilderModalProps {
   onClose: () => void;
-  onSave: (power: Power) => void;
+  onSave: (power: Power) => void | boolean;
+  mode?: "sheet" | "inventory-draft";
+  draftError?: string;
+  draftTarget?: "device" | "equipment";
   editingPower?: Power;
 }
 
@@ -30,8 +34,12 @@ function PowerBuilderModalContent({
   onClose,
   onSave,
   editingPower,
+  mode = "sheet",
+  draftError,
+  draftTarget = "device",
 }: PowerBuilderModalProps) {
   const isEditing = !!editingPower;
+  const isDraft = mode === "inventory-draft";
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -73,14 +81,31 @@ function PowerBuilderModalContent({
     setPendingImageFile,
   } = usePowerBuilder(editingPower);
 
+  const equipmentQuote = isDraft && draftTarget === "equipment"
+    ? selectInventoryProtectionComponent(previewPower)?.points ?? null
+    : undefined;
+
   const handleSave = async () => {
     if (
       saving.current ||
       !canProceed() ||
+      equipmentQuote === null ||
       !selectedEffects.length ||
       !name.trim()
     )
       return;
+
+    if (isDraft) {
+      // Inventory owns the only persistence boundary for this mode. Building
+      // or cancelling a draft never touches sheet, library or managed media.
+      try {
+        const draft = { ...previewPower, id: editingPower?.id || crypto.randomUUID() };
+        if (onSave(draft) !== false) onClose();
+      } catch {
+        toast.error("Não foi possível preparar o poder no rascunho.");
+      }
+      return;
+    }
 
     saving.current = true;
     setIsSaving(true);
@@ -164,7 +189,10 @@ function PowerBuilderModalContent({
         <DialogHeader className="flex-row items-start justify-between gap-3 border-b px-3 py-2 text-left sm:px-5 sm:py-3">
           <div className="min-w-0 space-y-1 self-center">
             <DialogTitle>
-              {isEditing ? "Editar poder" : "Novo poder"}
+              {isDraft
+                ? draftTarget === "equipment" ? "Compor componente de proteção"
+                  : (isEditing ? "Editar poder do dispositivo" : "Compor poder do dispositivo")
+                : (isEditing ? "Editar poder" : "Novo poder")}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Defina a base, configure os efeitos e revise o custo antes de
@@ -188,6 +216,8 @@ function PowerBuilderModalContent({
           <div className="min-h-0 min-w-0">
             <PowerCompositionHub
               previewPower={previewPower}
+              hideCover={isDraft}
+              equipmentQuote={equipmentQuote}
               name={name}
               onNameChange={setName}
               primaryArrangementName={primaryArrangementName}
@@ -216,7 +246,7 @@ function PowerBuilderModalContent({
               image={image}
               onImageChange={setImage}
               deviceSettings={
-                <RemovablePricingControls
+                draftTarget === "equipment" ? undefined : <RemovablePricingControls
                   power={previewPower}
                   onChange={setRemovability}
                 />
@@ -231,16 +261,22 @@ function PowerBuilderModalContent({
             className="hidden min-h-0 min-w-0 overflow-y-auto overscroll-contain border-l bg-muted/20 p-4 lg:block"
           >
             <h2 className="mb-3 text-sm font-semibold">Prévia do poder</h2>
-            <PowerBuilderPreview
+            {equipmentQuote === undefined ? <PowerBuilderPreview
               power={previewPower}
               calculateCost={calculateCost}
               selectedModifierInstances={selectedModifierInstances}
               selectedEffects={selectedEffects}
               compact
-            />
+            /> : <p role="status" className="text-sm text-muted-foreground">{
+              equipmentQuote === null ? "Componente sem preço confirmado." : `Preço do componente: ${equipmentQuote} PE.`
+            }</p>}
           </aside>
         </div>
 
+        {isDraft && draftTarget === "equipment" && !draftError && (
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">O custo confirmado aqui é só para Proteção simples, sem condições ou modificadores.</p>
+        )}
+        {draftError && <p role="alert" className="border-t px-4 py-2 text-sm text-destructive">{draftError}</p>}
         <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:flex sm:px-5 sm:py-3">
           <Button
             type="button"
@@ -255,12 +291,12 @@ function PowerBuilderModalContent({
             type="button"
             size="toolbar"
             onClick={handleSave}
-            disabled={!canProceed() || isSaving}
+            disabled={!canProceed() || equipmentQuote === null || isSaving}
           >
             {isSaving && (
               <Loader2 className="animate-spin" aria-hidden="true" />
             )}
-            {isSaving ? "Salvando…" : "Salvar poder"}
+            {isSaving ? "Salvando…" : isDraft ? "Usar no rascunho" : "Salvar poder"}
           </Button>
         </DialogFooter>
       </DialogContent>
