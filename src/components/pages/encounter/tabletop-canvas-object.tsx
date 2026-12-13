@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
 
+import styles from "./encounter-tabletop.module.css";
+
 export function CanvasPositionLockControlGlyph() {
   return <span role="img" aria-label="Posição travada" title="Posição travada"
     className="pointer-events-none inline-grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground">
@@ -101,6 +103,7 @@ const CanvasMenuOwner = createContext<ReturnType<typeof createCanvasMenuOwner> |
 export type CanvasMenuOpening = { kind: "context" | "keyboard" | "hold" | "button"; contact?: MenuContact };
 const CanvasGestureContext = createContext<{
   gesture: ReturnType<typeof createCanvasMenuGesture>;
+  disabled?: boolean;
   beforeOpen?: (opening: CanvasMenuOpening) => boolean;
 } | undefined>(undefined);
 
@@ -159,8 +162,8 @@ export function CanvasObjectMenuScope({ children, tableId, showObjectActionButto
 
   return <CanvasMenuOwner.Provider value={owner}>
     <CanvasCompactMenu.Provider value={compact}>
-      <CanvasGestureContext.Provider value={{ gesture, beforeOpen: disabled ? () => false : beforeOpen }}>
-        <CanvasObjectActionButtons.Provider value={showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
+      <CanvasGestureContext.Provider value={{ gesture, disabled, beforeOpen }}>
+        <CanvasObjectActionButtons.Provider value={!disabled && showObjectActionButtons}>{children}</CanvasObjectActionButtons.Provider>
       </CanvasGestureContext.Provider>
     </CanvasCompactMenu.Provider>
   </CanvasMenuOwner.Provider>;
@@ -202,9 +205,11 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
   const shared = useContext(CanvasGestureContext);
   const owner = useCanvasObjectMenu();
   const responsiveActions = useResponsiveCanvasActions(actions);
-  const [anchor, setAnchor] = useState({ x: 0, y: 0 });
+  const [anchor, setAnchor] = useState<{ x: number; y: number; kind: CanvasMenuOpening["kind"] }>({
+    x: 0, y: 0, kind: "context",
+  });
   const returnTo = useRef<HTMLElement | null>(null);
-  const enabled = responsiveActions.length > 0;
+  const enabled = !shared?.disabled && responsiveActions.length > 0;
   const menuId = useId();
   const shown = enabled && owner.open;
   const lastShown = useRef(false);
@@ -226,7 +231,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
     if (!enabled || shared?.beforeOpen?.(opening) === false || prepare?.(opening) === false) return false;
     returnTo.current = focus;
     const rect = (focus ?? focusFallback?.())?.getBoundingClientRect();
-    setAnchor(point ?? { x: rect?.left ?? 16, y: rect?.bottom ?? 16 });
+    setAnchor({ ...(point ?? { x: rect?.left ?? 16, y: rect?.bottom ?? 16 }), kind: opening.kind });
     owner.onOpenChange(true);
     return true;
   }
@@ -242,7 +247,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
     const native = event.nativeEvent as globalThis.PointerEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } };
     if (shared?.gesture.suppressNativeContext({ x: event.clientX, y: event.clientY, type: native.pointerType,
       firesTouchEvents: native.sourceCapabilities?.firesTouchEvents })) return;
-    const point = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined;
+    const point = event.button === 2 || event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined;
     open({ kind: point ? "context" : "keyboard" }, surfaceFocus(event.target, event.currentTarget), point);
   }
   function onKeyDown(event: KeyboardEvent<Element>) {
@@ -266,7 +271,7 @@ export function useCanvasTargetMenu({ title, actions, prepare, onOpenChange, onC
       <button type="button" aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed size-px opacity-0"
         style={{ left: anchor.x, top: anchor.y }} />
     </DropdownMenuTrigger>, document.body)}
-    {shown && <DropdownMenuContent id={menuId} aria-label={title} aria-labelledby={undefined} align="start" collisionPadding={8} data-canvas-context-menu="true" data-map-control="true"
+    {shown && <DropdownMenuContent id={menuId} aria-label={title} aria-labelledby={undefined} align="start" collisionPadding={8} data-canvas-context-menu="true" data-canvas-menu-origin={anchor.kind} data-map-control="true"
       className="w-56 max-w-[calc(100vw-1rem)]"
       onCloseAutoFocus={(event) => {
         owner.onCloseAutoFocus(event);
@@ -319,7 +324,7 @@ export function CanvasTargetActionButton({ menu, label, embedded = false, classN
   return <Button ref={buttonRef} type="button" variant={embedded ? "secondary" : "ghost"} data-canvas-menu-button={embedded ? "object" : "hud"}
     data-card-actions-trigger="true" data-map-art-action-key={id} data-map-art-options={artOptions ? "" : undefined} style={style}
     aria-label={label} aria-haspopup="menu" aria-expanded={menu.open} aria-controls={menu.open ? menu.menuId : undefined}
-    className={"pointer-events-auto min-h-11 shrink-0 " + (embedded ? "size-11 " : "px-2 ") + className}
+    className={"pointer-events-auto min-h-11 min-w-11 shrink-0 " + (embedded ? "size-11 " : "px-2 ") + className}
     onPointerDown={(event) => event.stopPropagation()}
     onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
     onClick={(event) => { event.stopPropagation(); menu.openFromButton(event.currentTarget); }}>
@@ -410,21 +415,38 @@ export function CanvasObjectMoveDialog({ name, move, currentVersion, close, onRe
 
 export const CanvasPositionDockContext = createContext<HTMLElement | null>(null);
 
-/** Non-drag movement belongs to the current selection, not its context menu. */
-export function CanvasPositionControl({ name, move, useSelectionDock, disabled, className, style }: {
-  name: string; move: CanvasMoveAdapter; useSelectionDock?: boolean; disabled?: boolean;
-  className?: string; style?: ComponentProps<typeof Button>["style"];
+/**
+ * The selected renderer owns one slot, while the shared dock owns its layout.
+ * Put only applicable controls in this row; they must not portal themselves.
+ */
+export function CanvasSelectionToolbar({ name, move, positionName, disabled, children }: {
+  name: string; move?: CanvasMoveAdapter; positionName?: string; disabled?: boolean; children?: ReactNode;
 }) {
   const dock = useContext(CanvasPositionDockContext);
+  const scope = useContext(CanvasGestureContext);
+  // Active tools and inline editors temporarily own the canvas. Keep the
+  // selection for Cursor mode, but do not expose inert or duplicate controls.
+  if (!dock || scope?.disabled || (!move && !children)) return null;
+  return createPortal(<div role="group" aria-label={"Peça selecionada: " + name}
+    data-canvas-selection-toolbar="" className={styles.selectionToolbar}>
+    <span title={name} className={styles.selectionToolbarLabel}>{name}</span>
+    {move && <CanvasPositionControl name={positionName ?? name} move={move} disabled={disabled} />}
+    {children}
+  </div>, dock);
+}
+
+/** Non-drag movement belongs to the current selection, not its context menu. */
+export function CanvasPositionControl({ name, move, disabled, className, style }: {
+  name: string; move: CanvasMoveAdapter; disabled?: boolean;
+  className?: string; style?: ComponentProps<typeof Button>["style"];
+}) {
   const press = useRef<HTMLButtonElement>(null);
   const [proposal, setProposal] = useState<CanvasMoveAdapter>();
-  const inDock = useSelectionDock && dock;
-  const button = <Button ref={press} type="button" variant="ghost" size="icon" data-map-control="true"
-    data-canvas-position-trigger="" aria-haspopup="dialog" className={"size-11 shrink-0 " + (inDock ? "" : className ?? "")}
-    style={inDock ? undefined : style} disabled={disabled} title="Ajustar posição" aria-label={"Ajustar posição de " + name}
-    onClick={() => setProposal(move)}><Move aria-hidden="true" /></Button>;
   return <>
-    {inDock ? createPortal(<div className="flex items-center border-l border-border/70 pl-1">{button}</div>, dock) : button}
+    <Button ref={press} type="button" variant="ghost" size="icon" data-map-control="true"
+      data-canvas-position-trigger="" aria-haspopup="dialog" className={"size-11 shrink-0 " + (className ?? "")}
+      style={style} disabled={disabled} title="Ajustar posição" aria-label={"Ajustar posição de " + name}
+      onClick={() => setProposal(move)}><Move aria-hidden="true" /></Button>
     {proposal && <CanvasObjectMoveDialog name={name} move={proposal} currentVersion={move.version}
       close={() => setProposal(undefined)}
       onRestoreFocus={() => {

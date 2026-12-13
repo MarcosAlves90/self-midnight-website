@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import { minMapImageWidth, minMapStrokeWidth, parseMapArtPoint, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
-import { canvasObjectActions, CanvasTargetActionButton, useCanvasTargetMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasPositionLockControlGlyph, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasTargetActionButton, useCanvasTargetMenu, useShowCanvasObjectActionButtons, CanvasPositionDockContext, CanvasPositionControl, CanvasSelectionToolbar, CanvasPositionLockControlGlyph, isCanvasObjectDropSurface, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
 import { createPortal } from "react-dom";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
@@ -29,10 +29,11 @@ type Preview = { revision: number; frame: MapArtFrame };
 type ArtMenuHandlers = ReturnType<typeof useCanvasTargetMenu>["surface"];
 type ArtMoveHandlers = Pick<DOMAttributes<Surface>, "onClick" | "onDoubleClick" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture">;
 
-export function EditableMapArt({ tableId, view, target, frame, paintedFrame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
+export function EditableMapArt({ tableId, view, target, selectionName, frame, paintedFrame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
   tableId: string;
   view: MapArtView;
   target: MapArtTarget;
+  selectionName?: string;
   frame: MapArtFrame;
   paintedFrame?: (placement: MapArtFrame) => MapArtFrame;
   editing: boolean;
@@ -394,13 +395,15 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
         onKeyDown={(event) => keyboardAdjust(event, "resize")} onPointerDown={(event) => begin(event, "resize")} {...movementButtons}>
         <span className="size-3 rounded-sm border-2 border-primary bg-background" />
       </button>}
-      {selected && actionDock && createPortal(<CanvasTargetActionButton menu={menu} label={optionsLabel}
-        id={memberKey} buttonRef={trigger} artOptions />, actionDock)}
+      {selected && <CanvasSelectionToolbar name={selectionName || menuTitle} move={positionMove} positionName={menuTitle.toLowerCase()}>
+        {menu.enabled && <CanvasTargetActionButton menu={menu} label={optionsLabel}
+          id={memberKey} buttonRef={trigger} artOptions />}
+      </CanvasSelectionToolbar>}
       {selected && showLocalAction && <CanvasTargetActionButton menu={menu} embedded label={actionDock ? "Mais ações: " + label : optionsLabel}
         id={actionDock ? undefined : memberKey} buttonRef={actionDock ? undefined : trigger} artOptions={!actionDock}
         className="absolute" style={actionsStyle} />}
       {menu.content}
-      {positionMove && <CanvasPositionControl name={menuTitle.toLowerCase()} move={positionMove} useSelectionDock
+      {positionMove && !actionDock && <CanvasPositionControl name={menuTitle.toLowerCase()} move={positionMove}
         className="pointer-events-auto absolute"
         style={positionStyle} />}
       <AlertDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open && !busy) setRemoval(undefined); }}>

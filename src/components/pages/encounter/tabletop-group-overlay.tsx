@@ -1,8 +1,7 @@
 "use client";
 import { Boxes, ListChecks, Move, Unlink2 } from "lucide-react";
-import { useContext, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
-import { CanvasObjectMenu, CanvasPositionDockContext, CanvasSelectedActionButton, useShowCanvasObjectActionButtons } from "./tabletop-canvas-object";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { CanvasObjectMenu, CanvasSelectionToolbar, CanvasSelectedActionButton, useShowCanvasObjectActionButtons } from "./tabletop-canvas-object";
 import { Button } from "@/components/ui/button";
 import styles from "./encounter-tabletop.module.css";
 import type { GroupOffset, TabletopGroup } from "@/lib/tabletop-groups";
@@ -22,7 +21,6 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
   nudge: (id: string, offset: GroupOffset) => void;
   width: number;
 }) {
-  const actionDock = useContext(CanvasPositionDockContext);
   const showEmbedded = useShowCanvasObjectActionButtons();
   function keyMove(id: string, event: KeyboardEvent<HTMLButtonElement>) {
     if (!canEdit || busy || locked || selected !== id) return;
@@ -57,7 +55,9 @@ export function TabletopGroupOverlay({ groups, selected, choiceFrames, canEdit, 
           {active && canEdit && !locked ? <Move aria-hidden="true" /> : <Boxes aria-hidden="true" />}
           {group.members.length} peças
         </Button>
-        {active && actionDock && createPortal(<CanvasSelectedActionButton label={"Abrir ações: " + label} />, actionDock)}
+        {active && canEdit && <CanvasSelectionToolbar name={label + " · " + group.members.length + " peças"}>
+          <CanvasSelectedActionButton label={"Abrir ações: " + label} />
+        </CanvasSelectionToolbar>}
         {active && showEmbedded && <CanvasSelectedActionButton embedded label={"Mais ações: " + label}
           className="absolute" style={{ left: left + 112, top }} />}
       </div></CanvasObjectMenu>;

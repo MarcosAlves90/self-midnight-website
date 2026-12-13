@@ -255,7 +255,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
         select(key);
         flushSync(() => setDraft({ id: note.id, anchor: note.anchor, original: note, restoreFocus }));
       };
-      return <EditableMapArt key={note.id} tableId={tableId} view={view} editing={editable} selected={selected === key && editable}
+      return <EditableMapArt key={note.id} tableId={tableId} view={view} selectionName={note.text} editing={editable} selected={selected === key && editable}
         select={() => select(key)} pointerOwnership={pointerOwnership} positionLocked={note.positionLocked}
         target={{ kind: "text", id: note.id, revision: note.revision ?? 0 }}
         frame={{ ...note.anchor, width: (measured?.width ?? width) / view.cellSize, height: (measured?.height ?? height) / view.cellSize }}

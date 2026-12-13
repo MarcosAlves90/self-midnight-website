@@ -34,6 +34,7 @@ const point=(p,sel)=>p.evaluate(sel=>{
 async function right(sel){
   const {x,y}=await point(p,sel);
   await p.mouse.click(x,y,{button:"right",label:"Open placed object menu"});
+  return {x,y};
 }
 // Reuse a CDP contact ID only while that contact is down. Chromium can
 // coalesce a later touchStart with the preceding contact if IDs are recycled.
@@ -63,6 +64,55 @@ async function actions(){
     return [...roots[0].querySelectorAll('[role="menuitem"]')].map(e=>e.textContent.trim());
   },menu);
 }
+const dock='[data-tabletop-zone="selection"]';
+async function toolbar(hasPosition, verifyHit=false) {
+  await p.waitForSelector(dock+" [data-canvas-selection-toolbar]");
+  const data=await p.evaluate(({dock,verifyHit})=>{
+    const root=document.querySelector(dock);
+    const row=root.querySelector("[data-canvas-selection-toolbar]");
+    const controls=[...row.querySelectorAll("button")].map(b=>{
+      const r=b.getBoundingClientRect();
+      return {position:b.hasAttribute("data-canvas-position-trigger"),top:r.top,x:r.x,width:r.width,
+        fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,
+        hittable:!verifyHit||b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+    });
+    const box=row.getBoundingClientRect();
+    const label=row.querySelector("span[title]")?.title;
+    return {children:root.children.length,height:root.getBoundingClientRect().height,controls,label,
+      fullName:row.getAttribute("aria-label"),fits:box.left>=0&&box.right<=innerWidth};
+  },{dock,verifyHit});
+  assert.equal(data.children,1);
+  assert.equal(data.height,46);
+  assert.ok(data.label&&data.fullName.includes(data.label));
+  assert.ok(data.fits);
+  assert.deepEqual(data.controls.map(c=>c.position),hasPosition?[true,false]:[false]);
+  assert.ok(data.controls.every(c=>c.width>=44&&c.top===data.controls[0].top&&c.fits&&c.hittable));
+  if(hasPosition)assert.ok(data.controls[0].x<data.controls[1].x);
+}
+
+const anchorOf=selector=>p.evaluate(s=>{
+  const r=document.querySelector(s).getBoundingClientRect();
+  return {x:r.left,y:r.bottom};
+},selector);
+
+async function anchored(kind, point) {
+  const bounds=await p.evaluate(s=>{
+    const el=document.querySelector(s);
+    // Radix animates the menu itself. Measure its positioned wrapper instead
+    // of making the anchor assertion depend on an animation frame.
+    const r=el.closest("[data-radix-popper-content-wrapper]").getBoundingClientRect();
+    return {origin:el.dataset.canvasMenuOrigin,side:el.dataset.side,left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+      menuWidth:el.offsetWidth,width:innerWidth,height:innerHeight};
+  },menu);
+  assert.equal(bounds.origin,kind);
+  // Menus shift inward horizontally and can flip when the requested side lacks room.
+  assert.ok(point.x>=bounds.left-3&&point.x<=bounds.right+9,JSON.stringify({kind,point,bounds}));
+  const clampX=Math.max(8,Math.min(point.x,bounds.width-8-bounds.menuWidth));
+  assert.ok(Math.abs(bounds.left-clampX)<=3,JSON.stringify({kind,point,bounds}));
+  const anchorEdge=bounds.side==="top"?bounds.bottom:bounds.top;
+  const offset=bounds.side==="top"?point.y-anchorEdge:anchorEdge-point.y;
+  assert.ok(offset>=-1&&offset<=9,JSON.stringify({kind,point,bounds}));
+}
 async function close(focus){
   await p.keyboard.press("Escape");
   await p.waitForSelector(menu,{state:"hidden",timeout:5000});
@@ -91,20 +141,27 @@ const writes=()=>p.evaluate(()=>window.mesaRegression.writes.length+window.mesaR
   window.mesaRegression.groupWrites.length+window.mesaRegression.layerWrites.length);
 await openBoard(1440,900);
 for(const [kind,surface,keyTarget,required] of fixtures){
-  await right(surface);
+  const pointer=await right(surface);
   const byMouse=await actions();
+  await anchored("context",pointer);
+  await toolbar(kind!=="group");
   assert.ok(byMouse.some(a=>a.includes(required)),kind+" has wrong actions: "+byMouse);
   assert.equal(await p.evaluate(s=>document.querySelectorAll(s).length,hud),1);
   assert.equal(await p.evaluate(()=>document.querySelectorAll('[data-canvas-menu-button="object"]').length),0);
-  if(kind==="token")await shot("1440-token-right-click");
+  if(["token","image","stroke","note"].includes(kind))await shot("1440-"+kind+"-right-click");
   await close(keyTarget);
   await p.focus(keyTarget);
+  const keyboardAnchor=await anchorOf(keyTarget);
   await p.keyboard.press("Shift+F10");
   assert.deepEqual(await actions(),byMouse,kind+" keyboard action parity");
+  await anchored("keyboard",keyboardAnchor);
   await close(keyTarget);
   await p.focus(hud);
+  const hudAnchor=await anchorOf(hud);
   await p.keyboard.press("Enter");
   assert.deepEqual(await actions(),byMouse,kind+" HUD action parity");
+  await anchored("button",hudAnchor);
+  if(["image","stroke","note"].includes(kind))await shot("1440-"+kind+"-hud");
   await close(hud);
   console.log(JSON.stringify({kind,viewport:"1440x900",mouse:true,keyboard:true,hud:true,restoredFocus:true,actions:byMouse}));
 }
@@ -163,6 +220,7 @@ const noteButton=fixtures[4][1];
 const noteClick=await point(p,noteButton);
 await p.mouse.click(noteClick.x,noteClick.y,{label:"Select read only note"});
 await p.waitForSelector(hud);
+await toolbar(false);
 assert.equal(await p.evaluate(()=>document.querySelectorAll('[data-canvas-menu-button="hud"]').length),1);
 assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-position-trigger]").length),0);
 await p.focus(hud);
@@ -198,15 +256,17 @@ await openBoard(390,844,true);
 for(const [kind,surface,required] of [fixtures[1],fixtures[4],fixtures[7]].map(([k,s,,r])=>[k,s,k==="image"?"Travar posição":r])){
   const pos=await point(p,surface);
   await touch("touchStart",[{...pos,id:1}]);
-  const held=await actions();assert.ok(held.some(a=>a.includes(required)),kind+": "+held);
+  const held=await actions();await anchored("hold",pos);await toolbar(kind!=="group");assert.ok(held.some(a=>a.includes(required)),kind+": "+held);
   await touch("touchEnd",[]);
   assert.deepEqual(await actions(),held,kind+" menu survives releasing a held touch");
   if(kind==="image")await shot("390-image-touch-hold");
   await close();
   const hudPoint=await point(p,hud);
+  const hudAnchor=await anchorOf(hud);
   await touch("touchStart",[{...hudPoint,id:2}]);
   await touch("touchEnd",[]);
   assert.deepEqual(await actions(),held,kind+" mobile HUD does not depend on long press");
+  await anchored("button",hudAnchor);
   await close(hud);
   console.log(JSON.stringify({kind,viewport:"390x844",touch:"CDP",holdActions:held,hudParity:true,touchReleasePreservesMenu:true}));
 }
@@ -221,7 +281,15 @@ await close(groupedMember);
 // The ordinary tap on that member must still select the group, not the token.
 const groupTap=await point(p,groupedMember);
 await touch("touchStart",[{...groupTap,id:2}]);await touch("touchEnd",[]);
-await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",groupButton,{timeout:5500});
+await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",groupButton,{timeout:5500})
+  .catch(async error=>{
+    console.error("Ordinary member tap did not select the group",await p.evaluate(({x,y})=>({
+      hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,220),
+      input:window.lastMenuInput.slice(-18),
+      toolbar:[...document.querySelectorAll("[data-canvas-selection-toolbar]")].map(el=>el.getAttribute("aria-label")),
+    }),groupTap));
+    throw error;
+  });
 const toggle='[data-tabletop-group-controls] button[aria-pressed]';
 const togglePoint=await point(p,toggle);
 await touch("touchStart",[{...togglePoint,id:2}]);await touch("touchEnd",[]);
@@ -267,6 +335,8 @@ await openBoard(844,390,true);
 const landscape=await point(p,fixtures[1][1]);
 await touch("touchStart",[{...landscape,id:5}]);
 assert.ok((await actions()).some(a=>a.includes("Mestre")));
+await anchored("hold",landscape);
+await toolbar(true);
 await touch("touchEnd",[]);
 await shot("844-image-touch-hold");
 await close();
@@ -288,6 +358,82 @@ await shot("844-grouped-mount-embedded-actions");
 await close(mountEmbedded);
 const ordinaryMount=await point(p,mountSurface);
 await touch("touchStart",[{...ordinaryMount,id:6}]);await touch("touchEnd",[]);
-await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",groupButton,{timeout:5500});
+await p.waitForFunction(s=>document.querySelector(s)?.getAttribute("aria-pressed")==="true",groupButton,{timeout:5500})
+  .catch(async error=>{
+    console.error("Ordinary member tap did not select the group",await p.evaluate(({x,y})=>({
+      hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,220),
+      input:window.lastMenuInput.slice(-18),
+      toolbar:[...document.querySelectorAll("[data-canvas-selection-toolbar]")].map(el=>el.getAttribute("aria-label")),
+    }),ordinaryMount));
+    throw error;
+  });
 assert.equal(await writes(),0);
 console.log(JSON.stringify({scenario:"opt-in grouped mount touch",holdAndEmbeddedParity:true,normalTapSelectsGroup:true,writes:0}));
+
+
+// Scene objects use the participant renderer, but keep their own display name
+// and GM actions. A Create effect object and locked art must not get a precision slot.
+await openBoard(1440,900,false,"&layerList=1");
+const sceneObject='[data-encounter-participant-id="created-object"]';
+const scenePoint=await right(sceneObject);
+const sceneActions=await actions();
+assert.ok(sceneActions.some(a=>a.includes("Mestre")));
+await anchored("context",scenePoint);
+await toolbar(false);
+assert.equal(await p.evaluate(()=>document.querySelector("[data-canvas-selection-toolbar] span[title]").title),"Barreira visível");
+await close(sceneObject);
+await p.focus(hud);
+const sceneHud=await anchorOf(hud);
+await p.keyboard.press("Enter");
+assert.deepEqual(await actions(),sceneActions);
+await anchored("button",sceneHud);
+await close(hud);
+assert.equal(await writes(),0);
+
+await openBoard(320,720,true,"&indicators=1");
+const lockedPoint=await point(p,fixtures[1][1]);
+await touch("touchStart",[{...lockedPoint,id:7}]);
+assert.ok((await actions()).some(a=>a.includes("Destravar posição")));
+await anchored("hold",lockedPoint);
+await toolbar(false);
+await touch("touchEnd",[]);
+await close();
+await shot("320-locked-image-actions");
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"scene object and narrow locked artwork",objectName:true,menuParity:true,lockedNoMove:true,width:320,writes:0}));
+
+
+// Switching tools must not reveal the previously selected token row while
+// still rendering the marker row. Preserve the selected marker for Cursor.
+for(const [index,name,embedded] of [
+  [5,"Synthetic Bike","Mais ações: Synthetic Bike"],
+  [6,"Synthetic Rover","Mais ações do veículo"],
+]){
+  await openBoard(1440,900,false,"&contextPreferenceOn=1");
+  await right(fixtures[0][1]);await actions();await close(fixtures[0][2]);
+  await right(fixtures[index][1]);await actions();await close(fixtures[index][2]);
+  const embeddedSelector='[data-canvas-menu-button="object"][aria-label="'+embedded+'"]';
+  await p.waitForSelector(embeddedSelector);
+  for(const tool of ["draw","text","pointer"]){
+    await p.click('[data-art-tool="'+tool+'"]',{label:"Activate "+tool+" with "+name+" selected"});
+    await p.waitForFunction(t=>document.querySelector('[data-art-tool="'+t+'"]').getAttribute("aria-pressed")==="true",tool);
+    assert.equal(await p.evaluate(()=>document.querySelectorAll("[data-canvas-selection-toolbar],[data-canvas-menu-button]").length),0,tool);
+    await p.click('[data-art-tool="cursor"]',{label:"Return to Cursor"});
+    await p.waitForSelector(dock+" [data-canvas-selection-toolbar]");
+    await toolbar(true,true);
+    assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll("[data-canvas-selection-toolbar]")].map(e=>e.getAttribute("aria-label"))),
+      ["Peça selecionada: "+name]);
+    await p.waitForSelector(embeddedSelector);
+  }
+  await shot("1440-restored-single-"+fixtures[index][0]+"-dock");
+  assert.equal(await writes(),0);
+  console.log(JSON.stringify({scenario:"cursor-tool-cursor",selected:name,tools:["draw","text","pointer"],controlsWhileTool:0,restoredDock:1,restoredPreference:true,writes:0}));
+}
+
+await openBoard(320,720,true);
+const narrowImage=await point(p,fixtures[1][1]);
+await touch("touchStart",[{...narrowImage,id:8}]);await touch("touchEnd",[]);
+await toolbar(true,true);
+await shot("320-unlocked-image-toolbar");
+assert.equal(await writes(),0);
+console.log(JSON.stringify({scenario:"unlocked two-control dock at 320px",bothButtonsVisibleAndHittable:true,writes:0}));
