@@ -23,6 +23,7 @@ interface GalleryLayoutProps {
   children: React.ReactNode;
   extraContent?: React.ReactNode;
   rootLabel?: string;
+  controlsPending?: boolean;
 }
 
 export const GalleryLayout = React.memo(function GalleryLayout({
@@ -38,6 +39,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
   children,
   extraContent,
   rootLabel = "Todas as pastas",
+  controlsPending = false,
 }: GalleryLayoutProps) {
   return (
     <div className="space-y-6">
@@ -56,6 +58,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
               className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
             />
             <Input
+              disabled={controlsPending}
               placeholder={searchPlaceholder}
               aria-label="Buscar nesta galeria"
               className="min-h-11 pl-9"
@@ -75,6 +78,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
         <Button
           variant="ghost"
           size="sm"
+          disabled={controlsPending}
           onClick={() => onFolderClick(null)}
           aria-current={!currentFolderId ? "location" : undefined}
           className={cn(
@@ -100,6 +104,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
             <Button
               variant="ghost"
               size="sm"
+              disabled={controlsPending}
               onClick={() => onFolderClick(folder.id)}
               aria-current={
                 currentFolderId === folder.id ? "location" : undefined

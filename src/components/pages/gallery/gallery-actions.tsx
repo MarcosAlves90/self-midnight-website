@@ -32,6 +32,7 @@ interface GalleryActionsProps {
   onImport: () => void;
   onExport: () => void;
   onDownloadTemplate: () => void;
+  pending?: boolean;
 }
 
 export const GalleryActions = React.memo(function GalleryActions({
@@ -42,6 +43,7 @@ export const GalleryActions = React.memo(function GalleryActions({
   onDownloadTemplate,
   isAdminMode,
   targetUserId,
+  pending = false,
 }: GalleryActionsProps) {
   // Defer the Radix trigger IDs until the gallery has hydrated; the placeholder
   // keeps the toolbar layout and prevents actions before it is interactive.
@@ -50,7 +52,7 @@ export const GalleryActions = React.memo(function GalleryActions({
     getClientHydration,
     getServerHydration,
   );
-  const isDisabled = isAdminMode && !targetUserId;
+  const isDisabled = pending || (isAdminMode && !targetUserId);
   const disabledClassName = cn(
     "min-h-11 transition-colors",
     isDisabled && "opacity-40 grayscale-[0.5] pointer-events-none",

@@ -68,7 +68,6 @@ import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterStandaloneAdventure } from "./encounter-standalone-adventure";
 import { EncounterLuck } from "./encounter-luck";
-import { PageHeading } from "@/components/ui/page-heading";
 import { TABLES_PATH } from "@/lib/table-route";
 import { TableListActions } from "./table-list-actions";
 import { CreateTabletopForm, TabletopSceneControls, TabletopRoster } from "./tabletop-setup";
@@ -82,7 +81,7 @@ import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
-import { EncounterSkeleton } from "./encounter-skeleton";
+import { EncounterSkeleton, TableListHeader, TABLE_LIST_WORKSPACE, TABLE_LIST_CONTENT } from "./encounter-skeleton";
 import { EncounterComplicationProposals } from "./encounter-complication-proposals";
 import { EncounterAssessment } from "./encounter-assessment";
 import { EncounterInformationOpportunity } from "./encounter-information-opportunity";
@@ -116,7 +115,9 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
   const [activeEncounterId, setActiveEncounterId] = useState<string | null>(
     initialTableId ?? null,
   );
-  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const observedScope = useRef<string | null>(null);
+  const scope = user ? JSON.stringify([user.uid, isAdmin]) : null;
   const mapsButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterMapChange = useRef<string | null>(null);
   const removedTables = useRef(new Set<string>());
@@ -127,21 +128,26 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
   );
 
   useEffect(() => {
-    if (!repository || !user) return;
+    if (!repository || !scope) return;
 
     let subscribed = true;
+    if (observedScope.current !== scope) {
+      observedScope.current = scope;
+      removedTables.current.clear();
+      setEncounters([]);
+    }
     const unsubscribe = repository.onAvailableEncounters(
       (nextEncounters) => {
         if (!subscribed) return;
         const snapshot = nextEncounters.filter(({ id }) => !removedTables.current.has(id));
         setEncounters((current) => reconcileTabletopSnapshot(current, snapshot));
-        setLoadedUserId(user.uid);
+        setLoadedScope(scope);
         setSubscriptionStatus("ready");
         setError(null);
       },
       (cause) => {
         if (!subscribed) return;
-        setLoadedUserId(user.uid);
+        setLoadedScope(scope);
         setSubscriptionStatus("error");
         setError(cause.message || "Não foi possível acompanhar o encontro.");
       },
@@ -151,7 +157,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
       subscribed = false;
       unsubscribe();
     };
-  }, [repository, user]);
+  }, [repository, scope]);
 
   const activeEncounter = encounters.find((item) => item.id === activeEncounterId);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -184,9 +190,8 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
 
   const isLoading =
     authLoading ||
-    !user ||
     subscriptionStatus === "loading" ||
-    loadedUserId !== user?.uid;
+    loadedScope !== scope;
 
   const createEncounter = async (input: CreateEncounterInput) => {
     if (!repository || !isAdmin) throw new Error("Somente o mestre pode criar mesas.");
@@ -940,24 +945,18 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
     [activeEncounter, repository],
   );
 
-  if (isLoading) return <EncounterSkeleton />;
-
-  if (!user) return <EncounterSkeleton />;
+  if (!authLoading && !user) return <p role="status">Entre para acessar suas mesas.</p>;
+  if (isLoading || !user) return <EncounterSkeleton />;
 
   const configureTabletop = <CreateTabletopForm busy={isCreating} onCreate={createEncounter} />;
   if (!activeEncounter) {
     return (
       <section
         data-encounter-workspace="true"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        className={TABLE_LIST_WORKSPACE}
         aria-labelledby="encounters-empty-title"
       >
-        <div className="shrink-0 border-b bg-background px-3 py-2 sm:px-4">
-          <PageHeading
-            compact
-            id="encounters-empty-title"
-            title="Mesas"
-            description="Mesa de Mutantes & Malfeitores"
+        <TableListHeader
             actions={isAdmin && !isLocalMode && (
               <Sheet>
                 <SheetTrigger asChild>
@@ -974,9 +973,8 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
                 </SheetContent>
               </Sheet>
             )}
-          />
-        </div>
-        <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-slate-950 bg-[linear-gradient(to_right,#24314b_1px,transparent_1px),linear-gradient(to_bottom,#24314b_1px,transparent_1px)] bg-[size:3rem_3rem] p-4">
+        />
+        <div className={TABLE_LIST_CONTENT}>
           <Card className="my-auto w-full max-w-xl shadow-xl">
             <CardContent className="space-y-3 pt-0">
               <Grid3X3 className="size-6 text-primary" aria-hidden="true" />

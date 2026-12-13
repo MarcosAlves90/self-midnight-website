@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/contexts/AdminContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
@@ -12,6 +13,7 @@ export const RECENT_DOSSIERS_LIMIT = 3;
 
 export function useDashboardRecentCharacters() {
   const router = useRouter();
+  const { user } = useAuth();
   const { setSelectedCharacter, setOpenNewDialog } = useCharacter();
   const { isAdminMode, targetUserId, isAdminRestored, activeContextId } =
     useAdmin();
@@ -41,22 +43,54 @@ export function useDashboardRecentCharacters() {
       return;
     }
 
+    let current = true;
+    let charactersReady = false;
+    let foldersReady = activeContextId === user?.uid;
+    let pendingCharacters: CharacterDocument[] = [];
+    let pendingFolders: Folder[] = [];
+    const reveal = () => {
+      if (!current || !charactersReady || !foldersReady) return;
+      const visibility = buildFolderVisibility(pendingFolders);
+      setCharacters(activeContextId === user?.uid ? pendingCharacters : pendingCharacters.filter(
+        (character) => !character.adminHidden && !visibility.isHidden(character.folderId),
+      ));
+      setIsLoading(false);
+      setError(null);
+    };
     const unsubscribeCharacters = listenToRecentCharacters(
       RECENT_DOSSIERS_LIMIT,
       (recentCharacters) => {
-        setCharacters(recentCharacters);
-        setIsLoading(false);
+        pendingCharacters = recentCharacters;
+        charactersReady = true;
+        reveal();
       },
       () => {
+        if (!current) return;
         setError("Erro ao sincronizar personagens");
         setIsLoading(false);
       },
     );
-    const unsubscribeFolders = listenToFolders(setFolders, () =>
-      setError("Erro ao sincronizar pastas"),
+    const unsubscribeFolders = listenToFolders(
+      (nextFolders) => {
+        if (!current) return;
+        pendingFolders = nextFolders;
+        setFolders(nextFolders);
+        foldersReady = true;
+        reveal();
+      },
+      () => {
+        if (!current) return;
+        if (activeContextId !== user?.uid) {
+          foldersReady = false;
+          setCharacters([]);
+        }
+        setError("Erro ao sincronizar pastas");
+        setIsLoading(false);
+      },
     );
 
     return () => {
+      current = false;
       unsubscribeCharacters();
       unsubscribeFolders();
     };
@@ -67,6 +101,7 @@ export function useDashboardRecentCharacters() {
     listenToFolders,
     listenToRecentCharacters,
     targetUserId,
+    user?.uid,
   ]);
 
   const handleSelectCharacter = useCallback(

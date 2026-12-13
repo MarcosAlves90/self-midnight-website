@@ -19,7 +19,7 @@ import {
   ComplicationsLazy,
 } from "@/components/pages/individual/lazy-sections";
 import { NoCharacterSelected } from "@/components/config/character";
-import { PageHeading } from "@/components/ui/page-heading";
+import { IdentityHeading } from "./identity-loading-sections";
 import { IdentityLayout } from "./identity-layout";
 import { IndividualSkeleton } from "./individual-skeleton";
 
@@ -106,11 +106,7 @@ export default function Individual() {
 
   return (
     <div className="min-w-0 space-y-6 pb-8">
-      <PageHeading
-        id="identity-heading"
-        title="Identidade"
-        description="Edite o retrato, os dados e a história do personagem."
-      />
+      <IdentityHeading />
       <IdentityLayout
         portrait={<IdentityCard />}
         personal={

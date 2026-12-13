@@ -12,9 +12,21 @@ describe("NotesSkeleton", () => {
       markup.match(/role="status" aria-label="Carregando anotações"/g) ?? [],
     ).toHaveLength(1);
     expect(markup).toContain(">Anotações</h1>");
-    expect(markup).not.toMatch(/<(?:button|input)\b/);
+    const controls = markup.match(/<(?:button|input)\b[^>]*>/g) ?? [];
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect(control).toMatch(/\bdisabled/);
     expect(
       (markup.match(/data-slot="skeleton"/g) ?? []).length,
     ).toBeGreaterThan(0);
+  });
+  it("preserves a name that already passed the character boundary", () => {
+    expect(
+      renderToStaticMarkup(
+        <NotesSkeleton characterName="Personagem sintético" />,
+      ),
+    ).toContain("Notas de Personagem sintético");
+    expect(renderToStaticMarkup(<NotesSkeleton />)).not.toContain(
+      "Personagem sintético",
+    );
   });
 });

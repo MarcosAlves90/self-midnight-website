@@ -2,6 +2,7 @@
 
 import { lazy, useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAdmin } from "@/contexts/AdminContext";
 
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
 import { GalleryDialogBoundary } from "./gallery-dialog-boundary";
@@ -79,7 +80,15 @@ export function getVisibleGalleryExportSelection(
 }
 
 const CharacterGallery = React.memo(function CharacterGallery() {
+  const { user, loading, isAdmin } = useAuth();
+  const { activeContextId, isAdminRestored, isAdminMode, targetUserId } = useAdmin();
+  const scope = JSON.stringify([user?.uid, isAdmin, activeContextId, isAdminMode, targetUserId]);
+  return <ScopedGallery key={scope} scopePending={loading || !isAdminRestored} />;
+});
+
+function ScopedGallery({ scopePending }: { scopePending: boolean }) {
   const { user } = useAuth();
+  const { isLoadingUsers } = useAdmin();
   const gallery = useGallery();
   const [isExchangeDialogOpen, setExchangeDialogOpen] = useState(false);
   const [pendingExport, setPendingExport] = useState<{
@@ -355,9 +364,10 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     [users, handleSelectUser],
   );
 
-  if (!user && !isLoading) return <UnauthenticatedState />;
+  if (!user && !scopePending) return <UnauthenticatedState />;
 
   const isShowingUserList = isAdminMode && !targetUserId;
+  const pending = scopePending || isLoading || (isShowingUserList && isLoadingUsers && users.length === 0);
   const isGalleryEmpty = characters.length === 0 && folders.length === 0;
   const dialogLoadingLabel = folderDialogOpen
     ? "Carregando pasta"
@@ -377,6 +387,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           : "Pesquisar por nome ou codinome..."
       }
       searchQuery={searchQuery}
+      controlsPending={pending || Boolean(error)}
       onSearchChange={setSearchQuery}
       currentFolderId={currentFolderId}
       folderPath={folderPath}
@@ -385,6 +396,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       actions={
         !isShowingUserList && (
           <GalleryActions
+            pending={pending || Boolean(error)}
             isAdminMode={isAdminMode}
             targetUserId={targetUserId}
             onNewFolder={onNewFolder}
@@ -435,8 +447,8 @@ const CharacterGallery = React.memo(function CharacterGallery() {
         ) : null}
       </GalleryDialogBoundary>
 
-      {isLoading ? (
-        <LoadingState />
+      {pending ? (
+        <LoadingState label={isShowingUserList ? "Carregando contas" : "Carregando fichas"} />
       ) : error ? (
         <ErrorState error={error} />
       ) : isShowingUserList ? (
@@ -495,7 +507,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       )}
     </GalleryLayout>
   );
-});
+}
 
 export default CharacterGallery;
 

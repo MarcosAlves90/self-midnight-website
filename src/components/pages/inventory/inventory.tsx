@@ -43,7 +43,7 @@ import {
 } from "./inventory-media";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PageHeading } from "@/components/ui/page-heading";
+import { InventoryHeading } from "./inventory-heading";
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacter } from "@/contexts/CharacterContext";
@@ -624,13 +624,10 @@ function InventoryEditor({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeading
-          id="inventory-heading"
-          title="Inventário"
-          description={`${spent} de ${allowance} pontos de equipamento usados`}
-          busy={isSyncing}
-        />
+      <InventoryHeading
+        description={`${spent} de ${allowance} pontos de equipamento usados`}
+        busy={isSyncing}
+        action={
         <Button
           ref={addButton}
           disabled={saving}
@@ -645,7 +642,8 @@ function InventoryEditor({
         >
           <Plus aria-hidden="true" /> Adicionar item
         </Button>
-      </div>
+        }
+      />
       {!formOpen && saveError && <FieldError message={saveError} />}
       {spent > allowance && (
         <p role="status" className="text-sm text-destructive">

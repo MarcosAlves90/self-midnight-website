@@ -3,50 +3,57 @@
 import dynamic from "next/dynamic";
 import React, { useEffect, useRef, useState } from "react";
 
-const SectionFallback = () => (
-  <div
-    className="min-h-32 flex-1 animate-pulse rounded-xl border bg-card/60"
-    aria-hidden="true"
-  />
-);
+import { IdentitySectionLoading } from "./identity-loading-sections";
 
 const BiometricData = dynamic(
   () =>
     import("@/components/pages/individual/biometric-data").then(
       (module) => module.BiometricData,
     ),
-  { ssr: false, loading: SectionFallback },
+  {
+    ssr: false,
+    loading: () => <IdentitySectionLoading section="biometrics" />,
+  },
 );
 const PersonalData = dynamic(
   () =>
     import("@/components/pages/individual/personal-data").then(
       (module) => module.PersonalData,
     ),
-  { ssr: false, loading: SectionFallback },
+  { ssr: false, loading: () => <IdentitySectionLoading section="personal" /> },
 );
 const ConfidentialFileSection = dynamic(
   () =>
     import("@/components/pages/individual/confidential-file").then(
       (module) => module.ConfidentialFileSection,
     ),
-  { ssr: false, loading: SectionFallback },
+  { ssr: false, loading: () => <IdentitySectionLoading section="origin" /> },
 );
 const HistorySection = dynamic(
   () =>
     import("@/components/pages/individual/history-data").then(
       (module) => module.HistorySection,
     ),
-  { ssr: false, loading: SectionFallback },
+  { ssr: false, loading: () => <IdentitySectionLoading section="history" /> },
 );
 const ComplicationsSection = dynamic(
   () =>
     import("@/components/pages/individual/complications").then(
       (module) => module.ComplicationsSection,
     ),
-  { ssr: false, loading: SectionFallback },
+  {
+    ssr: false,
+    loading: () => <IdentitySectionLoading section="complications" />,
+  },
 );
 
-function DeferredSection({ children }: { children: React.ReactNode }) {
+function DeferredSection({
+  children,
+  fallback,
+}: {
+  children: React.ReactNode;
+  fallback: React.ReactNode;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldRender, setShouldRender] = useState(
     () => typeof window === "undefined" || !("IntersectionObserver" in window),
@@ -70,28 +77,56 @@ function DeferredSection({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div ref={containerRef} aria-busy={!shouldRender} className="flex min-w-0 flex-col [&>*]:flex-1">
-      {shouldRender ? children : <SectionFallback />}
+    <div
+      ref={containerRef}
+      aria-busy={!shouldRender}
+      className="flex min-w-0 flex-col [&>*]:flex-1"
+    >
+      {shouldRender ? children : fallback}
     </div>
   );
 }
 
 export function BiometricDataLazy() {
-  return <DeferredSection><BiometricData /></DeferredSection>;
+  return (
+    <DeferredSection fallback={<IdentitySectionLoading section="biometrics" />}>
+      <BiometricData />
+    </DeferredSection>
+  );
 }
 
-export function PersonalDataLazy(props: React.ComponentProps<typeof PersonalData>) {
-  return <DeferredSection><PersonalData {...props} /></DeferredSection>;
+export function PersonalDataLazy(
+  props: React.ComponentProps<typeof PersonalData>,
+) {
+  return (
+    <DeferredSection fallback={<IdentitySectionLoading section="personal" />}>
+      <PersonalData {...props} />
+    </DeferredSection>
+  );
 }
 
 export function ConfidentialFileLazy() {
-  return <DeferredSection><ConfidentialFileSection /></DeferredSection>;
+  return (
+    <DeferredSection fallback={<IdentitySectionLoading section="origin" />}>
+      <ConfidentialFileSection />
+    </DeferredSection>
+  );
 }
 
 export function HistoryLazy() {
-  return <DeferredSection><HistorySection /></DeferredSection>;
+  return (
+    <DeferredSection fallback={<IdentitySectionLoading section="history" />}>
+      <HistorySection />
+    </DeferredSection>
+  );
 }
 
 export function ComplicationsLazy() {
-  return <DeferredSection><ComplicationsSection /></DeferredSection>;
+  return (
+    <DeferredSection
+      fallback={<IdentitySectionLoading section="complications" />}
+    >
+      <ComplicationsSection />
+    </DeferredSection>
+  );
 }

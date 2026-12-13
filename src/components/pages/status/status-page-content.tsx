@@ -6,11 +6,12 @@ import AttributesGrid from "@/components/pages/status/attributes-grid";
 import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
 import AdvantagesSection from "@/components/pages/status/advantages";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { STATUS_COLUMNS, STATUS_PANEL } from "./status-layout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeading } from "@/components/ui/page-heading";
+import { StatusPageHeading } from "./status-page-heading";
+import { LoadingContent } from "@/components/ui/loading-content";
+import { StatusHeader } from "@/components/ui/status-controls";
 import { CharacterAdvancement } from "./character-advancement";
 
 const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
@@ -20,10 +21,12 @@ const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
 
 function PowersSectionFallback() {
   return (
-    <div role="status" aria-label="Carregando poderes" className="space-y-3">
-      <Skeleton className="h-5 w-24" />
-      <Skeleton className="h-12 w-full" />
-    </div>
+    <>
+      <StatusHeader title="Poderes" actions={null} className="mb-3" />
+      <LoadingContent label="Carregando poderes">
+        <Skeleton className="h-12 w-full" />
+      </LoadingContent>
+    </>
   );
 }
 
@@ -63,21 +66,7 @@ function DeferredPowersSection() {
 export default function StatusPageContent() {
   return (
     <div className="@container min-w-0 space-y-3 pb-8">
-      <PageHeading
-        id="status-heading"
-        title="Status"
-        description="Acompanhe os atributos, as defesas e as capacidades do personagem."
-        actions={
-          <Button
-            asChild
-            variant="outline"
-            size="toolbar"
-            className="@min-[54rem]:hidden"
-          >
-            <a href="#status-progression">Ir para Defesas e PP</a>
-          </Button>
-        }
-      />
+      <StatusPageHeading />
       <div className={STATUS_COLUMNS}>
         <div className="min-w-0 space-y-3">
           <AttributesGrid />
