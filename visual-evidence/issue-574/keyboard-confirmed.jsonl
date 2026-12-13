@@ -1,0 +1,10 @@
+{"viewport":"1440x900","kind":"image","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"1440x900","kind":"stroke","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"1440x900","kind":"text","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"390x844","kind":"image","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"390x844","kind":"stroke","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"390x844","kind":"text","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"844x390","kind":"image","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"844x390","kind":"stroke","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"viewport":"844x390","kind":"text","keyboardMove":[0.25,1],"mapPan":true,"focusAndHit":{"hit":true,"focus":true,"tabIndex":0,"outline":"solid","noninteractive":true,"icon":0,"clipped":true},"revisionAfterReload":2}
+{"scenario":"selected lock cues","locked":["image","stroke","text"],"sharedNoninteractiveCue":true,"positioning":false,"writes":0}
