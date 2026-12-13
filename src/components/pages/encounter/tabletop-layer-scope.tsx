@@ -56,6 +56,11 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
   const [error, setError] = useState<{ tableId: string; message: string }>();
   const [retry, setRetry] = useState(0);
   const [fence, setFence] = useState<{ tableId: string; requestId: number }>();
+  const [readFailure, setReadFailure] = useState<{ tableId: string; requestId: number }>();
+  const refresh = useCallback(() => {
+    setReadFailure(undefined);
+    setRetry((value) => value + 1);
+  }, []);
   const sequence = useRef(0);
   const submission = useRef<PendingLayerMove | undefined>(undefined);
   const accept = useCallback((data: LayerSnapshot, requestId: number) => {
@@ -70,13 +75,12 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
     const requestId = ++sequence.current;
     void readLayerSnapshot(tableId, undefined, abort.signal).then(
       (data) => { if (!abort.signal.aborted) accept(data, requestId); },
-      () => { /* Preserve compatible fallback or last good order on a transient read failure. */ },
+      () => { if (!abort.signal.aborted) setReadFailure({ tableId, requestId }); },
     );
     return () => abort.abort();
   }, [tableId, version, retry, inventory, isGm, accept]);
 
   useEffect(() => {
-    const reconnect = () => setRetry((value) => value + 1);
     const abandon = () => {
       const active = submission.current;
       if (active?.tableId !== tableId) return;
@@ -86,10 +90,10 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
       setFence({ tableId, requestId: sequence.current + 1 });
       setError({ tableId, message: "Conexão interrompida. A ordem será atualizada ao reconectar." });
     };
-    window.addEventListener("online", reconnect);
+    window.addEventListener("online", refresh);
     window.addEventListener("offline", abandon);
     return () => {
-      window.removeEventListener("online", reconnect);
+      window.removeEventListener("online", refresh);
       window.removeEventListener("offline", abandon);
       const active = submission.current;
       if (active?.tableId === tableId) {
@@ -97,7 +101,7 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
         active.abort.abort();
       }
     };
-  }, [tableId]);
+  }, [refresh, tableId]);
 
   const current = snapshot?.tableId === tableId ? snapshot.data : undefined;
   const committed = useMemo(() => normalizeTabletopLayerOrder(inventory, current?.order), [inventory, current]);
@@ -116,6 +120,9 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
   // expected token while the recovery read is still fetching.
   const fresh = fence?.tableId !== tableId || (snapshot?.tableId === tableId && snapshot.requestId >= fence.requestId);
   const expected = fresh && current && current.version >= version ? current.expected : undefined;
+  const canRetry = readFailure?.tableId === tableId && (!current || !fresh || current.version < version) &&
+    (snapshot?.tableId !== tableId || snapshot.requestId < readFailure.requestId);
+  const notice = canRetry ? "Não foi possível consultar a ordem atual." : error?.tableId === tableId ? error.message : undefined;
   const move = useCallback(async (target: TabletopLayerObject, command: TabletopLayerCommand) => {
     if (!isGm || submission.current || !current || !expected) return;
     const result = reorderTabletopLayer(committed, target, command);
@@ -135,14 +142,14 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
       const message = cause instanceof TypeError ? "Não foi possível confirmar a ordem. Verifique a conexão."
         : cause instanceof Error ? cause.message : "Não foi possível mudar a ordem.";
       setError({ tableId, message });
-      setRetry((value) => value + 1);
+      refresh();
     } finally {
       if (submission.current === active) {
         submission.current = undefined;
         setPending(undefined);
       }
     }
-  }, [accept, committed, current, expected, isGm, tableId]);
+  }, [accept, committed, current, expected, isGm, refresh, tableId]);
 
   const value = useMemo<Layers>(() => ({
     order,
@@ -162,7 +169,13 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
 
   return <LayerContext.Provider value={value}>
     {children}
-    {error?.tableId === tableId && <p role="alert" className="pointer-events-none absolute bottom-24 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-xs">{error.message}</p>}
+    {notice && <div className="pointer-events-none absolute bottom-24 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-xs">
+      <p role="alert">{notice}</p>
+      {canRetry && <button type="button" data-map-control="true" onClick={refresh}
+        className="pointer-events-auto mt-1 min-h-11 rounded-md px-2 font-semibold underline focus-visible:outline-2 focus-visible:outline-primary">
+        Tentar novamente
+      </button>}
+    </div>}
   </LayerContext.Provider>;
 }
 

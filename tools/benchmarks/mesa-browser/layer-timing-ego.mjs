@@ -146,6 +146,26 @@ if(!baseline&&!mobileOnly){
   assert.equal((await writes(actor)).length,1);
   assert.equal((await writes(observer)).length,1);
   console.log(JSON.stringify({ scenario:"two synthetic GMs", statuses:[200,409], bothConverged:true,noRetry:true, viewport:"1440x900" }));
+
+  await openPair();
+  await measureRank(actor,14,"actor");
+  await menu(actor,"Trazer para frente");
+  await submit(actor);
+  await hasRank(actor,14);
+  await actor.evaluate(()=>{
+    window.mesaRegression.rejectLayerWriteOnce=true;
+    window.mesaRegression.failLayerReadOnce=true;
+    window.mesaRegression.release("write");
+  });
+  const refresh='loc=role:button[name="Tentar novamente"]';
+  await actor.waitForSelector(refresh);
+  await hasRank(actor,6);
+  if(evidence) await actor.screenshot({path:evidence+"/actor-refresh-after-503.png"});
+  await actor.click(refresh,{label:"Retry only the layer read"});
+  await actor.waitForSelector(refresh,{state:"hidden"});
+  await menu(actor,"Trazer para frente");
+  assert.equal((await writes(actor)).length,1);
+  console.log(JSON.stringify({scenario:"recovery GET returns 503",rollback:true, manualReadRecovered:true, writeAttempts:1, viewport:"1440x900"}));
 }
 
 if(!baseline){

@@ -98,6 +98,8 @@ const trace = {
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
+  failLayerReadOnce: false,
+  rejectLayerWriteOnce: false,
   pending: (gate: Gate) => queues[gate].length,
   hold: (gate: Gate) => { held.add(gate); },
   release: (gate: Gate, newestFirst = false) => {
@@ -248,13 +250,25 @@ window.fetch = async (input, init) => {
   const prefix = "/api/encounters/" + tableId + "/";
   if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected synthetic encounter route");
   const path = url.pathname.slice(prefix.length);
-  if (path === "layer-order" && layerOrder && init?.method === "GET") return Response.json(layerOrder.snapshot(!player));
+  if (path === "layer-order" && layerOrder && init?.method === "GET") {
+    if (trace.failLayerReadOnce) {
+      trace.failLayerReadOnce = false;
+      return Response.json({}, { status: 503 });
+    }
+    return Response.json(layerOrder.snapshot(!player));
+  }
   if (path === "layer-order" && layerOrder && init?.method === "POST" && typeof init.body === "string") {
     const command = JSON.parse(init.body);
     const timing: (typeof trace.layerWrites)[number] = { action: command.command, requestedAt: Date.now() };
     trace.layerWrites.push(timing);
     return new Promise<Response>((resolve, reject) => through("write", () => {
       if (init.signal?.aborted) { reject(init.signal.reason); return; }
+      if (trace.rejectLayerWriteOnce) {
+        trace.rejectLayerWriteOnce = false;
+        timing.status = 409;
+        resolve(Response.json({ message: "A ordem da mesa mudou. Tente novamente." }, { status: 409 }));
+        return;
+      }
       const { response, version } = layerOrder.change(command, !player);
       timing.status = response.status;
       if (version !== undefined) {

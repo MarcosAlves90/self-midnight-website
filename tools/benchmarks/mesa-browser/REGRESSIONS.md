@@ -262,7 +262,8 @@ runner opens production menu widgets, holds each synthetic request for at least
 500 ms, and checks the same drawing's painted z-index in the acting tab, the
 read-only peer and a reload. Two GM views demonstrate opposite local
 projections, one commit, a stale 409 and convergence without an automatic
-retry. The second runner labels separately the local draft/trail and the
+retry. A forced 503 during recovery verifies the retry button makes only
+another read and restores commands. The second runner labels separately the local draft/trail and the
 first durable group, text or drawing DOM. Timestamps use DOM mutations and the
 simulated commit, not browser compositing, physical touch, server throughput or
 production latency. Firestore/Auth route tests separately verify access,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { TabletopLayerObject } from "@/modules/encounter-state/domain/tabletop-layer-order";
@@ -173,4 +173,53 @@ it("accepts current equal-version reads, rejecting abandoned earlier reads with 
   act(() => s.command("to-back")!());
   await waitFor(() => expect(s.writes()).toHaveLength(1));
   expect(JSON.parse(String(s.writes()[0].init.body)).expected).toBe("fresh");
+});
+
+it("offers a recovery read retry after the first canonical refresh fails without another POST", async () => {
+  const s = setup();
+  await waitFor(() => expect(s.read()).toHaveLength(1));
+  await act(async () => s.read()[0].respond(snapshot(1)));
+  act(() => s.command("to-front")!());
+  await waitFor(() => expect(s.writes()).toHaveLength(1));
+  await act(async () => s.writes()[0].fail(new TypeError("Failed to fetch")));
+  await waitFor(() => expect(s.read()).toHaveLength(2));
+  await act(async () => s.read()[1].respond(Response.json({}, { status: 503 })));
+  expect(s.command("to-front")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() => expect(s.read()).toHaveLength(3));
+  await act(async () => s.read()[2].respond(snapshot(2)));
+  expect(s.command("to-front")).toBeDefined();
+  expect(s.writes()).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+});
+
+it("ends the projection when an equal-version inventory change produces a different canonical token", async () => {
+  const s = setup();
+  await waitFor(() => expect(s.read()).toHaveLength(1));
+  await act(async () => s.read()[0].respond(snapshot(1)));
+  act(() => s.command("to-front")!());
+  await waitFor(() => expect(s.writes()).toHaveLength(1));
+  expect(s.order().at(-1)).toBe("ink");
+  const remaining = layers.filter(({ id }) => id !== "caption");
+  s.change(remaining, 1);
+  expect(s.order()).not.toContain("caption");
+  expect(s.order().at(-1)).toBe("ink");
+  await waitFor(() => expect(s.read()).toHaveLength(2));
+  await act(async () => s.read()[1].respond(snapshot(1, remaining, "inventory-updated")));
+  expect(s.order()).toEqual(remaining.map(({ id }) => id));
+  await act(async () => s.writes()[0].respond(Response.json({ message: "Order changed" }, { status: 409 })));
+  expect(s.order()).toEqual(remaining.map(({ id }) => id));
+  expect(s.writes()).toHaveLength(1);
+});
+
+it("never lets a lower-version reconnect read replace a newer committed order", async () => {
+  const s = setup();
+  await waitFor(() => expect(s.read()).toHaveLength(1));
+  const newer = [layers[4], ...layers.slice(0, 4)];
+  await act(async () => s.read()[0].respond(snapshot(2, newer)));
+  act(() => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(s.read()).toHaveLength(2));
+  await act(async () => s.read()[1].respond(snapshot(1)));
+  expect(s.order()).toEqual(newer.map(({ id }) => id));
+  expect(s.projected()).toEqual(s.order());
 });

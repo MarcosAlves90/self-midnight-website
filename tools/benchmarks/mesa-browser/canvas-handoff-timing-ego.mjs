@@ -83,6 +83,7 @@ await arm("click");
 await actor.click('loc=role:button[name="Agrupar"]',{label:"Group two board objects"});
 await wait(actor,()=>window.mesaRegression.pending("write")===1);
 assert.equal(await actor.evaluate(sel=>!!document.querySelector(sel),groupSel),false);
+assert.equal(await actor.evaluate(()=>document.querySelectorAll("[data-group-member-selected]").length),2);
 await release();
 for(const page of [actor,peer]) await wait(page,()=>Number.isFinite(window.handoffTiming?.rendered));
 await log("group",{beforeCommit:"selected members stay highlighted, saved group not yet painted"});
