@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type Ref, type RefObject } from "react";
+import { useEffect, useRef, useState, type Ref, type RefObject } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger, useOptionalSidebar } from "@/components/ui/sidebar";
@@ -23,6 +23,28 @@ export function TabletopApplicationNavigation({ workspace, onReturn, busy, mapsB
   const [dialog, setDialog] = useState<"draft" | "busy">();
   const returnFocus = useRef<HTMLElement | null>(null);
   const invokingButton = useRef<HTMLButtonElement | null>(null);
+  const mobileOpener = useRef<HTMLButtonElement | null>(null);
+  const isMobile = sidebar?.isMobile;
+  const mobileOpen = sidebar?.openMobile;
+  useEffect(() => {
+    const opener = mobileOpener.current;
+    if (!isMobile || mobileOpen || !opener) return;
+    // The global mobile drawer is force-mounted and has no Radix Trigger.
+    // Let its close/focus updates finish, then restore the invoking control
+    // only when focus is otherwise lost, never after navigation or another hit.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        mobileOpener.current = null;
+        if (!opener.isConnected) return;
+        const { activeElement, body } = opener.ownerDocument;
+        if (activeElement === body ||
+          activeElement?.closest('[data-sidebar="sidebar"][data-mobile="true"][data-state="closed"]')) {
+          opener.focus({ preventScroll: true });
+        }
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isMobile, mobileOpen]);
   const leaving = useRef(false);
   const pending = () => busy || !!workspace.current?.querySelector("[data-tabletop-write-pending]");
 
@@ -40,7 +62,10 @@ export function TabletopApplicationNavigation({ workspace, onReturn, busy, mapsB
     <div className={styles.applicationNavigation} data-tabletop-zone="application" role="group" aria-label="Navegação do aplicativo">
       {sidebar && <>
         <SidebarTrigger className="size-11" aria-label="Mostrar ou ocultar menu" title="Mostrar ou ocultar menu"
-          aria-expanded={sidebar.isMobile ? sidebar.openMobile : sidebar.open} />
+          aria-expanded={sidebar.isMobile ? sidebar.openMobile : sidebar.open}
+          onClick={(event) => {
+            if (sidebar.isMobile && !sidebar.openMobile) mobileOpener.current = event.currentTarget;
+          }} />
         <Separator orientation="vertical" className="mx-0.5 self-center data-[orientation=vertical]:h-5" />
       </>}
       <Button ref={mapsButtonRef} data-tabletop-exit="" type="button" variant="ghost" size="icon" className="size-11"

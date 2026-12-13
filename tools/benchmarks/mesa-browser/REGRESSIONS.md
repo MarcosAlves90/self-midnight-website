@@ -620,3 +620,10 @@ inline text writes while X is activated. It checks that a pencil request is
 not aborted and explicitly restores focus to X if the saved editor unmounts
 before the busy dialog is dismissed. Set `exitReviewOptions={space,actor,port,evidence}`
 or add `original:true` only against the initially reviewed source.
+
+The follow-up `immersive-navigation-scene-ego.mjs` additionally holds a
+nonmodal note position-lock request and checks that the shared scene write
+fence prevents leaving. It also exercises real mobile drawer focus restoration
+and the guarded return in a 475 px-high emulated viewport. Configure
+`sceneExitOptions={space,actor,port,evidence}`, with `original:true` only for
+the prior reviewed candidate that still allowed exit during the held lock.
