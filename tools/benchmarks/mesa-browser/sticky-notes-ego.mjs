@@ -45,8 +45,8 @@ async function waitOpen() {
 async function waitClose() { await wait(page, sel => !document.querySelector(sel), form); }
 async function startNote(color = "Amarelo") {
   const entry = 'role:button[name="' + color + '"]';
-  if (await page.evaluate(() => document.querySelector('button[aria-controls="table-pieces-body"]')?.getAttribute("aria-expanded") === "false")) {
-    await click('button[aria-controls="table-pieces-body"]', "Open the pieces tray");
+  if (await page.evaluate(() => document.querySelector('button[data-piece-toggle]')?.getAttribute("aria-expanded") === "false")) {
+    await click('button[data-piece-toggle]', "Open the pieces tray");
   }
   if (!await page.evaluate(label => [...document.querySelectorAll('[data-tabletop-zone="pieces"] button')].some(b => b.textContent.trim() === label), color)) {
     await click('role:button[name="Anotações"]', "Open the notes tray");

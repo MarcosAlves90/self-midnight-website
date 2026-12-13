@@ -76,11 +76,11 @@ describe("shared tabletop dock clearance", () => {
   it("restores focus to the tray instead of an inert rail and to the map if no tray remains", () => {
     const root = document.createElement("section");
     root.innerHTML = `<aside inert><button>Tools</button></aside>
-      <section data-tabletop-zone="pieces"><button aria-controls="table-pieces-body">Tray</button></section>
+      <section data-tabletop-zone="pieces"><button data-piece-toggle="">Tray</button></section>
       <div data-map-viewport tabindex="0">Board</div>`;
     document.body.append(root);
     const tool = root.querySelector<HTMLElement>("aside button");
-    const tray = root.querySelector<HTMLElement>('[aria-controls="table-pieces-body"]');
+    const tray = root.querySelector<HTMLElement>('[data-piece-toggle]');
     const board = root.querySelector<HTMLElement>("[data-map-viewport]");
     try {
       focusTabletopControl(root, tool);

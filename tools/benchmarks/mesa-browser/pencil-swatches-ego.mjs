@@ -100,7 +100,7 @@ for (const [width, height, isTouch, dark] of [[1440, 900, false, false], [1440, 
   }));
   assert.equal(camera, true, "palette must leave the camera buttons reachable");
   const trayToggle = await page.evaluate(() => {
-    const button = document.querySelector('button[aria-controls="table-pieces-body"]');
+    const button = document.querySelector('button[data-piece-toggle]');
     const r = button?.getBoundingClientRect();
     return !!r && r.height > 0 && document.elementFromPoint(r.right - 15, r.y + r.height / 2)?.closest("button") === button;
   });

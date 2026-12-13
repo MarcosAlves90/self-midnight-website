@@ -28,9 +28,10 @@ const contextMenus = parameters.has("contextMenus") || indicators;
 const sidebarFixture = parameters.get("sidebar") === "1";
 const sidebarReaction = sidebarFixture && player && parameters.has("sidebarReaction");
 const stickyNotes = parameters.get("stickyNotes") === "1";
+const trayLibrary = parameters.get("trayLibrary") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
-const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture || indicators) && room
+const layerOrder = (parameters.has("layerTiming") || layerListing || usePersonalFixture || indicators || trayLibrary) && room
   ? layerOrderFixture(usePersonalFixture ? room + ":" + tableId : room, layerListing, heavyLayerListing) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
 if (layerListing) restoreFixtureArt({ channel: "text", value: { texts: [
@@ -59,7 +60,9 @@ for (const [id, label, userId, x, y, initiative] of [
         characterId: "indicator-fixture-" + id } : {}) },
   }).state;
 }
-state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
+state = { ...state, tabletopAssets: { library: trayLibrary
+  ? [{ id: "box-asset", kind: "object", label: "Caixa fictícia", material: "wood" }, { id: "ride-asset", kind: "mount", label: "Montaria fictícia" }]
+  : contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
   { id: "note", kind: "note", color: "yellow", text: parameters.has("noteOverflow") ? "Conteúdo sintético da anotação.\n".repeat(12).trim() : "Synthetic note", position: { x: 5, y: 15 },
     ...(indicators ? { positionLocked: true as const, style: { size: 1, fontSize: 12 } } : {}) },
   ...(contextMenus ? [{ id: "bike", kind: "mount" as const, assetId: "bike-asset", position: { x: -20, y: -10 },
@@ -127,6 +130,14 @@ let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserId
   createdAt: new Date(0), updatedAt: new Date(0), ...(session ? { session } : {}),
 };
 
+const trayStorage = trayLibrary && room && /^[a-f0-9-]{36}$/.test(room) ? "mesa-regression-piece-placement:" + room : undefined;
+if (trayStorage) {
+  const recovered = localStorage.getItem(trayStorage);
+  if (recovered) {
+    const saved = JSON.parse(recovered) as Pick<EncounterDocument, "version" | "state">;
+    canonical = { ...canonical, version: Math.max(canonical.version, saved.version), state: saved.state };
+  }
+}
 if (stickyNotes && storagePrefix) {
   const recovered = localStorage.getItem(storagePrefix + "scene-notes");
   if (recovered) {
@@ -160,6 +171,8 @@ const trace = {
   artWrites: [] as { target: string; x: number; y: number }[],
   textWrites: [] as Parameters<typeof changeFixtureText>[0][],
   strokeWrites: [] as Parameters<typeof addFixtureStroke>[0]["stroke"][],
+  libraryReads: [] as { category: string; query: string; cursor?: string }[],
+  libraryPlacements: [] as { id: string; x: number; y: number }[],
   sceneWrites: [] as TabletopSceneAssetCommand[],
   canonicalVersion: canonical.version,
   paintedVersion: 0,
@@ -463,6 +476,36 @@ const unavailablePreview = async (): Promise<never> => {
   throw new Error("No sheets attached to the regression scene");
 };
 
+const pieceTrayFixture: NonNullable<ComponentProps<typeof EncounterLiveConsole>["tabletopPieces"]> = {
+  load: async () => [],
+  async loadPage(category, query, cursor) {
+    trace.libraryReads.push({ category, query, cursor });
+    const list = Array.from({ length: 30 }, (_, i) => ({
+      id: category + "-sheet-" + i, category,
+      label: i === 0 ? "Aventurante com um nome longo no catálogo fictício" : "Ficha fictícia " + String(i).padStart(2, "0"),
+      owner: "Mesmo nome", ownerId: i < 20 ? "fixture-a" : "fixture-b", ownerCode: i < 20 ? "FICT-A" : "FICT-B",
+    })).filter((piece) => !query || piece.label.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().includes(query));
+    const start = cursor === "page-2" ? 22 : 0;
+    return { pieces: list.slice(start, start + 22), nextCursor: !start && list.length > 22 ? "page-2" : undefined };
+  },
+  async place(id, position, existing, expectedVersion) {
+    if (expectedVersion !== canonical.version) throw Error("A mesa mudou.");
+    if (id.startsWith("asset:")) {
+      await writeStickyNotes({ type: "place-scene-asset", assetId: id.split(":")[2], position, expectedVersion });
+    } else {
+      const current = canonical.state.participants[id];
+      const event: EncounterEvent = existing && current
+        ? { type: "set-position", participantId: id, position }
+        : { type: "add-participant", participant: { id, label: "Ficha fictícia posicionada", position, userId: gm, initiative: 0 } };
+      canonical = { ...canonical, state: applyEncounterEvent(canonical.state, event).state, version: canonical.version + 1 };
+      broadcast({ encounter: canonical });
+    }
+    trace.libraryPlacements.push({ id, ...position });
+    if (trayStorage) localStorage.setItem(trayStorage, JSON.stringify({ version: canonical.version, state: canonical.state }));
+  },
+  updateSceneAssets: writeStickyNotes,
+};
+
 function Fixture() {
   const [encounter, setEncounter] = useState(canonical);
   useEffect(() => {
@@ -479,7 +522,7 @@ function Fixture() {
     isAdministrator: !player, isApplying: sidebarFixture && parameters.has("sidebarPending"),
     tabletopRoster: sidebarFixture ? <ul aria-label="Participantes fictícios"><li>Synthetic GM</li><li>Synthetic Player</li></ul> : undefined,
     onApplyEventWithResult: writeEncounter, tabletopDiceToken: syntheticToken,
-    tabletopPieces: { load: async () => [], place: unavailablePreview,
+    tabletopPieces: trayLibrary ? pieceTrayFixture : { load: async () => [], place: unavailablePreview,
       ...(!player && (positionControls || stickyNotes) ? { updateSceneAssets: stickyNotes ? writeStickyNotes : moveSceneAsset } : {}) },
     onLoadDamageAttackOptions: unavailablePreview,
     onExecuteDamageAttack: unavailablePreview,

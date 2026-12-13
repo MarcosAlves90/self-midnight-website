@@ -113,13 +113,14 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
 }) {
   if (category === "notes") return <div className="grid gap-2">
     <p className="text-muted-foreground text-sm">Escolha a cor e posicione no mapa para escrever. A anotação só é criada ao salvar.</p>
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-1">
       {NOTE_COLORS.map((color) => {
         const { name, style } = NOTE_PRESENTATION[color];
         const piece = { id: "note:" + color, label: "Anotação · " + name };
-        return <Button key={color} type="button" variant="outline" className="min-h-11" style={style}
-          draggable onClick={() => actions.pick(piece)} onDragStart={(event) => actions.drag(event, piece)}>
-          <NotebookPen aria-hidden="true" />{name}
+        return <Button key={color} type="button" variant="ghost" className="min-h-11 min-w-11 gap-1.5 px-1.5 text-xs"
+          aria-label={name} draggable onClick={() => actions.pick(piece)} onDragStart={(event) => actions.drag(event, piece)}>
+          <span aria-hidden="true" className="size-6 shrink-0 rounded-sm border shadow-sm" style={style} />
+          {name}
         </Button>;
       })}
     </div>
@@ -129,7 +130,7 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   const Icon = kind === "object" ? Box : Bike;
   const placedMountIds = new Set(assets?.markers.flatMap((marker) => marker.kind === "mount" ? [marker.assetId] : []));
   const rows = (assets?.library ?? []).filter((asset) => asset.kind === kind);
-  return <section aria-label={kind === "object" ? "Objetos desta mesa" : "Montarias simples desta mesa"} className="grid gap-2">
+  return <section aria-label={kind === "object" ? "Objetos desta mesa" : "Montarias simples desta mesa"} className="grid gap-1.5">
     <div><SceneAssetDialog kind={kind} create={create} /></div>
     {rows.length ? <ul className="flex flex-wrap gap-2">{rows.map((asset) => {
       const piece = { id: "asset:" + asset.kind + ":" + asset.id, label: asset.label };

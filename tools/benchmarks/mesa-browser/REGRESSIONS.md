@@ -580,3 +580,17 @@ delivery), and emits a cache-only metadata transition. An unchanged retry
 remains idempotent; a different submission keeps its draft and reports a
 conflict. Cache-only delivery never replaces verified content or claims it is
 fresh. A later authoritative snapshot restores normal status.
+
+## Compact piece library (#575)
+
+Run `piece-tray-ego.mjs` on an agent-owned tab in a disposable space with
+`pieceTrayOptions={space,actor,port,evidence}`. The local `trayLibrary=1`
+fixture supplies two accounts with the same display name, thirty fictional
+sheets, scene objects and a separately stored synthetic placement result.
+The runner covers closed/compact/expanded modes, stationary category controls
+while scrolling, retained position and one lazy fetch across same-scope
+reopening, simple and sheet mounts, Post-it choices, keyboard placement,
+native pointer-driven drag/drop, and simulated touch placement. It verifies
+that the source can disappear after a drop without leaving the tray stranded.
+Separately run the existing dock-clearance harness for priority, focus
+restoration, overlaps and visible map controls.

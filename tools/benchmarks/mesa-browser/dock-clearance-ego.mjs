@@ -12,9 +12,9 @@ const rail='[data-tabletop-zone="play"]';
 const layers='[data-tabletop-layers-panel]';
 const layerTrigger='[data-art-tool="layers"]';
 const tray='[data-tabletop-zone="pieces"]';
-const trayButton=tray+' button[aria-controls="table-pieces-body"]';
-const expand='button[aria-label="Expandir bandeja"]';
-const collapse='button[aria-label="Recolher bandeja"]';
+const trayButton=tray+(baseline?' button[aria-controls="table-pieces-body"]':' button[data-piece-toggle]');
+const expand=baseline?'button[aria-label="Expandir bandeja"]':trayButton;
+const collapse=baseline?'button[aria-label="Recolher bandeja"]':trayButton;
 const settle=()=>p.waitForFunction(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))),undefined,{timeout:7000});
 const wait=(fn,arg)=>p.waitForFunction(fn,arg,{timeout:9000});
 const shot=async(name)=>{if(evidence)await p.screenshot({path:evidence+"/"+name+".png"});};
@@ -57,7 +57,8 @@ async function inspect(label,state){
     if(measured.areas.group)assert(await hit('[data-tabletop-group-controls] button'),label+" group action is not hittable");
     assert(await p.evaluate(()=>[...document.querySelectorAll('[aria-label="Categorias de peças"] button')].every(btn=>{
       const box=btn.getBoundingClientRect(),text=btn.querySelector("span")?.getBoundingClientRect();
-      return (!text||text.left>=box.left-1&&text.right<=box.right+1)&&btn.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+      const fits = text?.width ? text.left>=box.left-1&&text.right<=box.right+1 : !!(btn.getAttribute("aria-label") || btn.title);
+      return fits&&btn.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
     })),label+" tray category label or hit target exceeds its slot");
     assert.equal(measured.writes,0);
     for(const [name,b] of Object.entries(measured.areas)){
@@ -110,7 +111,7 @@ for(const [width,height,mobile] of viewports){
   await key(rail+' button[aria-label="Recolher barra da mesa"]');
 
   await key(expand);
-  await p.waitForSelector(collapse);
+  await wait(s=>document.querySelector(s)?.dataset.trayMode==="expanded",tray);
   if(!baseline)await wait(expected=>document.querySelector('[data-encounter-workspace]').hasAttribute("data-tabletop-tray-priority")===expected,priority);
   await dice();
   const expanded=await inspect(label,"expanded tray");
@@ -134,8 +135,14 @@ for(const [width,height,mobile] of viewports){
     await tap(expand);
     await wait(()=>document.querySelector('[data-encounter-workspace]').hasAttribute('data-tabletop-tray-priority'));
     await tap(collapse);
+    await wait(s=>document.querySelector(s)?.getAttribute("data-tray-mode")==="closed",tray);
+    await tap(trayButton);
     await wait(s=>document.querySelector(s)?.getAttribute("data-tray-mode")==="compact",tray);
     console.log(JSON.stringify({viewport:label,scenario:"CDP touch tray controls",opened:true,closed:true}));
+  }
+  if(!baseline){
+    await key(trayButton);
+    await wait(s=>document.querySelector(s)?.dataset.trayMode==="expanded",tray);
   }
   await key(trayButton);
   await wait(s=>document.querySelector(s)?.getAttribute("data-tray-mode")==="closed",tray);
@@ -161,7 +168,7 @@ for(const [width,height,mobile] of viewports){
 if(!baseline){
   // A resize can hide a rail that already owns focus while the tray is expanded.
   await key(expand);
-  await p.waitForSelector(collapse);
+  await wait(s=>document.querySelector(s)?.dataset.trayMode==="expanded",tray);
   await p.focus(layerTrigger);
   await wait(s=>document.activeElement?.matches(s),layerTrigger);
   // Height alone must activate priority even when the workspace stays wide.
