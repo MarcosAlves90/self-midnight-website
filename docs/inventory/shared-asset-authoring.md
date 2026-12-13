@@ -55,4 +55,12 @@ capture the synthetic preview. It asserts one quote, zero draft-library writes,
 and reload. The [WebDriver BiDi specification](https://w3c.github.io/webdriver-bidi/)
 describes the browser interface used here.
 
-[Pinned synthetic screenshots and traces](https://github.com/MarcosAlves90/self-midnight-website/tree/c7bbe6b02f5f992460c6daffa37c962e62c1e2a0/visual-evidence/issue-599).
+[Pinned synthetic screenshots and traces](https://github.com/MarcosAlves90/self-midnight-website/tree/99e36fd48037ee017fc25bdce76db5eacad93b41/visual-evidence/issue-599).
+
+Removing a configured effect clears its retired options, descriptors and
+modifier scopes, including within alternate arrangements. The strict checkout
+codec still rejects orphan options sent directly. Equipment mode shows the
+actual PE quote, distinguishes unsupported builds before staging, and calls
+the shared PP indicators reference-only. The
+`equipment-component-ego.mjs` fixture verifies the PE quote at 1440 and 390
+without adding a sheet power.

@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -10,6 +12,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { useState } from "react";
+import { usePowerBuilder } from "./use-power-builder";
 import { PowerBuilderModal } from "./power-builder-modal";
 import type { Power } from "./types";
 
@@ -418,4 +421,81 @@ it("shows the shared fractional ratio and cost before and after reopening a save
   first.unmount();
   render(<PowerBuilderModal editingPower={reopened} onClose={() => {}} onSave={() => {}} />);
   verifyPreview();
+});
+
+it("stages the primary and alternate after configured effects are removed without hidden options or extras", async () => {
+  const protection = EFFECTS.find(({ id }) => id === "protecao")!;
+  const leap = EFFECTS.find(({ id }) => id === "salto")!;
+  const scoped: Power["modifiers"] = [{
+    id: "effect-only",
+    modifierId: "alcance",
+    modifier: { id: "alcance", name: "Alcance", description: "", type: "extra", costPerRank: 1, isFlat: true },
+    appliesTo: [leap.id],
+  }];
+  const base: Power = {
+    id: "device-power", name: "Draft with removed effect", rank: 2,
+    effects: [protection, leap], modifiers: scoped, descriptors: [],
+    effectOptions: { protecao: { rank: 2 }, salto: { rank: 6 } },
+    effectDescriptors: { salto: ["Não manter"], protecao: ["Barreira"] },
+  };
+  const save = vi.fn();
+  render(<PowerBuilderModal mode="inventory-draft" editingPower={{
+    ...base, alternatives: [{ ...base, id: "alternate-mode", name: "Variação", rank: 1,
+      effectOptions: { protecao: { rank: 1 }, salto: { rank: 5 } } }],
+  }} onClose={() => {}} onSave={save} />);
+  const editor = within(screen.getByRole("dialog", { name: "Editar poder do dispositivo" }));
+  fireEvent.click(editor.getByRole("button", { name: /^Efeitos/ }));
+  fireEvent.click(editor.getByRole("button", { name: "Remover Salto" }));
+  fireEvent.click(editor.getByRole("button", { name: /^Variações/ }));
+  fireEvent.click(editor.getByRole("button", { name: "Remover Salto" }));
+  fireEvent.click(editor.getByRole("button", { name: "Usar no rascunho" }));
+  expect(save).toHaveBeenCalledOnce();
+  const recorded = save.mock.calls[0][0] as Power;
+  expect(recorded).toMatchObject({
+    rank: 2, effects: [protection], modifiers: [], effectOptions: { protecao: { rank: 2 } },
+    effectDescriptors: { protecao: ["Barreira"] },
+    alternatives: [{ rank: 1, effects: [protection], modifiers: [], effectOptions: { protecao: { rank: 1 } } }],
+  });
+  expect(recorded.effectOptions?.salto).toBeUndefined();
+  expect(recorded.alternatives?.[0]?.effectOptions?.salto).toBeUndefined();
+});
+
+it("labels equipment prices in PE and stops unsupported compositions before staging", () => {
+  const protection = EFFECTS.find(({ id }) => id === "protecao")!;
+  const leap = EFFECTS.find(({ id }) => id === "salto")!;
+  const power: Power = { id: "equipment-preview", name: "Proteção", rank: 2,
+    effects: [protection], modifiers: [], descriptors: [] };
+  const save = vi.fn();
+  const tree = render(<PowerBuilderModal mode="inventory-draft" draftTarget="equipment"
+    editingPower={power} onClose={() => {}} onSave={save} />);
+  let editor = within(screen.getByRole("dialog", { name: "Compor componente de proteção" }));
+  expect(editor.getByText("Custo do equipamento").parentElement?.textContent).toContain("2 PE");
+  tree.unmount();
+  render(<PowerBuilderModal mode="inventory-draft" draftTarget="equipment"
+    editingPower={{ ...power, effects: [protection, leap] }} onClose={() => {}} onSave={save} />);
+  editor = within(screen.getByRole("dialog", { name: "Compor componente de proteção" }));
+  expect(editor.getByText("Custo do equipamento").parentElement?.textContent).toContain("Não confirmado");
+  expect(editor.getByRole<HTMLButtonElement>("button", { name: "Usar no rascunho" }).disabled).toBe(true);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("releases ordinary power cover preview URLs when a file changes or the modal closes", () => {
+  const NativeURL = globalThis.URL;
+  const create = vi.fn()
+    .mockReturnValueOnce("blob:fixture-one")
+    .mockReturnValueOnce("blob:fixture-two");
+  const revoke = vi.fn();
+  class FixtureURL extends NativeURL {
+    static createObjectURL = create;
+    static revokeObjectURL = revoke;
+  }
+  vi.stubGlobal("URL", FixtureURL);
+  const { result, unmount } = renderHook(() => usePowerBuilder());
+  act(() => result.current.setPendingImageFile(new File(["a"], "one.png")));
+  expect(result.current.previewPower.image?.url).toBe("blob:fixture-one");
+  act(() => result.current.setPendingImageFile(new File(["b"], "two.png")));
+  expect(result.current.previewPower.image?.url).toBe("blob:fixture-two");
+  expect(revoke.mock.calls).toEqual([["blob:fixture-one"]]);
+  unmount();
+  expect(revoke.mock.calls).toEqual([["blob:fixture-one"], ["blob:fixture-two"]]);
 });

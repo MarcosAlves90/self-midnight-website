@@ -16,6 +16,7 @@ import { RemovablePricingControls } from "./removable-pricing-controls";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { usePowerBuilder } from "./use-power-builder";
 import { PowerCompositionHub } from "./power-composition-hub";
+import { selectInventoryProtectionComponent } from "@/lib/canonical-power-selection";
 import { useAuth } from "@/contexts/AuthContext";
 import { PowerService } from "@/services/power-service";
 import { toast } from "@/lib/toast";
@@ -80,10 +81,15 @@ function PowerBuilderModalContent({
     setPendingImageFile,
   } = usePowerBuilder(editingPower);
 
+  const equipmentQuote = isDraft && draftTarget === "equipment"
+    ? selectInventoryProtectionComponent(previewPower)?.points ?? null
+    : undefined;
+
   const handleSave = async () => {
     if (
       saving.current ||
       !canProceed() ||
+      equipmentQuote === null ||
       !selectedEffects.length ||
       !name.trim()
     )
@@ -211,6 +217,7 @@ function PowerBuilderModalContent({
             <PowerCompositionHub
               previewPower={previewPower}
               hideCover={isDraft}
+              equipmentQuote={equipmentQuote}
               name={name}
               onNameChange={setName}
               primaryArrangementName={primaryArrangementName}
@@ -254,13 +261,15 @@ function PowerBuilderModalContent({
             className="hidden min-h-0 min-w-0 overflow-y-auto overscroll-contain border-l bg-muted/20 p-4 lg:block"
           >
             <h2 className="mb-3 text-sm font-semibold">Prévia do poder</h2>
-            <PowerBuilderPreview
+            {equipmentQuote === undefined ? <PowerBuilderPreview
               power={previewPower}
               calculateCost={calculateCost}
               selectedModifierInstances={selectedModifierInstances}
               selectedEffects={selectedEffects}
               compact
-            />
+            /> : <p role="status" className="text-sm text-muted-foreground">{
+              equipmentQuote === null ? "Componente sem preço confirmado." : `Preço do componente: ${equipmentQuote} PE.`
+            }</p>}
           </aside>
         </div>
 
@@ -282,7 +291,7 @@ function PowerBuilderModalContent({
             type="button"
             size="toolbar"
             onClick={handleSave}
-            disabled={!canProceed() || isSaving}
+            disabled={!canProceed() || equipmentQuote === null || isSaving}
           >
             {isSaving && (
               <Loader2 className="animate-spin" aria-hidden="true" />

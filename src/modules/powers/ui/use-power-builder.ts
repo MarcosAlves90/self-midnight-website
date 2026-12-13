@@ -4,7 +4,7 @@ import {
   REDUCED_TRAIT_ID,
   readEnhancedBuildRows,
 } from "../domain/enhanced-trait-build";
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   Power,
   Effect,
@@ -26,6 +26,7 @@ import {
   REMOVABLE_MODIFIER_ID,
   isRemovableModifier,
 } from "../domain/power-cost";
+import { pruneBuilderEffectSettings, rankForBuilderEffects } from "./prune-builder-effect";
 import { getPowerReactionActionViolations } from "../domain/power-validation";
 
 export function usePowerBuilder(editingPower?: Power) {
@@ -38,7 +39,7 @@ export function usePowerBuilder(editingPower?: Power) {
     editingPower?.effects || [],
   );
   const [primaryArrangementDescriptors, setPrimaryArrangementDescriptors] = useState(editingPower?.primaryArrangementDescriptors);
-  const [rank, setRank] = useState(editingPower?.rank || 1);
+  const [fallbackRank, setFallbackRank] = useState(editingPower?.rank || 1);
   const [selectedModifierInstances, setSelectedModifierInstances] = useState<
     ModifierInstance[]
   >(editingPower?.modifiers || []);
@@ -56,21 +57,20 @@ export function usePowerBuilder(editingPower?: Power) {
   const [image, setImage] = useState<PowerImage | undefined>(
     editingPower?.image,
   );
-  const [pendingImageFile, setPendingImageFile] = useState<File | undefined>();
-  const [pendingImageUrl, setPendingImageUrl] = useState<string | undefined>();
+  const [pendingImage, setPendingImage] = useState<{ file: File; url: string }>();
+  const pendingImageUrlRef = useRef<string | undefined>(undefined);
+  const pendingImageFile = pendingImage?.file;
+  const pendingImageUrl = pendingImage?.url;
+  const setPendingImageFile = useCallback((file: File | undefined) => {
+    const previous = pendingImageUrlRef.current;
+    const url = file ? URL.createObjectURL(file) : undefined;
+    pendingImageUrlRef.current = url;
+    if (previous) URL.revokeObjectURL(previous);
+    setPendingImage(file && url ? { file, url } : undefined);
+  }, []);
 
-  // O rank global agora reflete a maior graduação entre os efeitos para compatibilidade
-  const maxRank = useMemo(() => {
-    const ranks = Object.values(effectOptions)
-      .map((opt) => (opt.rank as number) || 0)
-      .filter((r) => r > 0);
-    if (ranks.length === 0) return editingPower?.rank || 1;
-    return Math.max(...ranks);
-  }, [effectOptions, editingPower?.rank]);
-
-  useEffect(() => {
-    setRank(maxRank);
-  }, [maxRank]);
+  const rank = useMemo(() => rankForBuilderEffects(selectedEffects, effectOptions, fallbackRank),
+    [selectedEffects, effectOptions, fallbackRank]);
 
   // Filtered Lists
   const filteredExtras = useMemo(() => {
@@ -101,29 +101,17 @@ export function usePowerBuilder(editingPower?: Power) {
 
   // Handlers
   const toggleEffect = useCallback((effect: Effect) => {
-    setSelectedEffects((prev) => {
-      const isSelected = prev.some((e) => e.id === effect.id);
-      const next = isSelected
-        ? prev.filter((e) => e.id !== effect.id)
-        : [...prev, effect];
-
-      if (isSelected) setEffectDescriptors((options) => Object.fromEntries(
-        Object.entries(options).filter(([id]) => id !== effect.id)));
-
-      // Remover modificadores específicos que não se aplicam mais a nenhum efeito selecionado
-      setSelectedModifierInstances((current) =>
-        current.filter((inst) => {
-          const applies = inst.modifier.appliesTo;
-          if (!applies || applies.length === 0) return true;
-          return applies.some((effectId) =>
-            next.some((e) => e.id === effectId),
-          );
-        }),
-      );
-
-      return next;
-    });
-  }, []);
+    const isSelected = selectedEffects.some(({ id }) => id === effect.id);
+    if (!isSelected) {
+      setSelectedEffects((prev) => prev.some(({ id }) => id === effect.id) ? prev : [...prev, effect]);
+      return;
+    }
+    const remaining = new Set(selectedEffects.filter(({ id }) => id !== effect.id).map(({ id }) => id));
+    setSelectedEffects((prev) => prev.filter(({ id }) => id !== effect.id));
+    setEffectOptions((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => remaining.has(id))));
+    setEffectDescriptors((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => remaining.has(id))));
+    setSelectedModifierInstances((prev) => pruneBuilderEffectSettings(prev, remaining));
+  }, [selectedEffects]);
 
   const addModifierInstance = useCallback(
     (modifier: Modifier, effectId?: string) => {
@@ -187,16 +175,9 @@ export function usePowerBuilder(editingPower?: Power) {
     );
   }, []);
 
-  useEffect(() => {
-    if (!pendingImageFile) {
-      setPendingImageUrl(undefined);
-      return;
-    }
-
-    const url = URL.createObjectURL(pendingImageFile);
-    setPendingImageUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [pendingImageFile]);
+  useEffect(() => () => {
+    if (pendingImageUrlRef.current) URL.revokeObjectURL(pendingImageUrlRef.current);
+  }, []);
 
   const updateModifierOptions = useCallback(
     (instanceId: string, options: Record<string, unknown>) => {
@@ -323,7 +304,7 @@ export function usePowerBuilder(editingPower?: Power) {
         ...target.modifiers,
       ]);
       setEffectOptions(target.effectOptions || {});
-      setRank(target.rank || 1);
+      setFallbackRank(target.rank || 1);
       setPrimaryArrangementName(target.name || "");
 
       setAlternatives((prev) =>

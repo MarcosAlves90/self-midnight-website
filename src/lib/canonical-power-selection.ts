@@ -181,3 +181,11 @@ export function selectInventoryPower(power: Power, isMember = false): CanonicalP
   };
   return parseCanonicalPowerSelection(selection, isMember) ? selection : undefined;
 }
+
+export function selectInventoryProtectionComponent(draft: Power): { power: Power; points: number } | undefined {
+  const selected = selectInventoryPower(draft);
+  const power = selected && parseCanonicalPowerSelection(selected);
+  if (!power || power.effects.length !== 1 || power.effects[0].id !== "protecao" ||
+      power.modifiers.length || power.alternatives?.length) return;
+  return { power, points: power.effectOptions?.protecao?.rank ?? power.rank };
+}

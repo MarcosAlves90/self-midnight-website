@@ -48,7 +48,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CustomDescriptorsProvider } from "@/contexts/CustomDescriptorsContext";
 import { PowerBuilderModal } from "@/modules/powers/ui/power-builder-modal";
 import type { Power } from "@/modules/powers/domain/types";
-import { parseCanonicalPowerSelection, selectInventoryPower, type CanonicalPowerSelection } from "@/lib/canonical-power-selection";
+import { parseCanonicalPowerSelection, selectInventoryPower, selectInventoryProtectionComponent, type CanonicalPowerSelection } from "@/lib/canonical-power-selection";
 import { planCanonicalAssetEdit } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacter } from "@/contexts/CharacterContext";
@@ -626,14 +626,12 @@ function InventoryEditor({
   };
 
   const stageGearComponent = (built: Power): boolean => {
-    const wire = selectInventoryPower(built);
-    const normalized = wire && parseCanonicalPowerSelection(wire);
-    if (!normalized || normalized.effects.length !== 1 || normalized.effects[0].id !== "protecao" ||
-        normalized.modifiers.length || normalized.alternatives?.length) {
+    const component = selectInventoryProtectionComponent(built);
+    if (!component) {
       setBuilderError("Somente Proteção simples, sem modificadores ou condições, tem preço confirmado como componente de equipamento.");
       return false;
     }
-    const rank = normalized.effectOptions?.protecao?.rank ?? normalized.rank;
+    const { power: normalized, points: rank } = component;
     setDraft((previous) => ({
       ...previous, name: previous.name || normalized.name, pointCost: String(rank),
       vehicleProfile: null, headquartersProfile: null,
