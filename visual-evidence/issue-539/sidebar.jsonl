@@ -5,3 +5,6 @@
 {"case":"1440x900-gm-combat","input":"mouse","labels":["Participantes","Atividade","Mostrar ordem de iniciativa","Mostrar ações do turno","Próximo turno","Extras da mesa"],"phase":"Rodada 1","turn":"Sua vez · Vez de Synthetic Lead","sameControls":true,"cameraUnchanged":true,"focusRestored":true,"hitTargets":true,"writes":0}
 {"case":"open panel through wide-to-short resize","dialogPreserved":true,"hiddenRailInert":true,"focusReturnedToTray":true}
 {"case":"save indicator","sameStatusAcrossModes":true,"writes":0}
+{"case":"Extras dismissal and handoff","outsidePointerFocusPreserved":true,"outsideFocusPreserved":true,"escapeRestored":true,"dialogHandoff":true,"writes":0}
+{"case":"Extras dismisses with hidden trigger","focusReturnedToTray":true,"writes":0}
+{"case":"off-turn player reaction","turn":"Vez de Synthetic Lead","ownTurn":false,"reactionCuePreserved":true,"writes":0}

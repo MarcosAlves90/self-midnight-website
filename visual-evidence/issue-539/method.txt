@@ -1,7 +1,15 @@
 Ego Browser loopback software fixture with synthetic names/content only.
-Candidate: 5 viewport/role cases before/after toggle and 2 additional
+Candidate: 5 viewport/role cases before/after toggle and 5 additional
 interaction cases. Separate adjacent dock test covers 27 measured layouts
 and 4 behavior checks. Touch is Chromium CDP rather than a handset.
 The before capture used the initial layer transport stub, so it can
 show a layer-order retry notice that is unrelated to the sidebar.
 Candidate uses the synthetic healthy layer transport.
+
+Review finding reproduced on original candidate cf88041a with the
+new browser test: clicking the toggle outside the Extras menu closed
+the menu and expanded the sidebar, but focus was stolen back by the
+Extras button. The exact revised candidate retains the outside
+control's focus. It also checks focus-only outside dismissal,
+keyboard Escape, handoff to Session, fallback when the rail becomes
+inert, and the off-turn player reaction prompt.
