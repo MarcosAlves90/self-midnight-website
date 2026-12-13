@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Wrench } from "lucide-react";
 import { afterEach, expect, it, vi } from "vitest";
 import { canvasMountedEntries, canvasObjectActions, compactCanvasObjectActions, CanvasObjectMenu, CanvasObjectMenuScope, useCanvasObjectMenu, createCanvasMenuOwner, isCanvasObjectDropSurface, CanvasObjectMoveDialog } from "./tabletop-canvas-object";
 
@@ -17,7 +18,7 @@ it("keeps position lock and removal but does not offer generic Move in the conte
     "toggle-position-lock", "remove-piece",
   ]);
   expect(canvasObjectActions([])).toEqual([]);
-  expect(canvasObjectActions([{ id: "gm-tools", label: "Mestre", submenu: [] }])).toEqual([]);
+  expect(canvasObjectActions([{ id: "gm-tools", label: "Mestre", icon: Wrench, submenu: [] }])).toEqual([]);
 });
 
 it("confirms the proposed offset once and refuses a stale target or cancelled move", async () => {
