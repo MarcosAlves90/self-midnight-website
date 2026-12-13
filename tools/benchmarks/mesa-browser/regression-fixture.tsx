@@ -53,6 +53,7 @@ if (positionControls) {
 }
 let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-group", members: [
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
+  ...(parameters.has("groupedResize") ? [{ kind: "stroke" as const, id: "ink" }] : []),
 ] }] };
 let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserIds: [guest],
   title: "Synthetic mixed tabletop", tabletop: true, status: "active", state, version: 1,

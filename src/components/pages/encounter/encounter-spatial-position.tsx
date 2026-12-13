@@ -1693,9 +1693,15 @@ export function EncounterSpatialPosition({
       const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
       const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
       const empty = viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit);
-      const touchStroke = empty && viewport && event.pointerType === "touch" && !groupUi.multi && !groupUi.keys.length && !groupUi.selected
+      const touchStroke = empty && viewport && groupArtScope.ready && event.pointerType === "touch" &&
+        !groupUi.multi && !groupUi.keys.length && !groupUi.selected
         ? nearbyExposedStroke(viewport, event.clientX, event.clientY) : undefined;
-      const chosen = key && key === pan.artKey ? key : touchStroke;
+      if (touchStroke && groupUi.selectGroupForMember(touchStroke)) {
+        stopPanning(event.pointerId);
+        return;
+      }
+      const ungroupedStroke = touchStroke && !groupUi.grouped.has(touchStroke) ? touchStroke : undefined;
+      const chosen = key && key === pan.artKey ? key : ungroupedStroke;
       setSelectedArt(chosen ? { table: encounter.id, key: chosen } : undefined);
       if (empty && !chosen) groupUi.clearChoices();
     }

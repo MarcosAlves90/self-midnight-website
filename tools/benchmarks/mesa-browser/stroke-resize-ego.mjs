@@ -20,8 +20,8 @@ async function metrics(width, height, mobile) {
   await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
 }
-async function open(shape, width) {
-  await page.goto(url(shape, width), { timeout: 26000 });
+async function open(shape, width, grouped = false) {
+  await page.goto(url(shape, width) + (grouped ? "&groupedResize=1" : ""), { timeout: 26000 });
   await page.cdp("Page.bringToFront", {});
   await page.waitForSelector(hitPath);
 }
@@ -143,29 +143,50 @@ console.log(JSON.stringify({ cameraZoomKeepsBrushPixels: true, groupOutlineUsesI
 
 await metrics(390, 844, true);
 await open("horizontal",1);
-const thin = await measure();
-const emptyApproach = await page.evaluate(({ p }) => {
-  const viewport = document.querySelector("[data-map-viewport]");
-  for (const dir of [-1,1]) {
-    const x = p.x, y = p.y + dir*15;
-    const hit = document.elementFromPoint(x,y);
-    if (hit && viewport.contains(hit) && !hit.closest("[data-map-control],[data-art-select-key],button")) {
-      window.resizeTouchTargets = [];
-      document.addEventListener("pointerdown", event =>
-        window.resizeTouchTargets.push(!!event.target.closest('[data-art-select-key="stroke:ink"]')), true);
-      return { x,y };
+async function approachThinStroke(contact) {
+  return page.evaluate(({ p }) => {
+    const viewport = document.querySelector("[data-map-viewport]");
+    for (const dir of [-1,1]) {
+      const x = p.x, y = p.y + dir*15;
+      const hit = document.elementFromPoint(x,y);
+      if (hit && viewport.contains(hit) && !hit.closest("[data-map-control],[data-art-select-key],button")) return { x,y };
     }
-  }
-  throw Error("No background adjacent to thin stroke");
-}, { p: thin.contact });
-await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[emptyApproach]});
-await page.cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    throw Error("No background adjacent to thin stroke");
+  }, { p: contact });
+}
+async function tap(point) {
+  await page.cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+  await page.cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+}
+const thin = await measure();
+const emptyApproach = await approachThinStroke(thin.contact);
+await page.evaluate(() => {
+  window.resizeTouchTargets = [];
+  document.addEventListener("pointerdown", event =>
+    window.resizeTouchTargets.push(!!event.target.closest('[data-art-select-key="stroke:ink"]')), true);
+});
+await tap(emptyApproach);
 await page.waitForSelector(grip);
 const nearOriginal = await page.evaluate(() => ({ count: window.mesaRegression.artWrites.length,
   nativeInkHit: window.resizeTouchTargets[0] }));
 assert.equal(nearOriginal.count,0);
 assert.equal(nearOriginal.nativeInkHit,false,"native touch must land on empty canvas for this fallback test");
 console.log(JSON.stringify({nearbyEmptyTouchSelectsThinStroke:true,nativeInkHit:false,canonicalWrites:0,viewport:"390x844"}));
+
+await open("horizontal",1,true);
+const groupedThin = await measure();
+const groupButton = '[data-canvas-group="synthetic-group"] button[aria-label^="Grupo 1: 3 peças"]';
+await page.waitForSelector(groupButton + '[aria-pressed="false"]');
+await tap(groupedThin.contact);
+await page.waitForSelector(groupButton + '[aria-pressed="true"]');
+const nearbyGroupPoint = await approachThinStroke(groupedThin.contact);
+await tap(nearbyGroupPoint); // empty tap clears an already selected group
+await page.waitForSelector(groupButton + '[aria-pressed="false"]');
+await tap(nearbyGroupPoint); // an unselected group is selected like its directly hit ink
+await page.waitForSelector(groupButton + '[aria-pressed="true"]');
+assert.equal(await page.evaluate(sel => !!document.querySelector(sel),grip),false);
+assert.equal(await page.evaluate(() => window.mesaRegression.artWrites.length),0);
+console.log(JSON.stringify({nearbyEmptyTouchAndDirectInkSelectSameSavedGroup:true,individualResizeControls:false,canonicalWrites:0}));
 
 await open("diagonal",12);
 const mobile = await measure();

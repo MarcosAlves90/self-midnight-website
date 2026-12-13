@@ -189,7 +189,7 @@ The matrix measures visible ink, round caps/joins, SVG hit boundaries,
 centerline and anchor before, during a held write, after save and on reload.
 It covers horizontal/vertical/diagonal/closed strokes, thin/thick ink, 1×
 baseline and both 0.5× and 2× controls, plus a degenerate round dot, CDP touch,
-camera zoom, group ink bounds, empty-canvas touch assistance, and image aspect-ratio compatibility. The
+camera zoom, group ink bounds, empty-canvas touch assistance (including selecting a saved group without individual resize), and image aspect-ratio compatibility. The
 separate real Auth/Firestore case verifies a half-size vertical placement,
 immutable source data, permissions, revisions and a fresh viewer.
 
