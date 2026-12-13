@@ -1,0 +1,7 @@
+Synthetic Ego Browser regression on Black Water. The 390x844 minimum-zoom
+row exercises a locked note tucked below its neighbor's 44px embedded
+control, preserves the note's complete two-line label without intersecting
+that control or its own lock, checks marker hit-through, and verifies a
+separate text lane for the truncated mount label. The 1440x900 and
+390x844 traces contain three zoom levels each. No physical touch,
+hosted data or permissions, spoken screen reader or Firefox was tested.
