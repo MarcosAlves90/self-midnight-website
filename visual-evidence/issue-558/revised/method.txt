@@ -1,0 +1,15 @@
+Reran local Next.js Status with fictional records only. Previous method and
+baseline comparisons are one level above. All five fixture sizes were tested
+at 1440, 768, 390 and 320; the visual and practical input limitations are
+unchanged. The browser verified both sticky boundaries on the first review
+candidate and on this candidate. Each case scrolls the anchor behind the
+sticky header or footer while the anchor remains inside the scroll container.
+The old behavior leaves the note open, the revised build closes it and moves
+focus to the scroll region without changing its offset.
+
+The new mounted Vitest regression for a persisted numeric note failed on the
+first review candidate (TypeError in trim) and passed here. The regression
+checks the invalid and valid rows together, locked and editable views, and
+that consultation performs no write while explicit editing replaces only
+the requested text. Native browser geometry and mounted fallback unit tests
+are distinct evidence.
