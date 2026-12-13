@@ -200,6 +200,14 @@ full-content view instead of a redundant read action on a readable note. The
 local backend case separately covers a rejected locked edit and a valid style
 update after unlocking. Browser touch is emulated, not physical.
 
+Run `direct-note-safety-ego.mjs` with `directNoteSafetyOptions` (space,
+page, port, and evidence) for a real short pointer drag followed by a
+double-click while the deferred save is pending, then inspect expanded
+formatting around the visible camera/tray/play/tool docks. The keyboard
+case shrinks only the reported visual viewport; it is an emulation of a
+software-keyboard overlay, not a physical keyboard. Both Save and Cancel
+must still be directly hittable while options scroll within the free rectangle.
+
 ## Stroke resizing (#537)
 
 With the loopback Vite fixture on port 19637, use a disposable Ego workspace:

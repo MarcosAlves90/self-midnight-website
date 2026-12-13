@@ -27,7 +27,7 @@ type Gesture = { id: number; clientX: number; clientY: number; operation: Operat
   view: MapArtView; capture: Surface; viewport?: HTMLElement; release?: () => void; publisher?: TabletopDragPublisher };
 type Preview = { revision: number; frame: MapArtFrame };
 type ArtMenuHandlers = ReturnType<typeof useCanvasTargetMenu>["surface"];
-type ArtMoveHandlers = Pick<DOMAttributes<Surface>, "onClick" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture">;
+type ArtMoveHandlers = Pick<DOMAttributes<Surface>, "onClick" | "onDoubleClick" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onLostPointerCapture">;
 
 export function EditableMapArt({ tableId, view, target, frame, paintedFrame, editing, selected, select, pointerOwnership, positionLocked, onEditText, children }: {
   tableId: string;
@@ -62,6 +62,7 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   const gesture = useRef<Gesture | undefined>(undefined);
   const pendingDrop = useRef<ReturnType<typeof createDropFence> | undefined>(undefined);
   const request = useRef(false);
+  const lastReleasedDrag = useRef(-Infinity);
   const resizeGrip = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selectControl = useRef<HTMLButtonElement>(null);
@@ -249,6 +250,8 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   function finish(event: PointerEvent<Surface>) {
     const current = gesture.current;
     if (!current || current.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) >= 3)
+      lastReleasedDrag.current = performance.now();
     const hit = current.viewport?.ownerDocument.elementFromPoint?.(event.clientX, event.clientY);
     const dropAllowed = !current.viewport || isCanvasObjectDropSurface(current.viewport, hit);
     const updated = dropAllowed ? next(event) : undefined;
@@ -287,17 +290,28 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
     if (!pointerOwnership?.hasOwner()) select();
   }
 
+  const canOpenTextEditor = (direct = false) =>
+    editing && isText && onEditText && !positionLocked && !gesture.current && !pendingDrop.current &&
+    !request.current && preview?.revision !== target.revision && !sharedPosition &&
+    groupOffset?.revision !== target.revision && !pointerOwnership?.hasOwner() &&
+    (!direct || performance.now() - lastReleasedDrag.current >= 500);
+
+  function openTextEditor(fromMenu: boolean) {
+    if (!onEditText || !canOpenTextEditor(!fromMenu)) return;
+    const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
+    if (fromMenu) {
+      handingOffToEditor.current = true;
+      menu.close();
+    }
+    onEditText(() => (trigger.current?.isConnected ? trigger.current : selectControl.current ?? viewport)
+      ?.focus({ preventScroll: true }));
+  }
+
   const menuTitle = isText ? "Texto no mapa" : target.kind === "image" ? "Imagem no mapa" : "Desenho no mapa";
   const layerAction = layers?.actions(target);
   const actions = withTabletopLayerAction(editing ? canvasObjectActions(onEditText && !positionLocked ? [{
-    id: "edit-map-text", label: "Editar texto", icon: Pencil, disabled: busy,
-    onSelect: () => {
-      handingOffToEditor.current = true;
-      const viewport = frameRef.current?.closest<HTMLElement>("[data-map-viewport]");
-      menu.close();
-      onEditText(() => (trigger.current?.isConnected ? trigger.current : selectControl.current ?? viewport)
-        ?.focus({ preventScroll: true }));
-    },
+    id: "edit-map-text", label: "Editar texto", icon: Pencil, disabled: busy || preview?.revision === target.revision,
+    onSelect: () => openTextEditor(true),
   }] : [], {
     busy,
     positionLock: editing ? { locked: positionLocked === true, toggle: () => void save({ type: "set-object-position-lock", target, locked: !positionLocked }) } : undefined,
@@ -334,6 +348,12 @@ export function EditableMapArt({ tableId, view, target, frame, paintedFrame, edi
   const movementButtons = { onPointerMove: move, onPointerUp: finish, onLostPointerCapture: cancelPointer, onPointerCancel: cancelPointer };
   const bodyDrag: ArtMoveHandlers | undefined = editing ? {
     onClick: selectWhenIdle,
+    ...(isText && onEditText && !positionLocked ? { onDoubleClick: (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openTextEditor(false);
+    } } : {}),
     ...(canMoveIndividually ? { onPointerDown: (event: PointerEvent<Surface>) => begin(event, "move", true), ...movementButtons } : {}),
   } : undefined;
   const visual = <>

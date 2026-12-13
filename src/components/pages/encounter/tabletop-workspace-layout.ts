@@ -43,6 +43,13 @@ export function placeWorkspaceRect(size: WorkspaceSize, viewport: WorkspaceSize,
   return first.best ?? (soft.length ? findWorkspaceRect(size, viewport, occupied, preferred).best : undefined) ?? first.fallback;
 }
 
+/** For controls that must not occlude a dock even at their fallback size. */
+export function placeWorkspaceRectStrict(size: WorkspaceSize, viewport: WorkspaceSize,
+  occupied: readonly WorkspaceBox[], preferred: WorkspacePoint) {
+  if (size.width + 2 * gap > viewport.width || size.height + 2 * gap > viewport.height) return undefined;
+  return findWorkspaceRect(size, viewport, occupied, preferred).best;
+}
+
 export function placeWorkspaceDice(size: WorkspaceSize, viewport: WorkspaceSize, occupied: readonly WorkspaceBox[]) {
   // Retain the usual rendering unless the free region is truly too small.
   // Scale the presentation, never the roll or its hit behaviour.

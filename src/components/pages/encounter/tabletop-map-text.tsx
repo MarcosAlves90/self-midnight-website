@@ -151,12 +151,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
           className={textClasses + " absolute w-max " + (directEditing ? "invisible " : "") + (editing && !editorActive ? "pointer-events-auto " + (drag?.onPointerDown ? "cursor-grab touch-none" : "cursor-pointer") : "pointer-events-none") +
             (editing && selected === key ? " ring-2 ring-primary/70" : "")}
           {...drag} style={{ left: view.originX + x * view.cellSize, top: view.originY + y * view.cellSize, maxWidth: width, fontSize, ...tabletopTextPresentation(note.style) }}
-          onDoubleClick={!editing || draft || note.positionLocked ? undefined : (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const viewport = event.currentTarget.closest<HTMLElement>("[data-map-viewport]");
-            edit(() => requestAnimationFrame(() => viewport?.focus({ preventScroll: true })));
-          }}
+
           title={note.text} {...menuHandlers}>{note.text}</MeasuredMapText>}
       </EditableMapArt>;
     })}

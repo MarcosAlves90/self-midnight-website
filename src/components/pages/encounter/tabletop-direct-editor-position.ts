@@ -3,7 +3,9 @@ import type { MapArtPoint } from "@/lib/tabletop-map-art";
 import type { MapArtView } from "./tabletop-map-art-layer";
 import {
   placeWorkspaceRect,
+  placeWorkspaceRectStrict,
   TabletopWorkspaceLayout,
+  type WorkspaceBox,
 } from "./tabletop-workspace-layout";
 
 const GAP = 8;
@@ -15,10 +17,74 @@ type Frame = {
   toolbarLeft: number;
   toolbarTop: number;
   toolbarWidth: number;
+  toolbarMaxHeight: number;
   fitted: boolean;
 };
 const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(value, low), Math.max(low, high));
+
+/**
+ * Find a real dock-free rectangle; never use the permissive HUD fallback for
+ * a scrollable editing toolbar. Max height describes usable viewport space,
+ * not the toolbar's potentially taller scroll content.
+ */
+export function fitTabletopTextToolbar(
+  viewport: { width: number; height: number },
+  obstacles: readonly WorkspaceBox[],
+  field: WorkspaceBox,
+  contentHeight: number,
+) {
+  const maxWidth = Math.max(0, Math.min(324, viewport.width - GAP * 2));
+  const maxHeight = Math.max(
+    0,
+    Math.min(contentHeight, viewport.height - GAP * 2),
+  );
+  const widths = [
+    ...new Set(
+      [maxWidth, 288, 244, 200, 156, 104, 52].filter(
+        (w) => w >= 52 && w <= maxWidth,
+      ),
+    ),
+  ];
+  const heights = [
+    ...new Set(
+      [maxHeight, 220, 168, 120, 80, 54].filter(
+        (h) => h >= 54 && h <= maxHeight,
+      ),
+    ),
+  ];
+  function search(occupied: readonly WorkspaceBox[]) {
+    let best:
+      | { x: number; y: number; width: number; height: number }
+      | undefined;
+    let priority = -Infinity;
+    for (const width of widths)
+      for (const height of heights) {
+        const preferred = {
+          x: (field.left + field.right - width) / 2,
+          y: field.top - height - GAP,
+        };
+        const point = placeWorkspaceRectStrict(
+          { width, height },
+          viewport,
+          occupied,
+          preferred,
+        );
+        if (!point) continue;
+        // Make both fixed actions visible side by side whenever there is room.
+        const score =
+          (width >= 104 ? 1e6 : 0) +
+          width * height -
+          Math.hypot(point.x - preferred.x, point.y - preferred.y);
+        if (score > priority) {
+          priority = score;
+          best = { ...point, width, height };
+        }
+      }
+    return best;
+  }
+  return search([...obstacles, field]) ?? search(obstacles);
+}
 
 /** Keep the normal field on the painted object; only the transient toolbar and
  * out-of-view fallback are constrained by the viewport and existing docks. */
@@ -104,25 +170,56 @@ export function useTabletopDirectEditorPosition(
           break;
         }
       }
-      const toolbarWidth = Math.min(324, Math.max(1, x1 - x0 - GAP * 2));
-      const toolbarHeight = toolbar.offsetHeight || 52;
-      const placement = placeWorkspaceRect(
-        { width: toolbarWidth, height: toolbarHeight },
+      const fieldBox = () =>
+        shift({
+          left: x,
+          top: y,
+          right: x + fieldWidth,
+          bottom: y + fieldHeight,
+        });
+      const toolbarContentHeight = Math.max(54, toolbar.scrollHeight + 2);
+      const placement = fitTabletopTextToolbar(
         available,
         occupied,
-        {
-          x: x - x0 + (fieldWidth - toolbarWidth) / 2,
-          y: y - y0 - toolbarHeight - GAP,
-        },
-        [
-          shift({
-            left: x,
-            top: y,
-            right: x + fieldWidth,
-            bottom: y + fieldHeight,
-          }),
-        ],
+        fieldBox(),
+        toolbarContentHeight,
       );
+      if (placement) {
+        // If no adjacent slot exists, give the toolbar priority and fit the
+        // field into the remaining safe space rather than putting both atop
+        // the same interactive docks.
+        const toolbarBox = {
+          left: placement.x,
+          top: placement.y,
+          right: placement.x + placement.width,
+          bottom: placement.y + placement.height,
+        };
+        const previous = fieldBox();
+        if (
+          previous.left < toolbarBox.right &&
+          previous.right > toolbarBox.left &&
+          previous.top < toolbarBox.bottom &&
+          previous.bottom > toolbarBox.top
+        ) {
+          const preferred = { x: previous.left, y: previous.top };
+          for (const scale of [1, 0.85, 0.7, 0.55, 0.4, 0.25, 0]) {
+            const w = Math.min(fieldWidth, Math.max(44, fieldWidth * scale));
+            const h = Math.min(fieldHeight, Math.max(38, fieldHeight * scale));
+            const candidate = placeWorkspaceRectStrict(
+              { width: w, height: h },
+              available,
+              [...occupied, toolbarBox],
+              preferred,
+            );
+            if (!candidate) continue;
+            x = candidate.x + x0;
+            y = candidate.y + y0;
+            fieldWidth = w;
+            fieldHeight = h;
+            break;
+          }
+        }
+      }
       const fitted =
         Math.abs(x - wantedX) > 4 ||
         Math.abs(y - wantedY) > 4 ||
@@ -133,9 +230,10 @@ export function useTabletopDirectEditorPosition(
         top: bounds.top - parent.top + y,
         width: fieldWidth,
         height: fieldHeight,
-        toolbarWidth,
-        toolbarLeft: placement.x + x0 - x,
-        toolbarTop: placement.y + y0 - y,
+        toolbarWidth: placement?.width ?? 0,
+        toolbarMaxHeight: placement?.height ?? 0,
+        toolbarLeft: placement ? placement.x + x0 - x : 0,
+        toolbarTop: placement ? placement.y + y0 - y : 0,
         fitted,
       };
       setFrame((old) =>
@@ -153,6 +251,8 @@ export function useTabletopDirectEditorPosition(
         ? new ResizeObserver(update)
         : undefined;
     observer?.observe(toolbar);
+    const toolbarBody = toolbar.querySelector("[data-map-text-toolbar-body]");
+    if (toolbarBody) observer?.observe(toolbarBody);
     observer?.observe(map);
     if (map !== plane) observer?.observe(plane);
     visual?.addEventListener("resize", update);

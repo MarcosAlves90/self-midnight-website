@@ -264,11 +264,13 @@ export function TabletopInlineTextEditor<Style>({
         data-map-text-toolbar=""
         aria-label="Formatação e edição"
         role="group"
-        className="pointer-events-auto absolute grid max-h-[65dvh] gap-1 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"
+        className="pointer-events-auto absolute grid gap-1 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"
         style={{
           left: frame?.toolbarLeft,
           top: frame?.toolbarTop,
-          width: frame?.toolbarWidth,
+          width: frame?.toolbarWidth || 104,
+          maxHeight: frame?.toolbarMaxHeight,
+          visibility: frame?.toolbarWidth ? undefined : "hidden",
         }}
       >
         {fitted && (
@@ -287,11 +289,21 @@ export function TabletopInlineTextEditor<Style>({
             {error}
           </p>
         )}
-        <div className="flex min-w-0 flex-wrap items-start gap-1">
-          <div className="min-w-0 grow">
-            {renderStyle?.(style, setStyle, busy || stale)}
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div
+          data-map-text-toolbar-body=""
+          className={
+            "flex min-w-0 items-start gap-1 " +
+            (frame && frame.toolbarWidth < 220
+              ? "flex-col"
+              : "flex-row-reverse")
+          }
+        >
+          <div
+            className={
+              "flex shrink-0 flex-wrap items-center gap-1 bg-popover " +
+              (frame && frame.toolbarWidth >= 104 ? "sticky top-0 z-10" : "")
+            }
+          >
             <Button
               type="button"
               variant="ghost"
@@ -314,6 +326,9 @@ export function TabletopInlineTextEditor<Style>({
             >
               <Check aria-hidden="true" />
             </Button>
+          </div>
+          <div className="min-w-0 flex-1">
+            {renderStyle?.(style, setStyle, busy || stale)}
           </div>
         </div>
       </div>
