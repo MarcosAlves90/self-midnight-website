@@ -7,6 +7,8 @@ export interface EquipmentWeaponEffectProfile {
   rank: number;
   descriptors?: readonly string[];
   strengthBased?: boolean;
+  /** Fictional Toughness rating for a Strength-based close weapon; not a real-world material spec. */
+  strengthLimitRank?: number;
 }
 
 export interface EquipmentWeaponProfile {
@@ -90,7 +92,14 @@ export interface EquipmentHeadquartersProfile {
   features?: readonly string[];
 }
 
+export interface EquipmentToolProfile {
+  kind: "tool";
+  feature: "multi-tool";
+  sessionPreset?: never;
+}
+
 export type CharacterAssetOperationalProfile =
+  | EquipmentToolProfile
   | EquipmentWeaponProfile
   | EquipmentArmorProfile
   | EquipmentVehicleProfile

@@ -58,6 +58,10 @@ describe("encounter API input", () => {
     };
     const event = parseEncounterEvent({ event: input });
     expect(event).toEqual(input);
+    expect(parseEncounterEvent({ event: { ...input, expectedVersion: 4 } }))
+      .toEqual({ ...input, expectedVersion: 4 });
+    expect(() => parseEncounterEvent({ event: { ...input, expectedVersion: 0 } }))
+      .toThrow(/versão/);
     expect(() =>
       parseEncounterEvent({ event: { ...input, mode: "custom" } }),
     ).toThrow(/operação/);

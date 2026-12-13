@@ -100,6 +100,7 @@ import {
   SESSION_EQUIPMENT_PRESETS,
   type SessionEquipmentPreset,
 } from "@/modules/character-assets/domain/session-equipment";
+import { defaultOperationalProfile, InventoryOperationalProfile, operationalProfileChoice } from "./inventory-operational-profile";
 import { InventorySkeleton } from "./inventory-skeleton";
 
 const VEHICLE_SIZE_OPTIONS: readonly {
@@ -661,6 +662,9 @@ function InventoryEditor({
   };
 
   const handleProfileKindChange = (value: string) => {
+    const operationalProfile = defaultOperationalProfile(value);
+    if (operationalProfile) setUseCalculatedPrice(!isLocalMode);
+    else setUseCalculatedPrice(false);
     setDraft((previous) => {
       if ((SESSION_EQUIPMENT_IDS as readonly string[]).includes(value)) {
         const preset =
@@ -674,6 +678,19 @@ function InventoryEditor({
           alternateVehicleBaseAssetId: "",
           alternateVehicleFullPointCost: "",
           preservedProfile: preset.profile,
+        };
+      }
+      if (operationalProfile) {
+        return {
+          ...previous,
+          pointCost: previous.alternateVehicleBaseAssetId
+            ? previous.alternateVehicleFullPointCost ?? previous.pointCost
+            : previous.pointCost,
+          vehicleProfile: null,
+          headquartersProfile: null,
+          alternateVehicleBaseAssetId: "",
+          alternateVehicleFullPointCost: "",
+          preservedProfile: operationalProfile,
         };
       }
       if (value === "vehicle") {
@@ -779,7 +796,7 @@ function InventoryEditor({
     : draft.headquartersProfile
       ? "headquarters"
       : draft.preservedProfile
-        ? (draft.preservedProfile.sessionPreset ?? "preserved")
+        ? operationalProfileChoice(draft.preservedProfile)
         : "none";
 
   return (
@@ -929,7 +946,7 @@ function InventoryEditor({
         }}
       >
         <DialogContent
-          className="max-h-[90dvh] overflow-y-auto p-4 sm:p-6"
+          className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:p-6"
           showCloseButton={false}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -946,7 +963,7 @@ function InventoryEditor({
               Equipamentos e dispositivos desta ficha.
             </DialogDescription>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          <form className="min-w-0 space-y-4" onSubmit={handleSubmit}>
             <fieldset disabled={saving} className="min-w-0 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="asset-name">Nome</Label>
@@ -1167,7 +1184,7 @@ function InventoryEditor({
                 <p className="text-xs text-muted-foreground">
                   {draft.kind === "device"
                     ? "Dispositivos usam os PP do poder vinculado. Opções sem preço confirmado exigem revisão, não liberam efeitos automaticamente."
-                    : "Equipamentos usam PE. Um custo manual registra a decisão da mesa; não torna o perfil automaticamente executável."}
+                    : "Equipamentos usam PE. Para ter efeito automático, o perfil deve ser reconhecido e ter o custo calculado."}
                 </p>
               )}
               {narrativeMode && (
@@ -1191,7 +1208,7 @@ function InventoryEditor({
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Label htmlFor="asset-profile-kind">Perfil</Label>
-                      <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                      <Button type="button" variant="outline" className="min-h-11 max-w-full whitespace-normal text-wrap leading-snug" onClick={() => {
                         setBuilderError("");
                         setShowGearBuilder(true);
                       }}>Compor componente de proteção</Button>
@@ -1206,13 +1223,21 @@ function InventoryEditor({
                     >
                       <option value="none">Sem perfil operacional</option>
                       {draft.preservedProfile &&
-                        !draft.preservedProfile.sessionPreset && (
+                        profileChoice === "preserved" && (
                           <option value="preserved">
                             {draft.preservedProfile.kind === "armor"
                               ? `Proteção · ${draft.preservedProfile.protectionRank ?? 0}`
                               : `Perfil existente (${draft.preservedProfile.kind})`}
                           </option>
                         )}
+                      <option value="close-damage">Dano de perto</option>
+                      <option value="ranged-damage">Dano à distância</option>
+                      <option value="protection">
+                        {profileChoice === "protection" && draft.preservedProfile?.kind === "armor"
+                          ? `Proteção · ${draft.preservedProfile.protectionRank ?? 0}` : "Proteção"}
+                      </option>
+                      <option value="shield">Escudo</option>
+                      <option value="multi-tool">Multiferramenta</option>
                       <option value="vehicle">Veículo</option>
                       <option value="headquarters">Quartel-general</option>
                       {SESSION_EQUIPMENT_IDS.map((id) => (
@@ -1229,12 +1254,16 @@ function InventoryEditor({
                       como pronto na Mesa para utilizá-lo.
                     </p>
                   )}
-                  {draft.preservedProfile &&
-                    !draft.preservedProfile.sessionPreset &&
-                    !draft.vehicleProfile && (
+                  {draft.preservedProfile && (
+                    <InventoryOperationalProfile profile={draft.preservedProfile} onChange={(preservedProfile) => {
+                      setDraft((previous) => ({ ...previous, preservedProfile }));
+                      setErrors((previous) => ({ ...previous, profile: undefined }));
+                    }} />
+                  )}
+                  {draft.preservedProfile && profileChoice === "preserved" && (
                       <p className="text-sm text-muted-foreground">
                         O perfil {draft.preservedProfile.kind} será preservado
-                        ao salvar. Escolha Veículo para substituí-lo.
+                        ao salvar. Escolha outro perfil apenas se quiser substituí-lo.
                       </p>
                     )}
 

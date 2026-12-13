@@ -5,7 +5,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 import { disarmCharacter, disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { POST as event } from "@/app/api/encounters/[encounterId]/events/route";
-import { POST as damage } from "@/app/api/encounters/[encounterId]/damage/route";
+import { GET as damageOptions, POST as damage } from "@/app/api/encounters/[encounterId]/damage/route";
 import { POST as account } from "@/app/api/encounters/[encounterId]/tabletop/accounts/route";
 
 const project = "demo-midnight-scope-515";
@@ -20,6 +20,12 @@ const tokens: Record<string, string> = {};
 const visible = "scope-515-visible";
 const own = "scope-515-own";
 const member = "scope-515-member";
+const gearTable = "scope-600-gear";
+const gear = { id: "test-close", kind: "equipment", name: "Cetro de treino", pointCost: 3,
+  profile: { kind: "weapon", category: "melee", effect: { effectId: "dano", rank: 2,
+    strengthBased: true, strengthLimitRank: 4 }, criticalRange: 19 },
+} as const;
+const gearPower = "equipment-weapon:" + gear.id;
 const activate = (version: number) => ({ type: "manage-personal-size", participantId: "actor", powerId: "growth",
   operation: "activate", expectedVersion: version });
 
@@ -75,6 +81,11 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
       createdAt: new Date(0), updatedAt: new Date(0) };
     await db.doc("encounters/"+visible).set(doc);
     await db.doc("encounters/"+member).set({ ...doc, participantUserIds: [holder, guest] });
+    await db.doc("encounters/"+gearTable).set({ ...doc, participantUserIds: [holder, guest],
+      session: { ...fixture.session, participants: { ...fixture.session.participants,
+        actor: { ...fixture.session.participants.actor, equipmentAssets: [gear] },
+      } },
+    });
     await db.doc("encounters/"+own).set({ ...doc, state: { ...fixture.encounter, participants: {
       ...fixture.encounter.participants,
       actor: { ...fixture.encounter.participants.actor, userId: gm, characterId: owned.id },
@@ -136,4 +147,49 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     await expectStatus(response, 200);
     expect((await response.json()).encounter.state.participants.actor.defending).toBeTruthy();
   }, 25000);
+  it("keeps custom gear versioned, usable by its player, and durably unavailable after a GM damages it", async () => {
+    const options = () => damageOptions(new Request(`http://localhost/api/encounters/${gearTable}/damage`, {
+      headers: { Authorization: "Bearer " + tokens[guest] },
+    }), { params: Promise.resolve({ encounterId: gearTable }) });
+    const assertOptions = async (present: boolean) => {
+      const response = await options();
+      await expectStatus(response, 200);
+      const attacks: { powerId: string; rank: number }[] = (await response.json()).options.attacks;
+      const weapon = attacks.find((item) => item.powerId === gearPower);
+      if (present) expect(weapon).toMatchObject({ powerId: gearPower, rank: 6 });
+      else expect(weapon).toBeUndefined();
+    };
+    const observer = async () => {
+      const response = await fetch(`http://${databaseHost}/v1/projects/${project}/databases/(default)/documents/encounters/${gearTable}`, {
+        headers: { Authorization: "Bearer " + tokens[holder] },
+      });
+      await expectStatus(response, 200);
+      return JSON.stringify((await response.json()).fields);
+    };
+    await assertOptions(false);
+    const command = { event: { type: "adjudicate-session-equipment", mode: "ready",
+      participantId: "actor", assetId: gear.id, expectedVersion: 3 } };
+    await expectStatus(await request(event, guest, gearTable, command), 403);
+    const readied = await request(event, gm, gearTable, command);
+    await expectStatus(readied, 200);
+    expect((await readied.json()).encounter.version).toBe(4);
+    expect(await observer()).toContain("readyWeaponIds");
+    await assertOptions(true);
+    await expectStatus(await request(event, gm, gearTable, {
+      event: { ...command.event, mode: "put-away" },
+    }), 409);
+    await assertOptions(true);
+    const turn = await request(damage, guest, gearTable, { powerId: gearPower, effectId: "dano", targetId: "holder" });
+    await expectStatus(turn, 200);
+    expect((await turn.json()).encounter.state.actionsByParticipant.actor.standard).toBe(0);
+    const lost = await request(event, gm, gearTable, { event: { type: "damage-equipment",
+      participantId: "actor", assetId: gear.id, mode: "feature-loss", source: "gm-adjudication" } });
+    await expectStatus(lost, 200);
+    expect((await lost.json()).encounter.session.participants.actor.equipmentAssets).toEqual([gear]);
+    const after = await observer();
+    expect(after).toContain("lostFeatureCount");
+    expect(after).toContain("strengthLimitRank");
+    await assertOptions(false);
+  }, 45000);
+
 });

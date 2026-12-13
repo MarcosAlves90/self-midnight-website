@@ -211,6 +211,13 @@ function validateOperationalProfile(
     return;
   }
 
+  if (profile.kind === "tool") {
+    if (profile.feature !== "multi-tool" || Object.keys(profile).some((key) => key !== "kind" && key !== "feature")) {
+      addViolation(violations, "asset.tool-feature-invalid", path, "error", "Selecione uma ferramenta reconhecida.");
+    }
+    return;
+  }
+
   if (profile.kind === "weapon") {
     if (
       !WEAPON_CATEGORIES.includes(
@@ -260,6 +267,11 @@ function validateOperationalProfile(
           `${path}.effect.descriptors`,
           violations,
         );
+      }
+      if (effect.strengthLimitRank !== undefined &&
+          (!Number.isSafeInteger(effect.strengthLimitRank) || (effect.strengthLimitRank as number) < 1)) {
+        addViolation(violations, "asset.weapon-effect-invalid", `${path}.effect.strengthLimitRank`, "error",
+          "O limite de Força deve ser uma graduação inteira positiva.");
       }
       if (
         effect.strengthBased !== undefined &&

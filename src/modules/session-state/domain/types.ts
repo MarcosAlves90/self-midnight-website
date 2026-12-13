@@ -465,5 +465,6 @@ export type SessionEvent =
       participantId: string;
       assetId: string;
       mode: SessionEquipmentMode;
+      expectedVersion?: number;
     }
   | EquipmentLifecycleEvent;

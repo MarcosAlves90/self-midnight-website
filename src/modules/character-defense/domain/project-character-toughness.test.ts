@@ -278,3 +278,35 @@ describe("projectCharacterToughness", () => {
     },
   );
 });
+
+
+describe("custom protection and active defense equipment", () => {
+  it("uses the stronger Protection pair and independently gates a live shield against PL", () => {
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "hero", kind: "character", equipmentAssets: [
+        { id: "armor", kind: "equipment", name: "Proteção sintética", pointCost: 10,
+          profile: { kind: "armor", category: "archaic", protectionRank: 5, impervious: true } },
+        { id: "shield", kind: "equipment", name: "Escudo sintético", pointCost: 4,
+          profile: { kind: "armor", category: "shield", activeDefenseBonus: 2 } },
+      ],
+    }).state;
+    for (const assetId of ["armor", "shield"]) {
+      session = applySessionEvent(session, { type: "adjudicate-session-equipment",
+        participantId: "hero", assetId, mode: "ready" }).state;
+    }
+    const req = { ...baseInput, attributes: [...baseInput.attributes, { id: "LUT", value: 4 }],
+      powers: [protectionPower], session, participantId: "hero" };
+    expect(projectCharacterToughness({ ...req, powerLevel: 10 })).toMatchObject({
+      protection: 5, impervious: 5, total: 9, defenses: { aparar: { total: 6 } },
+      equipment: { shield: { applied: true, assetId: "shield" }, protection: { applied: true, assetId: "armor" } },
+    });
+    expect(projectCharacterToughness({ ...req, powerLevel: 7 })).toMatchObject({
+      protection: 5, total: 9, defenses: { aparar: { total: 4 } }, equipment: { shield: { applied: false } },
+    });
+    const damaged = applySessionEvent(session, { type: "damage-equipment",
+      participantId: "hero", assetId: "armor", mode: "feature-loss", source: "gm-adjudication" }).state;
+    expect(projectCharacterToughness({ ...req, session: damaged, powerLevel: 10 })).toMatchObject({
+      protection: 4, impervious: 0, total: 8, equipment: { shield: { applied: true } },
+    });
+  });
+});

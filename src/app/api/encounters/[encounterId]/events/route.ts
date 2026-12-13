@@ -1906,6 +1906,10 @@ export async function POST(
               }
             })()
           : null;
+      if (event.type === "adjudicate-session-equipment" &&
+          event.expectedVersion !== undefined && event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "O encontro mudou. Confira o equipamento novamente.");
+
       const sessionEvent = isEncounterSessionEvent(event) ? event : null;
       const effectiveSessionEvent =
         event.type === "repair-construct" ||

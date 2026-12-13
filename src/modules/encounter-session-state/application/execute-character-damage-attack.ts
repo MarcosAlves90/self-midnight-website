@@ -33,10 +33,8 @@ import {
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { listInterposeCandidates, openInterposeWindow } from "./interpose-damage";
 import { isSessionDevicePowerAvailable, requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
-import {
-  listUsableSessionWeapons,
-  SESSION_EQUIPMENT_PRESETS,
-} from "../../character-assets/domain/session-equipment";
+import { listUsableSessionWeapons } from "../../character-assets/domain/session-equipment";
+import { resolveEquipmentCapability, type EquipmentCriticalThreshold } from "../../character-assets/domain/operational-equipment-capability";
 import { prepareGroundCharge, type ChargeMovementMode } from "./prepare-ground-charge";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import type {
@@ -321,28 +319,39 @@ function getOrdinaryUnarmed(
 function getEquipmentWeaponPowers(
   session: SessionState,
   actorId: string,
-): Power[] {
-  const preset = SESSION_EQUIPMENT_PRESETS["light-pistol"].profile;
-  if (preset.kind !== "weapon") throw new Error("Perfil de arma inválido.");
-  return listUsableSessionWeapons(session, actorId).map((asset) => ({
-    id: EQUIPMENT_WEAPON_POWER_PREFIX + asset.id,
-    name: "Equipamento: " + asset.name,
-    rank: preset.effect.rank,
-    descriptors: ["balístico"],
-    modifiers: [],
-    effects: [
-      {
-        id: "dano",
-        name: "Dano",
-        baseCost: 1,
-        description: "",
-        category: "ataque",
-        action: "padrao",
-        range: "distancia",
-        duration: "instantaneo",
-      },
-    ],
-  }));
+  character?: Pick<CharacterDocument, "attributes">,
+): Array<{ power: Power; permanentDamageRank: number; criticalThreshold: EquipmentCriticalThreshold }> {
+  return listUsableSessionWeapons(session, actorId).flatMap((asset) => {
+    const capability = resolveEquipmentCapability(asset);
+    if (capability.status !== "certified" || capability.kind !== "damage" ||
+        (capability.strengthBased && !character)) return [];
+    // The virtual action reuses the existing projected game Strength. It is
+    // included once here; the ordinary Damage resolver does not re-add it.
+    const strength = capability.strengthBased && character
+      ? getUnarmedSceneDamageRank(character, session, actorId) : 0;
+    const purchasedStrength = capability.strengthBased && character
+      ? getPurchasedUnarmedDamageRank(character, session, actorId) : 0;
+    // A stronger character may not silently overstrain the item. Choosing
+    // how much Strength to exert and recording a break stays with the GM.
+    if (capability.strengthBased && (capability.strengthLimitRank === undefined || strength > capability.strengthLimitRank))
+      return [];
+    const rank = capability.baseEffectRank + strength;
+    const permanentDamageRank = capability.baseEffectRank + purchasedStrength;
+    if (!Number.isSafeInteger(rank) || rank < 1 || !Number.isSafeInteger(permanentDamageRank)) return [];
+    const power: Power = {
+      id: EQUIPMENT_WEAPON_POWER_PREFIX + asset.id,
+      name: "Equipamento: " + asset.name,
+      rank,
+      descriptors: [...capability.descriptors],
+      modifiers: [],
+      effects: [{
+        id: "dano", name: "Dano", baseCost: 1, description: "",
+        category: "ataque", action: "padrao", range: capability.range, duration: "instantaneo",
+      }],
+    };
+    return [{ power, permanentDamageRank: Math.max(1, permanentDamageRank),
+      criticalThreshold: capability.criticalThreshold }];
+  });
 }
 
 export function listCharacterDamageAttackOptions(
@@ -352,13 +361,15 @@ export function listCharacterDamageAttackOptions(
   const options: EncounterDamageAttackOption[] = [];
 
   const weaponPowers = equipment
-    ? getEquipmentWeaponPowers(equipment.session, equipment.actorId)
+    ? getEquipmentWeaponPowers(equipment.session, equipment.actorId,
+        character.attributes ? { attributes: character.attributes } : undefined).map(({ power }) => power)
     : [];
   const unarmed = equipment?.includeOrdinaryUnarmed && character.attributes && character.skills && character.status
     ? getOrdinaryUnarmed({ ...character, attributes: character.attributes, skills: character.skills, status: character.status },
         equipment.session, equipment.actorId)
     : undefined;
-  for (const power of [...character.powers.filter((power) => power.id !== ORDINARY_UNARMED_POWER_ID),
+  for (const power of [...character.powers.filter((power) =>
+    power.id !== ORDINARY_UNARMED_POWER_ID && !power.id.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX)),
     ...weaponPowers, ...(unarmed ? [unarmed.power] : [])]) {
     if (
       equipment &&
@@ -456,16 +467,26 @@ export function executeCharacterDamageAttack(
   const equipmentAttack = powerId.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX);
   const ordinaryUnarmed = powerId === ORDINARY_UNARMED_POWER_ID;
   const unarmed = ordinaryUnarmed ? getOrdinaryUnarmed(request.actorCharacter, session, actorId) : undefined;
+  const selectedWeapon = equipmentAttack
+    ? getEquipmentWeaponPowers(session, actorId, request.actorCharacter).find(({ power }) => power.id === powerId)
+    : undefined;
   const availablePowers = ordinaryUnarmed ? (unarmed ? [unarmed.power] : []) : equipmentAttack
-    ? getEquipmentWeaponPowers(session, actorId)
+    ? (selectedWeapon ? [selectedWeapon.power] : [])
     : request.actorCharacter.powers;
   const power = availablePowers.find((candidate) => candidate.id === powerId);
   if (!power) {
-    throw new Error(
-      equipmentAttack
-        ? "A arma está indisponível, guardada ou sem munição."
-        : "Damage attack power was not found on the actor sheet",
-    );
+    if (equipmentAttack) {
+      const item = listUsableSessionWeapons(session, actorId).find(
+        (asset) => EQUIPMENT_WEAPON_POWER_PREFIX + asset.id === powerId,
+      );
+      const capability = item && resolveEquipmentCapability(item);
+      if (capability?.status === "certified" && capability.kind === "damage" &&
+          capability.strengthLimitRank !== undefined &&
+          getUnarmedSceneDamageRank(request.actorCharacter, session, actorId) > capability.strengthLimitRank)
+        throw new Error("A Força ultrapassa o limite de Força do item. Consulte o mestre.");
+      throw new Error("A arma está indisponível, guardada ou sem munição.");
+    }
+    throw new Error("Damage attack power was not found on the actor sheet");
   }
   const profile = getSupportedDamageProfile(power, effectId);
   if (
@@ -509,6 +530,8 @@ export function executeCharacterDamageAttack(
     : [];
   const hold = eligibleIds.length > 0;
   const sceneAttack: ExecuteCharacterDamageAttackRequest["sceneAttack"] = unarmed?.scene ?? request.sceneAttack;
+  if (selectedWeapon && request.sceneAttack)
+    throw new Error("O perfil do equipamento não se combina com um ataque de objeto.");
   const normalRange = getDirectPowerRangeProfile(power, profile);
   if (request.ricochetWaypoints && (request.chargeDestination || sceneAttack || countering || request.extraEffortBonus))
     throw new Error("O ricochete deste perfil não se combina com Investida, anúncio ou ataque de objeto.");
@@ -552,9 +575,9 @@ export function executeCharacterDamageAttack(
   } else {
     const permanentAttack = attackModifiers.reduce((total, modifier) => total + modifier.value, 0) +
       (sceneAttack?.skill?.base ?? 0);
-    const capDamage = sceneAttack?.permanentDamageRank ?? profile.rank;
+    const capDamage = selectedWeapon?.permanentDamageRank ?? sceneAttack?.permanentDamageRank ?? profile.rank;
     const powerLevel = request.actorCharacter.status.powerLevel;
-    if (sceneAttack && (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
+    if ((sceneAttack || selectedWeapon) && (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
       permanentAttack + capDamage > 2 * powerLevel)) {
       throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
     }
@@ -569,10 +592,11 @@ export function executeCharacterDamageAttack(
     if (sceneAttack?.skill)
       attackModifiers.push({ label: sceneAttack.skill.label, value: sceneAttack.skill.effective });
   }
-  const threatMinimum = getImprovedCriticalThreatMinimum(
-    request.actorCharacter.advantages,
-    { powerId, effectId },
+  const featThreat = getImprovedCriticalThreatMinimum(
+    request.actorCharacter.advantages, { powerId, effectId },
   );
+  const gearThreat = selectedWeapon?.criticalThreshold ?? 20;
+  const threatMinimum = featThreat <= gearThreat ? featThreat : gearThreat;
   attackModifiers.push(...range.modifiers);
 
   const attackContext = {

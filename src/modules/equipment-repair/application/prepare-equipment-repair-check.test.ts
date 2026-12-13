@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CharacterAsset } from "../../character-assets";
-import { createSessionState } from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import { resolveCharacterSkillCheck } from "../../skill-resolution";
 import {
   prepareEquipmentRepairCheck,
@@ -147,4 +147,29 @@ describe("prepareEquipmentRepairCheck", () => {
     expect(skills).toEqual(character.skills);
     expect(attributes).toEqual(character.attributes);
   });
+});
+
+it("uses an intact readied tool only for a GM-approved missing-tools Technology repair", () => {
+  const tool: CharacterAsset = {
+    id: "tool", name: "Multiferramenta", kind: "equipment", pointCost: 1,
+    profile: { kind: "tool", feature: "multi-tool" },
+  };
+  const participantId = input.participantId;
+  const registered = applySessionEvent(createSessionState(), {
+    type: "register-participant", kind: "character", participantId, equipmentAssets: [tool, equipment],
+  }).state;
+  const ready = applySessionEvent(registered, {
+    type: "adjudicate-session-equipment", participantId, assetId: tool.id, mode: "ready",
+  }).state;
+  const damaged = applySessionEvent(ready, {
+    type: "damage-equipment", participantId, assetId: tool.id, mode: "feature-loss", source: "gm-adjudication",
+  }).state;
+  const modifier = (session: typeof ready, allowed: boolean, withoutProperTools = true) =>
+    prepareEquipmentRepairCheck({ ...input, session, gmAllowsMultiTool: allowed, withoutProperTools }).plan.modifiers;
+  expect(modifier(ready, true)).toEqual([{ label: "sem ferramentas adequadas (com Multiferramenta)", value: -2 }]);
+  expect(modifier(registered, true)).toEqual([{ label: "sem ferramentas adequadas", value: -5 }]);
+  expect(modifier(ready, false)).toEqual(modifier(registered, true));
+  expect(modifier(damaged, true)).toEqual(modifier(registered, true));
+  expect(modifier(ready, true, false)).toEqual([]);
+  expect(damaged.participants[participantId].equipmentAssets).toEqual([tool, equipment]);
 });
