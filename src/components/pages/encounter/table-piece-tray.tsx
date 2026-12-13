@@ -282,9 +282,6 @@ export function TablePieceTray({
       }}
       className={"pointer-events-auto absolute z-30 rounded-md border border-border bg-slate-950/95 shadow-xl " +
         (docked ? styles.piecesDock : "inset-x-3 bottom-[4.75rem] max-w-[36rem] sm:right-auto sm:w-[min(36rem,calc(100%-1.5rem))]")}>
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {placingBusy ? "Posicionando peça…" : <>{destinationLabel}{destinationStatus}</>}
-      </div>
       <div ref={trayDisclosure} className={styles.pieceTrayHeader}>
         <Button ref={toggleRef} type="button" variant="ghost" data-piece-toggle=""
           className={selected ? "sr-only" : "min-h-11 min-w-11 shrink-0 gap-1.5 px-2 " + styles.pieceTrayToggle} disabled={!!selected}
@@ -309,15 +306,15 @@ export function TablePieceTray({
             ))}
           </div>
         )}
-        {selected && <>
-          <div className="min-w-0 flex-1 px-2 text-xs">
-            <p className="truncate font-medium" title={selected.label}>Posicionar: {selected.label}</p>
-            <p aria-hidden="true" className="truncate text-muted-foreground" title={destinationStatus}>
-              {placingBusy ? "Posicionando peça…" : destinationStatus}
-            </p>
-          </div>
-          <Button type="button" variant="outline" className="ml-auto min-h-11 shrink-0" disabled={placingBusy} onClick={onCancel}>Cancelar</Button>
-        </>}
+        <div role="status" aria-live="polite" aria-atomic="true"
+          className={selected ? "min-w-0 flex-1 px-2 text-xs" : "sr-only"}>
+          {selected && <p className="truncate font-medium" title={selected.label}>Posicionar: {selected.label}</p>}
+          {!placingBusy && <span className="sr-only">{destinationLabel}</span>}
+          <p className="truncate text-muted-foreground" title={destinationStatus}>
+            {placingBusy ? "Posicionando peça…" : destinationStatus}
+          </p>
+        </div>
+        {selected && <Button type="button" variant="outline" className="ml-auto min-h-11 shrink-0" disabled={placingBusy} onClick={onCancel}>Cancelar</Button>}
       </div>
       {selected && !placingBusy && <p className="sr-only">Escolha uma casa para colocar {selected.label}. No teclado, use as setas e Enter.</p>}
       {error && <p role="alert" className="px-2 pb-1 text-xs text-destructive">{error}</p>}
