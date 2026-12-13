@@ -7,3 +7,6 @@ a reload with the same link. GECKO desktop is the installed Zen browser, not
 stock Firefox. That supplemental case also observes one checkout and zero
 Power Library writes. All names and input are fictional. These browser
 assertions do not replace the local Firestore server authorization suite.
+
+Follow-up: desktop and mobile Equipment composition clearly quote **PE**,
+not PP, and one synthetic checkout writes no sheet power.
