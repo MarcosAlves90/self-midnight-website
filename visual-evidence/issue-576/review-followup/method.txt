@@ -1,0 +1,3 @@
+Synthetic Ego browser with identical local response gates, b2c4f16bf926d5571a423fdace520d4d755d7fd5 initially reviewed vs 7e044b340ca868a184a2846e7f6e29d21b637273 corrected.
+A held pencil POST initially aborted after X unmounted the map. Corrected guard blocks exit and the stroke settles without an AbortSignal. Audited actual map image, layer/order, group, artwork and grid mutations separately from ordinary read/preview subscriptions.
+An inline write closes its editor before the busy dialog is dismissed. The initially reviewed code left focus on BODY; the corrected code returns it to the invoking X button when the original editor is no longer focusable. These are local fictional data with keyboard and pointer tests.
