@@ -176,6 +176,7 @@ export async function POST(request: Request, { params }: Context) {
           }
           let next = current;
           if (command.type === "edit-text") {
+            if (current.positionLocked) throw new EncounterRouteHttpError(409, "Destrave este texto antes de editá-lo.");
             const style = command.style ?? current.style;
             if (current.text !== command.text || !equalTabletopLabelStyle(style, current.style)) {
               next = { ...current, text: command.text, revision: (current.revision ?? 0) + 1, ...(style ? { style } : {}) };

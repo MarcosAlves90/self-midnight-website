@@ -217,7 +217,7 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
     } finally { stops.forEach((stop) => stop()); }
   }, 30_000);
 
-  it("streams one atomic sticky note creation and locked style edit to authorized actors", async () => {
+  it("streams atomic note styling after unlock, not while the note is locked", async () => {
     const [host, member] = await Promise.all([signIn(gm, "sticky-host"), signIn(player, "sticky-member")]);
     const read = (db: Firestore) => getDocFromServer(doc(db, tablePath));
     const original = await read(host.db);
@@ -246,13 +246,17 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       await bothSee(version + 1, marker);
       const lock = { type: "set-scene-marker-position-lock", markerId, locked: true, expectedVersion: version + 1 };
       await expectStatus(await send(tabletop, host.token, lock), 200);
+      await bothSee(version + 2, { ...marker, positionLocked: true });
       const edit = { type: "edit-scene-note", markerId, text: "Edited sticky", color: "pink",
-        style: { size: 4, fontSize: 16 }, expectedVersion: version + 2 };
+        style: { size: 4, fontSize: 16, color: "#7f1d1d", bold: true, italic: true, align: "center" }, expectedVersion: version + 2 };
       await expectStatus(await send(tabletop, host.token, { ...edit, expectedVersion: version + 1 }), 409);
       await expectStatus(await send(tabletop, member.token, edit), 403);
-      await expectStatus(await send(tabletop, host.token, edit), 200);
-      const final = { ...marker, positionLocked: true, text: edit.text, color: edit.color, style: edit.style };
-      await bothSee(version + 3, final);
+      await expectStatus(await send(tabletop, host.token, edit), 409);
+      await bothSee(version + 2, { ...marker, positionLocked: true });
+      await expectStatus(await send(tabletop, host.token, { ...lock, locked: false, expectedVersion: version + 2 }), 200);
+      await expectStatus(await send(tabletop, host.token, { ...edit, expectedVersion: version + 3 }), 200);
+      const final = { ...marker, text: edit.text, color: edit.color, style: edit.style };
+      await bothSee(version + 4, final);
       const fresh = await signIn(player, "fresh-sticky-member");
       expect((await read(fresh.db)).data()?.state.tabletopAssets.markers).toEqual([final]);
     } finally { stops.forEach((stop) => stop()); }

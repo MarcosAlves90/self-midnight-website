@@ -39,7 +39,7 @@ it("opens with Enter at the viewport center, writes nothing on cancel, and resto
   expect(request).not.toHaveBeenCalled();
 });
 
-it("saves once with Enter at the exact map point and trims only on save", async () => {
+it("saves once with Ctrl+Enter at the exact map point and trims only on save", async () => {
   request.mockResolvedValue({});
   render(<TabletopMapText tableId="board" view={view} texts={[]}
     placing editing={false} canAuthor stopTool={vi.fn()} select={vi.fn()} />);
@@ -47,7 +47,7 @@ it("saves once with Enter at the exact map point and trims only on save", async 
   mockBounds(surface);
   fireEvent.click(surface, { clientX: 81, clientY: 98 });
   fireEvent.change(screen.getByRole("textbox", { name: "Texto do mapa" }), { target: { value: "  Entrada  " } });
-  fireEvent.keyDown(screen.getByRole("textbox", { name: "Texto do mapa" }), { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Texto do mapa" }), { key: "Enter", ctrlKey: true });
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(request).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledWith("board", {
@@ -89,7 +89,7 @@ it("discards a draft if permission or the authoring mode is lost", async () => {
   expect(request).not.toHaveBeenCalled();
 });
 
-it("keeps composition and Shift+Enter local; Escape and blank text never write", () => {
+it("keeps composition and plain Enter local; Escape and blank text never write", () => {
   const mapKeys = vi.fn();
   const stopTool = vi.fn();
   render(<div onKeyDown={mapKeys}><TabletopMapText tableId="board" view={view} texts={[]}
@@ -105,14 +105,14 @@ it("keeps composition and Shift+Enter local; Escape and blank text never write",
   fireEvent.compositionStart(field);
   expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
   fireEvent.compositionEnd(field);
-  expect(fireEvent.keyDown(field, { key: "Enter", shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
   expect(field).toBe(document.activeElement);
   expect(request).not.toHaveBeenCalled();
   fireEvent.keyDown(field, { key: "Escape" });
   expect(screen.queryByRole("textbox")).toBeNull();
   field = start();
   fireEvent.change(field, { target: { value: "  " } });
-  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(stopTool).toHaveBeenCalledTimes(2);
   expect(mapKeys).not.toHaveBeenCalled();
@@ -128,8 +128,8 @@ it("keeps a recoverable text draft after failure when the GM switches tools and 
   fireEvent.keyDown(locateSurface(), { key: "Enter" });
   const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "Rascunho recuperável" } });
-  fireEvent.keyDown(field, { key: "Enter" });
-  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
   expect((await screen.findByRole("alert")).textContent).toContain("A mesa mudou; tente de novo.");
   expect(request).toHaveBeenCalledOnce();
   rerender(scene(false, false, true));
@@ -157,14 +157,14 @@ it("projects an existing note after zoom and preserves the draft when a newer re
   expect([editor.style.left, editor.style.top]).toEqual(["60px", "95px"]);
   fireEvent.change(field, { target: { value: "Minha alteração" } });
   rerender(scene(3, 40));
-  expect([editor.style.left, editor.style.top]).toEqual(["62px", "140px"]); // right edge keeps the panel on screen
+  expect([editor.style.left, editor.style.top]).toEqual(["90px", "140px"]); // toolbar clamps without moving the text frame
   expect(screen.getByRole("status").textContent).toContain("O texto mudou");
   expect((field as HTMLTextAreaElement).value).toBe("Minha alteração");
-  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
   expect(request).not.toHaveBeenCalled();
   fireEvent.keyDown(field, { key: "Escape" });
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Selecionar e mover texto" }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Selecionar e mover texto" })));
 });
 
 it("cancels rather than parking on Escape from the placement surface", () => {

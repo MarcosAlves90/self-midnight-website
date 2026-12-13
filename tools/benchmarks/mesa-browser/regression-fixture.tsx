@@ -60,7 +60,7 @@ for (const [id, label, userId, x, y, initiative] of [
   }).state;
 }
 state = { ...state, tabletopAssets: { library: contextMenus ? [{ id: "bike-asset", kind: "mount", label: "Synthetic Bike" }] : [], markers: [
-  { id: "note", kind: "note", color: "yellow", text: "Synthetic note", position: { x: 5, y: 15 },
+  { id: "note", kind: "note", color: "yellow", text: parameters.has("noteOverflow") ? "Conteúdo sintético da anotação.\n".repeat(12).trim() : "Synthetic note", position: { x: 5, y: 15 },
     ...(indicators ? { positionLocked: true as const, style: { size: 1, fontSize: 12 } } : {}) },
   ...(contextMenus ? [{ id: "bike", kind: "mount" as const, assetId: "bike-asset", position: { x: -20, y: -10 },
     ...(indicators ? { positionLocked: true as const } : {}) }] : []),

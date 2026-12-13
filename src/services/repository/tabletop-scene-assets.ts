@@ -1,5 +1,6 @@
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { sceneObjectParticipantId, type TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
+import { equalTabletopLabelStyle } from "@/lib/tabletop-text-style";
 import type { EncounterDocument } from "./encounter-repo";
 import { addTabletopObject, placeExistingTabletopPiece, TabletopError } from "./tabletop-roster";
 
@@ -45,10 +46,11 @@ export function applyTabletopSceneAssetCommand(
       return save(library, markers.map((entry) => entry.id === marker.id ? { ...entry, position } : entry));
     }
     if (marker.kind !== "note") throw new TabletopError(404, "Esta anotação não existe nesta mesa.");
+    if (marker.positionLocked) throw new TabletopError(409, "Destrave esta anotação antes de editá-la.");
     const color = command.color ?? marker.color;
     const style = command.style ?? marker.style;
     if (command.text === marker.text && color === marker.color &&
-        style?.size === marker.style?.size && style?.fontSize === marker.style?.fontSize) return document;
+        style?.size === marker.style?.size && equalTabletopLabelStyle(style, marker.style)) return document;
     return save(library, markers.map((entry) => entry === marker
       ? { ...marker, text: command.text, color, ...(style ? { style } : {}) } : entry));
   }
