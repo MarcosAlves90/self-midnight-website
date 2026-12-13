@@ -10,5 +10,6 @@
 {"kind":"image","viewport":"390x844","transport":"synthetic fixture","input":"CDP touch emulation","contextMoveAbsent":true,"writes":{"board":[],"art":[{"target":"image:parchment","x":1,"y":0}]},"restoredFocus":"keyboard-only assertion"}
 {"kind":"stroke","viewport":"390x844","transport":"synthetic fixture","input":"CDP touch emulation","contextMoveAbsent":true,"writes":{"board":[],"art":[{"target":"stroke:ink","x":1,"y":2}]},"restoredFocus":"keyboard-only assertion"}
 {"kind":"text","viewport":"390x844","transport":"synthetic fixture","input":"CDP touch emulation","contextMoveAbsent":true,"writes":{"board":[],"art":[{"target":"text:caption","x":2,"y":-1}]},"restoredFocus":"keyboard-only assertion"}
+{"kind":"token","viewport":"1440x900","artDeletedBySnapshot":true,"gridDockRestored":true,"writes":{"board":[],"art":[]}}
+{"kind":"remote","viewport":"1440x900","artDeletedBySnapshot":true,"gridDockRestored":true,"writes":{"board":[],"art":[]}}
 {"reader":"player","positionControls":0,"transport":"synthetic fixture"}
-
