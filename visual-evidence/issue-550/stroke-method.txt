@@ -1,6 +1,7 @@
-The mobile brush-resize runner initially hit the handle's provisional
-coordinates before the new selected-object HUD and group slot settled.
-CDP diagnostics showed the pointer reached the canvas, not the grip.
-The same application SHA passed on the rerun when measuring after three
-animation frames and using distinct CDP contact IDs. No application or
-fixture behavior changed between those runs.
+An early diagnostic on the first reviewed implementation hit the grip's
+provisional coordinates before the selected-object HUD and group slot
+settled. CDP traced the touch to canvas, not the grip. On the corrected
+candidate the same stroke-resize-ego.mjs uses fresh contact IDs and samples
+the grip after three animation frames; all 22 cases pass.
+The separate mounted oversized-stroke regression failed before the P2 fix
+with two coincident grips and passes on the corrected application.
