@@ -2,12 +2,18 @@ const { strict: assert } = await import("node:assert");
 const fs = await import("node:fs/promises");
 // Run via Ego Browser against the opt-in local regression fixture. Caller
 // supplies indicatorOptions before loading this module (see REGRESSIONS.md).
-const { space, port = 19649, baselinePort, evidence: out } = indicatorOptions;
+const {
+  space,
+  page = "p1",
+  port = 19649,
+  baselinePort,
+  evidence: out,
+} = indicatorOptions;
 assert(Number.isInteger(space) && Number.isInteger(port));
 assert(typeof out === "string" && out.startsWith("/"));
 const t = await taskSpace(space),
-  p = t.page("p1");
-const testTab = (await t.tabs()).find((tab) => tab.label === "p1");
+  p = t.page(page);
+const testTab = (await t.tabs()).find((tab) => tab.label === page);
 assert.equal(
   testTab?.openedBy,
   "agent",
@@ -76,6 +82,34 @@ const tokenData = () =>
           ),
         };
       }),
+      markerClearance: ["note", "bike"].map((id) => {
+        const marker = document.querySelector(`[data-scene-marker-id="${id}"]`);
+        const surface = marker?.querySelector("[data-scene-marker-surface]");
+        const label = surface?.querySelector("span");
+        const lock = marker?.querySelector(
+          '[data-canvas-indicator="positionLock"]',
+        );
+        if (!surface || !label || !lock) return null;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const cue = lock.getBoundingClientRect();
+        return {
+          id,
+          label: surface.getAttribute("aria-label"),
+          surface: surface.getBoundingClientRect().toJSON(),
+          lock: cue.toJSON(),
+          fullText: Array.from(range.getClientRects(), (r) => r.toJSON()),
+          textBox: label.getBoundingClientRect().toJSON(),
+          clippedHorizontally: label.scrollWidth > label.clientWidth,
+          hitThrough:
+            document
+              .elementFromPoint(
+                cue.left + cue.width / 2,
+                cue.top + cue.height / 2,
+              )
+              ?.closest("[data-scene-marker-surface]") === surface,
+        };
+      }),
       attachedCues: [
         ...document.querySelectorAll("[data-canvas-indicators]"),
       ].map((el) => ({
@@ -131,6 +165,50 @@ const snap = async (phase, w, zoom) => {
     assert.ok(near(own.w, Math.min(20, lead.width * 0.42)));
     assert.ok(near(tiny.cues.ownership.w, Math.min(20, tiny.width * 0.42)));
     assert.ok(zoom !== "min" || tiny.cues.ownership.form === "compact");
+  }
+  if (phase === "after" && w === 390 && zoom === "min") {
+    const [note, mount] = data.markerClearance;
+    const overlaps = (a, b) =>
+      a.left < b.right &&
+      b.left < a.right &&
+      a.top < b.bottom &&
+      b.top < a.bottom;
+    assert.match(note.label, /^Anotação: Synthetic note, posição travada$/);
+    assert.ok(
+      lead.action,
+      "Keep the adjoining selected token control in the fixture",
+    );
+    assert.ok(
+      note.surface.top < lead.action.bottom,
+      "Reproduce the overlapping original top edge",
+    );
+    assert.ok(
+      note.lock.top >= lead.action.bottom,
+      "Lock should slide down its own right edge",
+    );
+    assert.ok(
+      note.lock.right <= note.surface.right + 0.1 &&
+        note.lock.bottom <= note.surface.bottom,
+    );
+    assert.ok(
+      note.hitThrough && mount.hitThrough,
+      "Badge centers remain part of the marker hit surface",
+    );
+    assert.ok(!note.clippedHorizontally && note.fullText.length >= 2);
+    assert.ok(
+      note.fullText.every(
+        (rect) =>
+          !overlaps(rect, note.lock) &&
+          !overlaps(rect, lead.action) &&
+          rect.right <= note.surface.right &&
+          rect.bottom <= note.surface.bottom,
+      ),
+    );
+    assert.ok(
+      mount.textBox.right <= mount.lock.left,
+      "Reserve room even for ellipsized mount labels",
+    );
+    assert.match(mount.label, /posição travada$/);
   }
   const row = { phase, width: w, zoom, ...data };
   sample.push(row);

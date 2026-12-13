@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   layoutCanvasIndicators,
+  markerLockClearance,
   type CanvasIndicator,
   type CanvasIndicatorBounds,
 } from "./canvas-indicator-layout";
@@ -149,6 +150,88 @@ describe("canvas indicator layout", () => {
     expect(right.anchor).toBe("bottom-right");
     expect(right.top).toBe(named(placed, "ownership").top);
     expect(placed.some((box) => intersects(box, obstacle))).toBe(false);
+  });
+
+  it.each([false, true])(
+    "keeps full spacing when an outer slot tucks (opposing cluster: %s)",
+    (opposing) => {
+      const width = 80,
+        height = 40;
+      const more: CanvasIndicator[] = [
+        { id: "left-context", anchor: "bottom-left", priority: 10 },
+        { id: "right-context", anchor: "bottom-right", priority: 10 },
+      ];
+      const leftObstacle = { left: -44, right: 0, top: 0, bottom: 44 };
+      const rightObstacle = {
+        left: width,
+        right: width + 44,
+        top: 0,
+        bottom: 44,
+      };
+      for (const [anchor, primary, obstacle] of [
+        ["bottom-left", ownership, leftObstacle],
+        ["bottom-right", perspective, rightObstacle],
+      ] as const) {
+        const cues = opposing
+          ? [ownership, perspective, ...more]
+          : [primary, ...more.filter((cue) => cue.anchor === anchor)];
+        const layout = layoutCanvasIndicators({
+          width,
+          height,
+          cues,
+          obstacles: [obstacle],
+        });
+        const slots = layout.filter((slot) => slot.anchor === anchor);
+        expect(slots).toHaveLength(2);
+        expect(anchor === "bottom-left" ? slots[0].left : slots[0].right).toBe(
+          anchor === "bottom-left" ? 0 : width,
+        );
+        const gap =
+          anchor === "bottom-left"
+            ? slots[1].left - slots[0].right
+            : slots[0].left - slots[1].right;
+        expect(gap).toBeCloseTo(slots[0].diameter * 0.18);
+        expect(
+          layout.some(
+            (a, i) =>
+              intersects(a, obstacle) ||
+              layout.slice(i + 1).some((b) => intersects(a, b)),
+          ),
+        ).toBe(false);
+      }
+    },
+  );
+
+  it("reserves the lock's text lane and retreats down the same edge only when needed", () => {
+    const frame = { width: 96, height: 96 };
+    const obstacle = { left: 64, right: 108, top: -32, bottom: 12 };
+    expect(
+      markerLockClearance(96, 96, { ...obstacle, right: 60, left: 16 }),
+    ).toEqual({ topInset: 0, reservedWidth: 22 });
+    const clearance = markerLockClearance(96, 96, obstacle);
+    expect(clearance).toEqual({ topInset: 14, reservedWidth: 22 });
+    expect(
+      layoutCanvasIndicators({
+        ...frame,
+        cues: [lock],
+        topInset: clearance.topInset,
+      })[0],
+    ).toMatchObject({ anchor: "top-right", top: 14, right: 96 });
+    const blocked = markerLockClearance(18, 18, {
+      left: 6,
+      right: 50,
+      top: 0,
+      bottom: 44,
+    });
+    expect(blocked.reservedWidth).toBe(0);
+    expect(
+      layoutCanvasIndicators({
+        width: 18,
+        height: 18,
+        cues: [lock],
+        topInset: blocked.topInset,
+      }),
+    ).toEqual([]);
   });
 
   it("does not allocate meaningless visual slots for absent cues or unusable geometry", () => {

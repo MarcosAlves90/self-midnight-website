@@ -477,6 +477,14 @@ or text. Notes and mount labels measure their rendered buttons, including
 any transition during layout, rather than the neighboring action controls.
 
 
+When an attached action hits only the outward overhang, the whole cluster
+tucks flush so every subsequent badge keeps its normal spacing. Note and mount
+labels reserve a narrow inset status column next to their top-right lock cue.
+A neighboring embedded action can slide a marker lock down that same edge;
+when even that column is covered, only the decorative glyph is hidden, not the
+lock state in the marker button name. The compact Ego fixture checks actual
+note text rectangles, selected control and lock clearance, and pointer hit-through.
+
 Run `indicator-layout-ego.mjs` with the local Vite regression server and a
 disposable Ego workspace with agent-owned `p1`. For a paired run, start a
 second server with the same fixture checkout and `MIDNIGHT_SOURCE` pointing

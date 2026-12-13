@@ -2,6 +2,7 @@
 
 import { CANVAS_EMBEDDED_ACTION_SIZE, canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasSelectedActionButton, CanvasTrayMenu, useShowCanvasObjectActionButtons, CanvasPositionControl, CanvasPositionDockContext, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
+import type { CanvasIndicatorBounds } from "./canvas-indicator-layout";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { TabletopLayerPanel } from "./tabletop-layer-panel";
@@ -908,6 +909,8 @@ export function EncounterSpatialPosition({
   }, [locatedLayer]);
   const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
   const viewportRef = useRef<HTMLDivElement>(null);
+  const embeddedMarkerActions = useShowCanvasObjectActionButtons();
+  const [markerActionBounds, setMarkerActionBounds] = useState<CanvasIndicatorBounds>();
   const trayReturnRef = useRef<HTMLButtonElement>(null);
   const [textSizes, setTextSizes] = useState<Record<string, VisibleTextSize>>({});
   const measureMapText = useCallback((id: string, size?: VisibleTextSize) => {
@@ -2364,6 +2367,29 @@ export function EncounterSpatialPosition({
     };
   };
 
+  const hasLockedMarker = sceneAssets?.markers.some((marker) => marker.positionLocked) ?? false;
+  useLayoutEffect(() => {
+    // There is at most one selected object action. Read it once for the stage,
+    // not once per marker, after selection and projected positions are painted.
+    const viewport = viewportRef.current;
+    const action = hasLockedMarker && embeddedMarkerActions
+      ? viewport?.querySelector('[data-canvas-menu-button="object"]')
+      : null;
+    const current = action?.getBoundingClientRect();
+    const origin = current ? viewport?.getBoundingClientRect() : undefined;
+    const bounds = current && origin && current.width > 0 && current.height > 0
+      ? { left: current.left - origin.left, right: current.right - origin.left,
+        top: current.top - origin.top, bottom: current.bottom - origin.top }
+      : undefined;
+    setMarkerActionBounds((previous) =>
+      bounds?.left === previous?.left && bounds?.right === previous?.right &&
+      bounds?.top === previous?.top && bounds?.bottom === previous?.bottom
+        ? previous : bounds);
+  }, [hasLockedMarker, embeddedMarkerActions, selectedArt, selectedId, artDockActive,
+    remoteDockActive, groupUi.selected, visibleMap, viewportSize, actionDock,
+    tokenDragPreview, sharedGridDrags, textSizes, artImagesData, artStrokesData,
+    artTextData, encounter.version, sceneAssets]);
+
   const orderedLayers = encounter.tabletop && !!mapArt;
   const gridStyle = {
     backgroundImage: "linear-gradient(to right, rgba(100,116,139,0.32) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.32) 1px, transparent 1px)",
@@ -2535,12 +2561,15 @@ export function EncounterSpatialPosition({
             const left = visibleMap.originX + (column + (noteStyle ? 0 : 0.5)) * visibleMap.cellSize;
             const top = visibleMap.originY + row * visibleMap.cellSize;
             const padding = 4;
+            const markerLeft = noteStyle ? left : Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding));
+            const markerTop = noteStyle ? top : Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding));
+            const adjoiningAction = marker.positionLocked && markerActionBounds ? {
+              left: markerActionBounds.left - markerLeft, right: markerActionBounds.right - markerLeft,
+              top: markerActionBounds.top - markerTop, bottom: markerActionBounds.bottom - markerTop,
+            } : undefined;
             return <TabletopLayerPlane target={{ kind: "marker", id: marker.id }} key={encounter.id + ":" + marker.id} data-map-drag-preview={preview ? "true" : undefined}
-                className="absolute z-[12]" style={{
-              left: noteStyle ? left : Math.max(padding, Math.min(left, viewportSize.width - SCENE_MARKER_WIDTH_PX - 48 - padding)),
-              top: noteStyle ? top : Math.max(padding, Math.min(top, viewportSize.height - SCENE_MARKER_HEIGHT_PX - padding)),
-            }}>
-              <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version}
+                className="absolute z-[12]" style={{ left: markerLeft, top: markerTop }}>
+              <SceneMarkerControl marker={marker} mountLabel={mountLabel} version={encounter.version} adjoiningAction={adjoiningAction}
                 selected={selectedArt?.table === encounter.id && selectedArt.key === "marker:" + marker.id}
                 readOnly={!isGm}
                 select={canSelectMapArt || !isGm ? () => {

@@ -47,12 +47,14 @@ export function CanvasMapIndicators({
   height,
   cues,
   obstacles,
+  topInset,
   ownerNamesCues = false,
 }: {
   width: number;
   height: number;
   cues: readonly CanvasMapIndicator[];
   obstacles?: readonly CanvasIndicatorBounds[];
+  topInset?: number;
   /** Interactive tokens already include these statuses in their own name. */
   ownerNamesCues?: boolean;
 }) {
@@ -63,6 +65,7 @@ export function CanvasMapIndicators({
     height,
     cues: indicators,
     obstacles,
+    topInset,
   });
   const label = indicators.map(({ label }) => label).join(", ");
 

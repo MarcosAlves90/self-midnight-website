@@ -33,6 +33,9 @@ const ANCHORS: readonly CanvasIndicatorAnchor[] = [
   "bottom-right",
 ];
 
+export const canvasIndicatorDiameter = (width: number, height: number) =>
+  Math.min(20, Math.min(width, height) * 0.42);
+
 const overlaps = (a: CanvasIndicatorBounds, b: CanvasIndicatorBounds) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
@@ -45,11 +48,13 @@ export function layoutCanvasIndicators({
   height,
   cues,
   obstacles = [],
+  topInset = 0,
 }: {
   width: number;
   height: number;
   cues: readonly CanvasIndicator[];
   obstacles?: readonly CanvasIndicatorBounds[];
+  topInset?: number;
 }): CanvasIndicatorPlacement[] {
   const edge = Math.min(width, height);
   if (
@@ -59,7 +64,7 @@ export function layoutCanvasIndicators({
     edge <= 0
   )
     return [];
-  const diameter = Math.min(20, edge * 0.42);
+  const diameter = canvasIndicatorDiameter(width, height);
   // A sub-pixel glyph is neither visible nor useful. The caller's accessible
   // name carries all applicable cues even if there is no matching visual slot.
   if (diameter < 2) return [];
@@ -92,34 +97,36 @@ export function layoutCanvasIndicators({
     // Mirror the historic ownership cue: at 20px its outer overhang is 4px.
     // Top cues remain inset, so they leave adjoining action controls alone.
     const overhang = bottom ? diameter * 0.2 : 0;
-    const top = bottom ? height - diameter + overhang : 0;
-    const usableWidth =
-      (sharedEdge ? (width - (step - diameter)) / 2 : width) + overhang;
+    const top = bottom ? height - diameter + overhang : topInset;
+    // An inset must not cross the opposing edge or leave the frame.
+    if (
+      !bottom &&
+      (top < 0 ||
+        top + diameter >
+          (groups.has("bottom-left") || groups.has("bottom-right")
+            ? height - diameter * 0.8
+            : height))
+    )
+      return [];
+    const usableWidth = sharedEdge ? (width - (step - diameter)) / 2 : width;
     const slots: CanvasIndicatorBounds[] = [];
+    const boxAt = (offset: number) => {
+      const left = leftSide ? offset : width - diameter - offset;
+      return { left, top, right: left + diameter, bottom: top + diameter };
+    };
+    const isBlocked = (box: CanvasIndicatorBounds) =>
+      obstacles.some((obstacle) => overlaps(box, obstacle));
+    // If the control only occupies the outward overhang, tuck the entire
+    // cluster. Keeping its slot origin consistent preserves the intended gap.
+    const origin =
+      overhang && isBlocked(boxAt(-overhang)) && !isBlocked(boxAt(0))
+        ? 0
+        : -overhang;
     for (let i = 0; i < 8 && slots.length < Math.min(ids.length, 3); i++) {
-      const offset = step * i;
+      const offset = origin + step * i;
       if (offset + diameter > usableWidth) break;
-      const left = leftSide
-        ? offset - overhang
-        : width - diameter + overhang - offset;
-      const box = { left, top, right: left + diameter, bottom: top + diameter };
-      if (!obstacles.some((obstacle) => overlaps(box, obstacle))) {
-        slots.push(box);
-      } else {
-        // An adjoining control can touch only the decorative overhang.
-        // Pull that first badge flush to the same corner before retreating
-        // by a full slot; never send a bottom cue to another edge.
-        const flushLeft = Math.max(0, Math.min(left, width - diameter));
-        if (flushLeft !== left) {
-          const flush = {
-            ...box,
-            left: flushLeft,
-            right: flushLeft + diameter,
-          };
-          if (!obstacles.some((obstacle) => overlaps(flush, obstacle)))
-            slots.push(flush);
-        }
-      }
+      const box = boxAt(offset);
+      if (!isBlocked(box)) slots.push(box);
     }
     return slots.map((bounds, index) => {
       const last = index === slots.length - 1;
@@ -134,4 +141,35 @@ export function layoutCanvasIndicators({
       };
     });
   });
+}
+
+/** A marker label owns its text column. Keep its lock in the adjacent status
+ * lane, sliding down that same edge only to clear a selected embedded action.
+ * If the action covers the entire lane, the button name still names the lock.
+ */
+export function markerLockClearance(
+  width: number,
+  height: number,
+  action?: CanvasIndicatorBounds,
+) {
+  const diameter = canvasIndicatorDiameter(width, height);
+  const gap = 2;
+  const topInset =
+    action &&
+    overlaps(
+      {
+        left: width - diameter - gap,
+        top: -gap,
+        right: width + gap,
+        bottom: diameter + gap,
+      },
+      action,
+    )
+      ? action.bottom + gap
+      : 0;
+  return {
+    topInset,
+    reservedWidth:
+      diameter >= 2 && topInset + diameter <= height ? diameter + gap : 0,
+  };
 }

@@ -11,6 +11,7 @@ import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetD
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasPositionDockContext, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
 import { CanvasMapIndicators } from "./canvas-map-indicators";
+import { markerLockClearance, type CanvasIndicatorBounds } from "./canvas-indicator-layout";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -140,12 +141,13 @@ export function SceneAssetTray({ category, assets, actions, create, piecePositio
   </section>;
 }
 
-export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, move, remove, setPositionLock, onRemoved, select, selected, readOnly = false, onPointerDown }: {
+export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFrame, adjoiningAction, move, remove, setPositionLock, onRemoved, select, selected, readOnly = false, onPointerDown }: {
   marker: SceneMarker;
   mountLabel?: string;
   version: number;
   onEdit?: () => void;
   noteFrame?: { size: number; fontSize: number };
+  adjoiningAction?: CanvasIndicatorBounds;
   move?: (position: CanvasObjectPosition, version: number) => Promise<void>;
   remove?: (version: number) => Promise<void>;
   setPositionLock?: (locked: boolean, version: number) => Promise<void>;
@@ -191,6 +193,9 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   const noteSize = noteFrame?.size ?? 96;
   const indicatorFrame = measuredFrame ?? (note ? { width: noteSize, height: noteSize }
     : { width: SCENE_MARKER_WIDTH_PX, height: SCENE_MARKER_HEIGHT_PX });
+  const lock = marker.positionLocked
+    ? markerLockClearance(indicatorFrame.width, indicatorFrame.height, adjoiningAction)
+    : undefined;
   const label = note ? (note.text ? "Anotação: " + note.text : "Anotação vazia") : (mountLabel ?? "Montaria");
   const color = note ? NOTE_PRESENTATION[note.color] : undefined;
   function openDetails() {
@@ -240,11 +245,14 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
           (onPointerDown && !marker.positionLocked ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
         data-sticky-note={note ? marker.id : undefined}
         style={note ? { width: noteSize, height: noteSize,
-          fontSize: noteFrame?.fontSize, ...color?.style } : { maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX }}>
+          fontSize: noteFrame?.fontSize,
+          paddingRight: lock?.reservedWidth ? Math.max(8, lock.reservedWidth) : undefined,
+          ...color?.style } : { maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX,
+          paddingRight: lock?.reservedWidth ? Math.max(8, lock.reservedWidth) : undefined }}>
         {!note && <Bike aria-hidden="true" />}<span className={note ? "min-w-0" : "truncate"}>{note ? note.text || "Anotação" : label}</span>
       </Button>
     </DialogTrigger>
-    {marker.positionLocked && <CanvasMapIndicators {...indicatorFrame} cues={["positionLock"]} ownerNamesCues />}
+    {lock && <CanvasMapIndicators {...indicatorFrame} topInset={lock.topInset} cues={["positionLock"]} ownerNamesCues />}
     </div>
     {selected && actionDock && createPortal(<CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />, actionDock)}
     {selected && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
