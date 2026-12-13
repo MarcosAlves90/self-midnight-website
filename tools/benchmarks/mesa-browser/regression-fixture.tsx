@@ -6,7 +6,7 @@ import { changeDragLease, parseDragMessage, type DragLease, type DragProjection 
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { artAnchor, changeFixtureText, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
+import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
@@ -69,6 +69,7 @@ const trace = {
   groupWrites: [] as string[],
   artWrites: [] as { target: string; x: number; y: number }[],
   textWrites: [] as Parameters<typeof changeFixtureText>[0][],
+  strokeWrites: [] as Parameters<typeof addFixtureStroke>[0]["stroke"][],
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
@@ -97,7 +98,7 @@ function receive(data: Delivery) {
   through("snapshot", () => {
     if ("drag" in data) publishDrag(data.drag);
     else if ("art" in data) {
-      if (data.art.channel === "text") restoreFixtureArt(data.art);
+      if (data.art.channel === "text" || data.art.channel === "drawing") restoreFixtureArt(data.art);
       else publishFixtureArt(data.art);
     }
     else for (const listener of listeners) listener(data.encounter);
@@ -130,6 +131,20 @@ observeText((input) => {
     try {
       if (trace.failWrite) throw new Error("O texto mudou; tente novamente (409).");
       const art = changeFixtureText(input);
+      if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
+      broadcast({ art });
+      resolve(Response.json({ ok: true }));
+    } catch (error) { reject(error); }
+  }));
+});
+
+observeStroke((input) => {
+  if (player) throw new Error("Player cannot draw on the synthetic board");
+  trace.strokeWrites.push(input.stroke);
+  return new Promise<Response>((resolve, reject) => through("write", () => {
+    try {
+      if (trace.failWrite) throw new Error("Fixture rejected stroke (409)");
+      const art = addFixtureStroke(input);
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
       resolve(Response.json({ ok: true }));

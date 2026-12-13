@@ -136,6 +136,25 @@ phone keyboard. Composition and a new revision during editing have component
 coverage. The separate local emulator verifies create/edit/reload and permission
 checks with distinct authenticated SDKs through real routes.
 
+## Pencil color swatches (#536)
+
+With the loopback Vite fixture on port 19636, use a disposable Ego workspace:
+
+```sh
+{
+  printf '%s\n' 'const pencilOptions = {"space":13,"port":19636,"evidence":"/tmp/pencil-swatches-evidence"};'
+  cat tools/benchmarks/mesa-browser/pencil-swatches-ego.mjs
+} | ego-browser nodejs
+```
+
+The runner checks native radio names, keyboard focus and arrow selection, mouse
+and CDP touch with 44 px hit areas, reachable camera controls down to the
+500×400 landscape regression, and matches the
+selected color with preview, one canonical fixture write and watcher-backed
+stroke rendering. It uses the production dark tokens and explicit contrasting
+light test tokens (Midnight does not currently expose a light theme).
+The final player case verifies that the brush palette is absent.
+
 ## Real local Auth + Firestore (separate Node SDKs)
 
 Use Java 21 and Firebase Tools from the repository. Start fresh disposable

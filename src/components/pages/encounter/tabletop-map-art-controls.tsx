@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { defaultMapArtBrush, maxMapArtBrushWidth, maxMapImageBytes, minMapArtBrushWidth, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
 import styles from "./encounter-tabletop.module.css";
+import { TabletopColorSwatches } from "./tabletop-color-swatches";
 
 export type MapArtTool = "draw" | "pointer" | "text" | null;
 
@@ -33,7 +34,7 @@ const brushColors = [
   ["", "Padrão"], ["#f8fafc", "Branco"], ["#f87171", "Vermelho"],
   ["#fbbf24", "Âmbar"], ["#4ade80", "Verde"], ["#60a5fa", "Azul"],
   ["#c084fc", "Violeta"],
-] as const;
+].map(([value, label]) => ({ value, label, color: value || undefined }));
 
 export function TabletopMapArtControls({ tableId, tool, setTool, brush = defaultMapArtBrush, setBrush, disabled }: {
   tableId: string;
@@ -109,13 +110,8 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
         </DropdownMenuContent>
       </DropdownMenu>
       {tool === "draw" && setBrush && <fieldset className={styles.brushSettings} disabled={disabled || !!busy} aria-label="Ajustes do lápis">
-        <label className="grid gap-1">
-          Cor do pincel
-          <select className="min-h-11 rounded-md border bg-background px-2 text-foreground"
-            value={brush.color ?? ""} onChange={(event) => setBrush({ ...brush, color: event.target.value || undefined })}>
-            {brushColors.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select>
-        </label>
+        <TabletopColorSwatches label="Cor do pincel" options={brushColors} value={brush.color ?? ""}
+          onChange={(color) => setBrush({ ...brush, color: color || undefined })} />
         <label className="grid gap-1">
           Grossura do pincel
           <select className="min-h-11 rounded-md border bg-background px-2 text-foreground"

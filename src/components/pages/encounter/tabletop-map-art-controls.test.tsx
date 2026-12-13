@@ -35,17 +35,29 @@ it("shows the default cursor and always marks exactly one tool as selected", () 
   expect(pressed()).toEqual(["Cursor"]);
 });
 
-it("shows independent, labeled brush settings only for the pencil", () => {
+it("shows seven named radio swatches and keeps thickness independent", () => {
   render(<Tools />);
-  expect(screen.queryByLabelText("Cor do pincel")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "L\u00e1pis" }));
-  const color = screen.getByLabelText<HTMLSelectElement>("Cor do pincel");
+  expect(screen.queryByRole("group", { name: "Cor do pincel" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Lápis" }));
+  const palette = screen.getByRole("group", { name: "Cor do pincel" });
+  const colors = screen.getAllByRole<HTMLInputElement>("radio");
+  const defaultColor = screen.getByRole<HTMLInputElement>("radio", { name: "Padrão" });
+  const red = screen.getByRole<HTMLInputElement>("radio", { name: "Vermelho" });
   const width = screen.getByLabelText<HTMLSelectElement>("Grossura do pincel");
-  expect([color.value, width.value]).toEqual(["", "4"]);
-  fireEvent.change(color, { target: { value: "#f87171" } });
+  expect(colors).toHaveLength(7);
+  expect(palette.textContent).not.toContain("Vermelho");
+  expect(defaultColor.checked).toBe(true);
+  expect(width.value).toBe("4");
+  fireEvent.click(red);
+  expect(red.checked).toBe(true);
+  expect(colors.filter(({ checked }) => checked)).toEqual([red]);
   expect(width.value).toBe("4");
   fireEvent.change(width, { target: { value: "12" } });
-  expect([color.value, width.value]).toEqual(["#f87171", "12"]);
+  expect(red.checked).toBe(true);
+  fireEvent.click(defaultColor);
+  expect(defaultColor.checked).toBe(true);
+  expect(width.value).toBe("12");
   fireEvent.click(screen.getByRole("button", { name: "Ponteiro" }));
+  expect(screen.queryAllByRole("radio")).toHaveLength(0);
   expect(screen.queryByLabelText("Grossura do pincel")).toBeNull();
 });
