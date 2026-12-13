@@ -1,13 +1,23 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Layers2, MoveDown, MoveUp, Shield } from "lucide-react";
 import { getAuth } from "firebase/auth";
 import type { CardAction } from "@/components/ui/custom/card-actions-menu";
-import { getTabletopLayerCommands, normalizeTabletopLayerOrder, type TabletopLayerCommand, type TabletopLayerObject } from "@/modules/encounter-state/domain/tabletop-layer-order";
+import { getTabletopLayerCommands, normalizeTabletopLayerOrder, reorderTabletopLayer, type TabletopLayerCommand, type TabletopLayerObject, type TabletopLayerOrder } from "@/modules/encounter-state/domain/tabletop-layer-order";
 
 type LayerSnapshot = { version: number; order: readonly TabletopLayerObject[]; expected?: string };
+type PendingLayerMove = {
+  tableId: string;
+  baseVersion: number;
+  expected: string;
+  requestId: number;
+  abort: AbortController;
+  order: TabletopLayerOrder;
+};
 type Layers = {
+  /** Back-to-front viewer projection shared by the canvas and any layer list. */
+  order: TabletopLayerOrder;
   index: (target: TabletopLayerObject) => number | undefined;
   actions: (target: TabletopLayerObject) => CardAction | undefined;
   overlay: HTMLDivElement | null;
@@ -41,43 +51,111 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
   children: ReactNode; tableId: string; version: number; inventory: readonly TabletopLayerObject[];
   isGm: boolean; overlay: HTMLDivElement | null;
 }) {
-  const [snapshot, setSnapshot] = useState<{ tableId: string; data: LayerSnapshot }>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [snapshot, setSnapshot] = useState<{ tableId: string; data: LayerSnapshot; requestId: number }>();
+  const [pending, setPending] = useState<PendingLayerMove>();
+  const [error, setError] = useState<{ tableId: string; message: string }>();
   const [retry, setRetry] = useState(0);
-  const accept = useCallback((data: LayerSnapshot) => {
-    setSnapshot((previous) => previous?.tableId === tableId && previous.data.version > data.version
-      ? previous : { tableId, data });
+  const [fence, setFence] = useState<{ tableId: string; requestId: number }>();
+  const [readFailure, setReadFailure] = useState<{ tableId: string; requestId: number }>();
+  const refresh = useCallback(() => {
+    setReadFailure(undefined);
+    setRetry((value) => value + 1);
+  }, []);
+  const sequence = useRef(0);
+  const submission = useRef<PendingLayerMove | undefined>(undefined);
+  const accept = useCallback((data: LayerSnapshot, requestId: number) => {
+    setSnapshot((previous) => {
+      if (previous?.tableId === tableId && (previous.data.version > data.version ||
+          (previous.data.version === data.version && previous.requestId > requestId))) return previous;
+      return { tableId, data, requestId };
+    });
   }, [tableId]);
   useEffect(() => {
     const abort = new AbortController();
+    const requestId = ++sequence.current;
     void readLayerSnapshot(tableId, undefined, abort.signal).then(
-      (data) => { if (!abort.signal.aborted) accept(data); },
-      () => { /* Preserve compatible fallback or last good order on a transient read failure. */ },
+      (data) => { if (!abort.signal.aborted) accept(data, requestId); },
+      () => { if (!abort.signal.aborted) setReadFailure({ tableId, requestId }); },
     );
     return () => abort.abort();
-  }, [tableId, version, retry, inventory, accept]);
+  }, [tableId, version, retry, inventory, isGm, accept]);
+
+  useEffect(() => {
+    const abandon = () => {
+      const active = submission.current;
+      if (active?.tableId !== tableId) return;
+      submission.current = undefined;
+      active.abort.abort();
+      setPending(undefined);
+      setFence({ tableId, requestId: sequence.current + 1 });
+      setError({ tableId, message: "Conexão interrompida. A ordem será atualizada ao reconectar." });
+    };
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", abandon);
+    return () => {
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", abandon);
+      const active = submission.current;
+      if (active?.tableId === tableId) {
+        submission.current = undefined;
+        active.abort.abort();
+      }
+    };
+  }, [refresh, tableId]);
 
   const current = snapshot?.tableId === tableId ? snapshot.data : undefined;
-  const order = useMemo(() => normalizeTabletopLayerOrder(inventory, current?.order), [inventory, current]);
+  const committed = useMemo(() => normalizeTabletopLayerOrder(inventory, current?.order), [inventory, current]);
+  const busy = pending?.tableId === tableId;
+  // Never replay a relative reorder on a newer snapshot: a competing GM may
+  // already have moved the same piece. Normalize against live inventory so a
+  // deletion is visible even when the write is still outstanding.
+  const optimistic = busy && isGm && current?.version === pending.baseVersion && current.expected === pending.expected
+    ? pending.order : undefined;
+  const order = useMemo(() => optimistic ? normalizeTabletopLayerOrder(inventory, optimistic) : committed,
+    [inventory, optimistic, committed]);
   const ranks = useMemo(() => new Map(order.map((entry, index) => [identity(entry), (index + 1) * 2])), [order]);
   const firstForeground = order.findIndex(({ kind }) => kind !== "image");
   const gridRank = 1 + 2 * (firstForeground < 0 ? order.length : firstForeground);
+  // After an ambiguous result, do not submit another write with the old
+  // expected token while the recovery read is still fetching.
+  const fresh = fence?.tableId !== tableId || (snapshot?.tableId === tableId && snapshot.requestId >= fence.requestId);
+  const expected = fresh && current && current.version >= version ? current.expected : undefined;
+  const canRetry = readFailure?.tableId === tableId && (!current || !fresh || current.version < version) &&
+    (snapshot?.tableId !== tableId || snapshot.requestId < readFailure.requestId);
+  const notice = canRetry ? "Não foi possível consultar a ordem atual." : error?.tableId === tableId ? error.message : undefined;
   const move = useCallback(async (target: TabletopLayerObject, command: TabletopLayerCommand) => {
-    if (!isGm || busy || !current?.expected) return;
-    setBusy(true);
-    setError("");
-    try { accept(await readLayerSnapshot(tableId, { target, command, expected: current.expected })); }
-    catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível mudar a ordem.");
-      setRetry((value) => value + 1);
-    } finally { setBusy(false); }
-  }, [accept, busy, current, isGm, tableId]);
+    if (!isGm || submission.current || !current || !expected) return;
+    const result = reorderTabletopLayer(committed, target, command);
+    if (result.status !== "changed") return;
+    const active: PendingLayerMove = { tableId, baseVersion: current.version, expected, requestId: ++sequence.current,
+      abort: new AbortController(), order: result.order };
+    // A state update does not guard two clicks in the same browser turn.
+    submission.current = active;
+    setPending(active);
+    setError(undefined);
+    try {
+      const data = await readLayerSnapshot(tableId, { target, command, expected }, active.abort.signal);
+      if (submission.current === active) accept(data, active.requestId);
+    } catch (cause) {
+      if (submission.current !== active) return;
+      setFence({ tableId, requestId: sequence.current + 1 });
+      const message = cause instanceof TypeError ? "Não foi possível confirmar a ordem. Verifique a conexão."
+        : cause instanceof Error ? cause.message : "Não foi possível mudar a ordem.";
+      setError({ tableId, message });
+      refresh();
+    } finally {
+      if (submission.current === active) {
+        submission.current = undefined;
+        setPending(undefined);
+      }
+    }
+  }, [accept, committed, current, expected, isGm, refresh, tableId]);
 
-  const value = useMemo(() => ({
+  const value = useMemo<Layers>(() => ({
+    order,
     index: (target: TabletopLayerObject) => ranks.get(identity(target)),
     actions(target: TabletopLayerObject): CardAction | undefined {
-      if (!isGm || !current?.expected) return;
+      if (!isGm || !expected) return;
       const commands = getTabletopLayerCommands(order, target);
       if (!commands.length) return;
       return {
@@ -87,11 +165,17 @@ export function TabletopLayerScope({ children, tableId, version, inventory, isGm
       };
     },
     overlay, gridRank,
-  }), [busy, current, gridRank, isGm, move, order, overlay, ranks]);
+  }), [busy, expected, gridRank, isGm, move, order, overlay, ranks]);
 
   return <LayerContext.Provider value={value}>
     {children}
-    {error && <p role="alert" className="pointer-events-none absolute bottom-24 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-xs">{error}</p>}
+    {notice && <div className="pointer-events-none absolute bottom-24 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-xs">
+      <p role="alert">{notice}</p>
+      {canRetry && <button type="button" data-map-control="true" onClick={refresh}
+        className="pointer-events-auto mt-1 min-h-11 rounded-md px-2 font-semibold underline focus-visible:outline-2 focus-visible:outline-primary">
+        Tentar novamente
+      </button>}
+    </div>}
   </LayerContext.Provider>;
 }
 

@@ -9,6 +9,7 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
 import { addFixtureStroke, artAnchor, changeFixtureText, observeStroke, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt, setResizeFixtureStroke,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
+import { layerOrderFixture } from "./regression-layer-order";
 import { syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
 
@@ -19,6 +20,7 @@ const positionControls = parameters.get("positionControls") === "1";
 const stickyNotes = parameters.get("stickyNotes") === "1";
 const room = parameters.get("room");
 const resizeShape = parameters.get("resizeShape");
+const layerOrder = parameters.has("layerTiming") && room ? layerOrderFixture(room) : undefined;
 if (resizeShape) setResizeFixtureStroke(resizeShape, Number(parameters.get("inkWidth")));
 
 const storagePrefix = parameters.get("artReload") === "1" && room && /^[a-f0-9-]{36}$/.test(room)
@@ -55,8 +57,13 @@ let groups: TabletopGroupSnapshot = { version: 1, groups: [{ id: "synthetic-grou
   { kind: "participant", id: "group-a" }, { kind: "participant", id: "group-b" },
   ...(parameters.has("groupedResize") ? [{ kind: "stroke" as const, id: "ink" }] : []),
 ] }] };
+const groupStorage = layerOrder ? "mesa-regression-groups:" + room : undefined;
+function currentGroups() {
+  const stored = groupStorage && localStorage.getItem(groupStorage);
+  return stored ? JSON.parse(stored) as TabletopGroupSnapshot : groups;
+}
 let canonical: EncounterDocument = { id: tableId, adminId: gm, participantUserIds: [guest],
-  title: "Synthetic mixed tabletop", tabletop: true, status: "active", state, version: 1,
+  title: "Synthetic mixed tabletop", tabletop: true, status: "active", state, version: layerOrder?.version() ?? 1,
   createdAt: new Date(0), updatedAt: new Date(0),
 };
 
@@ -82,6 +89,8 @@ const trace = {
   writes: [] as { type: string; version: number; position?: { x: number; y: number } }[],
   previews: [] as string[],
   groupWrites: [] as string[],
+  layerWrites: [] as { action: string; requestedAt: number; committedAt?: number; status?: number }[],
+  canvasTimings: [] as { kind: "group" | "text" | "drawing"; requestedAt: number; committedAt?: number }[],
   artWrites: [] as { target: string; x: number; y: number }[],
   textWrites: [] as Parameters<typeof changeFixtureText>[0][],
   strokeWrites: [] as Parameters<typeof addFixtureStroke>[0]["stroke"][],
@@ -89,6 +98,8 @@ const trace = {
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
+  failLayerReadOnce: false,
+  rejectLayerWriteOnce: false,
   pending: (gate: Gate) => queues[gate].length,
   hold: (gate: Gate) => { held.add(gate); },
   release: (gate: Gate, newestFirst = false) => {
@@ -105,6 +116,12 @@ const trace = {
 };
 declare global { interface Window { mesaRegression: typeof trace } }
 window.mesaRegression = trace;
+function recordCanvasTiming(kind: (typeof trace.canvasTimings)[number]["kind"]) {
+  if (!layerOrder) return;
+  const entry: (typeof trace.canvasTimings)[number] = { kind, requestedAt: Date.now() };
+  trace.canvasTimings.push(entry);
+  return () => { entry.committedAt = Date.now(); };
+}
 
 function through(gate: Gate, job: () => void) {
   if (held.has(gate)) queues[gate].push(job);
@@ -117,7 +134,10 @@ function receive(data: Delivery) {
       if (data.art.channel === "text" || data.art.channel === "drawing") restoreFixtureArt(data.art);
       else publishFixtureArt(data.art);
     }
-    else for (const listener of listeners) listener(data.encounter);
+    else {
+      if (layerOrder && canonical.version < data.encounter.version) canonical = data.encounter;
+      for (const listener of listeners) listener(data.encounter);
+    }
   });
 }
 if (channel) channel.onmessage = ({ data }: MessageEvent<Delivery>) => receive(data);
@@ -143,10 +163,12 @@ observePlacement((command) => {
 observeText((input) => {
   if (player) throw new Error("Player cannot edit synthetic art");
   trace.textWrites.push(input);
+  const commit = recordCanvasTiming("text");
   return new Promise<Response>((resolve, reject) => through("write", () => {
     try {
       if (trace.failWrite) throw new Error("O texto mudou; tente novamente (409).");
       const art = changeFixtureText(input);
+      commit?.();
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
       resolve(Response.json({ ok: true }));
@@ -157,10 +179,12 @@ observeText((input) => {
 observeStroke((input) => {
   if (player) throw new Error("Player cannot draw on the synthetic board");
   trace.strokeWrites.push(input.stroke);
+  const commit = recordCanvasTiming("drawing");
   return new Promise<Response>((resolve, reject) => through("write", () => {
     try {
       if (trace.failWrite) throw new Error("Fixture rejected stroke (409)");
       const art = addFixtureStroke(input);
+      commit?.();
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
       resolve(Response.json({ ok: true }));
@@ -226,11 +250,44 @@ window.fetch = async (input, init) => {
   const prefix = "/api/encounters/" + tableId + "/";
   if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected synthetic encounter route");
   const path = url.pathname.slice(prefix.length);
-  if (path === "canvas-groups" && init?.method === "GET") return Response.json(groups);
+  if (path === "layer-order" && layerOrder && init?.method === "GET") {
+    if (trace.failLayerReadOnce) {
+      trace.failLayerReadOnce = false;
+      return Response.json({}, { status: 503 });
+    }
+    return Response.json(layerOrder.snapshot(!player));
+  }
+  if (path === "layer-order" && layerOrder && init?.method === "POST" && typeof init.body === "string") {
+    const command = JSON.parse(init.body);
+    const timing: (typeof trace.layerWrites)[number] = { action: command.command, requestedAt: Date.now() };
+    trace.layerWrites.push(timing);
+    return new Promise<Response>((resolve, reject) => through("write", () => {
+      if (init.signal?.aborted) { reject(init.signal.reason); return; }
+      if (trace.rejectLayerWriteOnce) {
+        trace.rejectLayerWriteOnce = false;
+        timing.status = 409;
+        resolve(Response.json({ message: "A ordem da mesa mudou. Tente novamente." }, { status: 409 }));
+        return;
+      }
+      const { response, version } = layerOrder.change(command, !player);
+      timing.status = response.status;
+      if (version !== undefined) {
+        timing.committedAt = Date.now();
+        canonical = { ...canonical, version };
+        trace.canonicalVersion = version;
+        broadcast({ encounter: canonical });
+      }
+      resolve(response);
+    }));
+  }
+  if (path === "canvas-groups" && init?.method === "GET") return Response.json(currentGroups());
   if (path === "canvas-groups" && init?.method === "POST" && typeof init.body === "string" && !player) {
     const command = parseTabletopGroupCommand(JSON.parse(init.body));
     if (!command || command.type === "move-group") return new Response(null, { status: 400 });
     trace.groupWrites.push(command.type);
+    const commit = recordCanvasTiming("group");
+    if (layerOrder) await new Promise<void>((resolve) => through("write", resolve));
+    groups = currentGroups();
     if (command.expectedVersion !== canonical.version) return new Response(null, { status: 409 });
     let createdId: string | undefined;
     let next = groups.groups;
@@ -252,6 +309,8 @@ window.fetch = async (input, init) => {
     canonical = { ...canonical, version: canonical.version + 1 };
     trace.canonicalVersion = canonical.version;
     groups = { version: canonical.version, groups: next };
+    if (groupStorage) localStorage.setItem(groupStorage, JSON.stringify(groups));
+    commit?.();
     broadcast({ encounter: canonical });
     return Response.json({ ...groups, createdId });
   }
