@@ -1,0 +1,5 @@
+The first batch hit a CDP touch timeout on the stroke in portrait.
+Re-ran the repository position-control-ego.mjs on the same application
+commit and unchanged fixture with the runner assigning successive CDP
+contact IDs and waiting for two animation frames before hit-testing.
+All 15 position and focus/permission scenarios passed in the rerun.
