@@ -1,0 +1,221 @@
+import { getHandbookEffect } from "../../powers/domain/handbook-effect-catalog";
+import { getHandbookModifierDefinition } from "../../powers/domain/handbook-modifier-catalog";
+import { findAlternateArrayMembership } from "../../powers/domain/alternate-array-membership";
+import {
+  calculateArrayMemberBudget,
+  calculatePowerTotalCostDomain,
+  DYNAMIC_ALTERNATE_MODIFIER_ID,
+  doesModifierApplyToEffectDomain,
+  getModifierEffectPricingDomain,
+  getPowerModifierCostPerRankDomain,
+  getPowerModifierPricingDomain,
+  getWholePowerRemovable,
+  isRemovableModifier,
+} from "../../powers/domain/power-cost";
+import type { Power } from "../../powers/domain/types";
+import { getSessionEquipmentPreset, SESSION_EQUIPMENT_PRESETS } from "./session-equipment";
+import type { CharacterAsset } from "./types";
+
+type DeviceRemovability = NonNullable<CharacterAsset["deviceRemovability"]>;
+type UnpricedReason =
+  | "unrecognized-equipment"
+  | "missing-power"
+  | "non-root-power"
+  | "invalid-array"
+  | "competing-device"
+  | "multiple-powers"
+  | "duplicate-reference"
+  | "invalid-removable"
+  | "invalid-power-price"
+  | "unsupported-power-price"
+  | "alternate-over-budget";
+
+type CanonicalAssetPrice =
+  | { status: "unpriced"; unit: "EP" | "PP"; reason: UnpricedReason }
+  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" }
+  | {
+      status: "derived";
+      unit: "PP";
+      points: number;
+      gross: number;
+      source: "sheet-power";
+      rootId: string;
+      memberIds: readonly string[];
+      removability?: DeviceRemovability;
+      indestructible: boolean;
+    };
+
+const unpriced = (unit: "EP" | "PP", reason: UnpricedReason): CanonicalAssetPrice =>
+  ({ status: "unpriced", unit, reason });
+
+const positiveRank = (rank: number) => Number.isSafeInteger(rank) && rank > 0;
+
+function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
+  if (!positiveRank(power.rank) || !Array.isArray(power.effects) || !power.effects.length ||
+      !Array.isArray(power.modifiers) || power.effects.some((effect) => !effect?.id))
+    return "invalid-power-price";
+  const ids = new Set(power.effects.map(({ id }) => id));
+  if (ids.size !== power.effects.length ||
+      Object.keys(power.effectOptions ?? {}).some((id) => !ids.has(id)))
+    return "invalid-power-price";
+  for (const effect of power.effects) {
+    const source = getHandbookEffect(effect.id)?.price;
+    const options = power.effectOptions?.[effect.id];
+    // Option/trait prices may need additional source-specific decisions rather
+    // than letting a submitted base amount become a canonical certified rate.
+    if (source?.kind !== "fixed-rate") return "unsupported-power-price";
+    if (effect.baseCost !== source.pointsPerRank ||
+        (options?.ppCost !== undefined && options.ppCost !== source.pointsPerRank) ||
+        (options?.rank !== undefined && !positiveRank(options.rank)))
+      return "invalid-power-price";
+  }
+  const instanceIds = new Set<string>();
+  for (const entry of power.modifiers) {
+    if (!entry?.id || instanceIds.has(entry.id) || entry.modifierId !== entry.modifier?.id) return "invalid-power-price";
+    instanceIds.add(entry.id);
+    // Their costs are driven by the existing dedicated array/Removable rules.
+    if (isRemovableModifier(entry) || entry.modifierId === DYNAMIC_ALTERNATE_MODIFIER_ID) continue;
+    const definition = getHandbookModifierDefinition(entry.modifierId);
+    if (!definition) return "unsupported-power-price";
+    if (entry.modifier.type !== definition.type) return "invalid-power-price";
+    const rank = entry.options?.rank ?? 1;
+    const scope = entry.appliesTo ?? entry.modifier.appliesTo;
+    if (typeof rank !== "number" || !positiveRank(rank) ||
+        (scope !== undefined && !Array.isArray(scope)))
+      return "invalid-power-price";
+    const applied = power.effects.filter((effect) => doesModifierApplyToEffectDomain(entry, effect.id));
+    if (!applied.length || applied.some(({ id }) => definition.appliesTo && !definition.appliesTo.includes(id)))
+      return "invalid-power-price";
+    for (const effect of applied) {
+      const expected = getModifierEffectPricingDomain(effect, definition);
+      const actual = getPowerModifierPricingDomain(effect, entry);
+      const options = power.effectOptions?.[effect.id] ?? {};
+      const canonicalEntry = { ...entry, modifier: definition, options: { ...entry.options, costPerRank: undefined } };
+      const flatByRank = expected.isFlat && ["acurado", "alcance", "penetrante"].includes(entry.modifierId);
+      const expectedCost = flatByRank ? rank : getPowerModifierCostPerRankDomain(effect, options, canonicalEntry);
+      if (actual.isFlat !== expected.isFlat || actual.rankBasis !== expected.rankBasis ||
+          getPowerModifierCostPerRankDomain(effect, options, entry) !== expectedCost)
+        return "invalid-power-price";
+    }
+  }
+}
+
+/**
+ * Derive a candidate, without changing an asset, debiting a pool, certifying
+ * an effect for execution or assigning authority to a supplied Power object.
+ * Callers must supply the sheet's canonical, unprojected powers. Multiple
+ * independent roots are deliberately unresolved: no discount is assumed.
+ */
+export function deriveCanonicalAssetPrice(
+  asset: CharacterAsset,
+  sheet: { assets: readonly CharacterAsset[]; powers: readonly Power[] },
+): CanonicalAssetPrice {
+  if (asset.kind === "equipment") {
+    const preset = asset.profile?.kind === "armor" || asset.profile?.kind === "weapon"
+      ? asset.profile.sessionPreset
+      : undefined;
+    if (!preset || !Object.hasOwn(SESSION_EQUIPMENT_PRESETS, preset))
+      return unpriced("EP", "unrecognized-equipment");
+    const points = SESSION_EQUIPMENT_PRESETS[preset].pointCost;
+    return getSessionEquipmentPreset({ ...asset, pointCost: points }) === preset
+      ? { status: "derived", unit: "EP", points, source: "equipment-preset" }
+      : unpriced("EP", "unrecognized-equipment");
+  }
+
+  const ids = asset.linkedPowerIds ?? [];
+  if (new Set(ids).size !== ids.length || sheet.assets.filter((row) => row.id === asset.id).length > 1)
+    return unpriced("PP", "duplicate-reference");
+  if (!ids.length || ids.some((id) => typeof id !== "string" || !id.trim()))
+    return unpriced("PP", "missing-power");
+  if (ids.length !== 1) return unpriced("PP", "multiple-powers");
+
+  const [rootId] = ids;
+  const roots = sheet.powers.filter((power) => power.id === rootId);
+  const matchingChildren = sheet.powers.flatMap((power) =>
+    Array.isArray(power.alternatives)
+      ? power.alternatives.filter((child) => child.id === rootId)
+      : [],
+  );
+  if (roots.length > 1 || (roots.length === 1 && matchingChildren.length))
+    return unpriced("PP", "duplicate-reference");
+  const power = roots[0];
+  if (!power)
+    return unpriced("PP", matchingChildren.length ? "non-root-power" : "missing-power");
+  if (power.alternatives !== undefined && !Array.isArray(power.alternatives))
+    return unpriced("PP", "invalid-array");
+  const membership = findAlternateArrayMembership(sheet.powers, rootId);
+  if (power.alternatives?.length && membership?.arrayId !== rootId)
+    return unpriced("PP", "invalid-array");
+  const memberIds = membership?.memberIds ?? [rootId];
+  if (sheet.assets.some((other) => other.id !== asset.id &&
+      other.linkedPowerIds?.some((id) => memberIds.includes(id))))
+    return unpriced("PP", "competing-device");
+  for (const member of [power, ...(power.alternatives ?? [])]) {
+    const priceError = validatePowerPriceInput(member);
+    if (priceError) return unpriced("PP", priceError);
+  }
+  if (power.alternatives?.length) {
+    if (power.alternatives.some((child) => child.modifiers.some(isRemovableModifier)))
+      return unpriced("PP", "invalid-removable");
+    const budget = calculateArrayMemberBudget(power.effects, power.modifiers, power.effectOptions ?? {}, power.rank);
+    if (power.alternatives.some((member) =>
+      calculateArrayMemberBudget(member.effects, member.modifiers, member.effectOptions ?? {}, member.rank) > budget))
+      return unpriced("PP", "alternate-over-budget");
+  }
+  const whole = getWholePowerRemovable(power.effects, power.modifiers, memberIds.length > 1);
+  if (!whole && power.modifiers.some(isRemovableModifier))
+    return unpriced("PP", "invalid-removable");
+  const gross = calculatePowerTotalCostDomain({
+    ...power,
+    modifiers: power.modifiers.filter((entry) => !isRemovableModifier(entry)),
+  });
+  const points = calculatePowerTotalCostDomain(power);
+  if (!power.effects.length || !Number.isSafeInteger(gross) ||
+      !Number.isSafeInteger(points) || points < 1 || points > gross)
+    return unpriced("PP", "invalid-power-price");
+
+  const removability: DeviceRemovability | undefined = !whole ? undefined
+    : whole.options?.removableMode === "easy" ? "easily-removable" : "removable";
+  return {
+    status: "derived", unit: "PP", points, gross, source: "sheet-power", rootId, memberIds,
+    ...(removability ? { removability } : {}),
+    indestructible: whole?.options?.indestructible === true,
+  };
+}
+
+export type AssetPricingDiagnosis =
+  | { status: "manual-legacy" | "narrative" | "unsupported"; unit: "EP" | "PP"; declared: number; reason: UnpricedReason }
+  | {
+      status: "consistent" | "discrepancy";
+      unit: "EP" | "PP";
+      declared: number;
+      expected: number;
+      modifiersDiffer: boolean;
+    };
+
+/**
+ * Dry-run comparison for existing assets. No schema upgrade, mutation or
+ * rebudgeting is performed, including when a legacy value disagrees.
+ */
+export function diagnoseAssetPricing(
+  asset: CharacterAsset,
+  sheet: Parameters<typeof deriveCanonicalAssetPrice>[1],
+): AssetPricingDiagnosis {
+  const result = deriveCanonicalAssetPrice(asset, sheet);
+  if (result.status === "unpriced") {
+    const status = asset.kind === "equipment" && !asset.profile && result.reason === "unrecognized-equipment"
+      ? asset.pointCost === 0 ? "narrative" : "manual-legacy"
+      : "unsupported";
+    return { status, unit: result.unit, declared: asset.pointCost, reason: result.reason };
+  }
+  const modifiersDiffer = result.unit === "PP" &&
+    (result.removability !== asset.deviceRemovability ||
+      result.indestructible !== (asset.deviceIndestructible === true));
+  return {
+    status: result.points === asset.pointCost && !modifiersDiffer ? "consistent" : "discrepancy",
+    unit: result.unit,
+    declared: asset.pointCost,
+    expected: result.points,
+    modifiersDiffer,
+  };
+}
