@@ -387,7 +387,16 @@ assert.ok(
     mobileToolbar.bottom <= 845,
 );
 await page.fill(field, "Mobile alternative");
-await tap(page, toolbar + ' button[aria-label="Salvar anotação"]');
+const mobileSave = toolbar + ' button[aria-label="Salvar anotação"]';
+await wait(page, (selector) => {
+  const button = document.querySelector(selector);
+  if (!button || button.disabled) return false;
+  const box = button.getBoundingClientRect();
+  return button.contains(
+    document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+  );
+}, mobileSave);
+await tap(page, mobileSave);
 await idle();
 await wait(
   page,

@@ -273,22 +273,6 @@ export function TabletopInlineTextEditor<Style>({
           visibility: frame?.toolbarWidth ? undefined : "hidden",
         }}
       >
-        {fitted && (
-          <p className="px-1 text-xs text-muted-foreground">
-            Área de edição ajustada à tela, sem mudar o tamanho do objeto.
-          </p>
-        )}
-        {stale && !busy && (
-          <p role="status" className="px-1 text-xs">
-            O texto mudou ou foi travado. Feche e abra novamente para editar a
-            versão atual.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="px-1 text-xs">
-            {error}
-          </p>
-        )}
         <div
           data-map-text-toolbar-body=""
           className={
@@ -331,6 +315,22 @@ export function TabletopInlineTextEditor<Style>({
             {renderStyle?.(style, setStyle, busy || stale)}
           </div>
         </div>
+        {fitted && (
+          <p className="px-1 text-xs text-muted-foreground">
+            Área de edição ajustada à tela, sem mudar o tamanho do objeto.
+          </p>
+        )}
+        {stale && !busy && (
+          <p role="status" className="px-1 text-xs">
+            O texto mudou ou foi travado. Feche e abra novamente para editar a
+            versão atual.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="px-1 text-xs">
+            {error}
+          </p>
+        )}
       </div>
     </form>
   );
