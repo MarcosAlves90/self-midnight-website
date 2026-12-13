@@ -6,7 +6,7 @@ import { changeDragLease, parseDragMessage, type DragLease, type DragProjection 
 import type { TabletopSceneAssetCommand } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { groupMemberKey, parseTabletopGroupCommand, type TabletopGroupSnapshot } from "@/lib/tabletop-groups";
-import { artAnchor, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
+import { artAnchor, changeFixtureText, observeText, observePlacement, placeFixtureArt, publishDrag, publishFixtureArt, restoreFixtureArt,
   tableId, type FixtureArtDelivery } from "./regression-map-art";
 import { syntheticToken } from "./regression-auth";
 import "@/app/globals.css";
@@ -68,6 +68,7 @@ const trace = {
   previews: [] as string[],
   groupWrites: [] as string[],
   artWrites: [] as { target: string; x: number; y: number }[],
+  textWrites: [] as Parameters<typeof changeFixtureText>[0][],
   canonicalVersion: canonical.version,
   paintedVersion: 0,
   failWrite: false,
@@ -95,7 +96,10 @@ function through(gate: Gate, job: () => void) {
 function receive(data: Delivery) {
   through("snapshot", () => {
     if ("drag" in data) publishDrag(data.drag);
-    else if ("art" in data) publishFixtureArt(data.art);
+    else if ("art" in data) {
+      if (data.art.channel === "text") restoreFixtureArt(data.art);
+      else publishFixtureArt(data.art);
+    }
     else for (const listener of listeners) listener(data.encounter);
   });
 }
@@ -112,6 +116,20 @@ observePlacement((command) => {
     try {
       if (trace.failWrite) throw new Error("Fixture rejected canonical artwork write (409)");
       const art = placeFixtureArt(command);
+      if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
+      broadcast({ art });
+      resolve(Response.json({ ok: true }));
+    } catch (error) { reject(error); }
+  }));
+});
+
+observeText((input) => {
+  if (player) throw new Error("Player cannot edit synthetic art");
+  trace.textWrites.push(input);
+  return new Promise<Response>((resolve, reject) => through("write", () => {
+    try {
+      if (trace.failWrite) throw new Error("O texto mudou; tente novamente (409).");
+      const art = changeFixtureText(input);
       if (storagePrefix) localStorage.setItem(storagePrefix + art.channel, JSON.stringify(art));
       broadcast({ art });
       resolve(Response.json({ ok: true }));

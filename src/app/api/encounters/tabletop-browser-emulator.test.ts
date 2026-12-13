@@ -175,4 +175,41 @@ describe.skipIf(process.env.MIDNIGHT_BROWSER_EMULATOR !== "1")("mixed-canvas bac
       expect((await getDocFromServer(doc(fresh.db, artPath))).data()).toEqual({ texts: [saved] });
     } finally { stops.forEach((stop) => stop()); }
   }, 30_000);
+
+  it("synchronizes inline text creation and editing to a second authenticated viewer and on reload", async () => {
+    const [host, member] = await Promise.all([signIn(gm, "text-host"), signIn(player, "text-member")]);
+    const artPath = tablePath + "/mapArt/text";
+    await getAdminDb().doc(artPath).set({ texts: [] });
+    const observed = new Map<Firestore, unknown>();
+    const errors: unknown[] = [];
+    const stops = [host, member].map(({ db }) =>
+      onSnapshot(doc(db, artPath), { includeMetadataChanges: true }, (snapshot) => {
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) observed.set(db, snapshot.data());
+      }, (error) => errors.push(error)));
+    const bothSee = (expected: object[]) => vi.waitFor(() => {
+      expect(errors).toEqual([]);
+      for (const { db } of [host, member]) expect(observed.get(db)).toEqual({ texts: expected });
+    }, { timeout: 8_000 });
+    const id = "inline-note";
+    const anchor = { x: 1.25, y: -2.75 };
+    const create = { type: "create-text", id, anchor, text: "Fictional first line\nFictional next line" };
+    const edit = { type: "edit-text", target: { id, kind: "text", revision: 0 }, text: "Revised fictional text" };
+    try {
+      await bothSee([]);
+      await expectStatus(await send(mapArt, host.token, { ...create, text: " " }), 400);
+      await expectStatus(await send(mapArt, member.token, create), 403);
+      await expectStatus(await send(mapArt, host.token, create), 200);
+      const created = { id, anchor, text: create.text, revision: 0 };
+      await bothSee([created]);
+      await expectStatus(await send(mapArt, host.token, create), 200); // Same creation identity is idempotent.
+      await bothSee([created]);
+      await expectStatus(await send(mapArt, member.token, edit), 403);
+      await expectStatus(await send(mapArt, host.token, edit), 200);
+      await expectStatus(await send(mapArt, host.token, edit), 409);
+      const updated = { id, anchor, text: edit.text, revision: 1 };
+      await bothSee([updated]);
+      const fresh = await signIn(player, "fresh-text-member");
+      expect((await getDocFromServer(doc(fresh.db, artPath))).data()).toEqual({ texts: [updated] });
+    } finally { stops.forEach((stop) => stop()); }
+  }, 30_000);
 });
