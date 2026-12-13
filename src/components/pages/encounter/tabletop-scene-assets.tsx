@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
+import { useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Box, NotebookPen, Pencil, Plus, Bike } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { NOTE_COLORS, sceneObjectParticipantId, type NoteColor, type SceneAssetDraft, type SceneMarker, type TabletopSceneAssets } from "@/modules/encounter-state/domain/tabletop-scene-assets";
 import { useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
-import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { canvasObjectActions, CanvasObjectMenu, CanvasSelectedActionButton, CanvasPositionControl, CanvasPositionDockContext, useShowCanvasObjectActionButtons, type CanvasObjectPosition } from "./tabletop-canvas-object";
+import { CanvasMapIndicators } from "./canvas-map-indicators";
 import type { TablePiece } from "./table-piece-tray";
 
 const MATERIAL_LABELS = {
@@ -172,6 +173,23 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
   const confirmRemove = removalVersion !== undefined;
   const { busy, error, run, clearError } = useSceneSubmit();
   const note = marker.kind === "note" ? marker : undefined;
+  const [mountFrame, setMountFrame] = useState({ width: SCENE_MARKER_WIDTH_PX, height: SCENE_MARKER_HEIGHT_PX });
+  useLayoutEffect(() => {
+    const surface = markerSurface.current;
+    if (!marker.positionLocked || note || !surface) return;
+    const measure = () => {
+      const { width, height } = surface.getBoundingClientRect();
+      if (width > 0 && height > 0) {
+        setMountFrame((frame) => frame.width === width && frame.height === height ? frame : { width, height });
+      }
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
+    observer?.observe(surface, { box: "border-box" });
+    return () => observer?.disconnect();
+  }, [marker.positionLocked, note]);
+  const noteSize = noteFrame?.size ?? 96;
+  const indicatorFrame = note ? { width: noteSize, height: noteSize } : mountFrame;
   const label = note ? (note.text ? "Anotação: " + note.text : "Anotação vazia") : (mountLabel ?? "Montaria");
   const color = note ? NOTE_PRESENTATION[note.color] : undefined;
   function openDetails() {
@@ -205,6 +223,7 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
     <CanvasObjectMenu title={label} actions={actions} onCloseAutoFocus={closeMenuFocus}
       prepare={() => { select?.(); return true; }} focusFallback={() => markerSurface.current}>
     <div className="flex w-max items-center gap-1" data-map-control="true" data-scene-marker-id={marker.id}>
+    <div className="relative inline-flex">
     <DialogTrigger asChild>
       <Button ref={setMarkerSurface} type="button" data-map-control="true" data-scene-marker-surface="" variant="outline" aria-label={label + (marker.positionLocked ? ", posição travada" : "")}
         aria-keyshortcuts="Shift+F10 ContextMenu" aria-pressed={select ? Boolean(selected) : undefined}
@@ -219,12 +238,13 @@ export function SceneMarkerControl({ marker, mountLabel, version, onEdit, noteFr
           : "h-auto justify-start px-2 text-xs") + " relative shadow-md" +
           (onPointerDown && !marker.positionLocked ? " cursor-grab touch-none" : "") + (selected ? " ring-2 ring-primary" : "")}
         data-sticky-note={note ? marker.id : undefined}
-        style={note ? { width: noteFrame?.size ?? 96, height: noteFrame?.size ?? 96,
+        style={note ? { width: noteSize, height: noteSize,
           fontSize: noteFrame?.fontSize, ...color?.style } : { maxWidth: SCENE_MARKER_WIDTH_PX, minHeight: SCENE_MARKER_HEIGHT_PX }}>
         {!note && <Bike aria-hidden="true" />}<span className={note ? "min-w-0" : "truncate"}>{note ? note.text || "Anotação" : label}</span>
-        {marker.positionLocked && <CanvasPositionLockCue />}
       </Button>
     </DialogTrigger>
+    {marker.positionLocked && <CanvasMapIndicators {...indicatorFrame} cues={["positionLock"]} ownerNamesCues />}
+    </div>
     {selected && actionDock && createPortal(<CanvasSelectedActionButton id={"marker:" + marker.id} label={"Abrir ações: " + label} />, actionDock)}
     {selected && showLocalAction && <CanvasSelectedActionButton embedded label={"Mais ações: " + label} />}
     {selected && move && !marker.positionLocked && !busy && <CanvasPositionControl name={label} useSelectionDock

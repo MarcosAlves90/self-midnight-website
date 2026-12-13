@@ -185,6 +185,19 @@ it("shows the position lock inside selected art's control and separately for gue
   expect(screen.getByRole("img", { name: "Posição travada" })).toBeTruthy();
 });
 
+it.each(["image", "stroke", "text"] as const)("anchors the placed %s lock to its painted frame", (kind) => {
+  const { container } = render(<EditableMapArt tableId="board" view={view} target={{ ...target, kind }} frame={frame}
+    paintedFrame={() => ({ x: 5, y: 3, width: 4, height: 0.5 })}
+    editing={false} selected={false} positionLocked select={() => undefined}>{() => null}</EditableMapArt>);
+  const surface = container.querySelector<HTMLElement>('[data-canvas-art-indicator="'+kind+'"]');
+  const badge = surface?.querySelector<HTMLElement>('[data-canvas-indicator="positionLock"]');
+  expect(surface?.style.width).toBe(4 * view.cellSize + "px");
+  expect(surface?.style.height).toBe(0.5 * view.cellSize + "px");
+  expect(badge?.dataset.indicatorAnchor).toBe("top-right");
+  expect(Number.parseFloat(badge?.style.width ?? "")).toBeCloseTo(view.cellSize * 0.5 * 0.42);
+  expect(screen.getByRole("img", { name: "Posição travada" })).toBeTruthy();
+});
+
 function trackedDrop(kind: "image" | "stroke" | "text") {
   let open = () => {};
   const publisher = { gesture: "gesture", move: vi.fn(), cancel: vi.fn(), confirm: vi.fn(),

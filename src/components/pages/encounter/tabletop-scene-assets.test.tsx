@@ -55,6 +55,19 @@ describe("scene assets UI", () => {
     expect(pick).toHaveBeenCalledWith({ id: "asset:object:column", label: "Coluna" });
   });
 
+  it("keeps a zoomed note's position lock outside the clipped text surface", () => {
+    const { container } = render(<SceneMarkerControl marker={{ id: "locked", kind: "note", color: "green",
+      position: { x: 0, y: 0 }, text: "Nota sintética", positionLocked: true }}
+      version={1} noteFrame={{ size: 18, fontSize: 10 }} />);
+    const note = screen.getByRole("button", { name: "Anotação: Nota sintética, posição travada" });
+    const cue = container.querySelector<HTMLElement>('[data-canvas-indicator="positionLock"]');
+    expect(note.contains(cue)).toBe(false);
+    expect(note.parentElement?.contains(cue)).toBe(true);
+    expect(cue?.dataset.indicatorAnchor).toBe("top-right");
+    expect(cue?.dataset.indicatorForm).toBe("compact");
+    expect(Number.parseFloat(cue?.style.width ?? "")).toBeCloseTo(18 * 0.42);
+  });
+
   const note = { id: "note", kind: "note", color: "green", position: { x: 10, y: 5 }, text: "" } as const;
   const noteView = { originX: 10, originY: 20, cellSize: 25, viewport: { width: 320, height: 600 } };
   function NoteHarness({ version, commit }: { version: number; commit: ReturnType<typeof vi.fn> }) {

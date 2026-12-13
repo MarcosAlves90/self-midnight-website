@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { ActionMenuItems, CardActionsButton, CardActionsMenu, type CardAction } from "@/components/ui/custom/card-actions-menu";
 
-export function CanvasPositionLockCue({ className = "" }: { className?: string }) {
+export function CanvasPositionLockControlGlyph() {
   return <span role="img" aria-label="Posição travada" title="Posição travada"
-    className={"pointer-events-none inline-grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground " + className}>
+    className="pointer-events-none inline-grid size-5 shrink-0 place-items-center rounded-sm border border-border bg-background text-foreground">
     <LockKeyhole className="size-3" aria-hidden="true" />
   </span>;
 }
@@ -301,6 +301,9 @@ export function CanvasObjectMenu({ children, ...options }: CanvasTargetMenuOptio
     {menu.content}
   </CanvasSelectedMenu.Provider>;
 }
+
+/** Matches the embedded control's size-11 geometry in CSS pixels. */
+export const CANVAS_EMBEDDED_ACTION_SIZE = 44;
 
 export function CanvasTargetActionButton({ menu, label, embedded = false, className = "", id, buttonRef, style, artOptions }: {
   menu: ReturnType<typeof useCanvasTargetMenu>;

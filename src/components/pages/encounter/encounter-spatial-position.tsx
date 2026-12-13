@@ -1,6 +1,7 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasSelectedActionButton, CanvasTrayMenu, useShowCanvasObjectActionButtons, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { CANVAS_EMBEDDED_ACTION_SIZE, canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasSelectedActionButton, CanvasTrayMenu, useShowCanvasObjectActionButtons, CanvasPositionControl, CanvasPositionDockContext, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { CanvasMapIndicators } from "./canvas-map-indicators";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { TabletopLayerPanel } from "./tabletop-layer-panel";
@@ -56,7 +57,6 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
-  ClipboardCheck,
   Ear,
   Hand,
   HeartPulse,
@@ -597,6 +597,7 @@ function EncounterToken({
   </>;
   const showEmbeddedActions = useShowCanvasObjectActionButtons();
   const Menu = tray ? CanvasTrayMenu : CanvasObjectMenu;
+  const showTokenAction = !tray && showEmbeddedActions && isSelected && actions.length > 0;
   return (
     <Menu title={menuTitle} actions={actions} onOpenChange={onInspectPerspective} {...(!tray ? { prepare: () => { onSelect(); return true; } } : {})}>
       <div
@@ -641,7 +642,6 @@ function EncounterToken({
           onKeyDown={(event) => { if (event.key === "Escape" && detailFrame) setDismissed(true); }}
           onClick={onSelect}
         >
-          {participant.positionLocked && !tray && <CanvasPositionLockCue className="absolute right-0 top-0 z-20" />}
           <span className="absolute inset-0 overflow-hidden rounded-[0.35rem] border border-primary/30 bg-muted">
             <TabletopPortrait
               src={getSafeProfileImageSource(participant.profileImage)}
@@ -654,22 +654,17 @@ function EncounterToken({
               }
             />
           </span>
-          {isOwn && (
+          {isOwn && tray && (
             <span data-token-ownership-cue="" aria-hidden="true" title="Seu personagem"
               className="pointer-events-none absolute -bottom-1 -left-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground">
               <UserRound className="size-3" />
             </span>
           )}
-          {isPerspective && !tray && (
-            <span data-token-perspective-cue="" aria-hidden="true" title="Ficha em uso"
-              style={tokenSize < 42
-                // Avoid squeezing both badges along a short bottom edge.
-                ? { bottom: "max(calc(100% + 3px), 1.125rem)", left: "-0.25rem" }
-                : { right: "0.25rem" }}
-              className="pointer-events-none absolute -bottom-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-background text-primary">
-              <ClipboardCheck className="size-3" />
-            </span>
-          )}
+          {!tray && <CanvasMapIndicators width={tokenSize} height={tokenSize} ownerNamesCues
+            obstacles={showTokenAction ? [{ left: tokenSize, top: 0, right: tokenSize + CANVAS_EMBEDDED_ACTION_SIZE,
+              bottom: CANVAS_EMBEDDED_ACTION_SIZE }] : undefined}
+            cues={[...(isOwn ? ["ownership" as const] : []), ...(isPerspective ? ["perspective" as const] : []),
+              ...(participant.positionLocked ? ["positionLock" as const] : [])]} />}
           <span className="sr-only" id={detailDescriptionId}>
             {detailContent}
           </span>
@@ -692,7 +687,7 @@ function EncounterToken({
           <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
             ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} onOpenChange={onInspectPerspective} />
         )}
-        {!tray && showEmbeddedActions && isSelected && actions.length > 0 &&
+        {showTokenAction &&
           <CanvasSelectedActionButton embedded label={"Mais ações de " + participant.label} className="absolute left-full top-0" />}
         {(actions.length > 0 || positionMove) && !tray && actionDock && isSelected && createPortal((
           <div className="flex min-w-0 items-center border-l border-border/70 pl-1">
@@ -2716,7 +2711,8 @@ export function EncounterSpatialPosition({
                   >
                     V
                   </button>
-                  {participant.vehiclePositionLocked && <CanvasPositionLockCue className="absolute right-0 top-0" />}
+                  {participant.vehiclePositionLocked && <CanvasMapIndicators width={visibleMap.cellSize * 0.72}
+                    height={visibleMap.cellSize * 0.72} cues={["positionLock"]} ownerNamesCues />}
                   {showObjectActionButtons && selectedRemote && available.length > 0 &&
                     <CanvasSelectedActionButton embedded label="Mais ações do veículo" className="absolute left-full top-0" />}
                   {(available.length > 0 || moveRemote) && selectedRemote && actionDock && createPortal((

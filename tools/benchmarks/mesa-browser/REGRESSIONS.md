@@ -443,3 +443,53 @@ input interception, or Tabletop writes. Also test consecutive, private and
 opted-out receipts, reduced motion, and disconnect during the reading window. Swap one die for 128 and back
 while the tray is expanded; a replacement waits for its own safe placement.
 This is synthetic transport; the route/privacy tests remain separate.
+
+## Canvas indicators (#560)
+
+Placed tabletop status cues use `canvas-indicator-layout.ts` and
+`canvas-map-indicators.tsx`. Register a future cue once with a stable semantic
+ID, priority (smaller is more important), label, glyph, theme classes and
+anchor. Ownership starts at bottom-left, current sheet perspective at
+bottom-right, and position lock at top-right; top-left is for future contextual
+status. Do not reserve slots for absent groups or pass pixel offsets per object.
+
+The policy uses the painted CSS-pixel frame (the rendered footprint, not the
+stored world bounds). It scales using the shorter edge, caps the diameter at
+20 px, mirrors bottom corners out by 20% of diameter, and keeps top corners
+inset. When an adjoining action would cover only a bottom badge's overhang,
+that badge is tucked flush to its own corner instead of overlapping or
+jumping inward by a whole slot. Clusters grow inward in priority/stable-ID order with a shared edge
+budget and at most three spots per corner. The last spot indicates overflow
+unless that would replace the only visible primary. Below 12 px the glyph uses
+more of the smaller dial; below 2 px or when a control covers all candidate
+spots, status stays available through the accessible name, not an oversized
+badge. For future in-frame controls, pass control rectangles in frame-local
+CSS pixels rather than overriding the anchors. Overlays remain pointer
+transparent and do not alter the parent object's bounds or stacking.
+
+Participant/remote-token and note/mount buttons name their own applied states;
+unselected art exposes its status as an image label. Selected editable art
+already presents a named lock glyph in its existing selection control, so it
+does not duplicate the badge over selection/resize controls. Scene-object
+participants use the regular token renderer. The tray remains outside the
+placed-object convention. Geometry may be a tight painted frame for drawings
+or text; mount labels use the measured button bounds, not the neighboring
+action controls.
+
+
+Run `indicator-layout-ego.mjs` with the local Vite regression server and a
+disposable Ego workspace with agent-owned `p1`. For a paired run, start a
+second server with the same fixture checkout and `MIDNIGHT_SOURCE` pointing
+at the baseline application checkout:
+
+```sh
+{
+  printf '%s\n' 'const indicatorOptions = {space:5,port:19649,baselinePort:19650,evidence:"/tmp/mesa-indicators"};'
+  cat tools/benchmarks/mesa-browser/indicator-layout-ego.mjs
+} | ego-browser nodejs
+```
+
+Omit `baselinePort` to test only the current candidate. The runner uses
+fictional actors, assets and locks and checks desktop/mobile geometry at
+normal, minimum and maximum zoom. It records the active-sheet and ownership
+bounds and asserts they do not overlap the adjoining embedded action.
