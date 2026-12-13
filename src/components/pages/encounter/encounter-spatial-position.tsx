@@ -1,6 +1,6 @@
 "use client";
 
-import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectMoveDialog, CanvasObjectPicker, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
+import { canvasMountedEntries, canvasObjectActions, CanvasObjectActionsButton, CanvasObjectMenu, CanvasObjectMenuScope, CanvasObjectPicker, CanvasPositionControl, CanvasPositionDockContext, CanvasPositionLockCue, isCanvasObjectDropSurface, type CanvasListedEntry, type CanvasMountedEntry, type CanvasMoveAdapter } from "./tabletop-canvas-object";
 import type { MapArtPointerOwnership } from "./tabletop-map-art-object";
 import { TabletopLayerGrid, TabletopLayerPlane, TabletopLayerScope, useTabletopLayer, withTabletopLayerAction } from "./tabletop-layer-scope";
 import { tabletopLayerInventory } from "@/modules/encounter-state/domain/tabletop-layer-inventory";
@@ -444,7 +444,7 @@ function EncounterToken({
   onWakeHearing,
   combatMembershipAction,
   onRemovePiece,
-  onMovePiece,
+  positionMove,
   onTogglePositionLock,
   lockedByCreate,
   onMoveCreatedObject,
@@ -481,7 +481,7 @@ function EncounterToken({
   onWakeHearing?: () => void;
   combatMembershipAction?: CardAction;
   onRemovePiece?: () => void;
-  onMovePiece?: () => void;
+  positionMove?: CanvasMoveAdapter;
   onTogglePositionLock?: () => void;
   lockedByCreate?: boolean;
   onMoveCreatedObject?: () => void;
@@ -557,7 +557,7 @@ function EncounterToken({
         }] : []),
       ],
     }] : []),
-  ], { move: onMovePiece, remove: onRemovePiece, busy: isApplying,
+  ], { remove: onRemovePiece, busy: isApplying,
     positionLock: !tray && onTogglePositionLock ? { locked: participant.positionLocked === true, toggle: onTogglePositionLock } : undefined }),
     tray ? undefined : layers?.actions({ kind: "participant", id: participant.id }));
 
@@ -679,11 +679,12 @@ function EncounterToken({
           <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
             ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} onOpenChange={onInspectPerspective} />
         )}
-        {actions.length > 0 && !tray && actionDock && isSelected && createPortal((
+        {(actions.length > 0 || positionMove) && !tray && actionDock && isSelected && createPortal((
           <div className="flex min-w-0 items-center border-l border-border/70 pl-1">
             <span className="hidden max-w-28 truncate pl-2 text-xs text-slate-100 sm:inline" title={participant.label}>{participant.label}</span>
-            <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
-              ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} onOpenChange={onInspectPerspective} />
+            {positionMove && <CanvasPositionControl name={participant.label} move={positionMove} disabled={isApplying} />}
+            {actions.length > 0 && <CanvasObjectActionsButton menuTitle={menuTitle} className="size-11 sm:opacity-100"
+              ariaLabel={"Abrir ações de " + participant.label} actions={actions} isBusy={isApplying} onOpenChange={onInspectPerspective} />}
           </div>
         ), actionDock)}
       </div>
@@ -884,8 +885,6 @@ export function EncounterSpatialPosition({
     useState<LineOfEffectBlockerDraft>(EMPTY_BLOCKER_DRAFT);
   const [perceptionBlockerDraft, setPerceptionBlockerDraft] =
     useState<PerceptionBlockerDraft>(EMPTY_PERCEPTION_BLOCKER_DRAFT);
-  const [moveCanvasPiece, setMoveCanvasPiece] = useState<{ table: string; name: string; adapter: CanvasMoveAdapter }>();
-  useEffect(() => setMoveCanvasPiece(undefined), [encounter.id]);
   const [canvasPicker, setCanvasPicker] = useState<{ tableId: string; entries: CanvasListedEntry[] }>();
   const pickerFocus = useRef<HTMLElement | null>(null);
   const pickerTarget = useRef<Pick<CanvasListedEntry, "kind" | "id"> | null>(null);
@@ -1168,6 +1167,9 @@ export function EncounterSpatialPosition({
   const artTextData = useMapArt<MapArtTextManifest>(encounter.id, "text", !!mapArt);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
+  // A watcher can remove selected art while a token or vehicle remains selected.
+  const artDockActive = canSelectMapArt && selectedArt?.table === encounter.id &&
+    layerInventory.some(({ kind, id }) => kind + ":" + id === selectedArt.key);
   const groupBoard = useMemo(() => ({
     encounter, images: artImages(artImagesData), strokes: artStrokesData?.strokes ?? [], texts: artTextData?.texts ?? [],
   }), [encounter, artImagesData, artStrokesData, artTextData]);
@@ -1181,6 +1183,10 @@ export function EncounterSpatialPosition({
     offsets: groupUi.artOffsets, grouped: groupUi.grouped,
     ready: isLocalMode || encounter.status !== "active" || groupUi.groupSnapshotReady,
   }), [groupUi.artOffsets, groupUi.grouped, groupUi.groupSnapshotReady, isLocalMode, encounter.status]);
+
+  function canPositionGridPiece(kind: "participant" | "remote-vehicle" | "marker", id: string) {
+    return (!mapArt || groupArtScope.ready) && !groupUi.grouped.has(kind + ":" + id);
+  }
 
   function projectGroupCell<T extends { column: number; row: number }>(kind: GroupMember["kind"], id: string, cell: T): T {
     const preview = groupUi.preview;
@@ -2119,7 +2125,7 @@ export function EncounterSpatialPosition({
       isPerspective: perspectiveId === participant.id,
       perspectiveLabel: perspective?.label,
       socialActions,
-      actionDock: remoteDockActive ? null : actionDock,
+      actionDock: remoteDockActive || artDockActive ? null : actionDock,
       ...(controlledSheets.includes(participant.id) && perspectiveId !== participant.id ? {
         onChoosePerspective: () => chooseOwnPerspective(participant.id),
       } : {}),
@@ -2151,20 +2157,19 @@ export function EncounterSpatialPosition({
       }) } : {}),
       isDragging: !tokenDragPreview?.marker && !tokenDragPreview?.remote && tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
-      ...(onConfirmCanvasPosition && isAdministrator && !isApplying && participant.position && !participant.positionLocked && !isCreatedObjectParticipant(encounter.state, participant.id) ? {
-        onMovePiece: () => {
-          if (!participant.position) return;
-          setMoveCanvasPiece({ table: encounter.id, name: participant.label, adapter: {
-            position: participant.position, step: MAP_CELL_FEET, version: encounter.version,
-            restoreFocus: () => focusCanvasEntry({ kind: "participant", id: participant.id }),
-            commit: async (position, expectedVersion) => {
-              if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
-              const updated = await onConfirmCanvasPosition({ type: "set-position", participantId: participant.id, position, expectedVersion });
-              const applied = updated?.state.participants[participant.id]?.position;
-              if (!applied || applied.x !== position.x || applied.y !== position.y)
-                throw new Error("A posição não foi confirmada pela mesa.");
-            },
-          } });
+      ...(onConfirmCanvasPosition && isGm && participant.position && !participant.positionLocked &&
+        !participant.ridingVehicleParticipantId && !isCreatedObjectParticipant(encounter.state, participant.id) &&
+        canPositionGridPiece("participant", participant.id) ? {
+        positionMove: {
+          position: participant.position, step: MAP_CELL_FEET, version: encounter.version,
+          restoreFocus: () => focusCanvasEntry({ kind: "participant", id: participant.id }),
+          commit: async (position: EncounterPosition, expectedVersion: number) => {
+            if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
+            const updated = await onConfirmCanvasPosition({ type: "set-position", participantId: participant.id, position, expectedVersion });
+            const applied = updated?.state.participants[participant.id]?.position;
+            if (!applied || applied.x !== position.x || applied.y !== position.y)
+              throw new Error("A posição não foi confirmada pela mesa.");
+          },
         },
       } : {}),
       ...(isGm && onChangeTabletopCombatMembership && encounter.tabletop && encounter.state.started &&
@@ -2254,8 +2259,6 @@ export function EncounterSpatialPosition({
           if (target) focusCanvasEntry(target);
           else (anchor?.isConnected ? anchor : viewportRef.current)?.focus({ preventScroll: true });
         }} />}
-      {isAdministrator && moveCanvasPiece?.table === encounter.id && <CanvasObjectMoveDialog name={moveCanvasPiece.name}
-        move={moveCanvasPiece.adapter} currentVersion={encounter.version} close={() => setMoveCanvasPiece(undefined)} />}
       <p role="status" className="sr-only">{removalNotice}</p>
       {combatMembershipFeedback?.tableId === encounter.id && <p role={combatMembershipFeedback.error ? "alert" : "status"}
         className="absolute bottom-20 left-3 z-40 max-w-[70%] rounded-md border bg-background p-2 text-sm">
@@ -2404,9 +2407,10 @@ export function EncounterSpatialPosition({
                 setPositionLock={isGm && updateSceneAssets ? (locked, expectedVersion) => updateSceneAssets({
                   type: "set-scene-marker-position-lock", markerId: marker.id, locked, expectedVersion,
                 }) : undefined}
-                move={updateSceneAssets && ((position, expectedVersion) => updateSceneAssets({
+                move={canSelectMapArt && canPositionGridPiece("marker", marker.id) && updateSceneAssets
+                  ? (position, expectedVersion) => updateSceneAssets({
                   type: "move-scene-marker", markerId: marker.id, position, expectedVersion,
-                }))}
+                }) : undefined}
                 remove={updateSceneAssets && ((expectedVersion) => updateSceneAssets({
                   type: "remove-scene-marker", markerId: marker.id, expectedVersion,
                 }))} />
@@ -2467,19 +2471,18 @@ export function EncounterSpatialPosition({
                 onOpenAction("vehicle-move", participant.id, undefined, participant.id);
               },
             }] : [];
-            const moveRemote = isAdministrator && !isApplying && !participant.vehiclePositionLocked && onConfirmCanvasPosition ? () => {
-              setMoveCanvasPiece({ table: encounter.id, name: participant.vehicleLabel ?? participant.label, adapter: {
-                position: vehiclePosition, step: MAP_CELL_FEET, version: encounter.version,
-                restoreFocus: () => focusCanvasEntry({ kind: "remote-vehicle", id: participant.id }),
-                commit: async (position, expectedVersion) => {
-                  if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
-                  const updated = await onConfirmCanvasPosition({ type: "set-vehicle-position",
-                    participantId: participant.id, position, expectedVersion });
-                  const applied = updated?.state.participants[participant.id]?.vehiclePosition;
-                  if (!applied || applied.x !== position.x || applied.y !== position.y)
-                    throw new Error("A posição remota não foi confirmada pela mesa.");
-                },
-              }});
+            const moveRemote: CanvasMoveAdapter | undefined = isGm && !participant.vehiclePositionLocked &&
+              canPositionGridPiece("remote-vehicle", participant.id) && onConfirmCanvasPosition ? {
+              position: vehiclePosition, step: MAP_CELL_FEET, version: encounter.version,
+              restoreFocus: () => focusCanvasEntry({ kind: "remote-vehicle", id: participant.id }),
+              commit: async (position, expectedVersion) => {
+                if (!isSafeCoordinate(position.x) || !isSafeCoordinate(position.y)) throw new Error("Posição fora do mapa.");
+                const updated = await onConfirmCanvasPosition({ type: "set-vehicle-position",
+                  participantId: participant.id, position, expectedVersion });
+                const applied = updated?.state.participants[participant.id]?.vehiclePosition;
+                if (!applied || applied.x !== position.x || applied.y !== position.y)
+                  throw new Error("A posição remota não foi confirmada pela mesa.");
+              },
             } : undefined;
             if (isAdministrator && !participant.vehiclePositionLocked && onConfirmCanvasPosition && participant.position?.x === vehiclePosition.x &&
                 participant.position?.y === vehiclePosition.y) {
@@ -2496,7 +2499,7 @@ export function EncounterSpatialPosition({
               });
             }
             const layerTarget = { kind: "remote-vehicle", id: participant.id } as const;
-            const actions = canvasObjectActions(standardActions, { busy: isApplying, move: moveRemote,
+            const actions = canvasObjectActions(standardActions, { busy: isApplying,
               positionLock: isGm && encounter.tabletop ? { locked: participant.vehiclePositionLocked === true, toggle: () => void onApplyEvent({
                 type: "set-position-lock", participantId: participant.id, anchor: "remote-vehicle",
                 locked: !participant.vehiclePositionLocked, expectedVersion: encounter.version,
@@ -2545,10 +2548,12 @@ export function EncounterSpatialPosition({
                     V
                   </button>
                   {participant.vehiclePositionLocked && <CanvasPositionLockCue className="absolute right-0 top-0" />}
-                  {available.length > 0 && remoteDockActive && selectedId === participant.id && actionDock && createPortal((
+                  {(available.length > 0 || moveRemote) && remoteDockActive && selectedId === participant.id &&
+                    !artDockActive && actionDock && createPortal((
                     <div className="flex items-center border-l border-border/70 pl-1">
-                      <CanvasObjectActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
-                        className="size-11 sm:opacity-100" actions={available} />
+                      {moveRemote && <CanvasPositionControl name={participant.vehicleLabel ?? "veículo remoto"} move={moveRemote} disabled={isApplying} />}
+                      {available.length > 0 && <CanvasObjectActionsButton menuTitle="Ações do veículo" ariaLabel={"Abrir ações do veículo de " + participant.label}
+                        className="size-11 sm:opacity-100" actions={available} />}
                     </div>
                   ), actionDock)}
                 </TabletopLayerPlane>}
@@ -3248,10 +3253,11 @@ export function EncounterSpatialPosition({
     </div>
     </CanvasObjectMenuScope>
   );
+  const mapWithPositionDock = <CanvasPositionDockContext.Provider key={encounter.id} value={actionDock}>{map}</CanvasPositionDockContext.Provider>;
   return orderedLayers ? <TabletopGroupArtContext.Provider value={groupArtScope}>
     <TabletopArtDragContext.Provider value={artDragScope}>
     <TabletopLayerScope key={encounter.id} tableId={encounter.id}
-      version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{map}</TabletopLayerScope>
+      version={encounter.version} inventory={layerInventory} isGm={isGm} overlay={interactiveLayer}>{mapWithPositionDock}</TabletopLayerScope>
     </TabletopArtDragContext.Provider>
-  </TabletopGroupArtContext.Provider> : map;
+  </TabletopGroupArtContext.Provider> : mapWithPositionDock;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   const navigator = globalThis.navigator;
@@ -74,4 +74,36 @@ it("does not resurrect a removed remote selection if the vehicle is redeployed",
   view.rerender(<EncounterSpatialPosition {...props} encounter={{ ...fixture(true), version: 5 }} />);
   expect(screen.queryByRole("button", { name: remoteLabel })).toBeNull();
   expect(screen.getByRole("button", { name: /Veículo remoto Carro de Actor/ }).getAttribute("aria-pressed")).toBe("false");
+});
+
+it.each([false, true])("gives the selected GM piece a non-menu placement control (remote=%s)", async (remote) => {
+  const scene = fixture(remote);
+  const prior = remote ? scene.state.participants.actor.vehiclePosition! : scene.state.participants.actor.position!;
+  const next = { x: prior.x + 5, y: prior.y };
+  const result = { ...scene, version: 4, state: { ...scene.state, participants: { ...scene.state.participants,
+    actor: { ...scene.state.participants.actor, [remote ? "vehiclePosition" : "position"]: next },
+  } } };
+  const commit = vi.fn().mockResolvedValue(result);
+  const view = render(<EncounterSpatialPosition encounter={scene} currentUserId="gm" isAdministrator
+    onApplyEvent={vi.fn()} onConfirmCanvasPosition={commit} />);
+  const piece = screen.getByRole("button", { name: remote ? /Veículo remoto Carro/ : /Mover Actor pelo mapa/ });
+  fireEvent.contextMenu(piece);
+  expect(await screen.findByRole("menu")).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: /^Mover(?: Só GM)?$/ })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  fireEvent.click(piece);
+  const adjust = await screen.findByRole("button", { name: remote ? "Ajustar posição de Carro" : "Ajustar posição de Actor" });
+  adjust.focus();
+  fireEvent.click(adjust);
+  fireEvent.click(screen.getByRole("button", { name: "Direita" }));
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
+  await waitFor(() => expect(commit).toHaveBeenCalledWith({
+    type: remote ? "set-vehicle-position" : "set-position", participantId: "actor", position: next, expectedVersion: 3,
+  }));
+  await waitFor(() => expect(document.activeElement).toBe(adjust));
+  view.rerender(<EncounterSpatialPosition encounter={scene} currentUserId="holder" isAdministrator={false}
+    onApplyEvent={vi.fn()} onConfirmCanvasPosition={commit} />);
+  expect(screen.queryByRole("button", { name: /Ajustar posição/ })).toBeNull();
+  expect(commit).toHaveBeenCalledOnce();
 });
