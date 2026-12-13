@@ -89,6 +89,7 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
 
   useEffect(() => {
     if (!source || !active || !history) return;
+    const rememberedDepth = history;
     const loader: NonNullable<TablePieceSource["loadPage"]> = source.loadPage
       ? source.loadPage
       : async (currentCategory: TablePieceCategory) => ({
@@ -106,7 +107,7 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
       const run = async () => {
         if (abort.signal.aborted) return;
         if (!cursor) { pieces = []; pages = 0; }
-        const wanted = Math.max(pages + 1, history.get(key) ?? 1);
+        const wanted = Math.max(pages + 1, rememberedDepth.get(key) ?? 1);
         setResult({ scope, status: "loading", pieces, nextCursor: cursor });
         let next = cursor;
         const visited = new Set<string>();
@@ -119,11 +120,11 @@ function usePiecePages(source: TablePieceSource | undefined, category: TablePiec
             pages++;
             next = page.nextCursor && !visited.has(page.nextCursor) ? page.nextCursor : undefined;
           } while (next && pages < wanted);
-          history.delete(key);
-          history.set(key, pages);
-          if (history.size > 32) {
-            const oldest = history.keys().next().value;
-            if (oldest !== undefined) history.delete(oldest);
+          rememberedDepth.delete(key);
+          rememberedDepth.set(key, pages);
+          if (rememberedDepth.size > 32) {
+            const oldest = rememberedDepth.keys().next().value;
+            if (oldest !== undefined) rememberedDepth.delete(oldest);
           }
           setResult({ scope, status: "ready", pieces, nextCursor: next });
         } catch {
