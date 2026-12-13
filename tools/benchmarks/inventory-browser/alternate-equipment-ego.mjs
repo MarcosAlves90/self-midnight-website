@@ -20,7 +20,17 @@ const readQuote = (expected) =>
 async function noOverflow() {
   const measured = await p.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"]');
-    return { viewport: dialog.clientWidth, content: dialog.scrollWidth };
+    const title = dialog
+      .querySelector('[data-slot="dialog-title"]')
+      .getBoundingClientRect();
+    const close = dialog
+      .querySelector('[data-slot="dialog-close"]')
+      .getBoundingClientRect();
+    return {
+      viewport: dialog.clientWidth,
+      content: dialog.scrollWidth,
+      titleClear: title.right <= close.left + 1,
+    };
   });
   assert.ok(
     measured.content <= measured.viewport + 1,
@@ -55,6 +65,18 @@ try {
     await noOverflow();
     assert.equal(await p.evaluate(() => window.inventoryFixture.writes), 0);
     await p.screenshot({ path: `${evidence}/${width}-confirm.png` });
+    if (width === 320) {
+      const fits = await p.evaluate(() => {
+        const submit = document.querySelector(
+          '[role="dialog"] button[type="submit"]',
+        );
+        submit.scrollIntoView({ block: "center" });
+        const rect = submit.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      });
+      assert.ok(fits);
+      await p.screenshot({ path: `${evidence}/${width}-confirm-footer.png` });
+    }
     await p.click(role("button", "Confirmar custo do grupo"));
     const edit = role("button", "Editar Cinto Eclipse");
     await p.waitForSelector(edit);

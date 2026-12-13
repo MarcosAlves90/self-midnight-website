@@ -205,7 +205,7 @@ export function InventoryEquipmentGroups({
             trigger.current?.focus();
           }}
         >
-          <DialogHeader>
+          <DialogHeader className="px-6 sm:pl-0 sm:pr-8">
             <DialogTitle>
               {old
                 ? "Editar grupo de equipamentos"
