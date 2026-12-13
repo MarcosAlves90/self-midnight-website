@@ -1,0 +1,3 @@
+App base e4c024cc4b1f10cbdf98fd098e4ac2e0be26d701, candidate f02af78b20d456827cd836b57c5eda7c20c32e95.
+Ego Browser synthetic local fixture only. Character counts are from two fictional accounts; duplicate names are disambiguated by fake codes. Compact height 106→50 at 1440×900 and 844×390, 154→96 at 390×844. Closed width 172px, with actual button bounds/hit tested in five layouts. Scroll position and loaded page retained without a new request; category navigation remains stationary.
+Placement uses trusted Chromium dragstart/drop with versioned payload, a real keyboard sequence, and touch simulation via CDP. No physical device, Firefox or hosted environment claim. The dock clearance runner validates actual pane bounds, priority, focus and hit targets separately.
