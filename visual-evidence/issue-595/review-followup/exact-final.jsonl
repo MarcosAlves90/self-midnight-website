@@ -1,0 +1,11 @@
+{"width":320,"height":568,"touch":true,"before":{"free":1452,"samples":2840,"share":0.5112676056338028},"after":{"free":2340,"samples":2840,"share":0.823943661971831},"exclusivePanels":true,"escape":true,"touchTargets":true}
+{"width":390,"height":844,"touch":true,"before":{"free":3592,"samples":5145,"share":0.6981535471331389},"after":{"free":4568,"samples":5145,"share":0.8878522837706511},"exclusivePanels":true,"escape":true,"touchTargets":true}
+{"width":430,"height":932,"touch":true,"before":{"free":4847,"samples":6264,"share":0.773786717752235},"after":{"free":5663,"samples":6264,"share":0.9040549169859514},"exclusivePanels":true,"escape":true,"touchTargets":true}
+{"width":844,"height":390,"touch":true,"before":{"free":3284,"samples":4841,"share":0.6783722371410865},"after":{"free":3913,"samples":4841,"share":0.8083040694071473},"exclusivePanels":true,"escape":true,"touchTargets":true}
+{"width":768,"height":1024,"touch":false,"desktopRailPreserved":true}
+{"width":1440,"height":900,"touch":false,"desktopRailPreserved":true}
+{"libraryQuerySurvives":true,"keyboardPlacement":true,"cancelRestoresFocus":true,"cursorMulti":true,"accessWarningAndRetry":true}
+{"rejectedAdvanceVisible":true,"pendingVisible":true,"retryCommitted":true,"focusAcrossMobileDesktopMobile":true}
+{"combatStatus":true,"oneAuthorizedAdvance":true,"unauthorizedAdvanceAbsent":true}
+{"verifiedMobileMarkerMoves":2,"routineToasts":0,"liveAnnouncement":true}
+{"draftSurvivesCommandBar":true,"nestedCameraSettingsPreservesDraft":true,"portalFocusAcrossBreakpoint":true,"viewportHeightAndRotation":true,"formattingInBounds":true,"escapeDoesNotWrite":true}
