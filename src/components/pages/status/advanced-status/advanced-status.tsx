@@ -2,10 +2,21 @@
 
 import { STATUS_PANEL } from "../status-layout";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
-import { useState, useCallback, useMemo, useId } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useState, useCallback, useMemo, useId, type ReactNode } from "react";
 import { FormInput } from "@/components/ui/form-input";
-import { ManualDefenseBonus } from "./manual-defense-bonus";
+import {
+  DEFENSE_NUMBER_FIELD,
+  ManualDefenseBonus,
+  type ManualDefenseBonusProps,
+} from "./manual-defense-bonus";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { manualDefenseBonusWritesEnabled } from "@/modules/character-defense/domain/manual-bonuses";
 import { useCharacter } from "@/contexts/CharacterContext";
 import type { CharacterDefenseId } from "@/modules/character-defense/domain/types";
@@ -16,14 +27,25 @@ import { useStatusContext } from "@/contexts/StatusContext";
 import { useDefenses } from "@/contexts/DefensesContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useEditableValue } from "@/hooks/use-editable-value";
-import { Info, Shield, Star, Move, Zap, Plus, Minus, RotateCcw } from "lucide-react";
+import {
+  Shield,
+  Star,
+  Move,
+  Zap,
+  Plus,
+  Minus,
+  RotateCcw,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import type { RuleViolation } from "@/modules/character-build";
-import { getDefensePairLimitExcesses, projectCharacterToughness } from "@/modules/character-defense";
+import {
+  getDefensePairLimitExcesses,
+  projectCharacterToughness,
+} from "@/modules/character-defense";
 
 interface SingleLimitWarning {
   pair: string;
@@ -36,7 +58,7 @@ interface SingleDisparityWarning {
 
 interface DefenseCardProps {
   title: string;
-  manualBonus?: React.ComponentProps<typeof ManualDefenseBonus>;
+  manualBonus: ManualDefenseBonusProps;
   description?: string;
   attributeValue: number;
   attributeAbbrev: string;
@@ -100,96 +122,150 @@ function DefenseCard({
     });
   };
 
-  return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleRollDefense}
-          aria-label={`Rolar defesa ${title}`}
-          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+  const hasWarnings =
+    limitWarnings.length > 0 ||
+    disparityWarnings.length > 0 ||
+    isLimitExceeded ||
+    hasDisparity;
+
+  function renderRow(bonusControl: ReactNode, details: ReactNode) {
+    return (
+      <>
+        <TableRow
+          data-defense-row={title}
+          className="border-border/50 align-middle"
         >
-          <DiceIcon className="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
-        </button>
-
-        {/* aggregate limit warnings */}
-        {limitWarnings && limitWarnings.length > 0 ? (
-          <DefenseWarning
-            type="defense-limit"
-            items={limitWarnings.map((w) => ({
-              label: w.pair,
-              exceed: w.exceed,
-            }))}
-          />
-        ) : isLimitExceeded ? (
-          <DefenseWarning
-            type="defense-limit"
-            label={defensePair}
-            excess={exceedValue}
-          />
-        ) : null}
-
-        {/* aggregate disparity warnings */}
-        {disparityWarnings && disparityWarnings.length > 0 ? (
-          <DefenseWarning
-            type="defense-disparity"
-            items={disparityWarnings.map((w) => ({
-              label: w.pair,
-              percent: w.percent,
-            }))}
-          />
-        ) : hasDisparity ? (
-          <DefenseWarning
-            type="defense-disparity"
-            label={defensePair}
-            percent={disparityPercent}
-          />
-        ) : null}
-
-        {description ? (
-          <Tip
-            content={<div className="max-w-xs text-xs">{description}</div>}
-            side="top"
-          >
-            <span className="text-xs font-medium text-foreground cursor-help decoration-dotted underline underline-offset-2">
-              {title}
-            </span>
-          </Tip>
-        ) : (
-          <span className="text-xs font-medium text-foreground">{title}</span>
-        )}
-      </div>
-      <div className="ml-auto grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 tabular-nums">
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <span>{attributeAbbrev}</span>
-            <span className="font-mono text-foreground text-xs">
+          <th scope="row" className="px-1 py-1 text-left font-medium">
+            <div className="flex min-w-0 flex-col items-start gap-x-1 @min-[24rem]:flex-row @min-[24rem]:items-center">
+              <button
+                type="button"
+                onClick={handleRollDefense}
+                aria-label={`Rolar defesa ${title}`}
+                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <DiceIcon className="size-3.5 text-muted-foreground hover:text-foreground" />
+              </button>
+              {description ? (
+                <Tip
+                  content={
+                    <div className="max-w-xs text-xs">{description}</div>
+                  }
+                  side="top"
+                >
+                  <span className="text-xs font-medium text-foreground cursor-help decoration-dotted underline underline-offset-2">
+                    {title}
+                  </span>
+                </Tip>
+              ) : (
+                <span className="text-xs font-medium text-foreground">
+                  {title}
+                </span>
+              )}
+            </div>
+          </th>
+          <TableCell className="px-0.5 py-1 text-center text-[10px] text-muted-foreground">
+            <span className="block leading-tight @min-[24rem]:inline">
+              {attributeAbbrev}
+            </span>{" "}
+            <span className="font-mono text-xs text-foreground">
               {attributeValue}
             </span>
-          </div>
-          <div className="h-3 w-px bg-border/50" />
-          <FormInput
-            id={pointsId}
-            name={attributeAbbrev}
-            type="number"
-            value={inputValue}
-            onChange={(e) => onInputChange?.(e.target.value)}
-            onBlur={onBlur}
-            onKeyDown={onKeyDown}
-            disabled={!isEditMode}
-            aria-label={`Pontos de defesa: ${title}`}
-            aria-describedby={adjustmentHelpId}
-            className="w-10 h-5 text-center text-xs font-mono bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none p-0"
-            placeholder="0"
-          />
-          <div className="h-3 w-px bg-border/50" />
-          {manualBonus && <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus} />}
-        </div>
-        <span className="min-w-6 break-all pt-0.5 text-right text-sm font-semibold text-foreground">
-          <EffectiveValue label={title} value={total} breakdown={breakdown} />
-        </span>
-      </div>
-    </div>
+          </TableCell>
+          <TableCell className="px-0.5 py-1 text-center">
+            <FormInput
+              id={pointsId}
+              name={attributeAbbrev}
+              type="number"
+              value={inputValue}
+              onChange={(e) => onInputChange?.(e.target.value)}
+              onBlur={onBlur}
+              onKeyDown={onKeyDown}
+              disabled={!isEditMode}
+              aria-label={`Pontos de defesa: ${title}`}
+              aria-describedby={adjustmentHelpId}
+              className={DEFENSE_NUMBER_FIELD}
+              placeholder="0"
+            />
+          </TableCell>
+          <TableCell className="px-0.5 py-1 text-center">
+            {bonusControl}
+          </TableCell>
+          <TableCell className="whitespace-normal px-0.5 py-1 text-center text-xs font-semibold tabular-nums text-foreground [overflow-wrap:anywhere] @min-[24rem]:text-sm [&>button]:max-w-full">
+            <EffectiveValue label={title} value={total} breakdown={breakdown} />
+          </TableCell>
+        </TableRow>
+        {(hasWarnings || details || adjustmentHelpId) && (
+          <TableRow
+            data-defense-detail={title}
+            className="border-border/50 hover:bg-transparent"
+          >
+            <TableCell
+              colSpan={5}
+              className="space-y-1 whitespace-normal px-2 py-1.5"
+            >
+              {hasWarnings && (
+                <div
+                  role="group"
+                  aria-label={`Alertas de ${title}`}
+                  className="flex flex-wrap items-center gap-1"
+                >
+                  {limitWarnings && limitWarnings.length > 0 ? (
+                    <DefenseWarning
+                      type="defense-limit"
+                      items={limitWarnings.map((w) => ({
+                        label: w.pair,
+                        exceed: w.exceed,
+                      }))}
+                    />
+                  ) : isLimitExceeded ? (
+                    <DefenseWarning
+                      type="defense-limit"
+                      label={defensePair}
+                      excess={exceedValue}
+                    />
+                  ) : null}
+
+                  {disparityWarnings && disparityWarnings.length > 0 ? (
+                    <DefenseWarning
+                      type="defense-disparity"
+                      items={disparityWarnings.map((w) => ({
+                        label: w.pair,
+                        percent: w.percent,
+                      }))}
+                    />
+                  ) : hasDisparity ? (
+                    <DefenseWarning
+                      type="defense-disparity"
+                      label={defensePair}
+                      percent={disparityPercent}
+                    />
+                  ) : null}
+                </div>
+              )}
+              {details}
+              {adjustmentHelpId && (
+                <details className="text-xs text-muted-foreground">
+                  <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
+                    Ajuste de Resistência que conta em PP
+                  </summary>
+                  <p id={adjustmentHelpId} className="mt-1">
+                    Pela regra padrão, use Vigor, Proteção ou Rolamento
+                    Defensivo para aumentar a Resistência. O valor neste campo
+                    foge dessa regra e conta no orçamento de pontos de poder.
+                  </p>
+                </details>
+              )}
+            </TableCell>
+          </TableRow>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus}>
+      {renderRow}
+    </ManualDefenseBonus>
   );
 }
 
@@ -270,6 +346,7 @@ export default function AdvancedStatus() {
   );
   const resistanceHelpId = useId();
   const manualBonusHelpId = useId();
+  const defenseHeadingId = useId();
   const editingManualBonuses = isEditMode && manualDefenseBonusWritesEnabled();
   const manualBonus = (id: CharacterDefenseId, title: string) => ({
     targetKey: selectedCharacter?.id ?? "",
@@ -674,69 +751,124 @@ export default function AdvancedStatus() {
       )}
 
       <div className="space-y-1.5">
-        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+        <h3
+          id={defenseHeadingId}
+          className="text-sm font-semibold text-foreground flex items-center gap-2"
+        >
           <Shield className="h-4 w-4 text-blue-400" />
           Defesas
         </h3>
-        <p id={manualBonusHelpId} className={cn("text-xs text-muted-foreground", !editingManualBonuses && "sr-only")}>
-          Bônus manuais ficam na ficha até serem removidos. Não são pontos investidos nem substituem a progressão normal.
+        <p
+          id={manualBonusHelpId}
+          className={cn(
+            "text-xs text-muted-foreground",
+            !editingManualBonuses && "sr-only",
+          )}
+        >
+          Bônus manuais ficam na ficha até serem removidos. Não são pontos
+          investidos nem substituem a progressão normal.
         </p>
-        <div className="divide-y rounded-md border bg-background/35 px-1.5">
-          <DefenseCard
-            title="Aparar"
-            manualBonus={manualBonus("aparar", "Aparar")}
-            description="Baseada em Luta. Mede a habilidade de bloquear ou evadir golpes em combate corpo-a-corpo. É a defesa visada por ataques corpo-a-corpo."
-            attributeValue={luta}
-            attributeAbbrev="LUT"
-            attributeColor={lutaColor}
-            inputValue={apararState.inputValue}
-            total={apararTotal}
-            isEditMode={isEditMode}
-            onInputChange={apararState.handleChange}
-            onBlur={apararState.handleBlur}
-            onKeyDown={apararState.handleKeyDown}
-            limitWarnings={getDefenseLimitWarnings("aparar")}
-            hasDisparity={hasApararResistenciaDisparity}
-            disparityPercent={apararResistenciaDisparity}
-            defensePair="Aparar + Resistência"
-          />
-          <DefenseCard
-            title="Esquiva"
-            manualBonus={manualBonus("esquiva", "Esquiva")}
-            description="Baseada na Agilidade. Mede o tempo de reação, rapidez e coordenação geral. É a defesa visada por ataques à distância e outras ameaças que exigem reflexos e velocidade."
-            attributeValue={agilidade}
-            attributeAbbrev="AGI"
-            attributeColor={agilidadeColor}
-            inputValue={esquivaState.inputValue}
-            total={esquivaTotal}
-            isEditMode={isEditMode}
-            onInputChange={esquivaState.handleChange}
-            onBlur={esquivaState.handleBlur}
-            onKeyDown={esquivaState.handleKeyDown}
-            limitWarnings={getDefenseLimitWarnings("esquiva")}
-            hasDisparity={hasEsquivaResistenciaDisparity}
-            disparityPercent={esquivaResistenciaDisparity}
-            defensePair="Esquiva + Resistência"
-          />
-          <DefenseCard
-            title="Fortitude"
-            manualBonus={manualBonus("fortitude", "Fortitude")}
-            description="Baseada no Vigor. Mede a saúde e a resiliência física geral. Usada para resistir a efeitos que visam a saúde do personagem, como venenos ou doenças."
-            attributeValue={vigor}
-            attributeAbbrev="VIG"
-            attributeColor={vigorColor}
-            inputValue={fortitudeState.inputValue}
-            total={fortitudeTotal}
-            isEditMode={isEditMode}
-            onInputChange={fortitudeState.handleChange}
-            onBlur={fortitudeState.handleBlur}
-            onKeyDown={fortitudeState.handleKeyDown}
-            limitWarnings={getDefenseLimitWarnings("fortitude")}
-            hasDisparity={hasFortitudeVontadeDisparity}
-            disparityPercent={fortitudeVontadeDisparity}
-            defensePair="Fortitude + Vontade"
-          />
-          <div>
+        <Table
+          aria-labelledby={defenseHeadingId}
+          className="table-fixed"
+          containerProps={{
+            className: "@container rounded-md border bg-background/35",
+          }}
+        >
+          <TableHeader>
+            <TableRow className="border-border/50 text-xs hover:bg-transparent">
+              <TableHead
+                scope="col"
+                className="h-auto whitespace-normal px-1 py-1.5 text-muted-foreground"
+              >
+                Defesa
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-auto w-[14%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
+              >
+                <span className="@min-[24rem]:hidden" aria-hidden="true">
+                  Atr.
+                </span>
+                <span className="sr-only @min-[24rem]:not-sr-only">
+                  Atributo
+                </span>
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-auto w-[19%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
+              >
+                Pontos
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-auto w-[19%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
+              >
+                Bônus manual
+              </TableHead>
+              <TableHead
+                scope="col"
+                className="h-auto w-[14%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
+              >
+                Total
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <DefenseCard
+              title="Aparar"
+              manualBonus={manualBonus("aparar", "Aparar")}
+              description="Baseada em Luta. Mede a habilidade de bloquear ou evadir golpes em combate corpo-a-corpo. É a defesa visada por ataques corpo-a-corpo."
+              attributeValue={luta}
+              attributeAbbrev="LUT"
+              attributeColor={lutaColor}
+              inputValue={apararState.inputValue}
+              total={apararTotal}
+              isEditMode={isEditMode}
+              onInputChange={apararState.handleChange}
+              onBlur={apararState.handleBlur}
+              onKeyDown={apararState.handleKeyDown}
+              limitWarnings={getDefenseLimitWarnings("aparar")}
+              hasDisparity={hasApararResistenciaDisparity}
+              disparityPercent={apararResistenciaDisparity}
+              defensePair="Aparar + Resistência"
+            />
+            <DefenseCard
+              title="Esquiva"
+              manualBonus={manualBonus("esquiva", "Esquiva")}
+              description="Baseada na Agilidade. Mede o tempo de reação, rapidez e coordenação geral. É a defesa visada por ataques à distância e outras ameaças que exigem reflexos e velocidade."
+              attributeValue={agilidade}
+              attributeAbbrev="AGI"
+              attributeColor={agilidadeColor}
+              inputValue={esquivaState.inputValue}
+              total={esquivaTotal}
+              isEditMode={isEditMode}
+              onInputChange={esquivaState.handleChange}
+              onBlur={esquivaState.handleBlur}
+              onKeyDown={esquivaState.handleKeyDown}
+              limitWarnings={getDefenseLimitWarnings("esquiva")}
+              hasDisparity={hasEsquivaResistenciaDisparity}
+              disparityPercent={esquivaResistenciaDisparity}
+              defensePair="Esquiva + Resistência"
+            />
+            <DefenseCard
+              title="Fortitude"
+              manualBonus={manualBonus("fortitude", "Fortitude")}
+              description="Baseada no Vigor. Mede a saúde e a resiliência física geral. Usada para resistir a efeitos que visam a saúde do personagem, como venenos ou doenças."
+              attributeValue={vigor}
+              attributeAbbrev="VIG"
+              attributeColor={vigorColor}
+              inputValue={fortitudeState.inputValue}
+              total={fortitudeTotal}
+              isEditMode={isEditMode}
+              onInputChange={fortitudeState.handleChange}
+              onBlur={fortitudeState.handleBlur}
+              onKeyDown={fortitudeState.handleKeyDown}
+              limitWarnings={getDefenseLimitWarnings("fortitude")}
+              hasDisparity={hasFortitudeVontadeDisparity}
+              disparityPercent={fortitudeVontadeDisparity}
+              defensePair="Fortitude + Vontade"
+            />
             <DefenseCard
               title="Resistência"
               manualBonus={manualBonus("resistencia", "Resistência")}
@@ -778,38 +910,26 @@ export default function AdvancedStatus() {
                   : "Aparar + Resistência"
               }
             />
-            {isEditMode && (
-              <div className="px-1.5 pb-2">
-                <Alert role="note" className="bg-muted/30 px-3 py-2">
-                  <Info aria-hidden="true" className="text-muted-foreground" />
-                  <AlertTitle className="line-clamp-none text-xs">Ajuste manual de Resistência</AlertTitle>
-                  <AlertDescription id={resistanceHelpId} className="text-xs">
-                    Pela regra padrão, use Vigor, Proteção ou Rolamento Defensivo para aumentar a Resistência.
-                    O valor neste campo foge dessa regra e conta no orçamento de pontos de poder.
-                  </AlertDescription>
-                </Alert>
-              </div>
-            )}
-          </div>
-          <DefenseCard
-            title="Vontade"
-            manualBonus={manualBonus("vontade", "Vontade")}
-            description="Baseada na Prontidão. Mede a estabilidade mental, lucidez, determinação e força de vontade. Usada para resistir a ataques mentais ou espirituais."
-            attributeValue={prontidao}
-            attributeAbbrev="PRO"
-            attributeColor={prontidaoColor}
-            inputValue={vontadeState.inputValue}
-            total={vontadeTotal}
-            isEditMode={isEditMode}
-            onInputChange={vontadeState.handleChange}
-            onBlur={vontadeState.handleBlur}
-            onKeyDown={vontadeState.handleKeyDown}
-            limitWarnings={getDefenseLimitWarnings("vontade")}
-            hasDisparity={hasFortitudeVontadeDisparity}
-            disparityPercent={fortitudeVontadeDisparity}
-            defensePair="Fortitude + Vontade"
-          />
-        </div>
+            <DefenseCard
+              title="Vontade"
+              manualBonus={manualBonus("vontade", "Vontade")}
+              description="Baseada na Prontidão. Mede a estabilidade mental, lucidez, determinação e força de vontade. Usada para resistir a ataques mentais ou espirituais."
+              attributeValue={prontidao}
+              attributeAbbrev="PRO"
+              attributeColor={prontidaoColor}
+              inputValue={vontadeState.inputValue}
+              total={vontadeTotal}
+              isEditMode={isEditMode}
+              onInputChange={vontadeState.handleChange}
+              onBlur={vontadeState.handleBlur}
+              onKeyDown={vontadeState.handleKeyDown}
+              limitWarnings={getDefenseLimitWarnings("vontade")}
+              hasDisparity={hasFortitudeVontadeDisparity}
+              disparityPercent={fortitudeVontadeDisparity}
+              defensePair="Fortitude + Vontade"
+            />
+          </TableBody>
+        </Table>
       </div>
     </div>
   );

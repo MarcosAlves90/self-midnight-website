@@ -25,6 +25,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { Skill } from "@/lib/types/character";
@@ -1593,6 +1594,23 @@ it("persists manual bonuses separately through Status without spending PP", asyn
   fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
   fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
   expect(view.getAllByRole("textbox", { name: /Bônus manual:/ })).toHaveLength(5);
+  const table = within(view.getByRole("table", { name: "Defesas" }));
+  for (const heading of ["Defesa", "Atributo", "Pontos", "Bônus manual", "Total"]) {
+    expect(table.getByRole("columnheader", { name: heading })).toBeTruthy();
+  }
+  for (const title of ["Aparar", "Esquiva", "Fortitude", "Resistência", "Vontade"]) {
+    const row = within(table.getByRole("rowheader", { name: new RegExp(title) }).closest("tr")!);
+    const points = row.getByRole("spinbutton", { name: `Pontos de defesa: ${title}` });
+    const bonus = row.getByRole("textbox", { name: `Bônus manual: ${title}` });
+    expect(points.className).toBe(bonus.className);
+    expect(row.getByRole("button", { name: `Rolar defesa ${title}` })).toBeTruthy();
+  }
+  const resistanceRow = table.getByRole("rowheader", { name: /Resistência/ }).closest("tr");
+  for (const help of ["Ajuste excepcional", "Ajuste de Resistência que conta em PP"]) {
+    const summary = table.getByText(help);
+    expect(summary.tagName).toBe("SUMMARY");
+    expect(summary.closest("tr")).not.toBe(resistanceRow);
+  }
   const toughness = view.getByRole("textbox", { name: /Bônus manual: Resist/ });
   const dodge = view.getByRole("textbox", { name: /Bônus manual: Esquiva/ });
   fireEvent.change(toughness, { target: { value: "+2" } });
