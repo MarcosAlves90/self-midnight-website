@@ -29,3 +29,34 @@ describe("native card appearance preview", () => {
     expect(markup).toContain('<button type="button">Ação do cartão</button>');
   });
 });
+
+describe("isolated ornament strip", () => {
+  it("keeps trusted portrait and footer outside the inert ornament strip", () => {
+    const markup = renderToStaticMarkup(
+      <CharacterCardSurface {...props} hidden previewPresentation={{
+        frame: "corsair", accentColor: "#9b7549",
+        ornaments: [
+          { type: "gradient", direction: "right", from: "#cd1234", to: "#dbab89", x: 0, y: 0, width: 100, height: 100, opacity: 1 },
+          { type: "motif", motif: "compass", color: "#af8758", x: 42, y: 5, width: 16, height: 90, opacity: 1 },
+          { type: "shape", shape: "rect", color: "#123456", x: 0, y: 0, width: 100, height: 100, opacity: 0 },
+        ],
+      }}><button type="button">Ação do cartão</button></CharacterCardSurface>,
+    );
+    expect(markup).toContain('data-character-card-hidden="true"');
+    expect(markup).toContain('data-card-ornaments="true" aria-hidden="true"');
+    expect(markup).toContain("linear-gradient(90deg, #cd1234, #dbab89)");
+    expect(markup).toContain('focusable="false"');
+    expect(markup).not.toContain("#123456");
+    expect(markup.indexOf("data-character-portrait-heading")).toBeLessThan(markup.indexOf("data-card-ornaments"));
+    expect(markup.indexOf("data-card-ornaments")).toBeLessThan(markup.indexOf("data-character-card-footer"));
+    expect(markup).toContain(">Ação do cartão</button>");
+  });
+
+  it("does not reserve space or change default markup for a transparent modern decoration", () => {
+    const defaultCard = renderToStaticMarkup(<CharacterCardSurface {...props} />);
+    expect(renderToStaticMarkup(<CharacterCardSurface {...props} previewPresentation={{
+      frame: "modern", accentColor: props.favoriteColor,
+      ornaments: [{ type: "shape", shape: "line", color: "#ffffff", x: 0, y: 0, width: 100, height: 100, opacity: 0 }],
+    }} />)).toBe(defaultCard);
+  });
+});
