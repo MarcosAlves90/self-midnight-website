@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { parseCanonicalPowerSelection } from "@/lib/canonical-power-selection";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { calculatePowerPointBreakdown } from "@/modules/character-build/domain/economy";
+import {
+  createCharacterEncounterSessionRegistration,
+  createEncounterSession,
+} from "@/modules/encounter-session-state/application/create-encounter-session";
 import { previewExplicitlyOwnedDeviceQuote } from "./canonical-asset-pricing";
 import { partitionEffectReadViews } from "./effect-ownership-views";
 
@@ -33,6 +37,27 @@ describe("compatibility evidence for the existing legacy mapper, not a stored-sc
     expect(calculate(after)).toEqual(calculate(before));
     expect(calculate(after).spentByCategory.powers).toBe(2);
     expect(fixture._syntheticUnconsumedEnvelope).toEqual([entry]);
+  });
+
+  it("keeps the genuine legacy registration and its frozen regeneration source unchanged", () => {
+    const regeneration = parseCanonicalPowerSelection({
+      ...basic, id: "legacy-recovery", rank: 2, effectIds: ["regeneracao"],
+    });
+    if (!regeneration) throw Error("The synthetic Regeneration fixture must be canonical");
+    const priorRecord = { userId: "fixture-owner", powers: [regeneration] };
+    const prior = mapFirestoreToCharacter("synthetic-sheet", priorRecord);
+    const after = mapFirestoreToCharacter("synthetic-sheet", { ...priorRecord, _syntheticUnconsumedEnvelope: [entry] });
+    const participantId = "synthetic-participant";
+    const frozenBefore = structuredClone(createEncounterSession([{
+      participantId, registration: createCharacterEncounterSessionRegistration(participantId, prior),
+    }]));
+    const sameLegacyRead = createEncounterSession([{
+      participantId, registration: createCharacterEncounterSessionRegistration(participantId, after),
+    }]);
+
+    expect(frozenBefore.participants[participantId].regeneration?.powerId).toBe("legacy-recovery");
+    expect(sameLegacyRead).toEqual(frozenBefore);
+    expect(JSON.stringify(sameLegacyRead)).not.toContain(deviceRoot.id);
   });
 
   it("can resolve the prepared item quote independently without duplicating a legacy personal cost", () => {
