@@ -12,8 +12,8 @@ describe("card presentation pilot", () => {
     expect(Object.keys(CARD_FRAME_LABELS).sort()).toEqual([...CARD_FRAME_IDS].sort());
     expect(CARD_FRAME_IDS.filter(isPilotFrame)).toEqual(["corsair", "modern"]);
     expect(resolvePilotCardPresentation({ ...template, frame: "glacial" })).toBeNull();
-    expect(resolvePilotCardPresentation({ ...template, layout: "title-bottom" })).toBeNull();
-    expect(resolvePilotCardPresentation({ ...template, portrait: { fit: "contain" } })).toBeNull();
+    expect(resolvePilotCardPresentation({ ...template, layout: "title-bottom", portrait: { fit: "contain" } }))
+      .toMatchObject({ layout: "title-bottom", portraitFit: "contain" });
   });
 
   it("distinguishes preset, favorite, and custom without replacing the sheet color", () => {

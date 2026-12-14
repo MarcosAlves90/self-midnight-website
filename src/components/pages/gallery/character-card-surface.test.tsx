@@ -34,7 +34,7 @@ describe("isolated ornament strip", () => {
   it("keeps trusted portrait and footer outside the inert ornament strip", () => {
     const markup = renderToStaticMarkup(
       <CharacterCardSurface {...props} hidden previewPresentation={{
-        frame: "corsair", accentColor: "#9b7549",
+        frame: "corsair", accentColor: "#9b7549", layout: "classic", portraitFit: "cover",
         ornaments: [
           { type: "gradient", direction: "right", from: "#cd1234", to: "#dbab89", x: 0, y: 0, width: 100, height: 100, opacity: 1 },
           { type: "motif", motif: "compass", color: "#af8758", x: 42, y: 5, width: 16, height: 90, opacity: 1 },
@@ -52,10 +52,27 @@ describe("isolated ornament strip", () => {
     expect(markup).toContain(">Ação do cartão</button>");
   });
 
+  it.each(["title-top", "title-bottom"] as const)("places the same authoritative heading in the %s slot", (layout) => {
+    const markup = renderToStaticMarkup(
+      <CharacterCardSurface {...props} profileImage="/card-preview-portrait.svg" imagePosition={0}
+        previewPresentation={{ frame: "modern", layout, portraitFit: "contain", ornaments: [] }}
+      />,
+    );
+    const headingAt = markup.indexOf("data-character-portrait-heading");
+    const portraitAt = markup.indexOf('data-character-portrait="true"');
+    expect(headingAt).toBeGreaterThan(-1);
+    expect(portraitAt).toBeGreaterThan(-1);
+    expect(headingAt < portraitAt).toBe(layout === "title-top");
+    expect(markup.match(/data-character-portrait-heading/g)).toHaveLength(1);
+    expect(markup).toContain("object-contain");
+    expect(markup).toContain("object-position:center 0%");
+    expect(markup).toContain("Nível de poder 12");
+  });
+
   it("does not reserve space or change default markup for a transparent modern decoration", () => {
     const defaultCard = renderToStaticMarkup(<CharacterCardSurface {...props} />);
     expect(renderToStaticMarkup(<CharacterCardSurface {...props} previewPresentation={{
-      frame: "modern", accentColor: props.favoriteColor,
+      frame: "modern", accentColor: props.favoriteColor, layout: "classic", portraitFit: "cover",
       ornaments: [{ type: "shape", shape: "line", color: "#ffffff", x: 0, y: 0, width: 100, height: 100, opacity: 0 }],
     }} />)).toBe(defaultCard);
   });

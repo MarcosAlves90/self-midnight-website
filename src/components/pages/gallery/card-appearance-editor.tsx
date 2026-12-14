@@ -127,6 +127,39 @@ function EditorSession({ scope, initial, onCommit }: Props) {
             />
           ) : null}
         </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="min-w-0 space-y-1">
+            <label className="text-sm font-medium" htmlFor={label + "-layout"}>Posição do título</label>
+            <NativeSelect id={label + "-layout"} className="w-full" disabled={!draft.ok || blocked}
+              value={draft.ok ? draft.value.layout : ""}
+              onChange={(event) => {
+                const layout = event.target.value;
+                if (draft.ok && (layout === "classic" || layout === "title-top" || layout === "title-bottom")) {
+                  update(JSON.stringify({ ...draft.value, layout }, null, 2));
+                }
+              }}>
+              {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
+              <option value="classic">Sobre o retrato</option>
+              <option value="title-top">Acima do retrato</option>
+              <option value="title-bottom">Abaixo do retrato</option>
+            </NativeSelect>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <label className="text-sm font-medium" htmlFor={label + "-portrait-fit"}>Encaixe do retrato</label>
+            <NativeSelect id={label + "-portrait-fit"} className="w-full" disabled={!draft.ok || blocked}
+              value={draft.ok ? draft.value.portrait.fit : ""}
+              onChange={(event) => {
+                const fit = event.target.value;
+                if (draft.ok && (fit === "cover" || fit === "contain")) {
+                  update(JSON.stringify({ ...draft.value, portrait: { fit } }, null, 2));
+                }
+              }}>
+              {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
+              <option value="cover">Preencher</option>
+              <option value="contain">Imagem inteira</option>
+            </NativeSelect>
+          </div>
+        </div>
         <div className="space-y-1">
           <label className="text-sm font-medium" htmlFor={label + "-json"}>Modelo em JSON</label>
           <Textarea
@@ -158,7 +191,7 @@ function EditorSession({ scope, initial, onCommit }: Props) {
         {preview ? (
           <div className={styles.card + " @container/card relative"}>
             <CharacterCardSurface
-              heroName="Sentinela fictícia" civilName="Personagem de exemplo" powerLevel={10}
+              heroName="Sentinela fictícia" civilName="Personagem de exemplo" powerLevel={10} profileImage="/card-preview-portrait.svg"
               previewPresentation={preview}
             />
           </div>
