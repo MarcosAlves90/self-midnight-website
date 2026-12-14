@@ -1,0 +1,1454 @@
+[
+  {
+    "label": "gallery",
+    "width": 1440,
+    "count": 3,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 36,
+      "load": 248
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "recent",
+    "width": 1440,
+    "count": 3,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 48,
+      "load": 261
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          288,
+          403.1875
+        ],
+        "ratio": 0.71431,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          232.53125,
+          344
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          288,
+          403.1875
+        ],
+        "ratio": 0.71431,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          232.53125,
+          344
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          288,
+          403.1875
+        ],
+        "ratio": 0.71431,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          232.53125,
+          344
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "identity",
+    "width": 1440,
+    "count": 1,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 58,
+      "load": 292
+    },
+    "requests": {
+      "local": 20,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          304,
+          425.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          244.109375,
+          365.875
+        ],
+        "controls": 0,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery",
+    "width": 768,
+    "count": 3,
+    "viewport": [
+      768,
+      1024
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 42,
+      "load": 256
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          204.5,
+          286.296875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          171.34375,
+          228.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          204.5,
+          286.296875
+        ],
+        "ratio": 0.71429,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          171.34375,
+          228.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          204.5,
+          286.296875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          171.34375,
+          228.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "recent",
+    "width": 768,
+    "count": 3,
+    "viewport": [
+      768,
+      1024
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 51,
+      "load": 267
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          179.5,
+          251.296875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          152.84375,
+          193.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          179.5,
+          251.296875
+        ],
+        "ratio": 0.71429,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          152.84375,
+          193.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          179.5,
+          251.296875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          152.84375,
+          193.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "identity",
+    "width": 768,
+    "count": 1,
+    "viewport": [
+      768,
+      1024
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 63,
+      "load": 302
+    },
+    "requests": {
+      "local": 19,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          304,
+          425.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          244.109375,
+          365.875
+        ],
+        "controls": 0,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery",
+    "width": 390,
+    "count": 3,
+    "viewport": [
+      390,
+      844
+    ],
+    "pageOverflow": 0,
+    "nav": {
+      "domContentLoaded": 49,
+      "load": 302
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          174,
+          243.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          148.765625,
+          185.59375
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          174,
+          243.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          148.765625,
+          185.59375
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          174,
+          243.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          148.765625,
+          185.59375
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "recent",
+    "width": 390,
+    "count": 3,
+    "viewport": [
+      390,
+      844
+    ],
+    "pageOverflow": 0,
+    "nav": {
+      "domContentLoaded": 38,
+      "load": 317
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          161,
+          225.390625
+        ],
+        "ratio": 0.71432,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          137,
+          167.390625
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          161,
+          225.390625
+        ],
+        "ratio": 0.71432,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          137,
+          167.390625
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          161,
+          225.390625
+        ],
+        "ratio": 0.71432,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          137,
+          167.390625
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "identity",
+    "width": 390,
+    "count": 1,
+    "viewport": [
+      390,
+      844
+    ],
+    "pageOverflow": 0,
+    "nav": {
+      "domContentLoaded": 62,
+      "load": 390
+    },
+    "requests": {
+      "local": 18,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          224,
+          313.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          185.765625,
+          255.59375
+        ],
+        "controls": 0,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery",
+    "width": 320,
+    "count": 3,
+    "viewport": [
+      320,
+      740
+    ],
+    "pageOverflow": 0,
+    "nav": {
+      "domContentLoaded": 37,
+      "load": 258
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          208,
+          291.1875
+        ],
+        "ratio": 0.71432,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          173.921875,
+          233.1875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          208,
+          291.1875
+        ],
+        "ratio": 0.71432,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          173.921875,
+          233.1875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          208,
+          291.1875
+        ],
+        "ratio": 0.71432,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          173.921875,
+          233.1875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "recent",
+    "width": 320,
+    "count": 3,
+    "viewport": [
+      320,
+      740
+    ],
+    "pageOverflow": 0,
+    "nav": {
+      "domContentLoaded": 51,
+      "load": 267
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          208,
+          291.1875
+        ],
+        "ratio": 0.71432,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          173.921875,
+          233.1875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          208,
+          291.1875
+        ],
+        "ratio": 0.71432,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          173.921875,
+          233.1875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          208,
+          291.1875
+        ],
+        "ratio": 0.71432,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          173.921875,
+          233.1875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "identity",
+    "width": 320,
+    "count": 1,
+    "viewport": [
+      320,
+      740
+    ],
+    "pageOverflow": 0,
+    "nav": {
+      "domContentLoaded": 57,
+      "load": 288
+    },
+    "requests": {
+      "local": 18,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          224,
+          313.59375
+        ],
+        "ratio": 0.7143,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          185.765625,
+          255.59375
+        ],
+        "controls": 0,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 3,
+    "run": 0,
+    "readyAtMs": 449,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 61,
+      "load": 295
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 3,
+    "run": 1,
+    "readyAtMs": 435,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 58,
+      "load": 279
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 3,
+    "run": 2,
+    "readyAtMs": 433,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 55,
+      "load": 276
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": true,
+        "accent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 20,
+    "run": 0,
+    "readyAtMs": 423,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 49,
+      "load": 263
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 20,
+    "run": 1,
+    "readyAtMs": 431,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 53,
+      "load": 271
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 20,
+    "run": 2,
+    "readyAtMs": 408,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 35,
+      "load": 248
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 50,
+    "run": 0,
+    "readyAtMs": 462,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 59,
+      "load": 311
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 50,
+    "run": 1,
+    "readyAtMs": 441,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 54,
+      "load": 268
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 50,
+    "run": 2,
+    "readyAtMs": 442,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 48,
+      "load": 270
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 100,
+    "run": 0,
+    "readyAtMs": 526,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 53,
+      "load": 267
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 100,
+    "run": 1,
+    "readyAtMs": 490,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 48,
+      "load": 260
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  },
+  {
+    "label": "gallery-load",
+    "count": 100,
+    "run": 2,
+    "readyAtMs": 454,
+    "viewport": [
+      1440,
+      900
+    ],
+    "pageOverflow": -15,
+    "nav": {
+      "domContentLoaded": 38,
+      "load": 251
+    },
+    "requests": {
+      "local": 16,
+      "external": 0
+    },
+    "samples": [
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      },
+      {
+        "size": [
+          258.25,
+          361.546875
+        ],
+        "ratio": 0.71429,
+        "hidden": false,
+        "accent": "#415cac",
+        "portrait": [
+          210.984375,
+          303.296875
+        ],
+        "controls": 1,
+        "footer": 48
+      }
+    ]
+  }
+]
