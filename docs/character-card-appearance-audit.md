@@ -13,7 +13,7 @@ claim that the feature is complete.
 | Recent sheets | `src/app/dashboard/page.tsx` and `src/components/pages/dashboard/use-dashboard-recent-characters.ts` | The same CharacterCard, a distinct grid and read subscription, no Gallery-only actions. Use data already loaded with the sheet, not a per-card fetch. |
 | Identity | `src/components/pages/individual/identity-card/identity-card-preview.tsx` | Shared Surface, semantically different heading, no Gallery actions. It takes a narrow set of real identity fields and the actual power level. |
 | Identity PNG | `src/components/pages/individual/individual.tsx` → `identity-export-card.tsx` → `src/lib/image-utils.ts` | Snapshot current identity, mount a separate 320px presentation, wait for image decode, then export at pixel ratio 2 through html-to-image. It is not a screenshot of the interactive card. |
-| Character packs | `src/lib/character-exchange/{types,validate,import,export}.ts` | Pack export is not PNG or template export. Import rejects/normalizes identity separately; general identity export spreads identity fields, so adding a field there would require an explicit privacy policy and tests. |
+| Character packs | `src/lib/character-exchange/{types,validate,import,export}.ts` | Pack export is not PNG or template export. General identity export spreads identity fields; character-level pack import deliberately carries unknown fields through its import plan and both repositories. Neither path is an appearance allowlist. |
 | Ownership/visibility | `gallery-grid.tsx`, `character-card.tsx`, Dashboard's effective folder visibility, `firebase/firestore.rules` | Preserve source-owned sheet/folder visibility, existing red/eye cue and action permissions. Existing generic owner/admin writes are not a validation or authorization contract for a new appearance field. |
 | Save/normalization | `src/contexts/CharacterSheetContext.tsx`, `src/lib/mappers/character-mapper.ts`, local and Firestore character repositories | Existing section autosave and versioned repository paths handle identity data. Do not route template drafts through generic per-keystroke identity autosave or blindly spread them into storage. |
 
@@ -23,6 +23,31 @@ opposite cuts, metal/foil and a dark footer. Favorite color accepts only 3- or
 The hidden cue derives from trusted context and overrides/tints the card.
 `CharacterImage` owns image/fallback behavior and existing vertical position.
 Do not infer design tokens from reference sketches.
+
+### Pack passthrough is a separate write boundary
+
+`toCharacterImportFields` in `character-exchange/validate.ts` clones and spreads
+unknown top-level character keys into the import plan. The Firebase repository's
+`prepareCharacterPayload` preserves keys outside its reserved set before writing
+the payload; the local repository likewise spreads imported character data
+before applying its canonical ownership/identity fields. The nested identity
+normalizer does not protect a new top-level appearance key. This is current
+forward-compatibility behavior, not evidence of an existing appearance issue.
+The Firestore read mapper constructs a known-field `CharacterDocument` rather
+than exposing all keys written. When adding appearance, explicitly project
+only validated accepted data in that mapper and the equivalent local read
+path; do not assume the new key becomes available safely by TypeScript alone.
+
+For the initial omission policy, reserve the proposed appearance field in the
+pack-import plan and both import repositories, reject or strip it explicitly
+before storage, and enforce that ordinary direct character creates/updates
+cannot set it around the trusted write path. Do not infer this behavior from
+TypeScript or from omission on export. Add synthetic tests proving ordinary
+unrelated forward-compatible fields and opaque extensions remain preserved
+while the appearance field is rejected/omitted at parser, direct import and
+storage boundaries. Never project opaque extensions as live appearance. A
+future supported pack round trip must opt in explicitly to the same strict schema
+and authorization contract.
 
 ## Measured reference (local Chromium in Ego)
 
@@ -83,8 +108,8 @@ profiles and production builds for performance comparisons remain pending.
    on conflicts/rejected updates and never reinterpret a future saved
    format as an editable modern draft. Export only normalized template fields
    and no character or account data. Decide pack behavior explicitly;
-   safest initial behavior is to omit the new field from generic packs
-   pending a separately verified round trip.
+   safest initial behavior is explicit export omission and import exclusion
+   at each boundary pending a separately verified round trip.
 6. Treat PNG parity as its own acceptance gate: measure the **downloaded**
    raster at real size with actual portrait and known failures. Prefer an
    approved inert static representative for a native ornament only when
