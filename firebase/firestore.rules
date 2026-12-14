@@ -69,6 +69,7 @@ service cloud.firestore {
       match /characters/{characterId} {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
         allow create: if accountAllowsWrites(userId) && !("catalogAssetOrigins" in request.resource.data)
+          && !("cardAppearance" in request.resource.data)
           && !("headquartersAssetWriteLocked" in request.resource.data)
           && !("headquartersFundingDeleteLocked" in request.resource.data) && hasValidDefenseManualBonuses(request.resource.data) && ((
           request.auth != null
@@ -84,7 +85,7 @@ service cloud.firestore {
           && !("canonicalAssetReceipts" in request.resource.data)
         ));
         allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["canonicalAssetReceipts", "catalogAssetOrigins", "headquartersAssetWriteLocked", "headquartersFundingDeleteLocked"])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["canonicalAssetReceipts", "catalogAssetOrigins", "headquartersAssetWriteLocked", "headquartersFundingDeleteLocked", "cardAppearance"])
           && (!resource.data.get("headquartersAssetWriteLocked", false) ||
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(["assets"]))
           && (!("canonicalAssetReceipts" in resource.data) ||
@@ -302,6 +303,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /privateCharacterAppearances/{document=**} {
+      allow read, write: if false;
+    }
+
     // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
@@ -312,6 +317,7 @@ service cloud.firestore {
         && collectionName != "privateAccountErasureHealth"
         && collectionName != "privateAccountErasureLocks"
         && collectionName != "privateAccountMedia"
+        && collectionName != "privateCharacterAppearances"
         && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "privateTableAccountRoles"
         && collectionName != "privateTabletopDicePreferences"
@@ -339,6 +345,7 @@ service cloud.firestore {
         && collectionName != "privateAccountErasureHealth"
         && collectionName != "privateAccountErasureLocks"
         && collectionName != "privateAccountMedia"
+        && collectionName != "privateCharacterAppearances"
         && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "privateTableAccountRoles"
         && collectionName != "privateTabletopDicePreferences"

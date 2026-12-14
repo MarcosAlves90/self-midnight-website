@@ -1,3 +1,4 @@
+import type { CardTemplateV1 } from "@/modules/character-card-appearance/domain/card-template";
 import type { Power } from "@/modules/powers/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
@@ -89,6 +90,8 @@ export interface CharacterDocument {
   /** hidden from other admins */
   adminHidden?: boolean;
   identity: IdentityData;
+  /** Only validated stored appearance, never a generic write field. */
+  cardAppearance?: CardTemplateV1;
   attributes: Attribute[];
   skills: Skill[];
   powers: Power[];
@@ -123,7 +126,7 @@ export interface Folder {
   adminHidden?: boolean;
 }
 
-export type CharacterData = Omit<CharacterDocument, "id">;
+export type CharacterData = Omit<CharacterDocument, "id" | "cardAppearance">;
 
 export type UpdateResult =
   | { success: true; newVersion: number }

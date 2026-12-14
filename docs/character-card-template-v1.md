@@ -48,3 +48,36 @@ uses fictional sheets only. At 1440, 768, 390 and 320 px the pilot and modern
 had identical 5:7 geometry, heading and action bounds, and the same trusted
 hidden accent. The decoration was distinct. This is not the final art
 approval or PNG/portrait/browser certification.
+
+## Owner storage foundation
+
+This slice reserves the appearance field from regular character saves,
+patches and portable packs without changing other forward-compatible data.
+The hosted API uses the signed account identity and a strong sheet-generation and version
+precondition for an explicit save/reset. It checks the account erasure
+fence in the transaction, validates bounded UTF-8, and updates the sheet
+revision together with the private canonical template. The template is not
+embedded in the broadly readable sheet. Generic owner and administrator
+clients cannot access the private collection directly.
+
+The owner-only batch returns an opaque edit tag even when a sheet has no
+template. Pass it as If-Match on save/reset; an expired tag cannot mutate
+a replacement sheet at the same numeric revision. The batch reads at most 24 requested IDs using two bounded
+queries, not one request per card. An appearance must match the current
+Firestore document creation generation. A deleted or recreated sheet
+cannot pick up a leftover template; this also applies to a malformed or
+future saved version. A template for a deleted sheet is inaccessible
+through the batch, and account erasure removes the private namespace.
+There is no new sheet-delete workflow or cross-account appearance reader
+in this slice. The existing scoped Local Mode repository uses the same
+validation and version rules and projects only normalized data. Local Mode
+currently uses a numeric revision, not a hosted generation tag. Complete
+local deletion/recreation fencing before wiring an editor; do not claim
+a cross-writer parity guarantee for older full-save behavior.
+
+Hosted transport and local storage behavior were exercised with fictional
+sheets and demo Firestore. No actual card is wired to author or render
+these templates yet. Before client integration, verify access transitions,
+visibility of shared sheets, deletion lifecycle and caching at gallery
+scale. Do not read through a generic administrator collection or create a
+per-card network request.

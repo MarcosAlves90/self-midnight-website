@@ -1,3 +1,4 @@
+import { withoutUntrustedAppearance } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 import { isDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 import { FASCINATE_SKILLS, isFascinateFocusSelection } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
@@ -1150,7 +1151,7 @@ function toCharacterImportFields(
     ...(character.defenses?.manualBonuses === undefined ? {} : { manualBonuses: { ...character.defenses.manualBonuses } }),
   };
   return {
-    ...structuredClone(unknownFields),
+    ...structuredClone(withoutUntrustedAppearance(unknownFields)),
     identity: toImportIdentity(character),
     attributes,
     skills: [...staticSkills, ...specializations],
@@ -1183,7 +1184,7 @@ function toImportIdentity(
     ...unknownIdentityFields
   } = identity as typeof identity & Record<string, unknown>;
   return {
-    ...structuredClone(unknownIdentityFields),
+    ...structuredClone(withoutUntrustedAppearance(unknownIdentityFields)),
     name: identity.name,
     heroName: identity.heroName,
     alternateIdentity: identity.alternateIdentity,

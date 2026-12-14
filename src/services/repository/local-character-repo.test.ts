@@ -149,6 +149,63 @@ function stubLocalStorage() {
 }
 
 describe("LazyCharacterRepository local mode", () => {
+  it("projects validated local appearance after a versioned save, and clears only appearance on reset", async () => {
+    const { restore } = stubLocalStorage();
+    const ownerId = "appearance-local-owner-fixture";
+    const source = JSON.stringify({ version: 1, name: "Ficha fictícia", frame: "corsair",
+      accent: { mode: "preset" }, layout: "classic", portrait: { fit: "cover" }, ornaments: [] });
+    try {
+      const repository = new LocalCharacterRepository(ownerId);
+      const original = characterData(ownerId);
+      const id = await repository.saveCharacter(original);
+      const other = new LocalCharacterRepository("appearance-local-other-fixture");
+      await expect(other.changeCardAppearance(id, 1, source)).resolves.toEqual({ kind: "unavailable" });
+      await expect(repository.changeCardAppearance(id, 1, source)).resolves.toEqual({ kind: "saved", version: 2 });
+      await expect(repository.changeCardAppearance(id, 1, null)).resolves.toEqual({ kind: "conflict", version: 2 });
+      const after = new LocalCharacterRepository(ownerId);
+      after.refreshFromStorage();
+      expect(await after.getCharacter(id)).toMatchObject({ cardAppearance: { frame: "corsair" }, identity: original.identity });
+      await expect(after.changeCardAppearance(id, 2, null)).resolves.toEqual({ kind: "saved", version: 3 });
+      expect(await after.getCharacter(id)).toMatchObject({ version: 3, identity: original.identity });
+      expect(await after.getCharacter(id)).not.toHaveProperty("cardAppearance");
+    } finally {
+      restore();
+    }
+  });
+
+  it("generic creation, editing and importing cannot author card appearance", async () => {
+    const repository = new LocalCharacterRepository("fixture-no-generic-appearance");
+    const data = Object.assign(characterData(repository.userId), { cardAppearance: "not a template" });
+    const id = await repository.saveCharacter(data);
+    expect(await repository.getCharacter(id)).not.toHaveProperty("cardAppearance");
+    await repository.updateCharacter(id, Object.assign({ identity: data.identity }, { cardAppearance: "not trusted" }));
+    expect(await repository.getCharacter(id)).not.toHaveProperty("cardAppearance");
+    const plan = structuredClone(importPlan);
+    Object.assign(plan.characters[0].data, { cardAppearance: "portable unknown", unrelatedDocumentation: "keep" });
+    const imported = await repository.importCharacterPack(plan);
+    expect(await repository.getCharacter(imported.characterIds[0])).toMatchObject({ unrelatedDocumentation: "keep" });
+    expect(await repository.getCharacter(imported.characterIds[0])).not.toHaveProperty("cardAppearance");
+  });
+
+  it("full local save carries previously stored appearance without silently replacing it", async () => {
+    const { storage, restore } = stubLocalStorage();
+    const userId = "fixture-preserve-stored-appearance";
+    try {
+      const repository = new LocalCharacterRepository(userId);
+      const data = characterData(userId);
+      const key = `midnight-local-characters:${encodeURIComponent(userId)}`;
+      const id = await repository.saveCharacter(data);
+      const records = JSON.parse(storage.getItem(key) ?? "[]") as Array<Record<string, unknown>>;
+      records[0].cardAppearance = "future format marker";
+      storage.setItem(key, JSON.stringify(records));
+      await repository.saveCharacter(Object.assign(data, { cardAppearance: "untrusted replacement" }), id);
+      const after = JSON.parse(storage.getItem(key) ?? "[]") as Array<Record<string, unknown>>;
+      expect(after[0].cardAppearance).toBe("future format marker");
+    } finally {
+      restore();
+    }
+  });
+
   it("hydrates imported documents missing advantages without losing existing fields", async () => {
     const plan = structuredClone(importPlan);
     delete (plan.characters[0].data as unknown as Record<string, unknown>)

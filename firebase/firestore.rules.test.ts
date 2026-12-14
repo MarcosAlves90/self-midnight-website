@@ -17,6 +17,8 @@ import { DELETE as deleteAccount, PATCH as patchAccount } from "../src/app/api/a
 import { GET as personalPrefs, PATCH as updatePersonalPrefs } from "../src/app/api/account/tabletop-preferences/route";
 import { GET as discover } from "../src/app/api/encounters/discovery/route";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
+import { DELETE as resetAppearance, PUT as saveAppearance } from "../src/app/api/characters/[characterId]/appearance/route";
+import { GET as batchAppearances } from "../src/app/api/account/character-appearances/route";
 import { mapStoredEncounter } from "../src/app/api/encounters/encounter-document";
 import { applyEncounterEvent } from "../src/modules/encounter-state";
 import { createEncounterDocument, type EncounterDocument } from "../src/services/repository/encounter-repo";
@@ -130,6 +132,122 @@ firestoreRulesDescribe("Firestore security rules", () => {
       await updateDoc(doc(context.firestore(), path), { headquartersFundingDeleteLocked: false });
     });
     await assertSucceeds(deleteDoc(sheet));
+  });
+
+  it("reserves archived card appearance for its explicit writer while preserving ordinary sheet updates", async () => {
+    const env = testEnvironment!;
+    const path = "users/player/characters/appearance-test";
+    const owner = doc(env.authenticatedContext("player").firestore(), path);
+    const operator = doc(env.authenticatedContext("administrator", { admin: true }).firestore(), path);
+    const sheet = { userId: "player", version: 1 };
+    const stored = "saved template marker";
+    await assertFails(setDoc(owner, { ...sheet, cardAppearance: stored }));
+    await assertFails(setDoc(operator, { ...sheet, cardAppearance: stored }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), path), { ...sheet, cardAppearance: stored });
+    });
+    await assertFails(updateDoc(owner, { cardAppearance: "replacement" }));
+    await assertFails(updateDoc(operator, { cardAppearance: "replacement" }));
+    await assertFails(setDoc(owner, { ...sheet, version: 2 }));
+    await assertSucceeds(updateDoc(owner, { version: 2, "identity.name": "Fictícia" }));
+    await assertSucceeds(setDoc(owner, { ...sheet, version: 3, cardAppearance: stored }));
+    expect((await getDoc(owner)).data()?.cardAppearance).toBe(stored);
+  });
+
+  it("saves and resets an appearance only for the owner with a current version through the real route", async () => {
+    const env = testEnvironment!;
+    const path = "users/player/characters/appearance-route-fixture";
+    const owner = doc(env.authenticatedContext("player").firestore(), path);
+    const sheet = { userId: "player", version: 7, identity: { name: "Ficha sintética" } };
+    await assertSucceeds(setDoc(owner, sheet));
+    backend.getAdminDb.mockReturnValue(serverDb!);
+    backend.getAdminAuth.mockReturnValue({ verifyIdToken: async (token: string) => {
+      if (token === "owner") return { uid: "player" };
+      if (token === "other") return { uid: "administrator", admin: true };
+      throw new Error("Fixture token revoked");
+    }});
+    const params = { params: Promise.resolve({ characterId: "appearance-route-fixture" }) };
+    const template = JSON.stringify({ version: 1, name: "Corsário fictício", frame: "corsair",
+      accent: { mode: "custom", value: "#aabbcc" }, layout: "classic", portrait: { fit: "cover" }, ornaments: [] });
+    const query = "id=appearance-route-fixture";
+    const batch = (token: string, q: string) =>
+      batchAppearances(new Request("http://localhost/api/account/character-appearances?" + q, {
+        headers: { Authorization: `Bearer ${token}` },
+      }));
+    const draftStart = await (await batch("owner", query)).json();
+    expect(draftStart.appearances).toEqual([]);
+    expect(draftStart.revisions).toMatchObject([{ id: "appearance-route-fixture", version: 7 }]);
+    const tag = draftStart.revisions[0].editTag as string;
+    function request(method: "PUT" | "DELETE", token: string, editTag: string, body?: string) {
+      return new Request("http://localhost/api/characters/appearance-route-fixture/appearance", {
+        method, headers: { Authorization: `Bearer ${token}`, "If-Match": editTag, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body }),
+      });
+    }
+    expect((await saveAppearance(request("PUT", "revoked", tag, template), params)).status).toBe(401);
+    expect((await saveAppearance(request("PUT", "other", tag, template), params)).status).toBe(404);
+    expect((await saveAppearance(request("PUT", "owner", '"6"', template), params)).status).toBe(400);
+    expect((await saveAppearance(request("PUT", "owner", tag, '{"version":2}'), params)).status).toBe(422);
+    expect((await getDoc(owner)).data()).toEqual(sheet);
+
+    const saved = await saveAppearance(request("PUT", "owner", tag, template), params);
+    expect(saved.status).toBe(200);
+    const updated = await saved.json();
+    expect(updated).toMatchObject({ version: 8 });
+    expect((await saveAppearance(request("PUT", "owner", tag, template), params)).status).toBe(412);
+    const stored = (await getDoc(owner)).data()!;
+    expect(stored).toMatchObject({ version: 8, identity: sheet.identity });
+    expect(stored).not.toHaveProperty("cardAppearance");
+    const privatePath = "privateCharacterAppearances/player/sheets/appearance-route-fixture";
+    const privateRef = serverDb!.doc(privatePath);
+    expect(JSON.parse((await privateRef.get()).data()?.cardAppearance)).toMatchObject({
+      frame: "corsair", accent: { mode: "custom", value: "#AABBCC" },
+    });
+    await assertFails(getDoc(doc(owner.firestore, privatePath)));
+    const operator = env.authenticatedContext("administrator", { admin: true }).firestore();
+    await assertFails(getDoc(doc(operator, privatePath)));
+    await assertFails(setDoc(doc(operator, privatePath), { cardAppearance: "not a trusted write" }));
+    const own = await batch("owner", "id=appearance-route-fixture&id=not-owned&id=appearance-route-fixture");
+    expect(own.status).toBe(200);
+    expect(own.headers.get("Cache-Control")).toContain("no-store");
+    expect(await own.json()).toMatchObject({ appearances: [{ id: "appearance-route-fixture", version: 8, appearance: { frame: "corsair" } }] });
+    expect(await (await batch("other", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
+    const limit = Array.from({ length: 24 }, (_, i) => "id=" + (i === 0 ? "appearance-route-fixture" : `absent-${i}`)).join("&");
+    expect(await (await batch("owner", limit)).json()).toMatchObject({ revisions: [{ id: "appearance-route-fixture" }] });
+    expect((await batch("owner", limit + "&id=one-too-many")).status).toBe(400);
+    const previousPrivate = (await privateRef.get()).data()!;
+    await privateRef.update({ generation: "0:0" });
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
+    await privateRef.set(previousPrivate);
+
+    const same = await saveAppearance(request("PUT", "owner", updated.editTag, template), params);
+    expect(await same.json()).toEqual(updated);
+    const reset = await resetAppearance(request("DELETE", "owner", updated.editTag), params);
+    const resetRevision = await reset.json();
+    expect(resetRevision).toMatchObject({ version: 9 });
+    const after = (await getDoc(owner)).data()!;
+    expect(after).toMatchObject({ version: 9, identity: sheet.identity });
+    expect(after).not.toHaveProperty("cardAppearance");
+    expect((await privateRef.get()).exists).toBe(false);
+    // A leftover private record from a deleted and recreated ID must not
+    // resolve against that new document even under the same owner.
+    await privateRef.set(previousPrivate);
+    await assertSucceeds(deleteDoc(owner));
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
+    await assertSucceeds(setDoc(owner, { ...sheet, version: 9 }));
+    const recreated = await (await batch("owner", query)).json();
+    expect(recreated.revisions).toMatchObject([{ id: "appearance-route-fixture", version: 9 }]);
+    expect(recreated.revisions[0].editTag).not.toBe(resetRevision.editTag);
+    expect((await saveAppearance(request("PUT", "owner", resetRevision.editTag, template), params)).status).toBe(412);
+    expect((await resetAppearance(request("DELETE", "owner", resetRevision.editTag), params)).status).toBe(412);
+    expect((await getDoc(owner)).data()?.version).toBe(9);
+
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
+
+    await serverDb!.doc("privateAccountErasureLocks/player").set({ pending: true });
+    expect((await batch("owner", query)).status).toBe(423);
+    expect((await saveAppearance(request("PUT", "owner", recreated.revisions[0].editTag, template), params)).status).toBe(423);
+    expect((await getDoc(owner)).data()).not.toHaveProperty("cardAppearance");
   });
 
   it("keeps trusted catalog lineage behind the Inventory writer across legacy sheet saves", async () => {
