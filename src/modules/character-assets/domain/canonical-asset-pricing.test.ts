@@ -232,6 +232,16 @@ describe("explicit Device graph quote, without a checkout or legacy conversion",
     })).toEqual({ kind: "ineligible", reason: "competing-legacy-link" });
   });
 
+  it("reports malformed link shapes without changing unrelated legacy records", () => {
+    const malformed = { ...device, linkedPowerIds: "unexpected" } as unknown as CharacterAsset;
+    expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [malformed], ownership: scope }))
+      .toEqual({ kind: "ineligible", reason: "invalid-device-link-shape" });
+    const neighbor = { ...malformed, id: "existing-legacy" };
+    expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [device, neighbor], ownership: scope }))
+      .toMatchObject({ kind: "quote", quote: { points: 6 } });
+    expect(neighbor.linkedPowerIds).toBe("unexpected");
+  });
+
   it("does not infer a power from a personal definition or resolve a cross-sheet claim", () => {
     expect(previewExplicitlyOwnedDeviceQuote(baseAsset.id, {
       assets: [device], ownership: { ...scope, explicitRoots: [

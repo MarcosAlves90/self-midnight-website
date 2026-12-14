@@ -252,10 +252,13 @@ export function previewExplicitlyOwnedDeviceQuote(
     ownership: Parameters<typeof indexOwnedPowerDefinitions>[0];
   },
 ) {
-  const matching = authority.assets.filter(({ id }) => id === deviceId);
+  const matching = authority.assets.filter((asset) => asset?.id === deviceId);
   const device = matching[0];
   if (matching.length !== 1 || device?.kind !== "device") {
     return { kind: "ineligible", reason: "missing-or-ambiguous-device" } as const;
+  }
+  if (device.linkedPowerIds !== undefined && !Array.isArray(device.linkedPowerIds)) {
+    return { kind: "ineligible", reason: "invalid-device-link-shape" } as const;
   }
   if (device.linkedPowerIds?.length) {
     return { kind: "ineligible", reason: "legacy-device-link" } as const;
@@ -271,7 +274,8 @@ export function previewExplicitlyOwnedDeviceQuote(
   const root = ownedRoots[0].root;
   const memberIds = new Set([root.id, ...(root.alternatives ?? []).map(({ id }) => id)]);
   // An existing legacy attachment is not authorization to claim or reprice it.
-  if (authority.assets.some((asset) => asset.linkedPowerIds?.some((id) => memberIds.has(id)))) {
+  if (authority.assets.some((asset) => Array.isArray(asset?.linkedPowerIds) &&
+      asset.linkedPowerIds.some((id) => memberIds.has(id)))) {
     return { kind: "ineligible", reason: "competing-legacy-link" } as const;
   }
   return { kind: "quote", quote: priceCanonicalDeviceGraph(root, [...memberIds]) } as const;
