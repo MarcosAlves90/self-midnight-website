@@ -294,9 +294,9 @@ describe("private invention transport and atomic Hero Point spending", () => {
       recipe: { auditedPowerPointCost: 10 }, work: { amount: 36_000, unit: "seconds" },
     } });
     expect(invention).not.toHaveProperty("ruling");
-    expect(invention).not.toHaveProperty("recipeEffects");
+    expect(invention).not.toHaveProperty("recipeReview");
     expect((await (await read("gm")).json()).invention).toMatchObject({
-      recipeEffects: [{ label: "Imunidade", rank: 10 }], recipeAttackReview: [],
+      recipeReview: { effects: [{ label: "Imunidade", rank: 10 }] }, recipeAttackReview: [],
     });
     expect(rows.get("users/owner/characters/sheet")?.assets).toBeUndefined();
     const command = { actorId: "actor", expectedVersion: 4, projectId: invention.project.id };
@@ -331,6 +331,68 @@ describe("private invention transport and atomic Hero Point spending", () => {
     expect(heroPoints()).toBe(initialHeroPoints);
     expect((await send({ ...command, expectedVersion: 5, action: "approve-renew" })).status).toBe(409);
     expect((await (await read("owner")).json()).invention).toMatchObject({ purchased: { points: 8 }, thisScene: false });
+  });
+
+  it("previews the actual frozen scope and descriptors only to the GM", async () => {
+    const draft = (effect: string, limitation: string) => ({
+      action: "submit-recipe", actorId: "actor", expectedVersion: 4, method: "inventor",
+      candidate: {
+        id: "fixture-scopes", name: "Receita fictícia", rank: 2, effectIds: ["imunidade", "protecao"],
+        descriptors: ["Treino"], effectDescriptors: { imunidade: ["Escudo"], protecao: ["Barreira"] },
+        effectOptions: { imunidade: { customName: "Imunidade de ensaio", description: "Efeito narrativo" } },
+        modifiers: [{ id: "limit", modifierId: "limitado", appliesTo: [effect], customDescription: limitation }],
+      },
+    });
+    const first = await send(draft("imunidade", "Só na cena de treino"), "owner");
+    expect(first.status, await first.clone().text()).toBe(200);
+    const one = await first.json();
+    expect(one.invention).not.toHaveProperty("recipeReview");
+    const a = (await (await read("gm")).json()).invention;
+    expect(a.recipeReview).toMatchObject({ descriptors: ["Treino"], effects: [
+      { label: "Imunidade", customName: "Imunidade de ensaio", description: "Efeito narrativo", descriptors: ["Escudo"] },
+      { label: "Proteção", descriptors: ["Barreira"] },
+    ], modifiers: [{ scope: ["Imunidade"], description: "Só na cena de treino" }] });
+    expect((await send({ action: "discard", actorId: "actor", expectedVersion: 4, projectId: one.invention.project.id })).status).toBe(200);
+    expect((await send(draft("protecao", "Só para a peça fictícia"), "owner")).status).toBe(200);
+    const b = (await (await read("gm")).json()).invention;
+    expect(b.project.recipe.auditedPowerPointCost).toBe(a.project.recipe.auditedPowerPointCost);
+    expect(b.recipeReview.modifiers).toMatchObject([{ scope: ["Proteção"], description: "Só para a peça fictícia" }]);
+    expect((await (await read("owner")).json()).invention).not.toHaveProperty("recipeReview");
+  });
+
+  it("offers a 10-round authored rush, preserves the draft on refusal and spends only once on fresh consent", async () => {
+    const initial = heroPoints();
+    const proposed = await send({ action: "submit-recipe", actorId: "actor", expectedVersion: 4, method: "inventor",
+      candidate: { id: "draft-rush", name: "Oficina de ensaio", rank: 10, effectIds: ["imunidade"],
+        descriptors: [], modifiers: [] } }, "owner");
+    expect(proposed.status, await proposed.clone().text()).toBe(200);
+    const { project } = (await proposed.json()).invention;
+    const base = { actorId: "actor", expectedVersion: 4, projectId: project.id };
+    const rush = { ...base, action: "approve-recipe", rush: true, clock: 1 };
+    expect((await send({ ...rush, clock: 99 })).status).toBe(409);
+    const first = await send(rush);
+    expect(first.status, await first.clone().text()).toBe(200);
+    expect((await first.json()).invention).toMatchObject({
+      stage: "rush-offer", draftRushRevision: 1, ruling: { difficulty: 25 },
+      project: { work: { amount: 10, unit: "rounds" } },
+    });
+    expect(heroPoints()).toBe(initial);
+    const one = { ...base, action: "accept-rush", expectedOfferRevision: 1 };
+    expect((await send(one)).status).toBe(403);
+    const declined = await send({ ...one, action: "decline-rush" }, "owner");
+    expect((await declined.json()).invention).toMatchObject({
+      stage: "recipe-draft", project: { id: project.id, recipe: { auditedPowerPointCost: 10 } },
+    });
+    expect(heroPoints()).toBe(initial);
+    const second = await send(rush);
+    expect((await second.json()).invention).toMatchObject({ draftRushRevision: 2 });
+    expect((await send(one, "owner")).status).toBe(409);
+    expect(heroPoints()).toBe(initial);
+    const accepted = { ...one, expectedOfferRevision: 2 };
+    expect((await send(accepted, "owner")).status).toBe(200);
+    expect(heroPoints()).toBe(initial - 1);
+    expect((await send({ ...accepted, expectedVersion: 5 }, "owner")).status).toBe(200);
+    expect(heroPoints()).toBe(initial - 1);
   });
 
 });

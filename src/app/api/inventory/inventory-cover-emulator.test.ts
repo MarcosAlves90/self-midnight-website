@@ -746,5 +746,59 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect((await encounter.get()).data()?.version).toBe(2);
       expect((await issue(editor, { action: "approve-renew", expectedVersion: 2, projectId })).status).toBe(409);
     }, 45_000);
+
+    it("preserves an authored ten-PP rush after refusal and charges a fresh consent only once", async () => {
+      const db = getAdminDb();
+      const encounterId = "rush-fixture-" + fixtureRun;
+      const sheetId = "rush-owner";
+      const encounter = db.doc("encounters/" + encounterId);
+      const now = new Date();
+      await db.doc("users/" + owner + "/characters/" + sheetId).set({
+        userId: owner, version: 1, status: { powerLevel: 10, extraPoints: 0 },
+        advantages: [{ id: "rush-advantage", advantageId: "inventor", ranks: 1 }], assets: [], powers: [],
+      });
+      let state = createEncounterState(encounterId);
+      state = applyEncounterEvent(state, { type: "add-participant", participant: {
+        id: "creator", userId: owner, characterId: sheetId, initiative: 10, label: "Criador fictício",
+      } }).state;
+      state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      let session = applySessionEvent(createSessionState(), { type: "register-participant",
+        participantId: "creator", kind: "character",
+      }).state;
+      session = applySessionEvent(session, { type: "grant-hero-point", participantId: "creator",
+        occurrenceId: "synthetic-rush-point", reason: "Somente teste", source: "roleplaying",
+      }).state;
+      const openingPoints = session.participants.creator.heroPoints;
+      await encounter.set({ title: "Improviso fictício", status: "active", version: 1, adminId: editor,
+        participantUserIds: [owner], state, session, createdAt: now, updatedAt: now });
+      const url = "http://localhost/api/encounters/" + encounterId + "/inventions";
+      const context = { params: Promise.resolve({ encounterId }) };
+      const issue = (uid: string, body: object) => issueInvention(
+        request(url, uid, "POST", { actorId: "creator", expectedVersion: 1, ...body }), context);
+      const send = async (uid: string, body: object) => {
+        const result = await issue(uid, body);
+        expect(result.status, await result.clone().text()).toBe(200);
+        return result.json();
+      };
+      const proposal = await send(owner, { action: "submit-recipe", method: "inventor", candidate: {
+        id: "fixture-rush-design", name: "Preparação fictícia", rank: 10, effectIds: ["imunidade"],
+        modifiers: [], descriptors: [],
+      } });
+      const { id: projectId } = proposal.invention.project;
+      const offer = { action: "approve-recipe", projectId, clock: state.round, rush: true };
+      expect((await send(editor, offer)).invention).toMatchObject({ stage: "rush-offer", draftRushRevision: 1,
+        project: { work: { unit: "rounds", amount: 10 } }, ruling: { difficulty: 25 } });
+      const declined = await send(owner, { action: "decline-rush", projectId, expectedOfferRevision: 1 });
+      expect(declined.invention).toMatchObject({ stage: "recipe-draft", project: { id: projectId } });
+      expect((await encounter.get()).data()?.session.participants.creator.heroPoints).toBe(openingPoints);
+      expect((await send(editor, offer)).invention).toMatchObject({ draftRushRevision: 2 });
+      const accept = { action: "accept-rush", projectId, expectedOfferRevision: 2 };
+      expect((await issue(owner, { ...accept, expectedOfferRevision: 1 })).status).toBe(409);
+      await send(owner, accept);
+      await send(owner, { ...accept, expectedVersion: 2 });
+      const persisted = (await encounter.get()).data()!;
+      expect(persisted.version).toBe(2);
+      expect(persisted.session.participants.creator.heroPoints).toBe(openingPoints - 1);
+    }, 45_000);
   },
 );

@@ -1,3 +1,4 @@
+import { getPowerEffectProfile } from "@/modules/powers/domain/power-effect-profile";
 import { deriveCanonicalAssetPrice, deriveCanonicalTemporaryPowerCost } from "@/modules/character-assets/domain/canonical-asset-pricing";
 import { calculatePowerCostDomain, isRemovableModifier } from "@/modules/powers/domain/power-cost";
 import type { Power } from "@/modules/powers/domain/types";
@@ -7,7 +8,36 @@ import {
 } from "@/modules/powers/domain/power-validation";
 
 export type FrozenInventionBuild = Pick<Power,
-  "id" | "name" | "effects" | "modifiers" | "effectOptions" | "rank" | "descriptors">;
+  "id" | "name" | "effects" | "modifiers" | "effectOptions" | "rank" | "descriptors" | "effectDescriptors">;
+
+export function inventionRecipeReview(build: FrozenInventionBuild) {
+  const names = new Map(build.effects.map(({ id, name }) => [id, name]));
+  return {
+    descriptors: [...build.descriptors],
+    effects: build.effects.map(({ id, name }) => {
+      const profile = getPowerEffectProfile(build, id);
+      const options = build.effectOptions?.[id];
+      return {
+        id, label: name, rank: profile.rank, action: profile.action, range: profile.range, duration: profile.duration,
+        descriptors: [...(build.effectDescriptors?.[id] ?? [])],
+        ...(options?.customName ? { customName: options.customName } : {}),
+        ...(options?.description ? { description: options.description } : {}),
+        ...(typeof options?.sub === "string" && options.sub ? { sub: options.sub } : {}),
+        ...(options?.attackProfileSkillId ? { attackProfileSkillId: options.attackProfileSkillId } : {}),
+      };
+    }),
+    modifiers: build.modifiers.map((entry) => {
+      const scope = entry.appliesTo ?? entry.modifier.appliesTo;
+      return {
+        id: entry.id, label: entry.modifier.name,
+        rank: typeof entry.options?.rank === "number" ? entry.options.rank : 1,
+        scope: scope === undefined ? null : scope.flatMap((id) => names.has(id) ? [names.get(id)!] : []),
+        ...(entry.customDescription ? { description: entry.customDescription } : {}),
+      };
+    }),
+  };
+}
+
 
 function canonicalPrice(power: Power) {
   return deriveCanonicalAssetPrice({
@@ -45,6 +75,7 @@ export function inspectInventionRecipe(
     id: power.id, name: power.name, effects: power.effects,
     modifiers: power.modifiers.filter((modifier) => !isRemovableModifier(modifier)),
     ...(power.effectOptions === undefined ? {} : { effectOptions: power.effectOptions }),
+    ...(power.effectDescriptors === undefined ? {} : { effectDescriptors: power.effectDescriptors }),
     rank: power.rank, descriptors: power.descriptors,
   });
   const evaluations = getPowerLimitEvaluations(build, powerLevel);

@@ -15,7 +15,7 @@ import {
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { hasPositiveAdvantage } from "@/modules/advantages";
-import { inspectInventionRecipe } from "@/modules/encounter-session-state/application/invention-recipe";
+import { inspectInventionRecipe, inventionRecipeReview } from "@/modules/encounter-session-state/application/invention-recipe";
 import type {
   InventionView,
   InventionOptions,
@@ -91,8 +91,7 @@ function view(row: Stored, viewerId: string, sceneId: string, sheetVersion?: num
   }
   return {
     stage: row.ledger.status,
-    ...(review ? { recipeAttackReview: review.attackBonuses, recipeEffects: review.effects,
-      recipeModifiers: review.build.modifiers.map(({ modifier }) => modifier.name) } : {}),
+    ...(review ? { recipeAttackReview: review.attackBonuses, recipeReview: inventionRecipeReview(review.build) } : {}),
     project: projectInventionForOwner(project, viewerId),
     thisScene: !row.ledger.purchased && project.usedInScene === sceneId && project.phase === "spent",
     ...(row.ledger.purchased ? { purchased: row.ledger.purchased }
@@ -102,6 +101,8 @@ function view(row: Stored, viewerId: string, sceneId: string, sheetVersion?: num
         (project.phase === "ready" || project.phase === "spent") ? { canOfferPurchase: true as const } : {}),
     canAcceptRush:
       row.ledger.status === "rush-offer" && row.ledger.sceneId === sceneId,
+    ...(row.ledger.status === "rush-offer" && row.ledger.draftRushRevision !== undefined
+      ? { draftRushRevision: row.ledger.draftRushRevision } : {}),
     canAcceptRenew:
       !row.ledger.purchased && row.ledger.status === "active" &&
       row.ledger.nextSceneApproval === sceneId,
@@ -249,7 +250,7 @@ export async function POST(request: Request, { params }: Context) {
           !current.state.participants[command.actorId]?.position)
         throw new EncounterRouteHttpError(409, "Posicione a ficha na Mesa antes de usar a oficina.");
       const ownerCommand =
-        command.action === "accept-rush" || command.action === "accept-renew" || command.action === "purchase-permanent" || command.action === "submit-recipe";
+        command.action === "accept-rush" || command.action === "decline-rush" || command.action === "accept-renew" || command.action === "purchase-permanent" || command.action === "submit-recipe";
       if ((ownerCommand ? user.uid !== ownerId : !isEncounterReferee(current, user.uid, user.isAdministrator)))
         throw new EncounterRouteHttpError(
           403,

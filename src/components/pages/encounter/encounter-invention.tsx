@@ -253,13 +253,14 @@ function ProjectControls({
   const id = useId();
   const minClock = ruling?.clockStart ?? 0;
   const [clock, setClock] = useState(
-    String(minClock + (project.phase === "working" ? project.work.amount : 0)),
+    String(value.stage === "recipe-draft" ? 0 : minClock + (project.phase === "working" ? project.work.amount : 0)),
   );
   const [mode, setMode] = useState<"routine" | "rolled">("rolled");
   const [reduction, setReduction] = useState("0");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [permanentMode, setPermanentMode] = useState<"normal" | "easy">("normal");
   const [draftBonuses, setDraftBonuses] = useState<Record<string, string>>({});
+  const [draftRush, setDraftRush] = useState(false);
   const proposed = value.stage === "recipe-draft";
   const common = {
     actorId,
@@ -330,22 +331,41 @@ function ProjectControls({
           const approvedAttackBonuses = Object.fromEntries(
             (value.recipeAttackReview ?? []).map(({ effectId }) => [effectId, Number(draftBonuses[effectId])]),
           );
-          send({ ...common, action: "approve-recipe", clock: Number(clock),
-            timeRankReduction: Number(reduction), approvedAttackBonuses });
+          send({ ...common, action: "approve-recipe", clock: draftRush ? props.round : Number(clock),
+            ...(draftRush ? { rush: true } : { timeRankReduction: Number(reduction) }), approvedAttackBonuses });
         }}>
-          <div className="rounded-md border p-2 text-sm">
+          <div className="space-y-2 rounded-md border p-3 text-sm break-words">
             <p className="font-medium">Receita submetida</p>
-            {value.recipeEffects?.map(({ label, rank }, index) => <p key={index}>{label} · graduação {rank}</p>)}
-            {!!value.recipeModifiers?.length && <p className="break-words">Modificadores: {value.recipeModifiers.join(", ")}</p>}
+            {!!value.recipeReview?.descriptors.length && <p>Descritores: {value.recipeReview.descriptors.join(", ")}</p>}
+            {value.recipeReview?.effects.map((effect) => <div key={effect.id} className="space-y-0.5">
+              <p>{effect.customName ? effect.customName + " · " : ""}{effect.label} · graduação {effect.rank}</p>
+              <p className="text-muted-foreground">{effect.action} · {effect.range} · {effect.duration}</p>
+              {effect.sub && <p>Opção: {effect.sub}</p>}
+              {effect.attackProfileSkillId && <p>Perfil de ataque: {effect.attackProfileSkillId}</p>}
+              {!!effect.descriptors.length && <p>Descritores do efeito: {effect.descriptors.join(", ")}</p>}
+              {effect.description && <p>{effect.description}</p>}
+            </div>)}
+            {value.recipeReview?.modifiers.map((modifier) => <div key={modifier.id}>
+              <p>{modifier.label} · graduação {modifier.rank} · {modifier.scope === null
+                ? "todos os efeitos aplicáveis" : modifier.scope.join(", ")}</p>
+              {modifier.description && <p>{modifier.description}</p>}
+            </div>)}
           </div>
-          <label className="grid gap-1">Relógio inicial do projeto (segundos)
-            <Input type="number" min={0} required value={clock}
-              onChange={(event) => setClock(event.target.value)} />
-          </label>
-          <label className="grid gap-1">Graduações de redução na preparação
-            <Input type="number" min={0} max={40} required value={reduction}
-              onChange={(event) => setReduction(event.target.value)} />
-          </label>
+          {props.started && <Label className="flex gap-2">
+            <Checkbox checked={draftRush} onCheckedChange={(value) => setDraftRush(value === true)} />
+            Oferecer improvisação com consentimento do dono
+          </Label>}
+          {draftRush ? <p className="text-sm">Rodada {props.round} · {project.recipe.auditedPowerPointCost} rodadas · CD{" "}
+            {15 + project.recipe.auditedPowerPointCost} · 1 Hero Point se o dono aceitar.</p> : <>
+            <label className="grid gap-1">Relógio inicial do projeto (segundos)
+              <Input type="number" min={0} required value={clock}
+                onChange={(event) => setClock(event.target.value)} />
+            </label>
+            <label className="grid gap-1">Graduações de redução na preparação
+              <Input type="number" min={0} max={40} required value={reduction}
+                onChange={(event) => setReduction(event.target.value)} />
+            </label>
+          </>}
           {value.recipeAttackReview.map(({ effectId, label }) => <label key={effectId} className="grid gap-1">
             Bônus de ataque: {label}
             <Input type="number" min={-1000} max={1000} required value={draftBonuses[effectId] ?? ""}
@@ -354,7 +374,7 @@ function ProjectControls({
                 setDraftBonuses((old) => ({ ...old, [effectId]: bonus }));
               }} />
           </label>)}
-          <Button type="submit" disabled={busy}>Aprovar receita e iniciar preparação</Button>
+          <Button type="submit" disabled={busy}>{draftRush ? "Oferecer improvisação" : "Aprovar receita e iniciar preparação"}</Button>
         </form>
       )}
       {value.purchased && <p role="status" className="text-sm">
@@ -392,9 +412,16 @@ function ProjectControls({
           size="sm"
           type="button"
           disabled={busy}
-          onClick={() => send({ ...common, action: "accept-rush" })}
+          onClick={() => send({ ...common, action: "accept-rush",
+            ...(value.draftRushRevision === undefined ? {} : { expectedOfferRevision: value.draftRushRevision }) })}
         >
           Improvisar por 1 Hero Point
+        </Button>
+      )}
+      {props.active && isOwner && value.canAcceptRush && value.draftRushRevision !== undefined && (
+        <Button type="button" variant="outline" size="sm" disabled={busy}
+          onClick={() => send({ ...common, action: "decline-rush", expectedOfferRevision: value.draftRushRevision })}>
+          Recusar improvisação sem gastar
         </Button>
       )}
       {props.active && isOwner && value.canAcceptRenew && (

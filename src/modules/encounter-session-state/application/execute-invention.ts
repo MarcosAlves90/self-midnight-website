@@ -59,8 +59,8 @@ export type InventionApplicationAction =
       approvedAttackBonuses?: Readonly<Record<string, number>>;
     }
   | { action: "submit-recipe"; id: string; method: InventionMethod; candidate: CanonicalPowerSelection; modeId?: string }
-  | { action: "approve-recipe"; clock: number; timeRankReduction?: number; approvedAttackBonuses?: Readonly<Record<string, number>> }
-  | { action: "accept-rush" }
+  | { action: "approve-recipe"; clock: number; rush?: true; timeRankReduction?: number; approvedAttackBonuses?: Readonly<Record<string, number>> }
+  | { action: "accept-rush" | "decline-rush"; expectedOfferRevision?: number }
   | { action: "complete"; clock: number; rollMode: "routine" | "rolled" }
   | { action: "prepare-execution"; clock: number; timeRankReduction?: number }
   | { action: "use" }
@@ -76,6 +76,7 @@ export type InventionLedger = {
   build: FrozenInventionBuild;
   approvedPurchase?: InventionPurchaseQuote;
   purchased?: InventionPurchaseQuote;
+  draftRushRevision?: number;
 } & (
   | { status: "recipe-draft"; project: InventionProject }
   | { status: "rush-offer"; project: InventionProject }
@@ -187,7 +188,7 @@ export function applyInventionCommand(
 ): { ledger: InventionLedger; session: SessionState } {
   assertLiveActor(ctx);
   assertEncounterMutationAllowed(ctx.encounter);
-  if (command.action === "accept-rush" || command.action === "accept-renew" || command.action === "submit-recipe")
+  if (command.action === "accept-rush" || command.action === "decline-rush" || command.action === "accept-renew" || command.action === "submit-recipe")
     ownerOnly(ctx);
   else gmOnly(ctx);
 
@@ -260,12 +261,16 @@ export function applyInventionCommand(
       { approvedAttackBonuses: command.approvedAttackBonuses ?? {} });
     if (!skillFor(ctx.sheet, row.project.method))
       throw new Error("A ficha precisa da perícia de criação.");
+    const rush = command.rush === true;
+    if (rush && (!ctx.encounter.started || command.clock !== ctx.encounter.round))
+      throw new Error("A improvisação usa a rodada da Mesa em andamento.");
     const { project } = startInventionProject({
       id: row.project.id, ownerId: ctx.sheet.userId, gmId: ctx.gmId, recipe,
-      method: row.project.method, rush: false, clock: command.clock,
+      method: row.project.method, rush, clock: command.clock,
       timeRankReduction: command.timeRankReduction,
     });
-    return { ledger: { ...row, status: "active", project }, session: ctx.session };
+    return { ledger: { ...row, status: rush ? "rush-offer" : "active", sceneId: ctx.sceneId, project,
+      ...(rush ? { draftRushRevision: (row.draftRushRevision ?? 0) + 1 } : {}) }, session: ctx.session };
   }
   if (command.action === "approve-permanent") {
     if (row.status !== "active") throw new Error("O projeto não está disponível para aquisição.");
@@ -273,9 +278,20 @@ export function applyInventionCommand(
       command.mode, ctx.sheet.powers);
     return { ledger: { ...row, approvedPurchase: quote }, session: ctx.session };
   }
+  if (command.action === "decline-rush") {
+    if (row.status !== "rush-offer" || row.sceneId !== ctx.sceneId ||
+        row.draftRushRevision === undefined || command.expectedOfferRevision !== row.draftRushRevision)
+      throw new Error("A proposta de improvisação mudou; atualize o projeto.");
+    const { project } = startInventionProject({
+      id: row.project.id, ownerId: row.project.ownerId, gmId: row.project.gmId, recipe: row.project.recipe,
+      method: row.project.method, rush: false, clock: 0,
+    });
+    return { ledger: { ...row, status: "recipe-draft", project }, session: ctx.session };
+  }
   if (command.action === "accept-rush") {
     if (
       row.sceneId !== ctx.sceneId ||
+      command.expectedOfferRevision !== row.draftRushRevision ||
       row.project.plan.step !== "jury-rig" ||
       (row.status === "active" && row.project.plan.heroPointCost !== 1)
     )

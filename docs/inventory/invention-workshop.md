@@ -14,8 +14,11 @@ new inventory clock, forge, currency, or execution engine.
   at full standalone price. No other mode or alternate switch is granted.
 - Submit the recipe for the GM. Submission does not start the clock, purchase
   a power, debit a Hero Point or certify a personal attack bonus. The GM can
-  confirm the preparation, then use the existing work, routine, roll,
-  acceleration, improvisation and renewal controls. Only their view includes
+  confirm the preparation or offer improvisation after reviewing the
+  selected mode, its descriptors, effect settings and modifier scopes.
+  Refusing an improvisation offer preserves the draft without a debit.
+  Each new offer uses a separate revision to reject old consent, then
+  the existing work, routine, roll, acceleration and renewal controls apply. Only their view includes
   the design ruling or possible mishap.
 - A 10 PP Inventor or Artificer project requires 10h preparation, 40h
   execution, DC 20. A ritual requires 40h and 100min. Improvisation takes

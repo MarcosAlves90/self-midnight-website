@@ -148,9 +148,10 @@ export function parseInventionCommand(raw: unknown): InventionCommand {
   if (!isAssessmentId(raw.projectId)) return invalid();
   const existing = { ...base, projectId: raw.projectId };
   if (action === "approve-recipe") {
-    const { clock, timeRankReduction, approvedAttackBonuses } = raw;
-    if (!only("projectId", "clock", "timeRankReduction", "approvedAttackBonuses") ||
+    const { clock, rush, timeRankReduction, approvedAttackBonuses } = raw;
+    if (!only("projectId", "clock", "rush", "timeRankReduction", "approvedAttackBonuses") ||
         clock === undefined || !optionalInteger(clock, Number.MAX_SAFE_INTEGER) ||
+        (rush !== undefined && rush !== true) || (rush && timeRankReduction !== undefined) ||
         !optionalInteger(timeRankReduction, 40)) return invalid();
     let reviewed: Record<string, number> | undefined;
     if (approvedAttackBonuses !== undefined) {
@@ -161,7 +162,8 @@ export function parseInventionCommand(raw: unknown): InventionCommand {
         return [id, bonus];
       }));
     }
-    return { ...existing, action, clock, timeRankReduction, approvedAttackBonuses: reviewed };
+    return { ...existing, action, clock, timeRankReduction, approvedAttackBonuses: reviewed,
+      ...(rush ? { rush: true as const } : {}) };
   }
   if (action === "approve-permanent") {
     const { mode } = raw;
@@ -199,10 +201,16 @@ export function parseInventionCommand(raw: unknown): InventionCommand {
       return invalid();
     return { ...existing, action, clock, timeRankReduction };
   }
+  if (action === "accept-rush" || action === "decline-rush") {
+    const { expectedOfferRevision } = raw;
+    if (!only("projectId", "expectedOfferRevision") || !optionalInteger(expectedOfferRevision, Number.MAX_SAFE_INTEGER) ||
+        (expectedOfferRevision !== undefined && expectedOfferRevision < 1) ||
+        (action === "decline-rush" && expectedOfferRevision === undefined)) return invalid();
+    return { ...existing, action, ...(expectedOfferRevision === undefined ? {} : { expectedOfferRevision }) };
+  }
   if (
     !only("projectId") ||
-    (action !== "accept-rush" &&
-      action !== "approve-renew" &&
+    (action !== "approve-renew" &&
       action !== "accept-renew" &&
       action !== "use" &&
       action !== "discard")

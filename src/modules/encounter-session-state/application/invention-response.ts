@@ -1,3 +1,4 @@
+import type { inventionRecipeReview } from "./invention-recipe";
 import type { InventionPurchaseQuote } from "./invention-acquisition";
 import type { projectInventionForOwner } from "@/modules/advantages/domain/invention-project";
 import type { InventionMethod } from "@/modules/advantages/domain/invention-work-plan";
@@ -8,13 +9,13 @@ export interface InventionView {
   thisScene: boolean;
   canAcceptRenew: boolean;
   canAcceptRush: boolean;
+  draftRushRevision?: number;
   canOfferPurchase?: true;
   purchaseOffer?: InventionPurchaseQuote;
   purchased?: InventionPurchaseQuote;
   sheetVersion?: number;
   recipeAttackReview?: readonly { effectId: string; label: string }[];
-  recipeEffects?: readonly { label: string; rank: number }[];
-  recipeModifiers?: readonly string[];
+  recipeReview?: ReturnType<typeof inventionRecipeReview>;
   ruling?: {
     flaw: boolean;
     mayHaveMishap: boolean;

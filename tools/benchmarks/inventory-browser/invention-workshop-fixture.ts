@@ -14,6 +14,20 @@ if (query.get("workshop") === "1") {
         work: { unit: "seconds", amount: 144_000 }, usedInScene: "synthetic-606" },
     },
   };
+  if (query.get("workshopReview") === "1") response = {
+    invention: { stage: "recipe-draft", thisScene: false, canAcceptRush: false, canAcceptRenew: false,
+      project: { id: "fixture-review", method: "inventor", phase: "working", step: "design",
+        recipe: { id: "draft", label: "Receita para revisão fictícia", auditedPowerPointCost: 10 },
+        work: { unit: "seconds", amount: 36_000 } },
+      recipeAttackReview: [], recipeReview: {
+        descriptors: ["Treino"],
+        effects: [{ id: "imunidade", label: "Imunidade", rank: 10, action: "nenhuma",
+          range: "pessoal", duration: "permanente", descriptors: ["Escudo de ensaio"] }],
+        modifiers: [{ id: "limit", label: "Limitado", rank: 1, scope: ["Imunidade"],
+          description: "Apenas na cena fictícia de treino" }],
+      },
+    },
+  };
   const commands: InventionCommand[] = [];
   Object.assign(window, { inventionWorkshopFixture: { commands } });
   const fetchOther = window.fetch.bind(window);
@@ -28,6 +42,12 @@ if (query.get("workshop") === "1") {
             command.actorId !== "actor" || command.expectedVersion !== 4)
           return Response.json({ message: "Orçamento fictício inválido" }, { status: 409 });
         response = { invention: { ...response.invention, thisScene: false, purchaseOffer: undefined, purchased: receipt } };
+      } else if (command.action === "approve-recipe" && response.invention?.stage === "recipe-draft" && command.rush) {
+        response = { invention: {
+          ...response.invention, stage: "rush-offer", draftRushRevision: 1, canAcceptRush: true,
+          recipeReview: undefined, project: { ...response.invention.project, step: "jury-rig",
+            work: { unit: "rounds", amount: 10 } },
+        } };
       } else if (command.action === "submit-recipe" && response.invention === null) {
         response = { invention: { stage: "recipe-draft", thisScene: false, canAcceptRenew: false,
           canAcceptRush: false, project: { id: "fixture-draft", method: command.method, phase: "working",

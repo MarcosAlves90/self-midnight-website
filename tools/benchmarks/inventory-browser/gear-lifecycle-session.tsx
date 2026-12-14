@@ -79,7 +79,8 @@ export function InventionWorkshopTableFixture() {
   useEffect(() => {
     const fixture = disarmFixture();
     const table: EncounterDocument = {
-      id: "synthetic-606", title: "Oficina da Aurora", tabletop: true, adminId: "synthetic-gm",
+      id: "synthetic-606", title: "Oficina da Aurora", tabletop: true,
+      adminId: new URLSearchParams(location.search).get("workshopReview") === "1" ? sheet.userId : "synthetic-gm",
       status: "active", state: { ...fixture.encounter, participants: {
         ...fixture.encounter.participants,
         actor: { ...fixture.encounter.participants.actor, characterId: sheet.id, userId: sheet.userId },
