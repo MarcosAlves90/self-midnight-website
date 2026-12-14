@@ -1,15 +1,19 @@
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { AssetPricingDiagnosis } from "@/modules/character-assets/domain/canonical-asset-pricing";
 
-export function InventoryCostDetails({ asset, pricing, issues, alternatePoints, sourceName }: {
+import type { InventoryCampaignCharge } from "./inventory-browse";
+
+export function InventoryCostDetails({ asset, pricing, issues, alternatePoints, sourceName, campaignCharge, campaignManaged }: {
   asset: CharacterAsset;
   pricing?: AssetPricingDiagnosis;
   issues?: readonly string[];
   alternatePoints?: number;
   sourceName?: string;
+  campaignCharge?: InventoryCampaignCharge;
+  campaignManaged?: boolean;
 }) {
   const unit = asset.kind === "device" ? "PP" : "PE";
-  const managed = !!(asset.campaignVehicleContribution || asset.campaignVehicleCostShare);
+  const managed = !!(campaignManaged || campaignCharge);
   return <div className="mt-2 space-y-2 text-sm">
     <dl className="grid gap-2">
       <div>
@@ -22,7 +26,10 @@ export function InventoryCostDetails({ asset, pricing, issues, alternatePoints, 
       <div>
         <dt className="font-medium">Custo e validação</dt>
         <dd className="break-words text-muted-foreground">
-          {managed ? "A contribuição segue a campanha; editar esta ficha não muda a cota."
+          {campaignCharge ? campaignCharge.kind === "member"
+            ? `Opção de ${campaignCharge.baseName ?? "um grupo da campanha"}. Custo declarado: ${asset.pointCost} PE; acréscimo no saldo da ficha: ${alternatePoints ?? campaignCharge.points} PE.`
+            : `Cota da ficha: ${alternatePoints ?? campaignCharge.points} PE de ${campaignCharge.canonicalPoints} PE do grupo na campanha.`
+            : managed ? "Cota da campanha indisponível para consulta nesta ficha."
             : pricing?.status === "narrative" ? "Item narrativo: sem custo em PE e sem efeito automático."
             : pricing?.status === "manual-legacy" ? `${asset.pointCost} PE informados na ficha; custo não certificado.`
             : pricing?.status === "unsupported" ? `${asset.pointCost} ${unit} registrados. Configuração sem cálculo confirmado; confira os vínculos ou peça revisão ao mestre.`

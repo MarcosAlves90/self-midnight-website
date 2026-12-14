@@ -47,7 +47,16 @@ const legacyVehicle = query.get("vehicleLegacy") === "1";
 const registeredVehicle = query.get("registeredVehicle") === "1";
 const legacyPhotoId = "midnight-blue/account-media/11111111-2222-4333-8abc-000000000604";
 const initial: Stored = {
-  assets: browse ? [
+  assets: query.get("fundedGroup") === "1" ? [
+    { id: "funded", name: "Carro da campanha", kind: "equipment", pointCost: 10,
+      campaignVehicleCostShare: { campaignId: "group-fixture", vehicleAssetId: "funded",
+        groupAssetIds: ["funded", "funded-alt"], contributionPoints: 4, canonicalEquipmentCost: 11 } },
+    { id: "funded-alt", name: "Alternativa da campanha", kind: "equipment", pointCost: 1,
+      alternateVehicle: { baseVehicleAssetId: "funded", fullPointCost: 10 } },
+    { id: "contribution", name: "Contribuição da ficha", kind: "equipment", pointCost: 3,
+      campaignVehicleContribution: { campaignId: "other-fixture", vehicleAssetId: "other",
+        groupAssetIds: ["other"], contributionPoints: 3, canonicalEquipmentCost: 11 } },
+  ] : browse ? [
     { id: "legacy", name: "Anotação narrativa", kind: "equipment", pointCost: 0,
       notes: "Objeto descritivo de teste" },
     { id: "manual", name: "Kit médico manual", kind: "equipment", pointCost: 2, descriptors: ["Socorro"],
@@ -59,6 +68,10 @@ const initial: Stored = {
     { id: "hq", name: "Quartel-general de teste", kind: "equipment", pointCost: 5,
       profile: { kind: "headquarters", size: "small", toughness: 6, features: ["Laboratório"] } },
     { id: "device", name: "Dispositivo sintético", kind: "device", pointCost: 7, linkedPowerIds: [power.id] },
+    ...(query.get("gearLifecycle") === "1" ? [
+      { id: "new-device", name: "Dispositivo adquirido depois", kind: "device" as const, pointCost: 2,
+        linkedPowerIds: ["new-power"] },
+    ] : []),
     { id: "long", name: "InventárioSintéticoComNomeLongoParaTestarATolerânciaDoLayoutEmCelularesEstreitos",
       kind: "equipment", pointCost: 0 },
   ] : registeredVehicle ? [
@@ -110,7 +123,8 @@ const doc = (): FixtureCharacter => ({
   userId: uid,
   version: board.version,
   assets: board.assets,
-  powers: board.powers ?? (pricing || browse ? [power] : []),
+  powers: board.powers ?? (pricing || browse ? [power, ...(query.get("gearLifecycle") === "1"
+    ? [{ ...power, id: "new-power", name: "Poder mais recente" }] : [])] : []),
   advantages: browse || query.get("entities") === "1" ? [
     { id: "companion-link", advantageId: "capanga", ranks: 3, companionCharacterId: "assistant-sheet" },
     { id: "sidekick-link", advantageId: "sidekick", ranks: 2 },

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterAsset } from "@/modules/character-assets";
-import { browseInventoryItems, readItemFilter } from "./inventory-browse";
+import { browseInventoryItems, inventoryCampaignCharges, readItemFilter } from "./inventory-browse";
+
+import { calculateEquipmentPointBreakdown } from "@/modules/character-assets/domain/asset-budget";
 
 const items: readonly CharacterAsset[] = [
   { id: "kit", name: "Kit médico", kind: "equipment", pointCost: 2, notes: "Em Campo", descriptors: ["Socorro"] },
@@ -30,4 +32,22 @@ describe("Inventory display-only facets", () => {
     expect(browseInventoryItems(items, powers, "protecao sonica", "device")).toEqual([items[3]]);
     expect(browseInventoryItems(items, powers, "furgao", "device")).toEqual([]);
   });
+});
+
+it("shows the recorded funding charge on the base, zero on its alternate, and the contributor share", () => {
+  const share = { campaignId: "fixture", vehicleAssetId: "base", groupAssetIds: ["base", "alt"],
+    canonicalEquipmentCost: 11, contributionPoints: 4 };
+  const funded: CharacterAsset[] = [
+    { id: "base", name: "Grupo da Aurora", kind: "equipment", pointCost: 10, campaignVehicleCostShare: share },
+    { id: "alt", name: "Opção fictícia", kind: "equipment", pointCost: 1,
+      alternateVehicle: { baseVehicleAssetId: "base", fullPointCost: 10 } },
+    { id: "contribution", name: "Cota fictícia", kind: "equipment", pointCost: 3,
+      campaignVehicleContribution: { ...share, campaignId: "other-fixture", contributionPoints: 3 } },
+  ];
+  const charges = inventoryCampaignCharges(funded);
+  expect(charges.get("base")).toMatchObject({ kind: "base", points: 4, canonicalPoints: 11 });
+  expect(charges.get("alt")).toMatchObject({ kind: "member", points: 0, baseName: "Grupo da Aurora" });
+  expect(charges.get("contribution")).toMatchObject({ kind: "contributor", points: 3, canonicalPoints: 11 });
+  expect(calculateEquipmentPointBreakdown([], funded).spent)
+    .toBe([...charges.values()].reduce((sum, entry) => sum + entry.points, 0));
 });

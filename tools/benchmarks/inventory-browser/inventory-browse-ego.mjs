@@ -85,14 +85,39 @@ try {
  assert.deepEqual(await p.evaluate(()=>[document.querySelector('input[aria-label="Buscar itens"]').value,
     window.inventoryFixture.writes, JSON.stringify(window.inventoryFixture.statuses)]),["kit medico",1,"[409]"]);
  console.log({loadingStable:true,conflictDraft:true,acceptedWrites:0});
- await open("gearLifecycle=1&gear=1&alternate=1");
+ for (const [w,h,mobile] of [[1440,900,false],[320,690,true]]) {
+   await p.cdp("Emulation.setDeviceMetricsOverride",{width:w,height:h,mobile,deviceScaleFactor:1});
+   await p.cdp("Emulation.setTouchEmulationEnabled",{enabled:mobile});
+   await open("fundedGroup=1");
+   await p.waitForSelector(role("heading","Alternativa da campanha"));
+   await p.evaluate(()=>[...document.querySelectorAll('li>article summary')].forEach(x=>x.click()));
+   assert.ok(await p.evaluate(()=> {
+     const text=document.body.innerText;
+     return text.includes("Cota da ficha: 4 PE de 11 PE") &&
+       text.includes("acréscimo no saldo da ficha: 0 PE") && text.includes("Cota da ficha: 3 PE de 11 PE") &&
+       text.includes("7 de 0 pontos de equipamento usados") && !text.includes("têm custo diferente do cálculo");
+   }));
+   await p.evaluate(()=>[...document.querySelectorAll('h3')].find(x=>x.textContent==="Alternativa da campanha")
+     ?.scrollIntoView({block:"center",behavior:"instant"}));
+   await p.screenshot({path:`${evidence}/${w}-campaign-cost-details.png`});
+   console.log({w,campaignBase:4,campaignAlternate:0,campaignContribution:3,writes:0});
+ }
+ await open("gearLifecycle=1&browse=1");
  await p.click(role("button","Em cena"));
  await p.click(role("button","Consultar estado em cena"));
  await p.waitForSelector(role("combobox","Mesa"));
  await p.selectOption(role("combobox","Mesa"),"synthetic-602");
  await p.waitForSelector(role("link","Abrir mesa"));
- assert.ok(await p.evaluate(()=>document.body.innerText.includes("Consulta somente de leitura") && window.inventoryFixture.writes===0));
- console.log({sceneScope:true,writes:0});
+ assert.ok(await p.evaluate(()=> {
+   const section=document.querySelector('[aria-label="Equipamentos em cena"]');
+   const state=(name)=>[...section.querySelectorAll('dt')].find(x=>x.textContent===name)?.nextElementSibling?.textContent;
+   return state("Dispositivo sintético")==="Disponível para a ficha" &&
+     state("Dispositivo adquirido depois")==="Disponibilidade não confirmada no registro desta Mesa" &&
+     section.innerText.includes("Consulta somente de leitura") && window.inventoryFixture.writes===0;
+ }));
+ await p.evaluate(()=>document.querySelector('[aria-label="Equipamentos em cena"]').scrollIntoView({block:"end",behavior:"instant"}));
+ await p.screenshot({path:evidence+"/320-device-scene-availability.png"});
+ console.log({sceneScope:true,frozenDeviceReady:true,laterAcquisitionUnconfirmed:true,writes:0});
 } finally {
   if(timing?.identifier) await p.cdp("Page.removeScriptToEvaluateOnNewDocument",{identifier:timing.identifier});
   await p.cdp("Security.setIgnoreCertificateErrors",{ignore:false});

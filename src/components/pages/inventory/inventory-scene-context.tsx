@@ -5,9 +5,11 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { Power } from "@/modules/powers";
+import { expandDeviceArrayLinks } from "@/modules/asset-uses/domain/array-device-links";
 import { getSessionEquipmentAvailability } from "@/modules/character-assets/domain/session-equipment";
 import { getBorrowedDeviceProtection } from "@/modules/asset-uses/domain/device-protection-loan";
-import { getDeviceCondition } from "@/modules/asset-uses/domain/device-lifecycle";
+import { getDeviceCondition, isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getEquipmentCondition, getEquipmentEffectiveCondition } from "@/modules/equipment-lifecycle";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -37,12 +39,31 @@ export function inventoryTableContext(tables: readonly EncounterDocument[], owne
   });
 }
 
-function itemStatus(asset: CharacterAsset, context: ReturnType<typeof inventoryTableContext>[number]) {
-  const { session, id } = context;
+function itemStatus(
+  asset: CharacterAsset,
+  context: ReturnType<typeof inventoryTableContext>[number],
+  sheetAssets: readonly CharacterAsset[],
+  powers: readonly Power[],
+) {
+  const { session, id, table } = context;
   if (asset.kind === "device") {
+    const ledger = session.participants[id].deviceLifecycle;
+    const snapshots = ledger?.assets.filter((entry) => entry.kind === "device" && entry.id === asset.id);
+    const stored = snapshots?.length === 1 ? snapshots[0] : undefined;
+    if (!stored) return "Disponibilidade não confirmada no registro desta Mesa";
+    const current = expandDeviceArrayLinks(asset, sheetAssets, powers)?.linkedPowerIds;
+    const frozen = stored.linkedPowerIds;
+    if (!current?.length || !frozen?.length || current.length !== frozen.length ||
+        !current.every((powerId) => frozen.includes(powerId)))
+      return "Vínculos da ficha não confirmados pelo registro desta Mesa";
     const condition = getDeviceCondition(session, id, asset.id);
-    const loan = session.deviceProtectionLoans?.some((row) => row.lenderId === id && row.assetId === asset.id);
-    return loan ? "Emprestado nesta cena" : condition === "intact" ? "Disponível para a ficha" : CONDITION[condition];
+    if (condition !== "intact") return CONDITION[condition];
+    const loan = session.deviceProtectionLoans?.some((row) => row.lenderId === id &&
+      row.assetId === asset.id && Object.hasOwn(session.participants, row.borrowerId));
+    if (loan) return "Emprestado nesta cena";
+    const ready = frozen.filter((powerId) => isEncounterDevicePowerAvailable(table.state, session, id, powerId));
+    return ready.length === frozen.length ? "Disponível para a ficha"
+      : ready.length ? "Parte dos poderes está indisponível nesta cena" : "Indisponível nesta cena";
   }
   const availability = getSessionEquipmentAvailability(session, id, asset.id);
   if (availability.status === "not-acquired") return STATUS[availability.status];
@@ -59,8 +80,8 @@ function itemStatus(asset: CharacterAsset, context: ReturnType<typeof inventoryT
   ].filter(Boolean).join(" · ");
 }
 
-export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
-  owner: string; sheet: string; isAdmin: boolean; assets: readonly CharacterAsset[];
+export function InventorySceneContext({ owner, sheet, isAdmin, assets, powers = [] }: {
+  owner: string; sheet: string; isAdmin: boolean; assets: readonly CharacterAsset[]; powers?: readonly Power[];
 }) {
   const [enabled, enable] = useState(false);
   const [tables, setTables] = useState<readonly EncounterDocument[]>();
@@ -98,7 +119,7 @@ export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
           <dl className="space-y-2 text-sm">
             {assets.map((item) => <div key={item.id} className="break-words">
               <dt className="font-medium">{item.name}</dt>
-              <dd className="text-muted-foreground">{itemStatus(item, context)}</dd>
+              <dd className="text-muted-foreground">{itemStatus(item, context, assets, powers)}</dd>
             </div>)}
           </dl>
           {borrowed && (

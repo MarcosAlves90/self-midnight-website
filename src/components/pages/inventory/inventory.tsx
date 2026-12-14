@@ -58,7 +58,7 @@ import { InventorySceneContext } from "./inventory-scene-context";
 import { InventoryEquipmentGroups } from "./inventory-equipment-groups";
 import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
 import { InventoryHeading } from "./inventory-heading";
-import { browseInventoryItems, ITEM_FILTERS, readItemFilter, type InventoryItemFilter, type InventorySection } from "./inventory-browse";
+import { browseInventoryItems, inventoryCampaignCharges, ITEM_FILTERS, readItemFilter, type InventoryCampaignCharge, type InventoryItemFilter, type InventorySection } from "./inventory-browse";
 import { InventoryCostDetails } from "./inventory-cost-details";
 import { Textarea } from "@/components/ui/textarea";
 import { CustomDescriptorsProvider } from "@/contexts/CustomDescriptorsContext";
@@ -313,6 +313,7 @@ function InventoryEditor({
     () => new Map(powers.map((power) => [power.id, power.name || power.id])),
     [powers],
   );
+  const campaignCharges = useMemo(() => inventoryCampaignCharges(assets), [assets]);
   const equipmentAssets = assets.filter((asset) => asset.kind === "equipment");
   const assetNames = useMemo(
     () => new Map(assets.map((asset) => [asset.id, asset.name])),
@@ -1102,6 +1103,7 @@ function InventoryEditor({
                     onRemove={() => handleRemove(asset.id)}
                     readOnly={campaignManagedAssetIds.has(asset.id)}
                     alternatePoints={alternateCharges.get(asset.id)}
+                    campaignCharge={campaignCharges.get(asset.id)}
                     pricing={prices.get(asset.id)}
                     issues={assetIssues.get(asset.id)}
                     removeDisabled={referencedVehicleIds.has(asset.id) || !!asset.alternateEquipment}
@@ -1121,7 +1123,7 @@ function InventoryEditor({
         <InventoryInventionWorkshop character={character} isAdmin={isAdmin} />
       </div>}
       {ownerResources && <div hidden={!showResource("scene")}>
-        <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} />
+        <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} powers={powers} />
       </div>}
 
       <Dialog
@@ -1702,6 +1704,7 @@ function AssetRow({
   powerNames,
   alternateBaseName,
   alternatePoints,
+  campaignCharge,
   pricing,
   issues,
   onEdit,
@@ -1715,6 +1718,7 @@ function AssetRow({
   powerNames: ReadonlyMap<string, string>;
   alternateBaseName?: string;
   alternatePoints?: number;
+  campaignCharge?: InventoryCampaignCharge;
   pricing?: AssetPricingDiagnosis;
   issues?: readonly string[];
   onEdit: (trigger: HTMLElement) => void;
@@ -1771,7 +1775,7 @@ function AssetRow({
         </div>
         <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground"
           title={alternatePoints === undefined ? undefined : `No grupo: ${alternatePoints} PE. Integral: ${asset.pointCost} PE.`}>
-          {alternatePoints ?? asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
+          {alternatePoints ?? campaignCharge?.points ?? asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
         </span>
         {readOnly ? (
           <span className={`col-span-2 w-fit rounded-full border px-2 py-1 text-xs text-muted-foreground ${view === "table" ? "md:col-span-1" : ""}`}>
@@ -1819,7 +1823,7 @@ function AssetRow({
             Detalhes<span className="sr-only"> de {asset.name}</span>
           </summary>
           <InventoryCostDetails asset={asset} pricing={pricing} issues={issues}
-            alternatePoints={alternatePoints} sourceName={source?.version === catalogSource?.version ? source?.name : undefined} />
+            alternatePoints={alternatePoints} campaignCharge={campaignCharge} campaignManaged={readOnly} sourceName={source?.version === catalogSource?.version ? source?.name : undefined} />
           {asset.descriptors && asset.descriptors.length > 0 && (
             <p className="mt-3 text-sm text-muted-foreground">
               {asset.descriptors.join(" · ")}
@@ -1837,21 +1841,6 @@ function AssetRow({
               Veículo alternativo de{" "}
               {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
               {asset.alternateVehicle.fullPointCost} EP
-            </p>
-          )}
-          {asset.campaignVehicleCostShare && (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Cota de equipamento:{" "}
-              {asset.campaignVehicleCostShare.contributionPoints} de{" "}
-              {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos ·
-              compartilhado com a campanha.
-            </p>
-          )}
-          {asset.campaignVehicleContribution && (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Contribuição de{" "}
-              {asset.campaignVehicleContribution.contributionPoints} pontos para{" "}
-              {asset.name}.
             </p>
           )}
           {asset.profile?.kind === "headquarters" && (

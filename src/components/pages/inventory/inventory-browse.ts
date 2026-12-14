@@ -1,4 +1,5 @@
 import type { CharacterAsset } from "@/modules/character-assets";
+import { readCampaignEquipmentCostShare } from "@/modules/character-assets/domain/asset-budget";
 
 export const ITEM_FILTERS = [
   ["all", "Todos os itens"],
@@ -38,4 +39,38 @@ export function browseInventoryItems(
     ].filter(Boolean).join(" "));
     return words.every((word) => haystack.includes(word));
   });
+}
+
+
+export interface InventoryCampaignCharge {
+  kind: "base" | "member" | "contributor";
+  points: number;
+  canonicalPoints: number;
+  baseName?: string;
+}
+
+/** Presentation of the existing projected ledger, not a new charge calculator. */
+export function inventoryCampaignCharges(assets: readonly CharacterAsset[]) {
+  const charges = new Map<string, InventoryCampaignCharge>();
+  const bases = new Map<string, InventoryCampaignCharge>();
+  for (const base of assets) {
+    const share = readCampaignEquipmentCostShare(base);
+    if (!share) continue;
+    for (const id of share.groupAssetIds) charges.set(id, {
+      kind: "member", points: 0, canonicalPoints: share.canonicalEquipmentCost, baseName: base.name,
+    });
+    bases.set(base.id, {
+      kind: "base", points: share.contributionPoints, canonicalPoints: share.canonicalEquipmentCost, baseName: base.name,
+    });
+  }
+  for (const [id, charge] of bases) charges.set(id, charge);
+
+  for (const asset of assets) {
+    const contribution = asset.campaignVehicleContribution;
+    if (asset.kind !== "equipment" || !contribution ||
+        !Number.isInteger(contribution.contributionPoints) || contribution.contributionPoints < 0) continue;
+    charges.set(asset.id, { kind: "contributor", points: contribution.contributionPoints,
+      canonicalPoints: contribution.canonicalEquipmentCost });
+  }
+  return charges;
 }
