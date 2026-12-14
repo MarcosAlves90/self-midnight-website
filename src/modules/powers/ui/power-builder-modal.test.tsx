@@ -14,6 +14,7 @@ import { EFFECTS } from "@/lib/powers/effects";
 import { useState } from "react";
 import { usePowerBuilder } from "./use-power-builder";
 import { PowerBuilderModal } from "./power-builder-modal";
+import { PowerBuilderContent } from "./power-builder-content";
 import type { Power } from "./types";
 
 vi.hoisted(() => {
@@ -84,6 +85,31 @@ function openEditor(save = vi.fn()) {
     editor: screen.getByRole("dialog", { name: "Novo poder" }),
   };
 }
+
+it("lets a host control the builder draft without a builder dialog or save controls", () => {
+  function EmbeddedEditor() {
+    const builder = usePowerBuilder();
+    return (
+      <section aria-label="Editor do item">
+        <PowerBuilderContent builder={builder} isDraft draftTarget="device" />
+        <button type="button" onClick={() => builder.setName("Rascunho externo")}>
+          Atualizar rascunho
+        </button>
+        <output aria-label="Nome no rascunho">{builder.name}</output>
+      </section>
+    );
+  }
+
+  render(<EmbeddedEditor />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Salvar poder" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Usar no rascunho" })).toBeNull();
+  const name = screen.getByLabelText<HTMLInputElement>("Nome do poder");
+  fireEvent.change(name, { target: { value: "Proteção solar" } });
+  expect(screen.getByLabelText("Nome no rascunho").textContent).toBe("Proteção solar");
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar rascunho" }));
+  expect(name.value).toBe("Rascunho externo");
+});
 
 it("supports the create path from labeled base fields through effect search, review and save", async () => {
   const { editor, save } = openEditor();

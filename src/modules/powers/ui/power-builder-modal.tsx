@@ -12,10 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { RemovablePricingControls } from "./removable-pricing-controls";
-import { PowerBuilderPreview } from "./power-builder-preview";
+import { PowerBuilderContent } from "./power-builder-content";
 import { usePowerBuilder } from "./use-power-builder";
-import { PowerCompositionHub } from "./power-composition-hub";
 import { selectInventoryProtectionComponent } from "@/lib/canonical-power-selection";
 import { useAuth } from "@/contexts/AuthContext";
 import { PowerService } from "@/services/power-service";
@@ -45,41 +43,8 @@ function PowerBuilderModalContent({
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
-  const {
-    name,
-    setName,
-    primaryArrangementName,
-    setPrimaryArrangementName,
-    selectedEffects,
-    toggleEffect,
-    rank,
-    selectedModifierInstances,
-    addModifierInstance,
-    setRemovability,
-    removeModifierInstance,
-    updateModifierOptions,
-    selectedDescriptors,
-    setSelectedDescriptors,
-    updateEffectDescriptors,
-    notes,
-    setNotes,
-    effectOptions,
-    updateEffectOptions,
-    alternatives,
-    addAlternative,
-    removeAlternative,
-    updateAlternative,
-    swapAlternativeWithPrimary,
-    filteredExtras,
-    filteredFlaws,
-    calculateCost,
-    previewPower,
-    canProceed,
-    image,
-    setImage,
-    pendingImageFile,
-    setPendingImageFile,
-  } = usePowerBuilder(editingPower);
+  const builder = usePowerBuilder(editingPower);
+  const { name, selectedEffects, previewPower, canProceed, image, pendingImageFile } = builder;
 
   const equipmentQuote = isDraft && draftTarget === "equipment"
     ? selectInventoryProtectionComponent(previewPower)?.points ?? null
@@ -213,72 +178,13 @@ function PowerBuilderModalContent({
           </Button>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,29%)]">
-          <div className="min-h-0 min-w-0">
-            <PowerCompositionHub
-              previewPower={previewPower}
-              hideCover={isDraft}
-              equipmentQuote={equipmentQuote}
-              name={name}
-              onNameChange={setName}
-              primaryArrangementName={primaryArrangementName}
-              onPrimaryArrangementNameChange={setPrimaryArrangementName}
-              selectedEffects={selectedEffects}
-              onToggleEffect={toggleEffect}
-              effectOptions={effectOptions}
-              onUpdateEffectOptions={updateEffectOptions}
-              rank={rank}
-              selectedModifierInstances={selectedModifierInstances}
-              onAddModifier={addModifierInstance}
-              onRemoveModifier={removeModifierInstance}
-              onUpdateModifierOptions={updateModifierOptions}
-              availableExtras={filteredExtras}
-              availableFlaws={draftTarget === "invention"
-                ? filteredFlaws.filter(({ id }) => id !== "removivel") : filteredFlaws}
-              selectedDescriptors={selectedDescriptors}
-              onDescriptorsChange={setSelectedDescriptors}
-              onUpdateEffectDescriptors={updateEffectDescriptors}
-              notes={notes}
-              onNotesChange={setNotes}
-              alternatives={alternatives}
-              onAddAlternative={addAlternative}
-              onRemoveAlternative={removeAlternative}
-              onUpdateAlternative={updateAlternative}
-              onSwapAlternativeWithPrimary={swapAlternativeWithPrimary}
-              image={image}
-              onImageChange={setImage}
-              deviceSettings={
-                draftTarget !== "device" ? undefined : <RemovablePricingControls
-                  power={previewPower}
-                  onChange={setRemovability}
-                />
-              }
-              pendingImageFile={pendingImageFile}
-              onPendingImageChange={setPendingImageFile}
-            />
-          </div>
-
-          <aside
-            aria-label="Prévia do poder"
-            className="hidden min-h-0 min-w-0 overflow-y-auto overscroll-contain border-l bg-muted/20 p-4 lg:block"
-          >
-            <h2 className="mb-3 text-sm font-semibold">Prévia do poder</h2>
-            {equipmentQuote === undefined ? <PowerBuilderPreview
-              power={previewPower}
-              calculateCost={calculateCost}
-              selectedModifierInstances={selectedModifierInstances}
-              selectedEffects={selectedEffects}
-              compact
-            /> : <p role="status" className="text-sm text-muted-foreground">{
-              equipmentQuote === null ? "Componente sem preço confirmado." : `Preço do componente: ${equipmentQuote} PE.`
-            }</p>}
-          </aside>
-        </div>
-
-        {isDraft && draftTarget === "equipment" && !draftError && (
-          <p className="border-t px-4 py-2 text-xs text-muted-foreground">O custo confirmado aqui é só para Proteção simples, sem condições ou modificadores.</p>
-        )}
-        {draftError && <p role="alert" className="border-t px-4 py-2 text-sm text-destructive">{draftError}</p>}
+        <PowerBuilderContent
+          builder={builder}
+          isDraft={isDraft}
+          draftTarget={draftTarget}
+          equipmentQuote={equipmentQuote}
+          draftError={draftError}
+        />
         <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:flex sm:px-5 sm:py-3">
           <Button
             type="button"
