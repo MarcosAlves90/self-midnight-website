@@ -97,3 +97,12 @@ This is a reference characterization, not a browser before/after claim. The refe
 The fixture uses the real console, spatial controls and reducer but an in-memory state adapter. It does not measure auth/routing, Firestore, multi-client propagation, production rendering, all mobile touch behaviors, or complex art/scene datasets. Actual two-account synchronization, server authorization, full-route open, and responsive visual equivalence require separate authenticated integration evidence before expanding the performance claim.
 
 For interaction coverage in the mixed tabletop scene, see the separate [regression harness](REGRESSIONS.md).
+
+### Explicit selection boundaries
+
+Run the loopback regression fixture with `MESA_REGRESSION=1 MESA_BENCH_PORT=19768`.
+`ego-browser nodejs < tools/benchmarks/mesa-browser/clear-selection-ego.mjs`
+checks the absence of an initial selection, empty ground, menu/Escape priority,
+remote, note, group, art removal and zero game writes across desktop, phone and
+short landscape. Use `clear-selection-gecko.cjs` in a separate disposable Gecko
+BiDi session on port 19769 for real pointer events in a second engine.

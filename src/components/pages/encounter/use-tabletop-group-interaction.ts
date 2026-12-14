@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { groupMemberKey, maxTabletopGroupMembers, projectTabletopGroups, type GroupMemberStamp, type GroupOffset, type TabletopGroupCommand } from "@/lib/tabletop-groups";
 import { listGroupableCanvasMembers, type CanvasGroupBoard } from "@/lib/tabletop-group-members";
 import { useTabletopGroups } from "./use-tabletop-groups";
@@ -47,7 +47,8 @@ function memberKey(target: EventTarget | null): string | undefined {
 }
 
 export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: boolean, canEdit: boolean, view: MapArtView,
-  viewport: RefObject<HTMLDivElement | null>, clearSingleSelection: () => void) {
+  viewport: RefObject<HTMLDivElement | null>, clearSingleSelection: () => void,
+  selectionScope?: string) {
   const { id: table, version } = board.encounter;
   const inventory = useMemo(() => listGroupableCanvasMembers(board), [board]);
   // Membership changes (including art-only deletes) need a new group snapshot.
@@ -58,7 +59,10 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   const groups = useMemo(() => projectTabletopGroups(stored, new Set(inventory.keys())), [stored, inventory]);
   const byMember = useMemo(() => new Map(groups.flatMap((group) => group.members.map((member) =>
     [groupMemberKey(member), group.id] as const))), [groups]);
-  const [selection, setSelection] = useState<{ table: string; multi: boolean; keys: string[]; group?: string }>();
+  const visualScope = selectionScope ?? table;
+  const activeScope = useRef(visualScope);
+  const selectionRevision = useRef(0);
+  const [selection, setSelection] = useState<{ scope: string; multi: boolean; keys: string[]; group?: string }>();
   const [notice, setNotice] = useState<{ table: string; text: string }>();
   const [busy, setBusy] = useState(false);
   const [shift, setShift] = useState<GroupPreview>();
@@ -71,15 +75,30 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
   // Touch-first devices start with the toggle. A hybrid led by mouse exposes
   // it after a deliberate touch; keyboard input leaves that choice alone.
   const touchToggle = canEdit && (lastKind === "touch" ? capabilities !== 0 : lastKind === undefined && !!(capabilities & 2));
-  const local = selection?.table === table ? selection : undefined;
+  const local = selection?.scope === visualScope ? selection : undefined;
   const multi = touchToggle && local?.multi === true;
+  useLayoutEffect(() => {
+    activeScope.current = visualScope;
+    selectionRevision.current++;
+    setSelection((previous) => previous?.scope === visualScope ? previous : undefined);
+  }, [visualScope]);
 
   useEffect(() => {
-    if (!touchToggle) setSelection((previous) => previous?.table === table && previous.multi
+    if (!touchToggle) setSelection((previous) => previous?.scope === visualScope && previous.multi
       ? { ...previous, multi: false } : previous);
-  }, [table, touchToggle]);
+  }, [visualScope, touchToggle]);
   const keys = canEdit ? (local?.keys ?? []).filter((key) => inventory.has(key) && !byMember.has(key)) : [];
   const selected = groups.find(({ id }) => id === local?.group);
+  useEffect(() => {
+    if (!loaded || !current) return;
+    setSelection((previous) => {
+      if (previous?.scope !== visualScope) return previous;
+      const group = groups.some(({ id }) => id === previous.group) ? previous.group : undefined;
+      const keys = previous.keys.filter((key) => inventory.has(key) && !byMember.has(key));
+      return group === previous.group && keys.length === previous.keys.length
+        ? previous : { ...previous, group, keys };
+    });
+  }, [loaded, current, inventory, byMember, groups, visualScope]);
   const locked = selected?.members.some((member) => inventory.get(groupMemberKey(member))?.locked) === true;
   const validShift = enabled && canEdit && shift?.table === table && groups.some(({ id }) => id === shift.id);
   const activeShift = useMemo(() => {
@@ -123,11 +142,12 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
       clearTimeout(hold.current);
       abort();
     };
-  }, [table, canEdit]);
+  }, [table, canEdit, visualScope]);
 
   function select(id: string) {
+    selectionRevision.current++;
     clearSingleSelection();
-    setSelection({ table, multi: false, keys: [], group: id });
+    setSelection({ scope: visualScope, multi: false, keys: [], group: id });
   }
 
   function selectGroupForMember(key: string): boolean {
@@ -168,31 +188,35 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     observePointer(kind);
     const armed = multi && kind !== "mouse";
     if (!key || !shouldPick(key, event.shiftKey, armed)) {
-      if (!armed && keys.length && key) setSelection({ table, multi: false, keys: [] });
+      if (!armed && keys.length && key) setSelection({ scope: visualScope, multi: false, keys: [] });
       return;
     }
     event.preventDefault();
     event.stopPropagation();
     if (selectGroupForMember(key)) return;
+    selectionRevision.current++;
     clearSingleSelection();
     const next = keys.includes(key) ? keys.filter((value) => value !== key) : [...keys, key].slice(0, maxTabletopGroupMembers);
-    setSelection({ table, multi: armed, keys: next });
+    setSelection({ scope: visualScope, multi: armed, keys: next });
   }
 
   function clearChoices() {
-    setSelection((previous) => previous?.table === table && (previous.keys.length || previous.group)
-      ? { table, multi: previous.multi, keys: [] } : previous);
+    selectionRevision.current++;
+    setSelection((previous) => previous?.scope === visualScope && (previous.keys.length || previous.group)
+      ? { scope: visualScope, multi: previous.multi, keys: [] } : previous);
   }
 
   function toggleMulti() {
     if (!touchToggle) return;
+    selectionRevision.current++;
     clearSingleSelection();
-    setSelection({ table, multi: !multi, keys: multi ? [] : keys });
+    setSelection({ scope: visualScope, multi: !multi, keys: multi ? [] : keys });
   }
 
   async function commit(command: TabletopGroupCommand, preview?: GroupPreview) {
     if (request.current || !editable) return;
     request.current = true;
+    const selectionAtRequest = selectionRevision.current;
     setBusy(true);
     setNotice(undefined);
     if (preview) {
@@ -203,14 +227,17 @@ export function useTabletopGroupInteraction(board: CanvasGroupBoard, enabled: bo
     }
     try {
       const result = await send(command);
+      // A late ack changes the group ledger, not a newer local choice.
+      if (activeScope.current !== visualScope || selectionRevision.current !== selectionAtRequest) return;
       if (result.createdId) select(result.createdId);
       if (command.type === "ungroup") {
         setShift((previous) => previous?.table === table && previous.id === command.id ? undefined : previous);
-        setSelection({ table, keys: [], multi: false });
+        setSelection({ scope: visualScope, keys: [], multi: false });
       }
     } catch (cause) {
       if (preview) setShift((previous) => previous?.offset === preview.offset ? undefined : previous);
-      setNotice({ table, text: cause instanceof Error ? cause.message : "Não foi possível atualizar o grupo." });
+      if (activeScope.current === visualScope)
+        setNotice({ table, text: cause instanceof Error ? cause.message : "Não foi possível atualizar o grupo." });
     } finally { request.current = false; setBusy(false); }
   }
 

@@ -46,20 +46,29 @@ async function mountBoard(input: "desktop" | "touch" | "hybrid" = "desktop") {
   }).state;
   const savedGroup = { id: "saved", members: [{ kind: "participant", id: "token" }, { kind: "marker", id: "note" }] };
   let saved = false;
+  let hold = false;
+  let releaseGroup: (() => void) | undefined;
   const fetch = vi.fn(async (_url: string, init: RequestInit) => {
     if (init.method === "POST") {
       saved = true;
+      if (hold) await new Promise<void>((release) => { releaseGroup = release; });
       return Response.json({ version: 2, createdId: "saved", groups: [savedGroup] });
     }
     return Response.json(saved ? { version: 2, groups: [savedGroup] } : { version: 1, groups: [] });
   });
   vi.stubGlobal("fetch", fetch);
   const apply = vi.fn(async () => {});
-  const view = render(<EncounterSpatialPosition encounter={{ ...encounter, state: { ...state,
-    tabletopAssets: { library: [], markers: [{ id: "note", kind: "note", text: "Test note",
-      color: "yellow", position: { x: 10, y: 0 } }] },
-  } }} currentUserId="gm" isAdministrator onApplyEvent={apply}
-    mapArt={{ tool: null, brush: defaultMapArtBrush, stopTool: vi.fn() }} />);
+  const perspective = vi.fn();
+  const select = vi.fn();
+  const snapshot = { ...encounter, state: { ...state,
+    tabletopAssets: { library: [], markers: [{ id: "note", kind: "note" as const, text: "Test note",
+      color: "yellow" as const, position: { x: 10, y: 0 } }] },
+  } };
+  const mapArt = { tool: null, brush: defaultMapArtBrush, stopTool: vi.fn() };
+  const tree = (doc: typeof snapshot = snapshot, user = "gm", isAdministrator = true) =>
+    <EncounterSpatialPosition encounter={doc} currentUserId={user} isAdministrator={isAdministrator}
+      onApplyEvent={apply} onSelectParticipant={select} onSheetPerspectiveChange={perspective} mapArt={mapArt} />;
+  const view = render(tree());
   const viewport = screen.getByRole("group", { name: "Área interativa do mapa" });
   const grid = viewport.querySelector("[data-map-grid]")!;
   const token = viewport.querySelector('[data-encounter-participant-id="token"]')!;
@@ -81,7 +90,9 @@ async function mountBoard(input: "desktop" | "touch" | "hybrid" = "desktop") {
     expect(view.container.querySelectorAll("[data-group-member-selected]")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Agrupar" })).toBeTruthy();
   }
-  return { ...view, viewport, grid, token, choose, pointer, picks, elementFromPoint, apply, changeInput,
+  return { ...view, viewport, grid, token, note, choose, pointer, picks, elementFromPoint, apply, changeInput,
+    select, perspective, snapshot, holdGroup: () => {hold = true;},
+    groupPending: () => !!releaseGroup, releaseGroup: () => releaseGroup?.(), update: (doc = snapshot, user = "gm", admin = true) => view.rerender(tree(doc, user, admin)),
     writes: () => fetch.mock.calls.filter(([, init]) => init.method === "POST"),
     restore: () => {
       if (previous) Object.defineProperty(document, "elementFromPoint", previous);
@@ -201,6 +212,70 @@ it("gives a mouse-led hybrid a reachable touch toggle and never restores a hidde
     board.changeInput(false, true);
     expect(board.choose()?.getAttribute("aria-pressed")).toBe("false");
     expect(board.writes()).toEqual([]);
+    expect(board.apply).not.toHaveBeenCalled();
+  } finally { board.restore(); }
+});
+
+it("selects nothing initially and never resurrects a token after selecting and clearing a note", async () => {
+  const board = await mountBoard();
+  try {
+    const token = board.token.matches("button") ? board.token : board.token.querySelector("button")!;
+    expect(token.getAttribute("aria-pressed")).toBe("false");
+    expect(board.container.querySelector("[data-canvas-selection-toolbar]")).toBeNull();
+    fireEvent.click(token);
+    expect(token.getAttribute("aria-pressed")).toBe("true");
+    expect(board.select).toHaveBeenLastCalledWith("token");
+    board.perspective.mockClear();
+    fireEvent.click(board.note);
+    expect(token.getAttribute("aria-pressed")).toBe("false");
+    expect(board.select).toHaveBeenLastCalledWith(null);
+    board.pointer(board.grid, "pointerdown");
+    board.pointer(board.viewport, "pointerup");
+    expect(token.getAttribute("aria-pressed")).toBe("false");
+    expect(board.container.querySelector("[data-canvas-selection-toolbar]")).toBeNull();
+    expect(board.perspective).not.toHaveBeenCalled();
+    expect(board.writes()).toEqual([]);
+    expect(board.apply).not.toHaveBeenCalled();
+  } finally { board.restore(); }
+});
+
+it("retains an explicitly selected token through normal updates and pan, but clears on Escape and viewer changes", async () => {
+  const board = await mountBoard();
+  try {
+    const token = board.token.matches("button") ? board.token : board.token.querySelector("button")!;
+    fireEvent.click(token);
+    board.update({ ...board.snapshot, version: 2 });
+    expect(token.getAttribute("aria-pressed")).toBe("true");
+    board.pointer(board.grid, "pointerdown", 100);
+    board.pointer(board.viewport, "pointermove", 120);
+    board.pointer(board.viewport, "pointerup", 120);
+    expect(token.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(token, { key: "Escape" });
+    expect(token.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(token);
+    expect(token.getAttribute("aria-pressed")).toBe("true");
+    board.update({ ...board.snapshot, version: 2 }, "guest", false);
+    expect(token.getAttribute("aria-pressed")).toBe("false");
+    expect(board.select).toHaveBeenLastCalledWith(null);
+    board.update({ ...board.snapshot, version: 2 });
+    expect(token.getAttribute("aria-pressed")).toBe("false");
+    expect(board.apply).not.toHaveBeenCalled();
+  } finally { board.restore(); }
+});
+
+it("does not auto-select an acknowledged group after its pending local choice was cleared", async () => {
+  const board = await mountBoard();
+  try {
+    board.picks(false);
+    board.holdGroup();
+    fireEvent.click(screen.getByRole("button", { name: "Agrupar" }));
+    await waitFor(() => expect(board.groupPending()).toBe(true));
+    board.pointer(board.grid, "pointerdown");
+    board.pointer(board.viewport, "pointerup");
+    await act(async () => board.releaseGroup());
+    expect(screen.queryByRole("button", { name: "Desagrupar" })).toBeNull();
+    expect(board.container.querySelector("[data-canvas-selection-toolbar]")).toBeNull();
+    expect(board.writes()).toHaveLength(1);
     expect(board.apply).not.toHaveBeenCalled();
   } finally { board.restore(); }
 });

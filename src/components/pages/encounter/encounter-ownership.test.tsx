@@ -89,7 +89,7 @@ describe("tabletop participant ownership", () => {
     );
     expect(screen.getByRole("button", { name: /^Ver Vermelha no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Ver Verde no mapa, seu personagem/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Abrir ações de Vermelha" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Abrir ações de Verde" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Ver Verde no mapa/ }));
     const controls = screen.getByRole("group", { name: "Controles do mapa" });
@@ -99,14 +99,17 @@ describe("tabletop participant ownership", () => {
     onSelectParticipant.mockClear();
     expect(screen.queryByRole("button", { name: "Abrir ações de Azul" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ver Azul no mapa" }));
-    expect(onSelectParticipant).not.toHaveBeenCalled();
+    expect(onSelectParticipant.mock.calls).toEqual([[null]]);
     expect(onApplyEvent).not.toHaveBeenCalled();
 
     view.rerender(
       <EncounterSpatialPosition encounter={encounterWithRecovery(blue.id)} currentUserId="guest" isAdministrator={false}
         onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} onOpenAction={vi.fn()} />,
     );
-    expect(screen.getByRole("button", { name: /^Ver Azul no mapa, seu personagem/ })).toBeTruthy();
+    const azul = screen.getByRole("button", { name: /^Ver Azul no mapa, seu personagem/ });
+    expect(azul.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Abrir ações de Azul" })).toBeNull();
+    fireEvent.click(azul);
     expect(screen.getByRole("button", { name: "Abrir ações de Azul" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
   });
@@ -114,6 +117,7 @@ describe("tabletop participant ownership", () => {
     const ready = encounterWithRecovery(red.id);
     const props = { currentUserId: "player", isAdministrator: false, onApplyEvent: vi.fn(async () => {}), onOpenAction: vi.fn() };
     const view = render(<EncounterSpatialPosition {...props} encounter={ready} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Ver Vermelha no mapa/ }));
     const trigger = screen.getByRole("button", { name: "Abrir ações de Vermelha" });
     trigger.focus();
     view.rerender(<EncounterSpatialPosition {...props} encounter={{ ...ready, version: 2, state: {
@@ -123,6 +127,13 @@ describe("tabletop participant ownership", () => {
     expect(screen.queryByRole("button", { name: /^Ver Vermelha no mapa/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Abrir ações de Vermelha" })).toBe(trigger);
     expect(document.activeElement).toBe(trigger);
+    view.rerender(<EncounterSpatialPosition {...props} encounter={{ ...ready, version: 3, state: {
+      ...ready.state, participants: Object.fromEntries(Object.entries(ready.state.participants).filter(([id]) => id !== red.id)),
+      initiativeOrder: ready.state.initiativeOrder.filter((id) => id !== red.id),
+    } }} />);
+    expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Área interativa do mapa" }));
+    expect(props.onApplyEvent).not.toHaveBeenCalled();
   });
 
   it("lets the GM advance a guest turn, but only the guest can spend its actions", () => {
