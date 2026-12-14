@@ -70,10 +70,12 @@ future saved version. A template for a deleted sheet is inaccessible
 through the batch, and account erasure removes the private namespace.
 There is no new sheet-delete workflow or cross-account appearance reader
 in this slice. The existing scoped Local Mode repository uses the same
-validation and version rules and projects only normalized data. Local Mode
-currently uses a numeric revision, not a hosted generation tag. Complete
-local deletion/recreation fencing before wiring an editor; do not claim
-a cross-writer parity guarantee for older full-save behavior.
+validation and version rules and projects only normalized data. Local Mode does
+not use the hosted tag. Its editor revision includes a local epoch that
+rotates on full saves and new sheets, including recreation at the same
+ID. Existing sheets remain readable with a legacy epoch and no migration.
+This fences separate appearance edits without changing old generic
+full-save version numbering.
 
 Hosted transport and local storage behavior were exercised with fictional
 sheets and demo Firestore. No actual card is wired to author or render

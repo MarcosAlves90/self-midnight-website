@@ -158,16 +158,45 @@ describe("LazyCharacterRepository local mode", () => {
       const repository = new LocalCharacterRepository(ownerId);
       const original = characterData(ownerId);
       const id = await repository.saveCharacter(original);
+      const revision = repository.getCardAppearanceRevision(id)!;
       const other = new LocalCharacterRepository("appearance-local-other-fixture");
-      await expect(other.changeCardAppearance(id, 1, source)).resolves.toEqual({ kind: "unavailable" });
-      await expect(repository.changeCardAppearance(id, 1, source)).resolves.toEqual({ kind: "saved", version: 2 });
-      await expect(repository.changeCardAppearance(id, 1, null)).resolves.toEqual({ kind: "conflict", version: 2 });
+      await expect(other.changeCardAppearance(id, revision, source)).resolves.toEqual({ kind: "unavailable" });
+      await expect(repository.changeCardAppearance(id, revision, source)).resolves.toMatchObject({ kind: "saved", version: 2 });
+      await expect(repository.changeCardAppearance(id, revision, null)).resolves.toEqual({ kind: "conflict", version: 2 });
       const after = new LocalCharacterRepository(ownerId);
       after.refreshFromStorage();
       expect(await after.getCharacter(id)).toMatchObject({ cardAppearance: { frame: "corsair" }, identity: original.identity });
-      await expect(after.changeCardAppearance(id, 2, null)).resolves.toEqual({ kind: "saved", version: 3 });
+      await expect(after.changeCardAppearance(id, after.getCardAppearanceRevision(id)!, null)).resolves.toMatchObject({ kind: "saved", version: 3 });
       expect(await after.getCharacter(id)).toMatchObject({ version: 3, identity: original.identity });
       expect(await after.getCharacter(id)).not.toHaveProperty("cardAppearance");
+    } finally {
+      restore();
+    }
+  });
+
+  it("fences an appearance draft across local same-version replacement or recreation", async () => {
+    const { restore } = stubLocalStorage();
+    try {
+      const repo = new LocalCharacterRepository("local-appearance-recreated-fixture");
+      const data = characterData(repo.userId);
+      const id = await repo.saveCharacter(data);
+      const first = repo.getCardAppearanceRevision(id)!;
+      await repo.saveCharacter(data, id);
+      const replacement = repo.getCardAppearanceRevision(id)!;
+      expect(first.version).toBe(replacement.version);
+      expect(first.editEpoch).not.toBe(replacement.editEpoch);
+      await expect(repo.changeCardAppearance(id, first, null)).resolves.toEqual({ kind: "conflict", version: replacement.version });
+      await repo.deleteCharacter(id);
+      await repo.saveCharacter(data, id);
+      const recreated = repo.getCardAppearanceRevision(id)!;
+      expect(recreated.version).toBe(replacement.version);
+      expect(recreated.editEpoch).not.toBe(replacement.editEpoch);
+      await expect(repo.changeCardAppearance(id, replacement, null)).resolves.toEqual({ kind: "conflict", version: recreated.version });
+      const template = JSON.stringify({ version: 1, name: "Teste", frame: "modern", accent: { mode: "preset" },
+        layout: "classic", portrait: { fit: "cover" }, ornaments: [] });
+      await expect(repo.changeCardAppearance(id, replacement, template)).resolves.toEqual({ kind: "conflict", version: recreated.version });
+      expect(await repo.getCharacter(id)).not.toHaveProperty("cardAppearance");
+      expect(await repo.getCharacter(id)).not.toHaveProperty("localAppearanceEpoch");
     } finally {
       restore();
     }
