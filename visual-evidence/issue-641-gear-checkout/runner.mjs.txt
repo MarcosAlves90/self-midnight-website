@@ -1,0 +1,181 @@
+const {strict:assert}=await import("node:assert");
+const {readFile,mkdir,writeFile}=await import("node:fs/promises");
+const t=await taskSpace("Midnight 641 current Gear protection synthetic checkout");
+const p=t.page("p1");
+const origin="http://127.0.0.1:19849";
+const id="64100000-0000-4000-9000-000000000641";
+const f=JSON.parse(await readFile("/tmp/midnight-558-sheet.json","utf8"));
+assert.equal(f.identity.name,"Pessoa sintética #556");
+const character={...f,id,userId:"local-user",version:1,identity:{...f.identity,name:"Pessoa sintética #641",profileImage:undefined},powers:[],assets:[],advantages:[{id:"gear-funding-qa",advantageId:"equipamento",ranks:1}]};
+const out="/tmp/midnight-641-gear-next-exact"; await mkdir(out,{recursive:true});
+const measurements=[];
+console.log({space:t.spaceId});
+try {
+await p.goto(origin+"/dashboard",{timeout:70000});
+
+await p.evaluate(({character,id})=>{
+ localStorage.setItem("midnight-local-characters:local-user",JSON.stringify([character]));
+ localStorage.setItem("midnight-local-last-selected:local-user",JSON.stringify(id));
+},{character,id});
+for(const [width,height] of [[1440,900],[390,844],[320,740]]){
+ await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=390});
+ await p.goto(origin+"/dashboard/inventario/"+id,{timeout:70000});
+ await p.waitForFunction(()=>[...document.querySelectorAll("button")].some(e=>e.textContent.trim()==="Adicionar item"),undefined,{timeout:15000});
+ const record={viewport:{width,height},checks:{}};
+ for (const method of ["Cancelar","Escape"]) {
+  const open=()=>p.evaluate(()=>{const b=[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Adicionar item"); b.focus(); b.click();});
+  await open();
+  await p.waitForSelector("#asset-kind",{timeout:3500}).catch(async()=>{await open();await p.waitForSelector("#asset-kind",{timeout:8000});});
+  await p.evaluate(()=>[...document.querySelectorAll("summary")].find(e=>e.textContent.trim()==="Opções de equipamento").click());
+  await p.waitForFunction(()=>[...document.querySelectorAll("button")].some(e=>e.textContent.trim()==="Compor componente de proteção"),undefined,{timeout:10000});
+  await p.evaluate(()=>{const b=[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Compor componente de proteção"); window.itemDialog=b.closest('[role="dialog"]'); b.focus(); b.click();});
+  await p.waitForSelector('button[aria-label="Fechar editor de poder"]',{timeout:8000});
+  await p.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Fechar editor de poder",undefined,{timeout:8000});
+  const result=await p.evaluate(()=>{
+   const b=document.querySelector('button[aria-label="Fechar editor de poder"]');
+   const dlg=b.closest('[role="dialog"]'); const rect=dlg.getBoundingClientRect();
+   const dialogs=[...document.querySelectorAll('[role="dialog"]')];
+   const accessible=dialogs.filter(v=>!v.closest('[aria-hidden="true"],[inert]'));
+   return {sameDialog:window.itemDialog===dlg,itemFormHidden:dlg.querySelector("form").hidden,dom:dialogs.length,accessible:accessible.length,builderOnly:accessible[0]===dlg,w:innerWidth,docWidth:document.documentElement.scrollWidth,dialogW:dlg.clientWidth,dialogScroll:dlg.scrollWidth,rect:[rect.left,rect.right],action:[...dlg.querySelectorAll("button")].find(e=>e.textContent.trim()==="Usar no rascunho")?.disabled,effectTitle:dlg.innerText.includes("Efeitos")};
+  });
+  console.log({width,method,...result});
+  assert.equal(result.accessible,1); assert.ok(result.builderOnly && result.sameDialog && result.itemFormHidden);
+  assert.equal(result.w,width); assert.ok(result.docWidth<=width);
+  assert.ok(result.dialogScroll<=result.dialogW+1 && result.rect[0]>=-1 && result.rect[1]<=width+1);
+  assert.ok(result.action&&result.effectTitle);
+  if(method==="Cancelar") {
+   await p.screenshot({path:out+"/"+width+".png"});
+   await p.evaluate(()=>[...document.querySelectorAll('[role="dialog"]:not([aria-hidden="true"]) button')].find(b=>b.textContent.trim()==="Cancelar")?.click());
+  } else {
+   await p.evaluate(()=>[...window.itemDialog.querySelectorAll("button")].find(b=>b.textContent.includes("Efeitos")).click());
+   await p.waitForFunction(()=>[...window.itemDialog.querySelectorAll("button")].some(b=>b.textContent.trim()==="Adicionar efeito"),undefined,{timeout:8000});
+   await p.evaluate(()=>{const b=[...window.itemDialog.querySelectorAll("button")].find(b=>b.textContent.trim()==="Adicionar efeito"); b.focus(); b.click();});
+   await p.waitForSelector('button[aria-label="Fechar catálogo"]',{timeout:8000});
+   await p.keyboard.press("Escape");
+   await p.waitForFunction(()=>document.activeElement?.textContent.trim()==="Adicionar efeito" && !!document.querySelector('button[aria-label="Fechar editor de poder"]'),undefined,{timeout:8000});
+   await p.keyboard.press("Escape");
+  }
+  await p.waitForFunction(()=>!document.querySelector('button[aria-label="Fechar editor de poder"]')&&document.activeElement?.textContent.trim()==="Compor componente de proteção",undefined,{timeout:8000});
+  assert.ok(await p.evaluate(()=>!!document.querySelector("#asset-kind")));
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(()=>!document.querySelector("#asset-kind")&&document.activeElement?.textContent.trim()==="Adicionar item",undefined,{timeout:8000});
+  record.checks[method]={...result,noHorizontalOverflow:true,builderOpenFocus:"Fechar editor de poder",builderCloseFocus:"Compor componente de proteção",outerCloseFocus:"Adicionar item",effectPickerEscapeRestoresFocus:method==="Escape"};
+
+ }
+
+ measurements.push(record);
+}
+
+const [head,base]=(await readFile(out+"/commits.txt","utf8")).trim().split("\n");
+assert.equal(head,"084cc89b5c63e722529bb3a205ea1f8f32eab78c");
+const sourceSha256=(await readFile(out+"/source.sha256","utf8")).trim().split("\n");
+await writeFile(out+"/measurements.json",JSON.stringify({head,base,sourceSha256,measurements,checkout:null},null,2)+"\n");
+const sheetStorage=()=>p.evaluate((id)=>JSON.parse(localStorage.getItem("midnight-local-characters:local-user")).find(x=>x.id===id),id);
+const before=await sheetStorage();
+const readWallet=()=>p.evaluate(()=>document.body.innerText.match(/Saldo:\s*(\d+) PE/)?.[1]);
+const equipmentPointsBefore=Number(await readWallet());
+assert.equal(equipmentPointsBefore,5);
+assert.deepEqual([before.assets.length,before.powers.length],[0,0]);
+const click=(text)=>p.evaluate((text)=>{
+ const d=document.activeElement?.closest('[role="dialog"]')??[...document.querySelectorAll('[role="dialog"]')].find(e=>!e.closest('[aria-hidden="true"],[inert]')&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
+ const scope=d??document;
+ const b=[...scope.querySelectorAll("button")].find(e=>!e.closest("[hidden]")&&(e.textContent.trim()===text||e.getAttribute("aria-label")===text));
+ if(!b) throw Error("Active button unavailable: "+text);
+ b.focus(); b.click();
+},text);
+await click("Adicionar item");
+await p.waitForSelector("#asset-name",{timeout:8000});
+await p.fill("#asset-name","Proteção sintética para QA");
+await p.fill("#asset-notes","Nota anterior de teste.");
+await p.evaluate(()=>[...document.querySelectorAll("summary")].find(e=>e.textContent.trim()==="Opções de equipamento").click());
+await p.waitForFunction(()=>document.body.innerText.includes("Compor componente de proteção"),undefined,{timeout:8000});
+await click("Compor componente de proteção");
+await p.waitForSelector('button[aria-label="Fechar editor de poder"]',{timeout:8000});
+const nameId=await p.evaluate(()=>[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Nome do poder")?.htmlFor);
+assert.ok(nameId);
+await p.fill("[id="+JSON.stringify(nameId)+"]","Componente sintético de Proteção");
+await p.evaluate(()=>[...document.querySelectorAll("nav button")].find(b=>b.textContent.includes("Efeitos")).click());
+await p.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Adicionar efeito"),undefined,{timeout:8000});
+await click("Adicionar efeito");
+await p.waitForSelector('button[aria-label="Fechar catálogo"]',{timeout:8000});
+const searchId=await p.evaluate(()=>[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Buscar efeitos")?.htmlFor);
+assert.ok(searchId);
+await p.fill("[id="+JSON.stringify(searchId)+"]","protecao");
+await p.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==="Adicionar Proteção"||b.getAttribute("aria-label")==="Adicionar Proteção")),undefined,{timeout:8000});
+
+assert.deepEqual(await sheetStorage(),before);
+await p.evaluate(()=>new Promise((resolve,reject)=>{
+ const result=document.querySelector('button[aria-label="Adicionar Proteção"]');
+ const picker=result.closest('[role="dialog"]');
+ const item=document.querySelector('button[aria-label="Fechar editor de poder"]').closest('[role="dialog"]');
+ window.composerFocusOrder=[];
+ picker.addEventListener("focusScope.autoFocusOnUnmount",()=>window.composerFocusOrder.push("picker close autofocus"),{once:true});
+ item.addEventListener("focusin",e=>{
+  if(e.target.textContent.trim()==="Compor componente de proteção") window.composerFocusOrder.push("item trigger focused");
+ });
+ const timeout=setTimeout(()=>{observer.disconnect();reject(Error("Stage button did not become available after removing the picker"));},6000);
+ const observer=new MutationObserver(()=>{
+  const stage=[...item.querySelectorAll("button")].find(b=>b.textContent.trim()==="Usar no rascunho");
+  if(picker.isConnected||!stage||stage.disabled)return;
+  observer.disconnect();clearTimeout(timeout);
+  window.composerFocusOrder.push("stage clicked");
+  window.validProtectionQuote=[...item.querySelectorAll('[role="status"]')].map(e=>e.textContent.trim()).find(t=>t==="Preço do componente: 1 PE.");
+  stage.click();
+  resolve();
+ });
+ observer.observe(document.body,{childList:true,subtree:true,attributes:true});
+ result.focus();
+ result.click();
+}));
+await p.waitForFunction(()=>document.activeElement?.textContent.trim()==="Compor componente de proteção",undefined,{timeout:8000});
+const focusOrder=await p.evaluate(()=>window.composerFocusOrder.slice());
+assert.deepEqual(focusOrder,["stage clicked","picker close autofocus","item trigger focused"]);
+await p.waitForFunction(()=>!document.querySelector('button[aria-label="Fechar editor de poder"]')&&document.querySelector("#asset-profile-kind")?.selectedOptions[0]?.textContent.trim()==="Proteção · 1",undefined,{timeout:8000});
+const itemName=await p.evaluate(()=>document.querySelector("#asset-name").value);
+
+const getGearDraft=()=>p.evaluate(()=>({
+ name:document.querySelector("#asset-name")?.value,
+ notes:document.querySelector("#asset-notes")?.value,
+ pointCost:document.querySelector("#asset-cost")?.value,
+ profile:document.querySelector("#asset-profile-kind")?.selectedOptions[0]?.textContent.trim()
+}));
+const gearDraft=await getGearDraft();
+const quote=await p.evaluate(()=>window.validProtectionQuote);
+assert.equal(itemName,"Proteção sintética para QA");
+assert.equal(quote,"Preço do componente: 1 PE.");
+assert.deepEqual(gearDraft,{name:itemName,notes:"Nota anterior de teste.",pointCost:"1",profile:"Proteção · 1"});
+assert.deepEqual(await sheetStorage(),before);
+await p.screenshot({path:out+"/320-staged-quote.png"});
+await click("Compor componente de proteção");
+await p.waitForSelector('button[aria-label="Fechar editor de poder"]',{timeout:8000});
+const editNameId=await p.evaluate(()=>[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Nome do poder")?.htmlFor);
+await p.fill("[id="+JSON.stringify(editNameId)+"]","Alteração descartada");
+await click("Cancelar");
+await p.waitForFunction(()=>!document.querySelector('button[aria-label="Fechar editor de poder"]')&&document.querySelector("#asset-profile-kind")?.selectedOptions[0]?.textContent.trim()==="Proteção · 1",undefined,{timeout:8000});
+assert.deepEqual(await getGearDraft(),gearDraft);
+assert.deepEqual(await sheetStorage(),before);
+await click("Adicionar item");
+await p.waitForFunction((id)=>{const c=JSON.parse(localStorage.getItem("midnight-local-characters:local-user")).find(x=>x.id===id); return c.assets.length===1&&c.powers.length===0;},id,{timeout:10000});
+const final=await sheetStorage();
+assert.equal(final.version,before.version+1);
+assert.equal(final.assets[0].name,itemName);
+assert.equal(final.assets[0].kind,"equipment");
+assert.equal(final.assets[0].pointCost,1);
+assert.equal(final.assets[0].profile.kind,"armor");
+assert.equal(final.assets[0].profile.protectionRank,1);
+assert.ok(!final.assets[0].profile.sessionPreset);
+assert.ok(!final.assets[0].linkedPowerIds?.length);
+assert.equal(final.assets[0].notes,"Nota anterior de teste.");
+await p.goto(origin+"/dashboard/inventario/"+id,{timeout:30000});
+await p.waitForFunction(()=>document.body.innerText.includes("Proteção sintética para QA"),undefined,{timeout:8000});
+assert.deepEqual(await sheetStorage(),final);
+const equipmentPointsAfter=Number(await readWallet());
+assert.equal(equipmentPointsAfter,4);
+await p.screenshot({path:out+"/320-after-confirm.png"});
+const checkout={focusOrder,viewport:{width:320,height:740},itemName,quote,madeNoWriteBeforeOuterConfirmation:true,cancelledReopenedComposerPreservedGearDraft:true,assetCount:final.assets.length,powerCount:final.powers.length,equipmentPointsBefore,equipmentPointsAfter,linkedPower:false,operationalPreset:false,profile:final.assets[0].profile,gearDraft,versionBefore:before.version,versionAfter:final.version,confirmedCost:final.assets[0].pointCost,reloadUnchanged:true};
+await writeFile(out+"/measurements.json",JSON.stringify({head,base,sourceSha256,measurements,checkout},null,2)+"\n");
+console.log(checkout);
+} catch (e) {
+ console.log(await p.evaluate(()=>({url:location.href,body:document.body.innerText.slice(-1600),focus:document.activeElement?.outerHTML.slice(0,500)})).catch(()=>null));
+ throw e;
+} finally {if((await t.tabs()).every(x=>x.openedBy==="agent"&&x.url?.startsWith(origin)))await t.finish({keep:[]});}
