@@ -76,3 +76,63 @@ position confirmations across both viewports, two target-deletion focus/control
 restoration checks with no writes, and one ordinary-player denial with zero
 position controls. The browser uses desktop keyboard input and CDP-emulated
 touch, not a physical phone.
+
+## #635: catalog pricing regression follow-up
+
+Runtime baseline: `5d6e680addc490ed534e85bcb5f4cb6c281f762a`.
+The report that every row says “Sem cálculo automatizado” did **not** reproduce
+in the loopback Inventory browser fixture (`authoring=1&gear=1&role=owner`,
+initially no filters). Chromium in Ego measured all 18 rows at desktop and
+390/320 px: 10 derived prices and eight non-derived labels. The fixture
+exercised details, a customized shield quote from 2 to 4 PE, a single save
+with catalog lineage after reload, three builder links without writes, and
+no actions on the restricted reference. This is not a hosted deployment
+check. Deployed release SHA, affected account/route settings, actual
+network/cache state, a real hosted save, and Firefox coverage remain
+unverified. No speculative product change or manual price substitution.
+
+The matrix's `catalogRegression635` census pins each ID, canonical price,
+separate reference price, offer type, capability class and availability.
+The historic 52 findings, 25 case IDs and printed-page evidence remain
+separate; the census does not promote those cases. Definition profiles
+enter `deriveCanonicalAssetPrice`; only a derived EP quote reaches
+`auditedPoints`. The dialog displays it, while `createAssetFromCatalog`
+rejects missing, restricted, builder and discrepant rows. The Inventory
+screen opens a draft rather than acquires on selection. Hosted saves use
+`inventory-item-write.ts` for lineage and canonical cost checks; local
+writes use the local character repository. The browser substitutes save
+transport, so retain that distinction even when the browser reload succeeds.
+
+For release, mechanical models need a verified derived price, shipped
+automatic or explicitly contextual capability, and authorization. The
+three existing standard assisted offers are declared narrative models
+only, not certified mechanical benefits. A restricted reference may
+have a Handbook cost without an acquisition. Builder budgets depend on
+configuration; the utility example's reference is not a purchase.
+Existing legacy lineage and stored charges remain pending explicit
+review. Do not infer availability, grant a mechanical effect or reprice
+an existing asset from an illustrative number.
+
+| Family | Named baseline/pending boundary | Follow-up |
+| --- | --- | --- |
+| Funding and owned effects | Ten quotes measured; no item-owned conversion or migration proof | #636 |
+| Weapons and protection (pp. 216–221) | Catalog quote and existing presets; no general attack/conditional defense certification | #637, #638 |
+| General gear/senses (pp. 214–216) | Declared versus derived price distinction; assisted entries do not execute capabilities | #639 |
+| Devices (pp. 209–213) | Not certified by equipment census; lifecycle/funding/visibility still scoped | #640 |
+| Authoring and projection | One fixture save/reload; not a universal editor or modifier audit | #641, #642 |
+| Broader catalog (pp. 213–231) | 18 existing rows only; 49 published diagnostics are not 49 ready offers | #643 |
+| Specialized gear and release | Three builder routes, no purchases; no production/cross-user certificate | #644, #645 |
+
+Run from the repo with the loopback Vite fixture started as above:
+
+```sh
+npx vitest run src/modules/character-assets/domain/{equipment-catalog,canonical-asset-pricing,operational-equipment-capability,chapter-7-baseline}.test.ts 'src/app/api/inventory/[characterId]/route.test.ts'
+(
+  printf 'const catalogOptions={port:19715,spaceName:"Inventory 635 isolated audit",evidence:"/tmp/inventory-635"};\n'
+  cat tools/benchmarks/inventory-browser/equipment-catalog-ego.mjs
+) | ego-browser nodejs
+```
+
+The browser outputs the full price census and timing for opening the
+dialog and changing a quote. These include driver/polling overhead and
+are not timing budgets. Focused Vitest: 32 tests passed in five files.

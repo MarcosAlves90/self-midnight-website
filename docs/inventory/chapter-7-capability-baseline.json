@@ -5153,5 +5153,221 @@
     "partial": "Some relevant implementation is cited; its entire path or all required combinations were not established.",
     "planned": "No current evidence certified here; a named owner must verify or implement it.",
     "unverified": "The evidence does not establish this state or there is no applicable test in this baseline; do not treat as unsupported by default."
+  },
+  "catalogRegression635": {
+    "appBaseline": "5d6e680addc490ed534e85bcb5f4cb6c281f762a",
+    "scope": "Local synthetic catalog regression and domain assertions, not a deployment certificate.",
+    "entries": [
+      {
+        "id": "legacy-light-pistol",
+        "price": 6,
+        "reference": 6,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          219
+        ]
+      },
+      {
+        "id": "legacy-leather",
+        "price": 1,
+        "reference": 1,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "legacy-chain-mail",
+        "price": 3,
+        "reference": 3,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-field-beacon",
+        "price": null,
+        "reference": 1,
+        "offer": "model",
+        "support": "assisted",
+        "availability": "standard",
+        "pages": [
+          214,
+          215
+        ]
+      },
+      {
+        "id": "midnight-field-multitool",
+        "price": 1,
+        "reference": 1,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          215,
+          216
+        ]
+      },
+      {
+        "id": "midnight-watch-optic",
+        "price": null,
+        "reference": 1,
+        "offer": "model",
+        "support": "assisted",
+        "availability": "standard",
+        "pages": [
+          214,
+          215
+        ]
+      },
+      {
+        "id": "midnight-shelter-pack",
+        "price": null,
+        "reference": 1,
+        "offer": "model",
+        "support": "assisted",
+        "availability": "standard",
+        "pages": [
+          215,
+          216
+        ]
+      },
+      {
+        "id": "midnight-practice-emitter",
+        "price": 4,
+        "reference": 4,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          216,
+          219
+        ]
+      },
+      {
+        "id": "midnight-training-shield",
+        "price": 2,
+        "reference": 2,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-plate-protection",
+        "price": 5,
+        "reference": 5,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-full-plate-protection",
+        "price": 6,
+        "reference": 6,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-medium-deflector",
+        "price": 4,
+        "reference": 4,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-large-deflector",
+        "price": 6,
+        "reference": 6,
+        "offer": "model",
+        "support": "automatic",
+        "availability": "standard",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-conditional-protection",
+        "price": null,
+        "reference": 3,
+        "offer": "reference",
+        "support": "assisted",
+        "availability": "gm-required",
+        "pages": [
+          221
+        ]
+      },
+      {
+        "id": "midnight-scene-area-reference",
+        "price": null,
+        "reference": null,
+        "offer": "reference",
+        "support": "unsupported",
+        "availability": "gm-required",
+        "pages": [
+          218,
+          220
+        ]
+      },
+      {
+        "id": "midnight-utility-builder",
+        "price": null,
+        "reference": 25,
+        "offer": "builder",
+        "support": "partial",
+        "availability": "builder",
+        "pages": [
+          213,
+          216
+        ]
+      },
+      {
+        "id": "midnight-vehicle-builder",
+        "price": null,
+        "reference": null,
+        "offer": "builder",
+        "support": "partial",
+        "availability": "builder",
+        "pages": [
+          222,
+          223,
+          224,
+          225
+        ]
+      },
+      {
+        "id": "midnight-headquarters-builder",
+        "price": null,
+        "reference": null,
+        "offer": "builder",
+        "support": "partial",
+        "availability": "builder",
+        "pages": [
+          226,
+          230,
+          231
+        ]
+      }
+    ]
   }
 }
