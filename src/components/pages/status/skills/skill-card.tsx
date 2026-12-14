@@ -368,7 +368,8 @@ function SkillCard({
       </td>
 
       <StatusTableNumber>
-        <div className="flex flex-wrap items-center justify-center gap-0.5">
+        {/* A house-rule warning has its own row so it cannot shift the rank. */}
+        <div className="flex flex-col items-center gap-0.5">
           {valueState.value < 0 && (
             <Tip
               content={
