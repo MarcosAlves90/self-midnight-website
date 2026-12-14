@@ -8,7 +8,7 @@ From the repository root with dependencies installed:
 MIDNIGHT_CHAPTER_7_PRICING_BASELINE=1 ./node_modules/.bin/vitest run tools/benchmarks/chapter-7-baseline/pricing.local.test.ts
 ```
 
-One local Black Water sample against runtime baseline `893656bb5395efb99ebd98f2e036bbaeeb6f4601`; 300 iterations warm-up and 100 timed batches of 50 iterations per operation. Values are milliseconds per operation (p50 / p95 across batch averages), not single-call tail latency. The whole fixture has no network or browser. Timings never decide whether the test passes.
+One local Black Water sample (macOS arm64, Node 20.20.2) against runtime baseline `893656bb5395efb99ebd98f2e036bbaeeb6f4601`; 300 iterations warm-up and 100 timed batches of 50 iterations per operation. Values are milliseconds per operation (p50 / p95 across batch averages), not single-call tail latency. The whole fixture has no network or browser. Timings never decide whether the test passes.
 
 | Items / groups | All group quotes | All item price diagnoses | EP balance | Synthetic input JSON bytes |
 | --- | ---: | ---: | ---: | ---: |
