@@ -1,0 +1,25 @@
+"use client";
+import { CardAppearanceEditor } from "@/components/pages/gallery/card-appearance-editor";
+import { CharacterCardSurface } from "@/components/pages/gallery/character-card-surface";
+import styles from "@/components/pages/gallery/character-card.module.css";
+import { resolvePilotCardPresentation } from "@/modules/character-card-appearance/domain/card-presentation";
+import type { CardTemplateV1 } from "@/modules/character-card-appearance/domain/card-template";
+const sample: CardTemplateV1 = { version: 1, name: "Modelo fictício", frame: "corsair", accent: { mode: "preset" },
+  layout: "classic", portrait: { fit: "cover" }, ornaments: [
+    { type: "gradient", direction: "right", from: "#5c2744", to: "#4b2422", x: 0, y: 0, width: 100, height: 100, opacity: 1 },
+    { type: "motif", motif: "compass", color: "#ffcb93", x: 42, y: 7, width: 16, height: 86, opacity: 1 },
+    { type: "shape", shape: "diamond", color: "#efc075", x: 9, y: 23, width: 8, height: 54, opacity: 1 },
+  ] };
+const projected = resolvePilotCardPresentation(sample) ?? undefined;
+export default function TestPresentation() {
+  return <main className="mx-auto max-w-3xl space-y-4 p-4"><h1>Aparência de cartão · teste fictício</h1>
+    <CardAppearanceEditor scope="fake-editor" initial={sample} onCommit={async () => {}} />
+    <div className="mx-auto w-full max-w-60" data-qa-protected>
+      <div className={styles.card + " @container/card relative"}>
+        <CharacterCardSurface hidden heroName="Uma personagem fictícia com nome longo" powerLevel={12} previewPresentation={projected}>
+          <button className="w-full py-2" type="button" data-qa-action>Ver ficha fictícia</button>
+        </CharacterCardSurface>
+      </div>
+    </div>
+  </main>;
+}

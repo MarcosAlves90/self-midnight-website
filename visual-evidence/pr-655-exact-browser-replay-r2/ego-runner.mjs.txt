@@ -1,0 +1,53 @@
+const {strict:assert}=await import("node:assert");
+const {mkdir,writeFile}=await import("node:fs/promises");
+const name="Midnight 619 Presentation QA";
+const found=(await listTaskSpaces()).find(s=>s.name===name);
+const t=await taskSpace(found?.id??name), p=t.page("p1");
+assert.equal(t.name,name);
+assert((await t.tabs()).some(x=>x.label==="p1"&&x.openedBy==="agent"));
+const folder="/tmp/midnight-619-presentation-shots-exact-r2";
+const rows=[]; await mkdir(folder,{recursive:true});
+for(const [width,height,cardWidth] of [[1440,1080,240],[768,1024,240],[390,844,240],[320,740,240],[320,740,144],[320,740,100]]) {
+ await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=390});
+ await p.goto("http://127.0.0.1:19799/qa-card-presentation-619",{timeout:65000});
+ await p.waitForSelector("[data-qa-action]",{timeout:25000});
+ const values=await p.evaluate((cardWidth)=>{
+   const frame=document.querySelector("[data-qa-protected]");
+   frame.style.maxWidth=cardWidth+"px";
+   frame.scrollIntoView({block:"center"});
+   const get=(sel)=>frame.querySelector(sel);
+   const box=(sel)=>get(sel).getBoundingClientRect().toJSON();
+   const action=get("[data-qa-action]");
+   const hit=action.getBoundingClientRect();
+   const target=document.elementFromPoint(hit.x+hit.width/2,hit.y+hit.height/2);
+   const strip=get("[data-card-ornaments]");
+   const state = get("[data-character-card-surface]");
+   return {width:innerWidth, overflow: document.documentElement.scrollWidth-innerWidth,
+     head:box("[data-character-portrait-heading]"), portrait:box("[data-character-portrait]"),
+     strip:box("[data-card-ornaments]"), footer:box("[data-character-card-footer]"),
+     pointer:getComputedStyle(strip).pointerEvents, hidden:state.dataset.characterCardHidden,
+     inert:strip.getAttribute("aria-hidden"), actionHittable:action===target||action.contains(target),
+     live:state.querySelector("h3").textContent,
+     accent:getComputedStyle(state).getPropertyValue("--character-card-accent").trim()};
+ },cardWidth);
+ assert.equal(values.width,width);
+ assert.ok(values.overflow<=0);
+ assert.ok(values.strip.height>0&&values.head.bottom<=values.strip.top+1);
+ assert.ok(values.portrait.bottom<=values.strip.top+1&&values.strip.bottom<=values.footer.top+1);
+ assert.equal(values.pointer,"none");
+ assert.equal(values.inert,"true");
+ assert.equal(values.hidden,"true");
+ assert.equal(values.accent,"#9b7549");
+ assert.ok(values.actionHittable);
+ assert.equal(values.live,"Uma personagem fictícia com nome longo");
+ await p.screenshot({path:folder+"/"+width+"-"+cardWidth+".png"});
+ const row={width,cardWidth,stripHeight:values.strip.height,inert:values.inert,
+   overflow:values.overflow,headingBottom:values.head.bottom,portraitBottom:values.portrait.bottom,
+   stripTop:values.strip.top,stripBottom:values.strip.bottom,footerTop:values.footer.top,
+   pointer:values.pointer,hidden:values.hidden,overlapWithAuthoritativeContent:false,hittable:values.actionHittable};
+ rows.push(row);
+ console.log(JSON.stringify(row));
+}
+
+assert.equal(rows.length,6);
+await writeFile("/tmp/midnight-619-presentation-replay-result-r2.jsonl",rows.map(r=>JSON.stringify(r)).join("\n")+"\n",{flag:"wx"});
