@@ -37,6 +37,20 @@ describe("versioned Midnight equipment catalog", () => {
       baseline.exampleDiagnostics.areaGear.rows.length + baseline.exampleDiagnostics.protectionGear.rows.length).toBe(49);
   });
 
+  it("pins every current quote, offer and availability without substituting reference points", () => {
+    const evidence = baseline.catalogRegression635.entries;
+    expect(findEquipmentCatalogEntries().map((row) => ({
+      id: row.id, price: row.auditedPoints, reference: row.referencePoints,
+      offer: row.availability === "builder" ? "builder" : createAssetFromCatalog(row.id, "fixture") ? "model" : "reference",
+      support: row.support, availability: row.availability, pages: row.pages,
+    }))).toEqual(evidence);
+    for (const row of evidence) {
+      const copy = createAssetFromCatalog(row.id, "fixture");
+      if (row.offer !== "model") expect(copy).toBeUndefined();
+      else expect(copy?.pointCost).toBe(row.price ?? row.reference);
+    }
+  });
+
   it("uses accent-insensitive localized and English searches without dropping combined category and support filters", () => {
     expect(findEquipmentCatalogEntries({ query: "sinalizador equipe" }).map(({ id }) => id)).toEqual(["midnight-field-beacon"]);
     expect(findEquipmentCatalogEntries({ query: "eletrônicos chave", category: "electronics", support: "automatic" })[0]?.id)

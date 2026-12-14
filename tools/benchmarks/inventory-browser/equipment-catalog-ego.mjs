@@ -1,11 +1,11 @@
 const { strict: assert } = await import("node:assert");
 const { randomUUID } = await import("node:crypto");
 const { mkdir } = await import("node:fs/promises");
-const { port = 19760, evidence = "/tmp/midnight-603-ego" } =
+const { port = 19760, spaceName = "Midnight 603 catalog QA", evidence = "/tmp/midnight-603-ego" } =
   typeof catalogOptions === "undefined" ? {} : catalogOptions;
 if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw Error("Invalid loopback port");
 await mkdir(evidence, { recursive: true });
-const task = await taskSpace("Midnight 603 catalog QA");
+const task = await taskSpace(spaceName);
 const p = task.page("p1");
 console.log({ space: task.id });
 const role = (kind, name) => `loc=role:${kind}[name="${name}"]`;
@@ -31,7 +31,23 @@ try {
     const room = randomUUID();
     const url = `https://127.0.0.1:${port}/tools/benchmarks/inventory-browser/?authoring=1&gear=1&role=owner&room=${room}`;
     await p.goto(url, { timeout: 22000 });
+    const dialogStarted = performance.now();
     await p.click(openCatalog);
+    const census = await p.evaluate(() => {
+      const start = performance.now();
+      const rows = [...document.querySelectorAll('[role="dialog"] li article')].map((row) => ({
+        name: row.querySelector("h3").textContent,
+        price: row.querySelectorAll("dd")[2].textContent,
+        offer: !!row.querySelector('button[aria-label^="Usar modelo:"]'),
+      }));
+      return { rows, censusMs: performance.now() - start };
+    });
+    const matched = census.rows.filter(({ price }) => price !== "Sem cálculo automatizado");
+    assert.equal(census.rows.length, 18);
+    assert.deepEqual(matched.map(({ price }) => Number(price.split(" ")[0])).sort((a, b) => a - b), [1, 1, 2, 3, 4, 4, 5, 6, 6, 6]);
+    assert.ok(matched.every(({ offer }) => offer));
+    assert.equal(census.rows.filter(({ offer }) => offer).length, 13);
+    console.log(JSON.stringify({ width, dialogInteractionMs: performance.now() - dialogStarted, ...census }));
     await p.fill(role("textbox", "Buscar catálogo"), "escudo academia");
     await setFilter("Categoria", "protection");
     await setFilter("Automação", "automatic");
@@ -46,8 +62,10 @@ try {
     assert.equal(await p.evaluate(() => document.querySelector("#asset-name").value), "Escudo de academia");
     assert.equal(await p.evaluate(() => window.inventoryFixture.writes), 0);
     await p.fill("#asset-name", "Escudo Eclipse de treino");
+    const quoteStarted = performance.now();
     await p.fill("#asset-shield-rank", "2");
     await p.waitForFunction(() => document.querySelector("#asset-cost")?.value === "4");
+    const quoteInteractionMs = performance.now() - quoteStarted;
     assert.deepEqual(await p.evaluate(() => {
       const banner = [...document.querySelectorAll('[role="dialog"] label')].find((label) =>
         label.textContent.includes("Custo calculado obrigatório no catálogo"));
@@ -95,7 +113,7 @@ try {
     await p.click(role("button", "Ir para grupos: Conjunto utilitário"));
     await p.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Grupos de Equipamento Alternativo");
     assert.equal(await p.evaluate(() => window.inventoryFixture.writes), 0);
-    console.log({ width, builderLinks: 3, sourcePageVerified: true, customizedQuote: 4, stableCatalogSource: true, restrictedActions: 0, inventoryWrites: 1 });
+    console.log({ width, builderLinks: 3, sourcePageVerified: true, customizedQuote: 4, quoteInteractionMs, stableCatalogSource: true, restrictedActions: 0, inventoryWrites: 1 });
   }
 } finally {
   await p.cdp("Security.setIgnoreCertificateErrors", { ignore: false });
