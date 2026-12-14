@@ -6,14 +6,21 @@ are fictional prompts, not official text or rules. The two responsibility
 labels retain distinct meanings: a reason to use one's powers and an outside
 obligation that can collide with a mission.
 
-Content cross-check: Green Ronin's third-edition system reference text as
-reproduced in [d20HeroSRD, Character Creation](https://www.d20herosrd.com/character-creation),
-sections Motivation and Other Complications. Corroborating publisher example:
-[Faith, Complications, p. 1](https://greenronin.com/wp-content/uploads/2024/02/VA_Heroes_Faith-compressed.pdf#page=1).
-The Deluxe Hero's Handbook PDF and its printed page numbers weren't locally
-available for direct verification; the HTML reference has no corresponding
-printed page numbers. Display strings and local in-app descriptions are not
-claims that all catalog labels are separate, mandatory rule categories.
+Checked against Steve Kenson, *Mutants & Masterminds Deluxe Hero’s Handbook*,
+third edition (Green Ronin, 2013). Chapter 2, “Secret Origins,” covers the eight
+motivations on printed p. 27 and the twenty other examples on printed
+pp. 28–29 (eleven and nine, respectively). These are PDF pages 28–30 in the
+consulted edition. The Hero Point guidance was also checked against
+“Earning Hero Points,” printed p. 21 (PDF page 22). The Handbook describes
+complications as story obstacles and calls for at least two, including a
+motivation; the app’s distinct-entry approval check is separate from the
+Gamemaster’s in-play award.
+
+All legacy display labels map to the Handbook examples. In particular,
+“Irritação” corresponds to Temper (p. 29); the two “Responsabilidade” labels
+correspond to Motivation (p. 27) and outside obligations (p. 29), respectively.
+An accident can be caused or suffered (p. 28), not just a side effect of using
+powers. No copied rule paragraphs or mandatory new categories are included.
 
 The existing card shell, Tip, NativeSelect, Button, muted input treatment from
 IdentityField/HistorySection and shared Textarea stay in use. The history
