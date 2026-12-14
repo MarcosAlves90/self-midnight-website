@@ -68,8 +68,8 @@ export const COMPLICATION_CATALOG: readonly ComplicationType[] = [
   {
     name: "Acidente",
     category: "other",
-    definition: "Um imprevisto ligado às ações ou poderes do herói cria um problema.",
-    guidance: "Que efeito não intencional pode atrapalhar o herói?",
+    definition: "Um acidente que o herói causa ou sofre cria um problema inesperado.",
+    guidance: "Que acidente pode atrapalhar o herói e com que consequência?",
     example: "Sua transformação apaga as luzes ao redor durante um resgate.",
   },
   {
