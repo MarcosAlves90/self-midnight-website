@@ -32,6 +32,7 @@ const pricing = query.get("pricing") === "1";
 const authoring = query.get("authoring") === "1";
 const alternateGroups = query.get("alternate") === "1";
 const workshop = query.get("workshop") === "1";
+const browse = query.get("browse") === "1";
 const showBudget = query.get("gear") === "1" || alternateGroups;
 const syntheticAdvantages = [{ id: "synthetic-equipment", advantageId: "equipamento", ranks: 5 }];
 const power: CharacterDocument["powers"][number] = {
@@ -46,7 +47,21 @@ const legacyVehicle = query.get("vehicleLegacy") === "1";
 const registeredVehicle = query.get("registeredVehicle") === "1";
 const legacyPhotoId = "midnight-blue/account-media/11111111-2222-4333-8abc-000000000604";
 const initial: Stored = {
-  assets: registeredVehicle ? [
+  assets: browse ? [
+    { id: "legacy", name: "Anotação narrativa", kind: "equipment", pointCost: 0,
+      notes: "Objeto descritivo de teste" },
+    { id: "manual", name: "Kit médico manual", kind: "equipment", pointCost: 2, descriptors: ["Socorro"],
+      imageUrl: location.origin + "/fixture-broken-image/" + legacyPhotoId + ".jpg" },
+    { id: "vehicle", name: "Carro de teste", kind: "equipment", pointCost: 8,
+      profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: 7 }],
+        construction: { version: 1, movementBilling: "alternate", features: [] } } },
+    { id: "hq", name: "Quartel-general de teste", kind: "equipment", pointCost: 5,
+      profile: { kind: "headquarters", size: "small", toughness: 6, features: ["Laboratório"] } },
+    { id: "device", name: "Dispositivo sintético", kind: "device", pointCost: 7, linkedPowerIds: [power.id] },
+    { id: "long", name: "InventárioSintéticoComNomeLongoParaTestarATolerânciaDoLayoutEmCelularesEstreitos",
+      kind: "equipment", pointCost: 0 },
+  ] : registeredVehicle ? [
     { id: "fixture-registered-vehicle", name: "Veículo registrado fictício",
       kind: "equipment", pointCost: 7,
       profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
@@ -72,7 +87,10 @@ const initial: Stored = {
       profile: { kind: "armor", category: "archaic", protectionRank: 4 } },
   ] : pricing ? [{ id: "device", name: "Dispositivo sintético", kind: "device",
     pointCost: 7, linkedPowerIds: [power.id] }] : [],
-  photos: legacyVehicle ? { "legacy-amphibian": {
+  photos: browse ? { manual: {
+    imageUrl: location.origin + "/fixture-broken-image/" + legacyPhotoId + ".jpg",
+    publicId: legacyPhotoId,
+  } } : legacyVehicle ? { "legacy-amphibian": {
     imageUrl: location.origin + "/fixture-image/" + legacyPhotoId + ".jpg",
     publicId: legacyPhotoId,
   } } : {},
@@ -92,10 +110,11 @@ const doc = (): FixtureCharacter => ({
   userId: uid,
   version: board.version,
   assets: board.assets,
-  powers: board.powers ?? (pricing ? [power] : []),
-  advantages: query.get("entities") === "1" ? [
+  powers: board.powers ?? (pricing || browse ? [power] : []),
+  advantages: browse || query.get("entities") === "1" ? [
     { id: "companion-link", advantageId: "capanga", ranks: 3, companionCharacterId: "assistant-sheet" },
     { id: "sidekick-link", advantageId: "sidekick", ranks: 2 },
+    ...(browse ? syntheticAdvantages : []),
   ] : workshop ? [{ id: "workshop-advantage", advantageId: "inventor", ranks: 1 }]
     : showBudget ? syntheticAdvantages : [],
   skills: [],
@@ -104,6 +123,7 @@ const doc = (): FixtureCharacter => ({
   updatedAt: new Date(0),
 });
 let character = doc();
+let sheetReady = query.get("browseLoading") !== "1";
 const listeners = new Set<() => void>();
 const setSelectedCharacter = (data: FixtureCharacter) => {
   character = data;
@@ -122,7 +142,7 @@ export const useCharacter = () => ({
   setSelectedCharacter,
 });
 export const useCharacterSheet = () => ({
-  isReady: true,
+  isReady: useSyncExternalStore(subscribe, () => sheetReady),
   isSyncing: false,
   buildReport: undefined,
 });
@@ -140,6 +160,11 @@ const trace = {
   libraryWrites: 0,
   linkedPowerIds: [] as string[],
   failNextAttachment: false,
+  failNextRevision: false,
+  finishLoading: () => {
+    sheetReady = true;
+    listeners.forEach((notify) => notify());
+  },
   statuses: [] as number[],
   canonicalQuotes: [] as Array<{ unit: string; points: number }>,
   groupQuotes: [] as Array<{ previousPoints: number; nextPoints: number }>,
@@ -213,6 +238,11 @@ window.fetch = async (input, init) => {
       persist();
       return Response.json({ ...snapshot(), committedVersion: board.version });
     }
+    if (trace.failNextRevision) {
+      trace.failNextRevision = false;
+      trace.statuses.push(409);
+      return Response.json({ error: "A ficha mudou. Confira o rascunho antes de tentar novamente." }, { status: 409 });
+    }
     if (trace.failNextAttachment && mutation.managedUploadId) {
       trace.failNextAttachment = false;
       trace.statuses.push(409);
@@ -230,7 +260,7 @@ window.fetch = async (input, init) => {
     const { item, itemId, managedUploadId, keepManaged } = mutation;
     const assets = board.assets ?? [];
     const canonical = mutation.canonical;
-    let powers = board.powers ?? (pricing ? [power] : []);
+    let powers = board.powers ?? (pricing || browse ? [power] : []);
     let next = assets.some((a) => a.id === itemId)
       ? assets.map((a) => (a.id === itemId ? item : a))
       : [...assets, item];

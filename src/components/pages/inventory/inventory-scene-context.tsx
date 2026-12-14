@@ -80,21 +80,21 @@ export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
   const borrowed = getBorrowedDeviceProtection(context?.session, context?.id);
   return (
     <section className="space-y-3 rounded-md border p-3" aria-label="Equipamentos em cena">
-      <Button variant="outline" type="button" size="sm" aria-expanded={enabled} onClick={() => {
+      <Button variant="outline" type="button" size="sm" className="min-h-11" aria-expanded={enabled} onClick={() => {
         select(""); setTables(undefined); setError(false); enable(!enabled);
       }}>{enabled ? "Ocultar estado em cena" : "Consultar estado em cena"}</Button>
       {enabled && <>
         {error ? <p role="status" className="text-sm">Não foi possível consultar suas mesas. Feche e tente novamente.</p>
           : !tables ? <p role="status" className="text-sm">Consultando suas mesas…</p>
             : !choices.length ? <p role="status" className="text-sm">Esta ficha não está posicionada em uma mesa ativa.</p>
-              : <label className="flex flex-wrap items-center gap-2 text-sm">Mesa
-                <NativeSelect value={context ? selected : ""} onChange={(event) => select(event.target.value)}>
+              : <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">Mesa
+                <NativeSelect className="min-h-11 max-w-full" value={context ? selected : ""} onChange={(event) => select(event.target.value)}>
                   <option value="">Selecione uma mesa</option>
                   {choices.map(({ table }) => <option key={table.id} value={table.id}>{table.title}</option>)}
                 </NativeSelect>
               </label>}
         {context && <>
-          <p className="text-sm text-muted-foreground">Consulta somente de leitura. Compras da ficha e disponibilidade em cena são independentes.</p>
+          <p className="text-sm text-muted-foreground">Consulta somente de leitura. Uma compra da ficha não garante que o item esteja preparado na Mesa selecionada.</p>
           <dl className="space-y-2 text-sm">
             {assets.map((item) => <div key={item.id} className="break-words">
               <dt className="font-medium">{item.name}</dt>
