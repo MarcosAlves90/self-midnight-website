@@ -1,3 +1,5 @@
+import { equipmentCatalogSourceAllowed } from "@/modules/character-assets/domain/equipment-catalog";
+import { parseEquipmentCatalogSource, withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 import type {
   CharacterData,
@@ -208,6 +210,19 @@ function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function preserveLocalCatalogLineage(
+  before: CharacterData["assets"], next: CharacterData["assets"], allowNew: boolean,
+): CharacterData["assets"] {
+  const existing = new Map((before ?? []).map((asset) => [asset.id, asset]));
+  return stripProjectedCampaignAssets(next)?.map((raw) => {
+    const previous = existing.get(raw.id);
+    const candidate = allowNew && parseEquipmentCatalogSource(raw.catalogSource);
+    const source = previous ? parseEquipmentCatalogSource(previous.catalogSource)
+      : candidate && equipmentCatalogSourceAllowed(candidate) ? candidate : undefined;
+    return { ...withoutEquipmentCatalogSource(raw), ...(source ? { catalogSource: source } : {}) };
+  });
+}
+
 function mergeCharacter(
   current: CharacterDocument,
   updates: Partial<CharacterData>,
@@ -216,11 +231,14 @@ function mergeCharacter(
   const {
     campaignVehicleFunding: _clientFunding,
     awardedPowerPoints: _clientAwardedPowerPoints,
+    catalogAssetOrigins: _hostedCatalogOrigins,
     ...safeUpdates
   } = updates as Partial<CharacterData> & {
     campaignVehicleFunding?: unknown;
     awardedPowerPoints?: unknown;
+    catalogAssetOrigins?: unknown;
   };
+  void _hostedCatalogOrigins;
   void _clientFunding;
   void _clientAwardedPowerPoints;
   const identityUpdates = updateRecord.identity as
@@ -240,13 +258,13 @@ function mergeCharacter(
     vontade: 0,
   };
 
+  const assets = safeUpdates.assets === undefined ? clone(current.assets)
+    : preserveLocalCatalogLineage(current.assets, safeUpdates.assets, true);
+
   return {
     ...clone(current),
     ...clone(safeUpdates),
-    assets:
-      safeUpdates.assets === undefined
-        ? clone(current.assets)
-        : stripProjectedCampaignAssets(safeUpdates.assets),
+    assets,
     campaignVehicleFunding: clone(current.campaignVehicleFunding ?? []),
     identity: identityUpdates
       ? { ...clone(current.identity), ...clone(identityUpdates) }
@@ -302,7 +320,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       updatedAt: now,
       version: current?.version ?? data.version ?? 1,
       adminHidden: data.adminHidden ?? false,
-      assets: stripProjectedCampaignAssets(data.assets),
+      assets: preserveLocalCatalogLineage(current?.assets, data.assets, false),
       campaignVehicleFunding: clone(current?.campaignVehicleFunding ?? []),
       awardedPowerPoints: current?.awardedPowerPoints ?? 0,
     };
@@ -387,7 +405,7 @@ export class LocalCharacterRepository implements CharacterRepository {
         advantages: rekeyPowerAdvantages(importedData.advantages ?? [], references),
         ...(assets === undefined
           ? {}
-          : { assets: stripProjectedCampaignAssets(assets) }),
+          : { assets: stripProjectedCampaignAssets(assets)?.map(withoutEquipmentCatalogSource) }),
         campaignVehicleFunding: [],
         awardedPowerPoints: 0,
         folderId,

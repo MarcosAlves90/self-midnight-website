@@ -59,3 +59,14 @@ reachable submit button, availability reconciliation and temporary expiry.
 The fictional sheet receives zero writes. The separate opt-in
 `scope-515-emulator.test.ts` validates production route transactions with two
 actual local Auth tokens.
+
+## Equipment catalog
+
+Run the TLS Vite fixture on port 19760 and execute
+`ego-browser nodejs < tools/benchmarks/inventory-browser/equipment-catalog-ego.mjs`.
+At desktop and two mobile widths this uses the real Inventory editor:
+search and combined filters, printed-page preview by keyboard, cost from the
+shared engine, a customized copy with preserved source, no restricted
+acquisition, and vehicle/base/alternate item editor handoffs with no writes.
+The actual Inventory route and Auth/Firestore fixture separately verify
+authorization, stale revisions, canonical replay and origin persistence.

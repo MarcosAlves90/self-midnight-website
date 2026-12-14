@@ -68,7 +68,7 @@ service cloud.firestore {
       // Subcoleção de personagens do usuário
       match /characters/{characterId} {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-        allow create: if accountAllowsWrites(userId) && hasValidDefenseManualBonuses(request.resource.data) && ((
+        allow create: if accountAllowsWrites(userId) && !("catalogAssetOrigins" in request.resource.data) && hasValidDefenseManualBonuses(request.resource.data) && ((
           request.auth != null
           && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid
@@ -82,7 +82,7 @@ service cloud.firestore {
           && !("canonicalAssetReceipts" in request.resource.data)
         ));
         allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["canonicalAssetReceipts"])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["canonicalAssetReceipts", "catalogAssetOrigins"])
           && (!("canonicalAssetReceipts" in resource.data) ||
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(["assets", "powers", "version"]) ||
             (resource.data.version is int && request.resource.data.version is int &&

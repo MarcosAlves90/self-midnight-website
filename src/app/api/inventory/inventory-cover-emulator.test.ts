@@ -1,3 +1,5 @@
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { createAssetFromCatalog, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
 import { randomUUID } from "node:crypto";
 import admin from "firebase-admin";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -258,6 +260,60 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
         200,
       );
       expect((await sheet.get()).data()?.assets).toEqual([item]);
+    }, 35_000);
+
+    it("round-trips an owned catalog customization without repricing the source or selecting restricted references", async () => {
+      const id = "inventory-catalog";
+      const sheet = getAdminDb().doc(`users/${owner}/characters/${id}`);
+      const context = { params: Promise.resolve({ characterId: id }) };
+      const uri = `http://localhost/api/inventory/${id}`;
+      const send = (uid: string, baseVersion: number, mutation: object) => POST(
+        request(uri, uid, "POST", { ownerId: owner, baseVersion, mutation }), context,
+      );
+      await sheet.set({ userId: owner, version: 1, assets: [],
+        status: { powerLevel: 10, extraPoints: 50 },
+        advantages: [{ id: "catalog-funding", advantageId: "equipamento", ranks: 5 }],
+      });
+      const source = createAssetFromCatalog("midnight-training-shield", "catalog-shield")!;
+      const origin = readEquipmentCatalogEntry(source.catalogSource!.id);
+      const first = { itemId: source.id, item: source,
+        canonical: { operationId: "admit-catalog-shield", quote: { unit: "EP", points: 2 } } };
+      expect((await send(editor, 1, first)).status).toBe(422);
+      expect((await send(owner, 1, { ...first, item: { ...source,
+        catalogSource: { id: "midnight-scene-area-reference", version: 1 },
+      } })).status).toBe(422);
+      expect((await send(owner, 1, { itemId: source.id, item: source })).status).toBe(422);
+      await sheet.update({ advantages: [] });
+      expect((await send(owner, 1, first)).status).toBe(422);
+      expect((await sheet.get()).data()?.version).toBe(1);
+      expect((await sheet.get()).data()?.catalogAssetOrigins).toBeUndefined();
+      await sheet.update({ advantages: [{ id: "catalog-funding", advantageId: "equipamento", ranks: 5 }] });
+      const created = await send(owner, 1, first);
+      expect(created.status, await created.clone().text()).toBe(200);
+      expect((await send(owner, 1, first)).status).toBe(200);
+      const mapped = async () => mapFirestoreToCharacter(id, (await sheet.get()).data()!);
+      expect((await mapped()).assets).toEqual([source]);
+      expect((await sheet.get()).data()?.assets[0]).not.toHaveProperty("catalogSource");
+      expect((await sheet.get()).data()?.catalogAssetOrigins).toEqual([{ assetId: source.id, source: source.catalogSource }]);
+
+      const changed = { ...source, name: "Escudo fictício ajustado", pointCost: 4, notes: "Nota do jogador",
+        profile: { kind: "armor", category: "shield", activeDefenseBonus: 2 } as const,
+        imageUrl: "https://assets.example.invalid/catalog-synthetic-cover.png",
+      };
+      const edit = { itemId: source.id, item: changed,
+        canonical: { operationId: "customize-catalog-shield", quote: { unit: "EP", points: 4 } } };
+      expect((await send(owner, 1, edit)).status).toBe(409);
+      const revised = await send(owner, 2, edit);
+      expect(revised.status, await revised.clone().text()).toBe(200);
+      expect((await mapped()).assets).toEqual([changed]);
+      expect(readEquipmentCatalogEntry(source.catalogSource!.id)).toEqual(origin);
+
+      const wrong = { ...changed, catalogSource: { id: "midnight-practice-emitter", version: 1 } };
+      expect((await send(owner, 3, { itemId: source.id, item: wrong })).status).toBe(422);
+      const { catalogSource: _stripped, ...olderClient } = changed;
+      const receipt = await send(owner, 3, { itemId: source.id, item: { ...olderClient, notes: "Preserve lineage" } });
+      expect(receipt.status, await receipt.clone().text()).toBe(200);
+      expect((await mapped()).assets?.[0]).toMatchObject({ catalogSource: source.catalogSource, notes: "Preserve lineage" });
     }, 35_000);
 
     it("atomically confirms an alternate equipment quote and keeps the retired item and legacy vehicle records", async () => {

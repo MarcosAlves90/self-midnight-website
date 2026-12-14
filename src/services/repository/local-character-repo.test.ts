@@ -344,6 +344,18 @@ describe("LazyCharacterRepository local mode", () => {
     });
   });
 
+  it("retains local catalog lineage when a full existing-sheet replacement omits it", async () => {
+    const userId = `local-catalog-${Date.now()}`;
+    const repository = new LocalCharacterRepository(userId);
+    const data = characterData(userId);
+    const id = await repository.saveCharacter(data);
+    const source = { id: "midnight-field-beacon", version: 1 };
+    const item = { id: "catalog-local", name: "Cópia de teste", kind: "equipment" as const, pointCost: 1 };
+    await repository.updateCharacter(id, { assets: [{ ...item, catalogSource: source }] });
+    await repository.saveCharacter({ ...data, assets: [{ ...item, name: "Editado sem origem" }] }, id);
+    expect((await repository.getCharacter(id))?.assets).toEqual([{ ...item, name: "Editado sem origem", catalogSource: source }]);
+  });
+
   it("notifies subscribers after local writes", async () => {
     const userId = `local-subscription-${Date.now()}`;
     const repository = new LazyCharacterRepository(userId);

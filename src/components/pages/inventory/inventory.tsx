@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  BookOpen,
   Building2,
   CarFront,
   Cpu,
@@ -44,6 +45,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getAlternateEquipmentCharges } from "@/modules/character-assets/domain/alternate-equipment";
+import { createAssetFromCatalog, parseEquipmentCatalogSource, readEquipmentCatalogEntry, type EquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
+import { InventoryEquipmentCatalog } from "./inventory-equipment-catalog";
 import { InventorySceneContext } from "./inventory-scene-context";
 import { InventoryEquipmentGroups } from "./inventory-equipment-groups";
 import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
@@ -279,6 +282,10 @@ function InventoryEditor({
   );
   const [query, setQuery] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalogButton = useRef<HTMLButtonElement>(null);
+  const catalogDestination = useRef<"editor" | "groups" | null>(null);
+  const catalogGroupTarget = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState<ImageDraft>(emptyImageDraft);
   const [imageError, setImageError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -357,7 +364,9 @@ function InventoryEditor({
   const { spent, allowance } = equipmentBudget;
 
   const pricePowers = stagedPower ? [...powers, stagedPower.power] : powers;
-  const candidatePrice = formOpen && (!isLocalMode || stagedPower) ? deriveCanonicalAssetPrice({
+  const newCatalogTemplate = !editingId && draft.catalogSource
+    ? readEquipmentCatalogEntry(draft.catalogSource.id) : undefined;
+  const candidatePrice = formOpen && (!isLocalMode || stagedPower || newCatalogTemplate) ? deriveCanonicalAssetPrice({
     id: editingId ?? stableAssetId.current ?? "draft-inventory",
     kind: draft.kind,
     name: draft.name,
@@ -371,7 +380,8 @@ function InventoryEditor({
   const oldEquipment = assets.find(({ id, kind }) => id === editingId && kind === "equipment")?.pointCost ?? 0;
   const quoteEquipmentRemaining = calculated?.unit === "EP"
     ? beforeEquipment + oldEquipment - calculated.points : undefined;
-  const priceOptIn = useCalculatedPrice || Boolean(stagedPower);
+  const catalogRequiresQuote = !!newCatalogTemplate && (newCatalogTemplate.auditedPoints !== null || calculated !== undefined);
+  const priceOptIn = catalogRequiresQuote || useCalculatedPrice || Boolean(stagedPower);
   const canonicalDevice = priceOptIn && calculated?.unit === "PP" ? calculated : undefined;
   const powerBudgetInput = () => ({
     powerLevel: character.status?.powerLevel ?? 10,
@@ -412,6 +422,39 @@ function InventoryEditor({
     setSaveError("");
     setDraft(createEmptyAssetDraft());
     setErrors({});
+  };
+
+  const chooseCatalogEntry = (entry: EquipmentCatalogEntry, mode: "model" | "custom") => {
+    if (actorUid !== userId || savingRef.current || isSyncing) return;
+    if (entry.builder === "alternate-equipment") {
+      catalogDestination.current = "groups";
+      setCatalogOpen(false);
+      return;
+    }
+    const template = createAssetFromCatalog(entry.id, "inventory-catalog-draft");
+    if (!template && entry.builder !== "vehicle" && entry.builder !== "headquarters") return;
+
+    resetForm();
+    formSheet.current = sheet;
+    focusAfterClose.current = catalogButton.current;
+    catalogDestination.current = "editor";
+    if (template) {
+      if (mode === "custom" && template.profile &&
+          (template.profile.kind === "weapon" || template.profile.kind === "armor")) {
+        const { sessionPreset: _legacy, ...editable } = template.profile;
+        template.profile = editable;
+      }
+      setDraft(assetToDraft(template));
+      setUseCalculatedPrice(!isLocalMode && entry.auditedPoints !== null);
+    } else {
+      setDraft({
+        ...createEmptyAssetDraft(),
+        ...(entry.builder === "vehicle" ? { vehicleProfile: createEmptyVehicleProfileDraft() }
+          : { headquartersProfile: createEmptyHeadquartersProfileDraft() }),
+      });
+    }
+    setCatalogOpen(false);
+    setFormOpen(true);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -461,6 +504,18 @@ function InventoryEditor({
       effectiveDraft,
       editingId ?? (stableAssetId.current ??= createClientAssetId()),
     );
+    if (isLocalMode && newCatalogTemplate) {
+      if (priced) {
+        const plan = planCanonicalAssetEdit(powerBudgetInput(), asset, { unit: priced.unit, points: priced.points });
+        if (plan.status !== "ready") {
+          setSaveError("O catálogo não pôde confirmar o custo ou o saldo da ficha.");
+          return;
+        }
+      } else if (beforeEquipment - asset.pointCost < 0 && asset.pointCost > 0) {
+        setSaveError("O item ultrapassa o saldo de PE da ficha.");
+        return;
+      }
+    }
     if (previousAsset?.alternateEquipment &&
         (asset.kind !== previousAsset.kind || asset.pointCost !== previousAsset.pointCost ||
           JSON.stringify(asset.profile) !== JSON.stringify(previousAsset.profile))) {
@@ -824,6 +879,17 @@ function InventoryEditor({
         description={`${spent} de ${allowance} pontos de equipamento usados`}
         busy={isSyncing}
         action={
+        <div className="flex flex-wrap gap-2">
+        <Button
+          ref={catalogButton}
+          disabled={saving}
+          type="button"
+          variant="outline"
+          className="min-h-11 md:min-h-9"
+          onClick={() => { catalogDestination.current = null; setCatalogOpen(true); }}
+        >
+          <BookOpen aria-hidden="true" /> Catálogo de equipamentos
+        </Button>
         <Button
           ref={addButton}
           disabled={saving}
@@ -838,8 +904,19 @@ function InventoryEditor({
         >
           <Plus aria-hidden="true" /> Adicionar item
         </Button>
+        </div>
         }
       />
+      <InventoryEquipmentCatalog open={catalogOpen} onOpenChange={setCatalogOpen} onChoose={chooseCatalogEntry}
+        canSelect={actorUid === userId && !isSyncing && !saving}
+        returnFocus={() => {
+          const destination = catalogDestination.current;
+          catalogDestination.current = null;
+          if (destination === "editor") return;
+          if (destination === "groups") catalogGroupTarget.current?.focus();
+          else catalogButton.current?.focus();
+        }} />
+      <div ref={catalogGroupTarget} tabIndex={-1} role="region" aria-label="Grupos de Equipamento Alternativo">
       <InventoryEquipmentGroups
         assets={assets} advantages={character.advantages ?? []} version={version}
         canEdit={actorUid === userId && !isSyncing}
@@ -855,6 +932,7 @@ function InventoryEditor({
           await persist(submitted, [...next], undefined, edit);
         }}
       />
+      </div>
       {!formOpen && saveError && <FieldError message={saveError} />}
       {priceDiscrepancies > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -1093,6 +1171,8 @@ function InventoryEditor({
                           : previous.pointCost,
                         alternateVehicleBaseAssetId: "",
                         alternateVehicleFullPointCost: "",
+                        ...(!editingId && (kind !== "equipment" || event.target.value === "narrative")
+                          ? { catalogSource: undefined } : {}),
                         linkedPowerIds:
                           kind === "device" ? previous.linkedPowerIds : [],
                         vehicleProfile:
@@ -1154,16 +1234,16 @@ function InventoryEditor({
               {(calculated || priceOptIn) && !stagedPower && !narrativeMode && (
                 <div className="space-y-1 rounded-md border p-3">
                   <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-                    <Checkbox checked={useCalculatedPrice}
+                    <Checkbox checked={priceOptIn} disabled={catalogRequiresQuote}
                       onCheckedChange={(selected) => {
                         setUseCalculatedPrice(selected === true);
                         setSaveError("");
                       }} />
-                    Aplicar custo calculado
+                    {catalogRequiresQuote ? "Custo calculado obrigatório no catálogo" : "Aplicar custo calculado"}
                   </label>
                   <p className="text-sm text-muted-foreground" role="status">
                     {calculated
-                      ? useCalculatedPrice
+                      ? priceOptIn
                         ? `${calculated.points} ${calculated.unit === "EP" ? "PE" : "PP"} serão registrados ao salvar.`
                         : `${calculated.points} ${calculated.unit === "EP" ? "PE" : "PP"} calculados. O custo informado fica como está até você optar por aplicar.`
                       : "O perfil ou os vínculos atuais não têm um custo calculável."}
@@ -1565,6 +1645,8 @@ function AssetRow({
   readOnly?: boolean;
   removeDisabled?: boolean;
 }) {
+  const catalogSource = parseEquipmentCatalogSource(asset.catalogSource);
+  const source = catalogSource && readEquipmentCatalogEntry(catalogSource.id);
   const linkedPowers = (asset.linkedPowerIds ?? []).map(
     (powerId) => powerNames.get(powerId) ?? powerId,
   );
@@ -1592,6 +1674,11 @@ function AssetRow({
           </InventoryImage>
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-sm font-medium">{asset.name}</h3>
+            {catalogSource && (
+              <p className="break-words text-xs text-muted-foreground" title={source?.version === catalogSource.version ? source?.name : undefined}>
+                Derivado do catálogo v{catalogSource.version}
+              </p>
+            )}
             {asset.alternateEquipment && (
               <p className="break-words text-xs text-muted-foreground">
                 {asset.alternateEquipment.label}{alternatePoints === undefined

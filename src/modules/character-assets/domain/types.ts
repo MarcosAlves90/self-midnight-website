@@ -139,7 +139,14 @@ export interface CampaignVehicleContribution {
   contributionPoints: number;
 }
 
+export interface EquipmentCatalogSource {
+  id: string;
+  version: number;
+}
+
 export interface CharacterAsset {
+  /** Copy lineage only; not ownership, price or eligibility authority. */
+  catalogSource?: EquipmentCatalogSource;
   imageUrl?: string;
   id: string;
   name: string;

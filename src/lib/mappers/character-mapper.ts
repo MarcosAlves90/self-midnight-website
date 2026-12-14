@@ -1,3 +1,4 @@
+import { projectEquipmentCatalogSources } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 import { isDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -152,7 +153,7 @@ export function mapFirestoreToCharacter(
     (data.identity as Record<string, unknown>) || data,
   );
   const assets = Array.isArray(data.assets)
-    ? (structuredClone(data.assets) as CharacterAsset[])
+    ? projectEquipmentCatalogSources(structuredClone(data.assets) as CharacterAsset[], data.catalogAssetOrigins)
     : undefined;
   const constructProfile =
     data.constructProfile && typeof data.constructProfile === "object"

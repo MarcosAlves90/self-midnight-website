@@ -1,3 +1,5 @@
+import { createAssetFromCatalog } from "@/modules/character-assets/domain/equipment-catalog";
+import { createCharacterEncounterSessionRegistration } from "./create-encounter-session";
 import { recordRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { executeUltimateEffort } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
 import { executeExtraordinaryPair } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
@@ -660,6 +662,25 @@ describe("operational session equipment", () => {
       ...shot.actorCharacter, status: { ...shot.actorCharacter.status, powerLevel: 2 },
     } }, roll)).toThrow(/Nível de Poder/);
     expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("executes a readied certified catalog copy and never offers an assisted catalog feature as an attack", () => {
+    const template = createAssetFromCatalog("midnight-practice-emitter", "catalog-test-emitter")!;
+    const narrative = createAssetFromCatalog("midnight-field-beacon", "catalog-test-beacon")!;
+    const sheet = { ...actorCharacter, assets: [template, narrative],
+      advantages: [{ id: "catalog-equipment", advantageId: "equipamento", ranks: 1 }] };
+    const targetOnly = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "target", kind: "character",
+    }).state;
+    const registered = applySessionEvent(targetOnly, createCharacterEncounterSessionRegistration("actor", sheet)).state;
+    const ready = adjudicate(registered, "ready", "actor", template.id);
+    const powerId = "equipment-weapon:" + template.id;
+    const options = listCharacterDamageAttackOptions(sheet, { session: ready, actorId: "actor" });
+    expect(options).toContainEqual(expect.objectContaining({ powerId, rank: 2, range: "ranged" }));
+    expect(options).not.toContainEqual(expect.objectContaining({ powerId: "equipment-weapon:" + narrative.id }));
+    expect(executeCharacterDamageAttack(position(), ready, { ...attack, powerId, actorCharacter: sheet }, () => 18).summary)
+      .toMatchObject({ outcome: "hit", effectiveDamageRank: 2 });
+    expect(ready.participants.actor.equipmentAssets).toEqual([template, narrative]);
   });
 
   it("armor takes the larger Protection, respects PL and becomes usable again after repair", () => {
