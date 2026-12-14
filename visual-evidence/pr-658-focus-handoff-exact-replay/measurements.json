@@ -1,0 +1,196 @@
+{
+  "head": "0136311cfe86a6eeedcd549eb2d31fa3b3c2ee1b",
+  "base": "6806ed01960778c6b0335067a84184e55a356c9c",
+  "sourceSha256": [
+    "b1dccc62ce9e7d2d2c6b1ec750b211f2e2f86941e74bd05b9b4d7fe7518b5b50  src/components/pages/inventory/inventory-device-power-editor.tsx",
+    "d9947a22f7da79a77db67ed33df3c8c32e866539c59005e4f484fe67165070f5  src/components/pages/inventory/inventory-save.interaction.test.tsx",
+    "fb58ac0d6a33f723a19ce93812186fe94787fe9be5378d491a7d3093cc6eb152  src/components/pages/inventory/inventory.tsx",
+    "155937a18f73cb223216ecf9983a1aa930e5d7dfb1d849bd9b20b1b4aeb64baa  src/modules/powers/ui/effect-selector.tsx",
+    "350c5c26fee4782b6a2947315d45910a35e5a6cd93f5317cfe2ee4f534401fe0  src/modules/powers/ui/power-builder-content.tsx",
+    "9e50f456a5ff37a03da384fc0c5064c26594d3e610fe535d6a63ad4f14564cb3  src/modules/powers/ui/power-composition-hub.tsx"
+  ],
+  "measurements": [
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "checks": {
+        "Cancelar": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 1,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 1440,
+          "docWidth": 1425,
+          "dialogW": 1150,
+          "dialogScroll": 1150,
+          "rect": [
+            136.5,
+            1288.5
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor poder do dispositivo",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": false
+        },
+        "Escape": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 1,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 1440,
+          "docWidth": 1425,
+          "dialogW": 1150,
+          "dialogScroll": 1150,
+          "rect": [
+            136.5,
+            1288.5
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor poder do dispositivo",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": true
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "checks": {
+        "Cancelar": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 390,
+          "docWidth": 390,
+          "dialogW": 388,
+          "dialogScroll": 388,
+          "rect": [
+            0,
+            390
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor poder do dispositivo",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": false
+        },
+        "Escape": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 390,
+          "docWidth": 390,
+          "dialogW": 388,
+          "dialogScroll": 388,
+          "rect": [
+            0,
+            390
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor poder do dispositivo",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": true
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "checks": {
+        "Cancelar": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 320,
+          "docWidth": 320,
+          "dialogW": 318,
+          "dialogScroll": 318,
+          "rect": [
+            0,
+            320
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor poder do dispositivo",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": false
+        },
+        "Escape": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 320,
+          "docWidth": 320,
+          "dialogW": 318,
+          "dialogScroll": 318,
+          "rect": [
+            0,
+            320
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor poder do dispositivo",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": true
+        }
+      }
+    }
+  ],
+  "checkout": {
+    "focusOrder": [
+      "stage clicked",
+      "picker close autofocus",
+      "item trigger focused"
+    ],
+    "viewport": {
+      "width": 320,
+      "height": 740
+    },
+    "itemName": "Traje sintético para QA",
+    "quote": "Preço: 1 PP. Saldo de PP: 150 → 149. Saldo de PE: 0 → 0.",
+    "madeNoWriteBeforeOuterConfirmation": true,
+    "cancelledPowerEditPreservedStagedPower": true,
+    "assetCount": 1,
+    "powerCount": 1,
+    "linkedPower": true,
+    "powerName": "Núcleo sintético QA",
+    "powerEffects": [
+      "protecao"
+    ],
+    "versionBefore": 1,
+    "versionAfter": 2,
+    "confirmedCost": 1,
+    "reloadUnchanged": true
+  }
+}

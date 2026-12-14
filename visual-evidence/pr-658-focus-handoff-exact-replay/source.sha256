@@ -1,0 +1,6 @@
+b1dccc62ce9e7d2d2c6b1ec750b211f2e2f86941e74bd05b9b4d7fe7518b5b50  src/components/pages/inventory/inventory-device-power-editor.tsx
+d9947a22f7da79a77db67ed33df3c8c32e866539c59005e4f484fe67165070f5  src/components/pages/inventory/inventory-save.interaction.test.tsx
+fb58ac0d6a33f723a19ce93812186fe94787fe9be5378d491a7d3093cc6eb152  src/components/pages/inventory/inventory.tsx
+155937a18f73cb223216ecf9983a1aa930e5d7dfb1d849bd9b20b1b4aeb64baa  src/modules/powers/ui/effect-selector.tsx
+350c5c26fee4782b6a2947315d45910a35e5a6cd93f5317cfe2ee4f534401fe0  src/modules/powers/ui/power-builder-content.tsx
+9e50f456a5ff37a03da384fc0c5064c26594d3e610fe535d6a63ad4f14564cb3  src/modules/powers/ui/power-composition-hub.tsx

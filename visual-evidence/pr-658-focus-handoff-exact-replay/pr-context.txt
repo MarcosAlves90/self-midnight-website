@@ -1,0 +1,3 @@
+Candidate head: 0136311cfe86a6eeedcd549eb2d31fa3b3c2ee1b
+PR main base: 845d2ea5e0e160ada0e064995ddc2ddb4c693947
+Previous patch head (the base of the local reproduction comparison and the runner JSON base field): 6806ed01960778c6b0335067a84184e55a356c9c
