@@ -1,6 +1,6 @@
 # Proposed item-owned storage contract (#636)
 
-**Proposed, not approved or enabled.** The Option B ADR approves distinct ownership, not a storage schema, migration or release. This proposal creates no collection, marker, rule, flag or production change.
+**Storage direction approved; not enabled.** On 2026-12-14, the maintainer chose a private manifest plus item-scoped records. This extends the Option B ownership ADR; it does not approve the exact application schema/client fence, migration or release. This document and its isolated tests add no deployed collection, marker, rule or flag.
 
 ## Proposed model
 
@@ -38,8 +38,23 @@ The same synthetically valid definitions produced about 2.33 MB of selection JSO
 
 The existing legacy Inventory suite also passed nine Auth/Firestore emulator cases at exact writer audit PR head `00926724e890a7f3fff619a3d895b366976c8a24`, with Java 21, explicit demo project and loopback. It exercises ordinary Inventory, alternate equipment, vehicle/HQ funding and concurrent confirmations of a legacy invention going permanent once. It does not test the proposed schema, production or deployed-client compatibility.
 
-**Decision after validating a small local prototype:** approve the private split approach, keep one private sheet document if measurements support it, or require another proposal. Neither choice authorizes rollout.
+**Decision:** prototype the split private shape. Finalize the exact schema and compatibility fence only after independently testing the affected readers and writers. Do not activate or migrate as part of this work.
 
 ### Disposable transaction probe
 
 In a fresh Firestore emulator with an explicit demo project and loopback host, a disposable Admin-SDK fixture exercised a sheet, a private manifest and one item document. It used the current canonical Device quote (gross 10 PP, easily removable to 6 PP) and raced two confirmations for the same intent. The final balance was 14 from 20, with exactly one stored item, committed version 2, and unchanged legacy power list and frozen scene data. A later disjoint revision 3 returned the original receipt version 2 without charging again. Separate fixture assertions rejected a mismatched actor, changed replay and stale request. The probe is an experiment, not the application permission model: it has no new Firestore rules, real authenticated clients, production endpoints, media, erasure, failover or old-client evidence. It is not sufficient to enable storage.
+
+### Follow-up: independent generations, shared transaction
+
+The follow-up probe uses a pair: a sheet revision for the entire current sheet and an item generation for private mutations. A disjoint edit advances only the former. A new purchase must match both coordinates and advances both together in the same transaction; no rule requires the two counters to be numerically equal. Reads for purchase take both coordinates, balance, the relevant item and its receipts from that transaction's snapshot.
+
+A synthetic tape with a two-receipt window checks a full fixture command fingerprint (actor, operation/version tag, ordinal, both starting coordinates, item identity, name and rank). An exact replay returns the historical committed revision and separately the live revision. A changed retained intent is rejected, and an expired ordinal cannot be recast as a new request even if the caller supplies a fresh revision or item ID. The window size and serial ordinal scheme are experimental, not a product choice; reset, restoration, trusted identity, multiple writers and receipts across devices still need separate design and evidence.
+
+In the local test a concurrent duplicate caused one charge; an unrelated change advanced the sheet to revision 3 but left the item generation at 1; a fresh purchase using that pair succeeded at revision 4 without rewriting the unrelated change. At revision 5 there were three items, three 6 PP debits, unchanged legacy powers and frozen scene data, only the last two receipts, and no debit from expired attempts. The quote is computed during the transaction from the test payload and trusted fixture state where applicable. This is still a disposable Admin-SDK fixture, not a live authorization result, production storage recommendation, release or migration approval.
+
+
+### Local authenticated rules experiment
+
+A separate test-only policy form checks whether an ordinary client can read its sheet but not directly access the private manifest, receipts or item, even as a client admin. The fixture admits a named metadata patch on a recognized marker and next revision; full replacement without the marker, dependent field changes, stale revisions, deletion, and client creation of a marker are rejected. An unrecognized marker remains viewable to the normal participant but read-only. An unmarked sheet still accepts the fictional legacy replacement. The test re-reads the original manifest and item to verify they did not change.
+
+This fixture has dummy paths, claims, a single allowlisted metadata field and no shipped policy. Simulated authenticated Firestore clients exercise the rules engine, but this does not establish real actor checks, deployed client compatibility, complete mutation field coverage, old offline behavior, local-tab fences, erasure or rollback. Validate those separately before considering activation.
