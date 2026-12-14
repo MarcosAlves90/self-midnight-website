@@ -26,3 +26,25 @@ Do not reuse this document as a sheet or pack payload. The later save boundary
 must validate independently and preserve ownership, scope, version and
 unrelated saved fields. Existing modern appearance must remain the fallback
 for absent or unsupported data. Do not silently clear unreadable saved data.
+
+## Native frame pilot
+
+The Corsair native pilot is an opt-in development preview of the real shared
+`CharacterCardSurface`. It does not wire templates to production reads or
+make any saved data eligible for a frame. Existing cards do not pass the
+pilot prop, and explicit modern preview produces their identical markup.
+The nautical plan lines, rope edge and bronze/timber surfaces use fixed CSS
+without an asset fetch. Heading, NP, photo/fallback, footer action and
+trusted hidden treatment remain in the shared host. No new artwork is
+approved by this change.
+
+To reproduce locally in a **disposable** checkout, copy
+`tools/benchmarks/page-loading/fixtures/character-card-pilot.tsx` to temporary
+`src/app/qa-card-619/page.tsx`, start the server with
+`NEXT_PUBLIC_LOCAL_MODE=true` bound to loopback, and pass
+`cardPilotOptions={port,name,evidence}` to the Ego pilot benchmark. Remove
+the temporary route before building, committing or publishing. The fixture
+uses fictional sheets only. At 1440, 768, 390 and 320 px the pilot and modern
+had identical 5:7 geometry, heading and action bounds, and the same trusted
+hidden accent. The decoration was distinct. This is not the final art
+approval or PNG/portrait/browser certification.

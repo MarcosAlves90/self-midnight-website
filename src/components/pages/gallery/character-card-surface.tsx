@@ -14,6 +14,7 @@ export function CharacterCardSurface({
   headingLevel: Heading = "h3",
   exportPortrait = false,
   hidden = false,
+  previewFrame,
   children,
 }: {
   heroName: string;
@@ -25,6 +26,8 @@ export function CharacterCardSurface({
   headingLevel?: "h2" | "h3";
   exportPortrait?: boolean;
   hidden?: boolean;
+  /** Trusted, opt-in pilot. Existing cards omit this prop. */
+  previewFrame?: "modern" | "corsair";
   children?: ReactNode;
 }) {
   const color = favoriteColor?.trim();
@@ -38,6 +41,7 @@ export function CharacterCardSurface({
     <div
       data-character-card-surface
       data-character-card-hidden={hidden || undefined}
+      data-character-card-frame={previewFrame === "corsair" ? previewFrame : undefined}
       style={accentStyle}
       className={cn(styles.surface, "relative isolate")}
     >
