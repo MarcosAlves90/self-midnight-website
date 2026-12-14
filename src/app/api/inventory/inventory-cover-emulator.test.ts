@@ -1,3 +1,4 @@
+import { GET as readEncounterEvent, POST as issueEncounterEvent } from "../encounters/[encounterId]/events/route";
 import { GET as readInvention, POST as issueInvention } from "../encounters/[encounterId]/inventions/route";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
@@ -799,6 +800,75 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       const persisted = (await encounter.get()).data()!;
       expect(persisted.version).toBe(2);
       expect(persisted.session.participants.creator.heroPoints).toBe(openingPoints - 1);
+    }, 45_000);
+
+    it("verifies Construct authority, current Move, repair and two authorized reloads", async () => {
+      const db = getAdminDb();
+      const encounterId = "construct-fixture-" + fixtureRun;
+      const encounter = db.doc("encounters/" + encounterId);
+      const now = new Date();
+      let state = createEncounterState(encounterId);
+      for (const [id, initiative] of [["controller", 20], ["unit", 10]] as const) {
+        state = applyEncounterEvent(state, { type: "add-participant", participant: {
+          id, userId: owner, characterId: "sheet-" + id, initiative,
+          label: id === "unit" ? "Constructo fictício" : "Controlador fictício",
+        } }).state;
+      }
+      state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      let session = applySessionEvent(createSessionState(), {
+        type: "register-participant", participantId: "controller", kind: "character",
+      }).state;
+      session = applySessionEvent(session, {
+        type: "register-participant", participantId: "unit", kind: "character",
+        noStamina: true, absentAbilities: ["VIG", "INT", "PRE"], constructBasePair: "intellect-presence",
+      }).state;
+      session = applySessionEvent(session, {
+        type: "apply-temporary-modifier", modifier: {
+          id: "construct-damage-penalty", participantId: "unit", label: "Dano de teste", value: -1,
+          source: "damage-resistance", appliesTo: ["salvamento"],
+        },
+      }).state;
+      await encounter.set({ title: "Constructo na Mesa fictícia", status: "active", version: 1,
+        adminId: editor, participantUserIds: [owner, editor], state, session, createdAt: now, updatedAt: now });
+      const url = "http://localhost/api/encounters/" + encounterId + "/events";
+      const context = { params: Promise.resolve({ encounterId }) };
+      const issue = (uid: string, event: object) =>
+        issueEncounterEvent(request(url, uid, "POST", { event }), context);
+      const assertStatus = async (uid: string, event: object, status: number) => {
+        const response = await issue(uid, event);
+        expect(response.status, await response.clone().text()).toBe(status);
+      };
+      const assign = { type: "set-construct-authority", participantId: "unit",
+        ownerParticipantId: "controller", expectedVersion: 1 };
+      await assertStatus(owner, assign, 403);
+      await assertStatus(editor, assign, 200);
+      const order = { type: "issue-construct-order", participantId: "unit",
+        text: "Aguarde no ponto fictício.", expectedVersion: 2 };
+      await assertStatus(owner, { ...order, expectedVersion: 1 }, 409);
+      await assertStatus(editor, order, 403);
+      await assertStatus(owner, order, 200);
+      await assertStatus(owner, order, 409);
+      const repair = { type: "repair-construct", participantId: "unit", expectedVersion: 3,
+        source: "technology-check", check: { skillId: "TECNOLOGIA", outcome: "success" } };
+      await assertStatus(owner, repair, 403);
+      await assertStatus(editor, { ...repair, expectedVersion: 2 }, 409);
+      await assertStatus(editor, repair, 200);
+      await assertStatus(editor, repair, 409);
+      const persisted = (await encounter.get()).data()!;
+      expect(persisted).toMatchObject({ version: 4, state: {
+        actionsByParticipant: { controller: { move: 0 } },
+        constructAuthorityById: { unit: { lastOrder: { text: order.text, issuedBy: "controller" } } },
+      }, session: { participants: { unit: { noStamina: true, temporaryModifiers: [] } },
+        constructDamageHistory: expect.arrayContaining([expect.objectContaining({ kind: "repair", participantId: "unit" })]) } });
+      for (const uid of [editor, owner]) {
+        const res = await readEncounterEvent(request(url, uid, "GET"), context);
+        expect(res.status, await res.clone().text()).toBe(200);
+        const body = await res.json();
+        const snapshot = body.encounter ?? body;
+        expect(snapshot.version).toBe(4);
+        expect(snapshot.state.constructAuthorityById.unit.lastOrder.text).toBe(order.text);
+        expect(snapshot.session.participants.unit.temporaryModifiers).toEqual([]);
+      }
     }, 45_000);
   },
 );

@@ -1313,10 +1313,14 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     const event = body.event;
     assertExactFields(
       event,
-      ["type", "participantId", "ownerParticipantId"],
+      ["type", "participantId", "ownerParticipantId", "expectedVersion"],
       "campos inválidos da autoridade do Construct",
     );
+    const version = safeInteger(event.expectedVersion, "versão do Construct");
+    if (version < 1)
+      throw new Error("versão do Construct inválida");
     return {
+      expectedVersion: version,
       type: eventType,
       participantId: requiredString(event.participantId, "Construct"),
       ownerParticipantId:
@@ -1332,13 +1336,17 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     const event = body.event;
     assertExactFields(
       event,
-      ["type", "participantId", "text"],
+      ["type", "participantId", "text", "expectedVersion"],
       "campos inválidos da ordem do Construct",
     );
     const text = requiredString(event.text, "ordem");
     if (text.length > 280)
       throw new Error("A ordem deve ter até 280 caracteres.");
+    const version = safeInteger(event.expectedVersion, "versão do Construct");
+    if (version < 1)
+      throw new Error("versão do Construct inválida");
     return {
+      expectedVersion: version,
       type: eventType,
       participantId: requiredString(event.participantId, "Construct"),
       text,
@@ -1348,13 +1356,17 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     const event = body.event;
     assertExactFields(
       event,
-      ["type", "participantId", "check", "source"],
+      ["type", "participantId", "check", "source", "expectedVersion"],
       "evento de reparo de Construct contém campos inválidos",
     );
     if (event.source !== "technology-check") {
       throw new Error("origem do reparo de Construct é inválida");
     }
+    const version = safeInteger(event.expectedVersion, "versão do Construct");
+    if (version < 1)
+      throw new Error("versão do Construct inválida");
     return {
+      expectedVersion: version,
       type: "repair-construct",
       participantId: requiredString(
         event.participantId,

@@ -93,7 +93,10 @@ const doc = (): FixtureCharacter => ({
   version: board.version,
   assets: board.assets,
   powers: board.powers ?? (pricing ? [power] : []),
-  advantages: workshop ? [{ id: "workshop-advantage", advantageId: "inventor", ranks: 1 }]
+  advantages: query.get("entities") === "1" ? [
+    { id: "companion-link", advantageId: "capanga", ranks: 3, companionCharacterId: "assistant-sheet" },
+    { id: "sidekick-link", advantageId: "sidekick", ranks: 2 },
+  ] : workshop ? [{ id: "workshop-advantage", advantageId: "inventor", ranks: 1 }]
     : showBudget ? syntheticAdvantages : [],
   skills: [],
   identity: { name: "Aurora", heroName: "Aurora" } as CharacterDocument["identity"],

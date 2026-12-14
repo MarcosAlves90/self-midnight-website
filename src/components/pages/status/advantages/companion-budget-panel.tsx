@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { ownedEntityHref } from "@/lib/construct-companion-navigation";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -57,7 +59,9 @@ function LinkRow({
   validate,
   readSheet,
   onLink,
+  viewerId,
 }: {
+  viewerId: string;
   advantage: AdvantageInstance;
   choices: CharacterDocument[];
   loading: boolean;
@@ -90,6 +94,7 @@ function LinkRow({
       : "";
   const selectedId = selection ?? savedId;
   const saved = choices.find(({ id }) => id === savedId);
+  const savedHref = ownedEntityHref(viewerId, savedId, saved);
   const savedResult =
     savedId && !loading && !loadError ? validate(savedId, saved ?? null) : null;
   const result =
@@ -146,6 +151,8 @@ function LinkRow({
           {savedResult && message(savedResult)}
         </p>
       )}
+      {savedHref && saved && <Link className="inline-flex min-h-10 items-center text-sm underline"
+        href={savedHref}>Abrir ficha de {sheetName(saved)}</Link>}
       {isEditMode && (
         <>
           <label className="block text-sm">
@@ -252,7 +259,7 @@ function OwnedCompanionBudgetPanel({
   );
 
   return (
-    <section aria-label="Fichas companheiras" className="space-y-3">
+    <section id="fichas-companheiras" aria-label="Fichas companheiras" className="space-y-3">
       <h3 className="font-semibold">Fichas companheiras</h3>
       <p className="text-sm text-muted-foreground">
         O vínculo só valida o orçamento de PP. Não altera a ficha companheira
@@ -283,6 +290,7 @@ function OwnedCompanionBudgetPanel({
             key={advantage.id}
             advantage={advantage}
             choices={choices}
+            viewerId={owner.userId}
             loading={!sheets}
             loadError={loadError}
             isEditMode={isEditMode}

@@ -65,11 +65,12 @@ export function EncounterConstructLifecycle({
   const rows = getConstructRows(encounter);
   const [ownerChoices, setOwnerChoices] = useState<Record<string, string>>({});
   const [orders, setOrders] = useState<Record<string, string>>({});
-  const isGm = isAdministrator && (encounter.tabletop === true || currentUserId === encounter.adminId);
+  const isGm = isAdministrator && currentUserId === encounter.adminId;
   if (rows.length === 0) return null;
 
   return (
     <section
+      id="construct-lifecycle"
       aria-label="Ciclo de vida de Construct"
       className="mt-4 border-t border-slate-800 pt-4"
     >
@@ -146,6 +147,7 @@ export function EncounterConstructLifecycle({
                         event.preventDefault();
                         void onApplyEvent({
                           type: "set-construct-authority",
+                          expectedVersion: encounter.version,
                           participantId: id,
                           ownerParticipantId:
                             (ownerChoices[id] ?? ownerId) || null,
@@ -204,6 +206,7 @@ export function EncounterConstructLifecycle({
                         if (!canOrder || !order.trim()) return;
                         void onApplyEvent({
                           type: "issue-construct-order",
+                          expectedVersion: encounter.version,
                           participantId: id,
                           text: order.trim(),
                         });
@@ -282,6 +285,7 @@ export function EncounterConstructLifecycle({
                   onClick={() =>
                     void onApplyEvent({
                       type: "repair-construct",
+                      expectedVersion: encounter.version,
                       participantId: row.participantId,
                       check: TECHNOLOGY_SUCCESS,
                       source: "technology-check",

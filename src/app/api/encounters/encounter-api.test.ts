@@ -1204,6 +1204,7 @@ describe("encounter API input", () => {
       parseEncounterEvent({
         event: {
           type: "repair-construct",
+          expectedVersion: 7,
           participantId: " construct-1 ",
           check: { skillId: "TECNOLOGIA", outcome: "success" },
           source: "technology-check",
@@ -1211,6 +1212,7 @@ describe("encounter API input", () => {
       }),
     ).toEqual({
       type: "repair-construct",
+      expectedVersion: 7,
       participantId: "construct-1",
       check: { skillId: "TECNOLOGIA", outcome: "success" },
       source: "technology-check",
@@ -1219,6 +1221,7 @@ describe("encounter API input", () => {
       parseEncounterEvent({
         event: {
           type: "repair-construct",
+          expectedVersion: 7,
           participantId: "construct-1",
           check: { skillId: "TECNOLOGIA", outcome: "failure" },
           source: "technology-check",
@@ -1229,6 +1232,7 @@ describe("encounter API input", () => {
       parseEncounterEvent({
         event: {
           type: "repair-construct",
+          expectedVersion: 7,
           participantId: "construct-1",
           check: { skillId: "TECNOLOGIA", outcome: "success" },
           source: "technology-check",
@@ -1236,6 +1240,17 @@ describe("encounter API input", () => {
         },
       }),
     ).toThrow(/Construct|campos|evento/i);
+  });
+
+  it.each([
+    { type: "set-construct-authority", ownerParticipantId: "owner-1" },
+    { type: "issue-construct-order", text: "Aguarde." },
+    { type: "repair-construct", check: { skillId: "TECNOLOGIA", outcome: "success" }, source: "technology-check" },
+  ])("requires the observed revision for $type", (command) => {
+    const event = { participantId: "construct-1", ...command };
+    expect(() => parseEncounterEvent({ event })).toThrow(/campos|versão/i);
+    expect(() => parseEncounterEvent({ event: { ...event, expectedVersion: 0 } })).toThrow(/versão/i);
+    expect(() => parseEncounterEvent({ event: { ...event, expectedVersion: 1.5 } })).toThrow(/versão/i);
   });
 });
 

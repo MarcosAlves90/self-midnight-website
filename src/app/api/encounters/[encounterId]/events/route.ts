@@ -917,6 +917,10 @@ export async function POST(
         }
       }
 
+      if ((isEncounterConstructCommand(event) || event.type === "repair-construct") &&
+          event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "A Mesa mudou. Confira o Construct antes de repetir a ação.");
+
       if (isEncounterConstructCommand(event)) {
         try {
           const state = executeEncounterConstructCommand({
