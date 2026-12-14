@@ -41,8 +41,28 @@ const power: CharacterDocument["powers"][number] = {
     id: "removivel", name: "Removível", description: "", type: "falha", costPerRank: -1,
   } }],
 };
+const legacyVehicle = query.get("vehicleLegacy") === "1";
+const registeredVehicle = query.get("registeredVehicle") === "1";
+const legacyPhotoId = "midnight-blue/account-media/11111111-2222-4333-8abc-000000000604";
 const initial: Stored = {
-  assets: alternateGroups ? [
+  assets: registeredVehicle ? [
+    { id: "fixture-registered-vehicle", name: "Veículo registrado fictício",
+      kind: "equipment", pointCost: 7,
+      profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: 7 }],
+        construction: { version: 1, movementBilling: "alternate", features: [] } },
+      campaignVehicleCostShare: { campaignId: "fixture-campaign", vehicleAssetId: "fixture-registered-vehicle",
+        groupAssetIds: ["fixture-registered-vehicle"], canonicalEquipmentCost: 7, contributionPoints: 5 } },
+    { id: "fixture-private-vehicle", name: "Veículo particular fictício", kind: "equipment", pointCost: 5,
+      profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: 5 }] } },
+  ] : legacyVehicle ? [{ id: "legacy-amphibian", name: "Carro Anfíbio Antigo",
+    kind: "equipment", pointCost: 10,
+    profile: { kind: "vehicle", size: "medium", defense: 0, toughness: 5, strength: 0,
+      speed: [{ mode: "ground", effectId: "Speed", rank: 5 }, { mode: "water", effectId: "Swimming", rank: 2 }],
+      features: ["Remote Control", "Detalhe descritivo fictício"],
+    },
+  }] : alternateGroups ? [
     { id: "guard", name: "Escudo de treino", kind: "equipment", pointCost: 8,
       profile: { kind: "armor", category: "shield", activeDefenseBonus: 4 } },
     { id: "cast", name: "Modo de treino", kind: "equipment", pointCost: 6,
@@ -51,7 +71,10 @@ const initial: Stored = {
       profile: { kind: "armor", category: "archaic", protectionRank: 4 } },
   ] : pricing ? [{ id: "device", name: "Dispositivo sintético", kind: "device",
     pointCost: 7, linkedPowerIds: [power.id] }] : [],
-  photos: {},
+  photos: legacyVehicle ? { "legacy-amphibian": {
+    imageUrl: location.origin + "/fixture-image/" + legacyPhotoId + ".jpg",
+    publicId: legacyPhotoId,
+  } } : {},
   version: 1,
   serial: 0,
 };

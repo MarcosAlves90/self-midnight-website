@@ -1,5 +1,7 @@
 "use client";
 
+import { getEffectiveVehicleMovements } from "@/modules/character-assets/domain/vehicle-construction";
+
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState, type FormEvent } from "react";
@@ -131,7 +133,7 @@ export function EncounterVehicleCollision({
               }
             >
               <option value="">Selecione</option>
-              {selected?.vehicleProfile?.speed.map((s) => (
+              {getEffectiveVehicleMovements(selected?.vehicleProfile).map((s) => (
                 <option key={s.mode} value={s.mode}>
                   {s.mode} · graduação {s.rank}
                 </option>

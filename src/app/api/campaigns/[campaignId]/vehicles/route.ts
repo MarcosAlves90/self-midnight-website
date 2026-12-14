@@ -1,3 +1,5 @@
+import { assertCurrentStructuredVehicleFunding, isStructuredVehicleAsset } from "@/modules/vehicle-sharing/domain/structured-vehicle-funding";
+import { getStructuredVehicleFundingIssue } from "@/modules/character-assets/domain/vehicle-construction";
 import { assertTableAccess } from "@/app/api/encounters/private-table-access";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { randomUUID } from "node:crypto";
@@ -242,6 +244,10 @@ function baseAndGroupAssets(
   }
   const base = group?.baseVehicle ?? selected;
   const vehicles = group?.vehicles ?? [selected];
+  for (const item of vehicles) {
+    const issue = getStructuredVehicleFundingIssue(item);
+    if (issue) throw new Error(issue);
+  }
   if (base.alternateVehicle) {
     throw new Error(
       "Um grupo de veículos alternativos precisa começar pelo veículo-base.",
@@ -338,6 +344,7 @@ export async function POST(request: Request, context: RouteContext) {
           ownerUserId: actor.uid,
           ownerCharacterId: characterId,
           groupAssetIds: group.vehicles.map((asset) => asset.id),
+          ...(group.vehicles.some(isStructuredVehicleAsset) ? { constructionPricingVersion: 1 as const } : {}),
           equipmentCost: group.equipmentCost,
         });
         const nextCampaign = {
@@ -454,6 +461,7 @@ export async function POST(request: Request, context: RouteContext) {
               );
               if (!vehicle)
                 throw new Error("O veículo não existe na ficha proprietária.");
+              assertCurrentStructuredVehicleFunding(character.assets ?? [], record);
               selection = { vehicle, sessionId };
               if (input.initialPosition !== undefined) {
                 const position = input.initialPosition as {
@@ -583,11 +591,10 @@ export async function POST(request: Request, context: RouteContext) {
             const ownerState = states.get(
               `${record.owner.userId}/${record.owner.characterId}`,
             );
-            const ownerAsset = (
-              Array.isArray(ownerState?.data.assets)
-                ? (ownerState.data.assets as CharacterAsset[])
-                : []
-            ).find((asset) => asset.id === record.assetId);
+            const ownerAssets = Array.isArray(ownerState?.data.assets)
+              ? ownerState.data.assets as CharacterAsset[] : [];
+            assertCurrentStructuredVehicleFunding(ownerAssets, record);
+            const ownerAsset = ownerAssets.find((asset) => asset.id === record.assetId);
             if (!ownerAsset)
               throw new Error(
                 "O veículo não existe mais na ficha proprietária.",
@@ -674,6 +681,7 @@ export async function POST(request: Request, context: RouteContext) {
             const destinationAssets = Array.isArray(destination.data.assets)
               ? (destination.data.assets as CharacterAsset[])
               : [];
+            assertCurrentStructuredVehicleFunding(sourceAssets, record);
             const movingAssets = sourceAssets.filter((asset) =>
               record.groupAssetIds.includes(asset.id),
             );

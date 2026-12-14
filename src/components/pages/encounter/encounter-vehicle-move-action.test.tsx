@@ -16,7 +16,7 @@ describe("EncounterVehicleMoveAction", () => {
   });
 
   it("renders the frozen vehicle modes and canonical movement distance", () => {
-    expect(source).toContain("profile?.speed");
+    expect(source).toContain("getEffectiveVehicleMovements");
     expect(source).toContain("getVehicleMovementDistanceFeet");
     expect(source).toContain("Velocidade disponível");
     expect(source).toContain("Destino X (pés)");

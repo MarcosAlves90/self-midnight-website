@@ -28,6 +28,8 @@ export type {
   EquipmentVehicleProfile,
   EquipmentVehicleSize,
   EquipmentVehicleSizeBaseline,
+  VehicleConstruction,
+  VehicleConstructionFeatureId,
   EquipmentHeadquartersProfile,
   EquipmentHeadquartersSize,
   CharacterAssetValidationSeverity,

@@ -1,3 +1,6 @@
+import { getVehicleSizeBaseline, VEHICLE_SIZES } from "./vehicle-size";
+import { getStructuredVehicleFundingIssue, quoteVehicleConstruction, VEHICLE_CONSTRUCTION_ISSUES } from "./vehicle-construction";
+export { getVehicleSizeBaseline } from "./vehicle-size";
 import { getAlternateEquipmentCharges } from "./alternate-equipment";
 import type { AdvantageInstance } from "../../advantages/domain/types";
 import type {
@@ -5,7 +8,6 @@ import type {
   CharacterAssetValidationViolation,
   EquipmentHeadquartersSize,
   EquipmentVehicleSize,
-  EquipmentVehicleSizeBaseline,
   EquipmentPointBreakdown,
 } from "./types";
 
@@ -14,14 +16,6 @@ const EQUIPMENT_POINTS_PER_RANK = 5;
 const ASSET_KINDS = ["equipment", "device"] as const;
 const WEAPON_CATEGORIES = ["melee", "ranged"] as const;
 const ARMOR_CATEGORIES = ["archaic", "modern", "shield"] as const;
-const VEHICLE_SIZES = [
-  "medium",
-  "large",
-  "huge",
-  "gargantuan",
-  "colossal",
-  "awesome",
-] as const;
 const VEHICLE_MOVEMENT_MODES = [
   "ground",
   "water",
@@ -59,17 +53,6 @@ const HEADQUARTERS_SIZE_COSTS: Readonly<
   awesome: 6,
 };
 
-const VEHICLE_SIZE_BASELINES: Readonly<
-  Record<EquipmentVehicleSize, EquipmentVehicleSizeBaseline>
-> = {
-  medium: { strength: 0, toughness: 5, defense: 0 },
-  large: { strength: 4, toughness: 7, defense: -1 },
-  huge: { strength: 8, toughness: 9, defense: -2 },
-  gargantuan: { strength: 12, toughness: 11, defense: -4 },
-  colossal: { strength: 16, toughness: 13, defense: -8 },
-  awesome: { strength: 20, toughness: 15, defense: -12 },
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -86,12 +69,6 @@ function addViolation(
   message: string,
 ): void {
   violations.push({ code, path, severity, message });
-}
-
-export function getVehicleSizeBaseline(
-  size: EquipmentVehicleSize,
-): EquipmentVehicleSizeBaseline {
-  return { ...VEHICLE_SIZE_BASELINES[size] };
 }
 
 export function getHeadquartersSizeEquipmentCost(
@@ -115,6 +92,7 @@ export function getMountedAfflictionVehicleCost(
     mountedAfflictionRank,
   } = profile;
   const sizeIndex = VEHICLE_SIZES.indexOf(size as EquipmentVehicleSize);
+  if (Object.hasOwn(profile, "construction") && quoteVehicleConstruction(profile).status !== "priced") return undefined;
   if (
     sizeIndex < 0 ||
     !Number.isSafeInteger(mountedAfflictionRank) ||
@@ -567,6 +545,11 @@ function validateOperationalProfile(
         "Capacidade de passageiros deve ser um inteiro seguro não negativo.",
       );
     }
+    const construction = quoteVehicleConstruction(profile);
+    if (construction.status === "unsupported") {
+      addViolation(violations, "asset.vehicle-construction-unsupported", `${path}.construction`, "error",
+        VEHICLE_CONSTRUCTION_ISSUES[construction.reason]);
+    }
     return;
   }
 
@@ -643,6 +626,11 @@ export function getCharacterAssetOperationalProfileViolations(
     `${path}.profile`,
     violations,
   );
+  if ("pointCost" in asset && isRecord(asset.profile) && asset.profile.kind === "vehicle" &&
+      quoteVehicleConstruction(asset.profile).status === "priced") {
+    const issue = getStructuredVehicleFundingIssue(asset as unknown as CharacterAsset);
+    if (issue) addViolation(violations, "asset.vehicle-construction-cost", `${path}.pointCost`, "error", issue);
+  }
   if (
     isRecord(asset.profile) &&
     asset.profile.kind === "vehicle" &&

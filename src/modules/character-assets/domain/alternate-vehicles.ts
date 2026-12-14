@@ -119,3 +119,21 @@ export function isAlternateVehicleGroupMember(
 ): boolean {
   return getAlternateVehicleGroup(assets, assetId) !== undefined;
 }
+
+
+/** Reject newly invalid dependents of this base without blocking pre-existing
+ * legacy errors unrelated to the edit. */
+export function getNewDependentAlternateVehicleViolation(
+  before: readonly CharacterAsset[],
+  after: readonly CharacterAsset[],
+  baseAssetId: string,
+): string | undefined {
+  for (const asset of after) {
+    if (asset.alternateVehicle?.baseVehicleAssetId !== baseAssetId) continue;
+    const issue = getAlternateVehicleViolation(asset, after);
+    if (issue === undefined) continue;
+    const previous = before.find(({ id }) => id === asset.id);
+    if (previous?.alternateVehicle?.baseVehicleAssetId !== baseAssetId ||
+        getAlternateVehicleViolation(previous, before) !== issue) return issue;
+  }
+}

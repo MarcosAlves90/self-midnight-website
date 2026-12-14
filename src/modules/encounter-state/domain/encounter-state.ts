@@ -1,3 +1,4 @@
+import { getEffectiveVehicleMovements } from "@/modules/character-assets/domain/vehicle-construction";
 import { canTakeInitiativeTurn, isSceneSummonReady, nextReadySceneParticipant, pruneSceneSummonReadiness } from "./scene-summon-readiness";
 import { isCreatedObjectParticipant, listCreatedObjectParticipantIds } from "./created-object-participants";
 import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
@@ -1315,6 +1316,7 @@ function cloneVehicleProfile(
   return {
     ...profile,
     speed: profile.speed.map((movement) => ({ ...movement })),
+    ...(profile.construction === undefined ? {} : { construction: structuredClone(profile.construction) }),
     ...(profile.features === undefined
       ? {}
       : { features: [...profile.features] }),
@@ -3406,7 +3408,7 @@ function reduceEncounterEvent(
         throw new Error("vehicle control mode is invalid");
       }
       const control = resolveVehicleControl(participant, event.controlMode);
-      const movement = participant.vehicleProfile.speed.find(
+      const movement = getEffectiveVehicleMovements(participant.vehicleProfile).find(
         (candidate) => candidate.mode === event.mode,
       );
       if (movement === undefined) {
@@ -3509,7 +3511,7 @@ function reduceEncounterEvent(
         throw new Error("vehicle control mode is invalid");
       }
       const control = resolveVehicleControl(participant, event.controlMode);
-      const movement = participant.vehicleProfile.speed.find(
+      const movement = getEffectiveVehicleMovements(participant.vehicleProfile).find(
         (candidate) => candidate.mode === event.mode,
       );
       if (movement === undefined) {

@@ -67,6 +67,29 @@ describe("plan a same-sheet canonical inventory edit", () => {
       .toMatchObject({ reason: "ep-overflow" });
   });
 
+  it("checks dependent vehicle alternates without revalidating unrelated legacy groups", () => {
+    const vehicle = (id: string, points: number): CharacterAsset => ({
+      id, name: id, kind: "equipment", pointCost: points,
+      profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: points }],
+        construction: { version: 1, movementBilling: "alternate", features: [] } },
+    });
+    const base = vehicle("base", 7);
+    const related: CharacterAsset = {
+      ...vehicle("related", 4), pointCost: 1,
+      alternateVehicle: { baseVehicleAssetId: base.id, fullPointCost: 4 },
+    };
+    const unrelated: CharacterAsset = {
+      ...vehicle("unrelated", 3), pointCost: 1,
+      alternateVehicle: { baseVehicleAssetId: "legacy-unavailable", fullPointCost: 3 },
+    };
+    const sheet = { ...input, assets: [base, related, unrelated] };
+    expect(planCanonicalAssetEdit(sheet, vehicle(base.id, 3), { unit: "EP", points: 3 }))
+      .toMatchObject({ status: "rejected", reason: "bad-asset" });
+    expect(planCanonicalAssetEdit(sheet, vehicle(base.id, 4), { unit: "EP", points: 4 }))
+      .toMatchObject({ status: "ready", assets: [vehicle(base.id, 4), related, unrelated] });
+  });
+
   it("does not let an asset mutate an unrelated power or claim a sibling Device's root", () => {
     expect(planCanonicalAssetEdit(input, device, { unit: "PP", points: 5 },
       { type: "add", power: { ...power, id: "unrelated" } })).toMatchObject({ reason: "power-outside-asset" });

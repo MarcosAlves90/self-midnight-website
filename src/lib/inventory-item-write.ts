@@ -1,3 +1,4 @@
+import { getNewDependentAlternateVehicleViolation } from "@/modules/character-assets/domain/alternate-vehicles";
 import { equipmentCatalogSourceAllowed, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
 import { parseEquipmentCatalogSource, readCatalogAssetOrigins, withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 import { deriveCanonicalAssetPrice } from "@/modules/character-assets/domain/canonical-asset-pricing";
@@ -246,6 +247,10 @@ export async function writeInventoryItem(
       ? (sheet.assets as CharacterAsset[]).map(withoutEquipmentCatalogSource)
       : [];
     const origins = readCatalogAssetOrigins(sheet.catalogAssetOrigins);
+    const destinationVehicleBase = mutation.item?.alternateVehicle?.baseVehicleAssetId;
+    if (typeof destinationVehicleBase === "string" &&
+        protectedItem(assets, sheet.campaignVehicleFunding, destinationVehicleBase))
+      throw new InventoryWriteError(403, "Não é possível mudar os alternativos de um veículo registrado na campanha.");
     if (protectedItem(assets, sheet.campaignVehicleFunding, mutation.itemId))
       throw new InventoryWriteError(
         403,
@@ -271,6 +276,21 @@ export async function writeInventoryItem(
       (!previousItem && (mutation.item?.kind !== "equipment" || actor.uid !== userId))
     )) throw new InventoryWriteError(422, "Esta origem de catálogo não está disponível para o item.");
     const source = oldSource ?? newSource;
+    if (mutation.item?.profile?.kind === "vehicle" && Object.hasOwn(mutation.item.profile, "construction")) {
+      const changed = !previousItem ||
+        mutation.item.pointCost !== previousItem.pointCost ||
+        canonicalInventoryFingerprint(0, mutation.item.profile) !== canonicalInventoryFingerprint(0, previousItem.profile) ||
+        canonicalInventoryFingerprint(0, mutation.item.alternateVehicle) !== canonicalInventoryFingerprint(0, previousItem.alternateVehicle);
+      if (changed && (!canonical || canonical.quote.unit !== "EP"))
+        throw new InventoryWriteError(422, "Confirme o cálculo em PE antes de salvar o veículo estruturado.");
+    }
+    const registeredFunding: CampaignVehicleFundingRecord[] =
+      Array.isArray(sheet.campaignVehicleFunding) ? sheet.campaignVehicleFunding : [];
+    const current = canonical || (!previousItem && newSource && mutation.item)
+      ? mapFirestoreToCharacter(characterId, sheet) : undefined;
+    const budgetAssets = current && registeredFunding.length
+      ? projectCampaignVehicleFunding({ ...current, assets }, registeredFunding).assets ?? []
+      : assets;
     if (!previousItem && newSource && mutation.item) {
       const benchmark = readEquipmentCatalogEntry(newSource.id);
       const profile = deriveCanonicalAssetPrice(mutation.item, { assets, powers: Array.isArray(sheet.powers) ? sheet.powers : [] });
@@ -278,8 +298,8 @@ export async function writeInventoryItem(
       if (needsQuote && (!canonical || canonical.quote.unit !== "EP"))
         throw new InventoryWriteError(422, "Uma cópia calculável do catálogo requer orçamento confirmado em PE.");
       if (!canonical) {
-        const before = calculateEquipmentPointBreakdown(sheet.advantages ?? [], assets).remaining;
-        const after = calculateEquipmentPointBreakdown(sheet.advantages ?? [], [...assets, mutation.item]).remaining;
+        const before = calculateEquipmentPointBreakdown(current?.advantages ?? [], budgetAssets).remaining;
+        const after = calculateEquipmentPointBreakdown(current?.advantages ?? [], [...budgetAssets, mutation.item]).remaining;
         if (after < 0 && after < before)
           throw new InventoryWriteError(422, "O item ultrapassa o saldo de PE da ficha.");
       }
@@ -306,8 +326,7 @@ export async function writeInventoryItem(
         : [],
     );
     let revisedPowers: Power[] | undefined;
-    if (canonical && mutation.item) {
-      const current = mapFirestoreToCharacter(characterId, sheet);
+    if (canonical && mutation.item && current) {
       const changes = canonical.powerChange;
       const oldPower = changes?.type === "replace"
         ? current.powers.find((power) => power.id === changes.power.id) : undefined;
@@ -331,19 +350,23 @@ export async function writeInventoryItem(
         advantages: current.advantages,
         skills: current.skills,
         powers: current.powers,
-        assets,
+        assets: budgetAssets,
       }, proposed, canonical.quote, powerChange);
       if (proposal.status !== "ready") {
         const conflict = proposal.reason === "price-mismatch" || proposal.reason === "power-conflict";
         throw new InventoryWriteError(conflict ? 409 : 422,
           "Não foi possível confirmar o custo ou as regras do item.", "canonical-conflict", proposal.reason);
       }
-      next = proposal.assets;
+      // The ledger projection is for the calculation only. Persist only
+      // the quoted item into the original array, never projected funding rows.
+      next = index < 0 ? [...assets, proposal.asset]
+        : assets.map((asset, position) => position === index ? proposal.asset : asset);
       revisedPowers = powerChange ? proposal.powers : undefined;
     } else if (mutation.item) {
       // Do not strand existing valid edits on an unrelated legacy item.
       const path = "assets[" + (index < 0 ? assets.length : index) + "]";
       if (
+        getNewDependentAlternateVehicleViolation(assets, next, mutation.itemId) ||
         getCharacterAssetValidationViolations(next, availablePowers).some(
           (issue) => issue.path === path || issue.path.startsWith(path + "."),
         )

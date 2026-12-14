@@ -14,11 +14,13 @@ import {
   isRemovableModifier,
 } from "../../powers/domain/power-cost";
 import type { Power } from "../../powers/domain/types";
+import { quoteVehicleConstruction } from "./vehicle-construction";
 import { quoteEquipmentCapability } from "./operational-equipment-capability";
 import type { CharacterAsset } from "./types";
 
 type DeviceRemovability = NonNullable<CharacterAsset["deviceRemovability"]>;
 type UnpricedReason =
+  | "vehicle-construction-unavailable"
   | "unrecognized-equipment"
   | "missing-power"
   | "non-root-power"
@@ -35,7 +37,7 @@ type UnpricedReason =
 
 type CanonicalAssetPrice =
   | { status: "unpriced"; unit: "EP" | "PP"; reason: UnpricedReason }
-  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" | "protection-component" | "equipment-capability" }
+  | { status: "derived"; unit: "EP"; points: number; source: "equipment-preset" | "protection-component" | "equipment-capability" | "vehicle-construction"; fullVehiclePoints?: number }
   | {
       status: "derived";
       unit: "PP";
@@ -124,6 +126,13 @@ export function deriveCanonicalAssetPrice(
   sheet: { assets: readonly CharacterAsset[]; powers: readonly Power[] },
 ): CanonicalAssetPrice {
   if (asset.kind === "equipment") {
+    if (asset.profile?.kind === "vehicle" && Object.hasOwn(asset.profile, "construction")) {
+      const quote = quoteVehicleConstruction(asset.profile);
+      return quote.status !== "priced" ? unpriced("EP", "vehicle-construction-unavailable") : {
+        status: "derived", unit: "EP", points: asset.alternateVehicle ? 1 : quote.points,
+        source: "vehicle-construction", fullVehiclePoints: quote.points,
+      };
+    }
     const evidence = quoteEquipmentCapability(asset);
     if (evidence.status !== "certified") return unpriced("EP", "unrecognized-equipment");
     const profile = asset.profile;

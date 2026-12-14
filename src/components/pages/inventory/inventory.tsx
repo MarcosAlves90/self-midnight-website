@@ -73,6 +73,10 @@ import {
 import { deriveCanonicalAssetPrice, diagnoseInventoryPrices } from "@/modules/character-assets/domain/canonical-asset-pricing";
 import type { InventoryItemWriteRequest } from "@/lib/inventory-item-client";
 import { useAuth } from "@/contexts/AuthContext";
+import {
+  previewLegacyVehicleConstruction, quoteVehicleConstruction, VEHICLE_CONSTRUCTION_FEATURES,
+  VEHICLE_CONSTRUCTION_ISSUES, VEHICLE_MOVEMENT_EFFECTS,
+} from "@/modules/character-assets/domain/vehicle-construction";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import {
@@ -85,6 +89,7 @@ import type {
   EquipmentHeadquartersSize,
   EquipmentVehicleMovementMode,
   EquipmentVehicleSize,
+  VehicleConstructionFeatureId,
 } from "@/modules/character-assets";
 import {
   calculateEquipmentPointBreakdown,
@@ -96,7 +101,9 @@ import {
   createCharacterAssetFromDraft,
   createEmptyAssetDraft,
   createEmptyHeadquartersProfileDraft,
-  createEmptyVehicleProfileDraft,
+  buildVehicleProfile,
+  createStructuredVehicleProfileDraft,
+  vehicleProfileToDraft,
   validateAssetDraft,
   type AssetDraft,
   type AssetDraftErrors,
@@ -366,13 +373,19 @@ function InventoryEditor({
   const pricePowers = stagedPower ? [...powers, stagedPower.power] : powers;
   const newCatalogTemplate = !editingId && draft.catalogSource
     ? readEquipmentCatalogEntry(draft.catalogSource.id) : undefined;
-  const candidatePrice = formOpen && (!isLocalMode || stagedPower || newCatalogTemplate) ? deriveCanonicalAssetPrice({
+  const structuredVehicle = draft.vehicleProfile?.construction && draft.kind === "equipment"
+    ? buildVehicleProfile(draft.vehicleProfile) : undefined;
+  const vehicleQuote = quoteVehicleConstruction(structuredVehicle);
+  const candidatePrice = formOpen && (!isLocalMode || stagedPower || newCatalogTemplate || structuredVehicle) ? deriveCanonicalAssetPrice({
     id: editingId ?? stableAssetId.current ?? "draft-inventory",
     kind: draft.kind,
     name: draft.name,
     pointCost: Number(draft.pointCost),
     linkedPowerIds: draft.kind === "device" ? draft.linkedPowerIds : undefined,
-    profile: draft.kind === "equipment" ? draft.preservedProfile : undefined,
+    profile: draft.kind === "equipment" ? structuredVehicle ?? draft.preservedProfile : undefined,
+    ...(structuredVehicle && draft.alternateVehicleBaseAssetId ? { alternateVehicle: {
+      baseVehicleAssetId: draft.alternateVehicleBaseAssetId, fullPointCost: vehicleQuote.status === "priced" ? vehicleQuote.points : 0,
+    } } : {}),
   }, { assets, powers: pricePowers }) : undefined;
   const calculated = candidatePrice?.status === "derived" ? candidatePrice : undefined;
   const beforeEquipment = buildReport?.equipmentBudget.remaining ??
@@ -381,7 +394,8 @@ function InventoryEditor({
   const quoteEquipmentRemaining = calculated?.unit === "EP"
     ? beforeEquipment + oldEquipment - calculated.points : undefined;
   const catalogRequiresQuote = !!newCatalogTemplate && (newCatalogTemplate.auditedPoints !== null || calculated !== undefined);
-  const priceOptIn = catalogRequiresQuote || useCalculatedPrice || Boolean(stagedPower);
+  const requiresStructuredVehicleQuote = structuredVehicle !== undefined;
+  const priceOptIn = requiresStructuredVehicleQuote || catalogRequiresQuote || useCalculatedPrice || Boolean(stagedPower);
   const canonicalDevice = priceOptIn && calculated?.unit === "PP" ? calculated : undefined;
   const powerBudgetInput = () => ({
     powerLevel: character.status?.powerLevel ?? 10,
@@ -449,7 +463,7 @@ function InventoryEditor({
     } else {
       setDraft({
         ...createEmptyAssetDraft(),
-        ...(entry.builder === "vehicle" ? { vehicleProfile: createEmptyVehicleProfileDraft() }
+        ...(entry.builder === "vehicle" ? { vehicleProfile: createStructuredVehicleProfileDraft() }
           : { headquartersProfile: createEmptyHeadquartersProfileDraft() }),
       });
     }
@@ -466,6 +480,11 @@ function InventoryEditor({
       );
       return;
     }
+    if (draft.alternateVehicleBaseAssetId &&
+        campaignManagedAssetIds.has(draft.alternateVehicleBaseAssetId)) {
+      setErrors({ alternateVehicle: "Este veículo-base é gerenciado pelo rateio de uma campanha." });
+      return;
+    }
     if (editingId && campaignManagedAssetIds.has(editingId)) {
       setErrors({
         name: "Este item é gerenciado pelo rateio de uma campanha.",
@@ -473,7 +492,9 @@ function InventoryEditor({
       return;
     }
     if (priceOptIn && !calculated) {
-      setSaveError("Este item não tem um custo calculável. Revise os vínculos ou desmarque o custo calculado.");
+      setSaveError(requiresStructuredVehicleQuote && vehicleQuote.status === "unsupported"
+        ? VEHICLE_CONSTRUCTION_ISSUES[vehicleQuote.reason]
+        : "Este item não tem um custo calculável. Revise os vínculos ou o perfil.");
       return;
     }
     const priced = priceOptIn ? calculated : undefined;
@@ -504,11 +525,11 @@ function InventoryEditor({
       effectiveDraft,
       editingId ?? (stableAssetId.current ??= createClientAssetId()),
     );
-    if (isLocalMode && newCatalogTemplate) {
+    if (isLocalMode && (newCatalogTemplate || structuredVehicle)) {
       if (priced) {
         const plan = planCanonicalAssetEdit(powerBudgetInput(), asset, { unit: priced.unit, points: priced.points });
         if (plan.status !== "ready") {
-          setSaveError("O catálogo não pôde confirmar o custo ou o saldo da ficha.");
+          setSaveError("Não foi possível confirmar o custo ou o saldo da ficha.");
           return;
         }
       } else if (beforeEquipment - asset.pointCost < 0 && asset.pointCost > 0) {
@@ -770,7 +791,7 @@ function InventoryEditor({
         return {
           ...previous,
           vehicleProfile:
-            previous.vehicleProfile ?? createEmptyVehicleProfileDraft(),
+            previous.vehicleProfile ?? createStructuredVehicleProfileDraft(),
           headquartersProfile: null,
           preservedProfile: undefined,
         };
@@ -854,12 +875,16 @@ function InventoryEditor({
     updateVehicleProfile((profile) => {
       const nextMode = VEHICLE_MOVEMENT_MODES.find(
         (option) =>
+          (!profile.construction || Object.hasOwn(VEHICLE_MOVEMENT_EFFECTS, option.value)) &&
           !profile.speed.some((movement) => movement.mode === option.value),
       )?.value;
       if (nextMode === undefined) return profile;
       return {
         ...profile,
-        speed: [...profile.speed, { mode: nextMode, effectId: "", rank: "0" }],
+        speed: [...profile.speed, profile.construction && nextMode in VEHICLE_MOVEMENT_EFFECTS ? {
+          mode: nextMode, effectId: VEHICLE_MOVEMENT_EFFECTS[nextMode as keyof typeof VEHICLE_MOVEMENT_EFFECTS].effectId,
+          rank: String(VEHICLE_MOVEMENT_EFFECTS[nextMode as keyof typeof VEHICLE_MOVEMENT_EFFECTS].minimum),
+        } : { mode: nextMode, effectId: "", rank: "0" }],
       };
     });
   };
@@ -1234,12 +1259,13 @@ function InventoryEditor({
               {(calculated || priceOptIn) && !stagedPower && !narrativeMode && (
                 <div className="space-y-1 rounded-md border p-3">
                   <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-                    <Checkbox checked={priceOptIn} disabled={catalogRequiresQuote}
+                    <Checkbox checked={priceOptIn} disabled={catalogRequiresQuote || requiresStructuredVehicleQuote}
                       onCheckedChange={(selected) => {
                         setUseCalculatedPrice(selected === true);
                         setSaveError("");
                       }} />
-                    {catalogRequiresQuote ? "Custo calculado obrigatório no catálogo" : "Aplicar custo calculado"}
+                    {requiresStructuredVehicleQuote ? "Custo calculado do veículo estruturado"
+                      : catalogRequiresQuote ? "Custo calculado obrigatório no catálogo" : "Aplicar custo calculado"}
                   </label>
                   <p className="text-sm text-muted-foreground" role="status">
                     {calculated
@@ -1391,6 +1417,9 @@ function InventoryEditor({
                       onChange={updateVehicleProfile}
                       onSizeChange={changeVehicleSize}
                       onAddMovement={addVehicleMovement}
+                      beforePoints={draft.alternateVehicleBaseAssetId ? Number(draft.alternateVehicleFullPointCost) : Number(draft.pointCost)}
+                      onAdopt={(next) => updateVehicleProfile(() => next)}
+                      canStartSample={!editingId}
                     />
                   )}
                   {draft.vehicleProfile && (
@@ -1434,6 +1463,7 @@ function InventoryEditor({
                           .filter(
                             (asset) =>
                               asset.id !== editingId &&
+                              !campaignManagedAssetIds.has(asset.id) &&
                               asset.profile?.kind === "vehicle" &&
                               asset.alternateVehicle === undefined,
                           )
@@ -1454,7 +1484,10 @@ function InventoryEditor({
                             min="0"
                             step="1"
                             required
-                            value={draft.alternateVehicleFullPointCost ?? ""}
+                            disabled={requiresStructuredVehicleQuote}
+                            value={requiresStructuredVehicleQuote
+                              ? vehicleQuote.status === "priced" ? String(vehicleQuote.points) : ""
+                              : draft.alternateVehicleFullPointCost ?? ""}
                             onChange={(event) =>
                               setDraft((previous) => ({
                                 ...previous,
@@ -1868,6 +1901,9 @@ function VehicleProfileFields({
   onChange,
   onSizeChange,
   onAddMovement,
+  beforePoints,
+  onAdopt,
+  canStartSample,
 }: {
   profile: VehicleProfileDraft;
   onChange: (
@@ -1875,9 +1911,71 @@ function VehicleProfileFields({
   ) => void;
   onSizeChange: (size: EquipmentVehicleSize) => void;
   onAddMovement: () => void;
+  beforePoints: number;
+  onAdopt: (draft: VehicleProfileDraft) => void;
+  canStartSample: boolean;
 }) {
+  const vehicle = buildVehicleProfile(profile);
+  const structured = profile.construction;
+  const validModes = VEHICLE_MOVEMENT_MODES.filter(({ value }) => !structured || Object.hasOwn(VEHICLE_MOVEMENT_EFFECTS, value));
+  const quote = quoteVehicleConstruction(vehicle);
+  const draftPreview = structured ? undefined : previewLegacyVehicleConstruction({
+    id: "vehicle-preview", kind: "equipment", name: "Prévia", pointCost: beforePoints, profile: vehicle,
+  });
   return (
     <div className="space-y-3">
+      {structured && canStartSample && (
+        <label className="grid gap-1 text-sm">
+          Modelos estruturados
+          <NativeSelect value="" onChange={(event) => {
+            const sample = event.target.value;
+            if (sample === "ground" || sample === "amphibious" || sample === "air")
+              onAdopt(createStructuredVehicleProfileDraft(sample));
+          }}>
+            <option value="" disabled>Selecionar modelo</option>
+            <option value="ground">Terrestre básico</option>
+            <option value="amphibious">Anfíbio de treino</option>
+            <option value="air">Aéreo de treino</option>
+          </NativeSelect>
+        </label>
+      )}
+      {draftPreview && (
+        <details className="space-y-2 rounded-md border p-3 text-sm">
+          <summary className="cursor-pointer">Simular migração sem salvar</summary>
+          <p>Nenhuma imagem, posição, ficha ou contribuição muda nesta prévia.</p>
+          {draftPreview.quote.status === "priced" && draftPreview.profile ? <>
+            <p>PE informado no rascunho: {draftPreview.beforePoints}. Cálculo estruturado: {draftPreview.quote.points} PE.</p>
+            <Button type="button" variant="outline" onClick={() => { if (draftPreview.profile) onAdopt(vehicleProfileToDraft(draftPreview.profile)); }}>
+              Usar no rascunho
+            </Button>
+          </> : <p>{draftPreview.quote.status === "unsupported" ? VEHICLE_CONSTRUCTION_ISSUES[draftPreview.quote.reason] : "Perfil não disponível para migração."}</p>}
+        </details>
+      )}
+      {structured && <div className="space-y-2 rounded-md border p-3 text-sm">
+        <p className="font-medium">Construção estruturada</p>
+        <p className="text-muted-foreground">Base e compra de penalidades: Handbook pp. 221–222. Defesa não fica positiva. Os modos usam o deslocamento do veículo, não a velocidade do piloto.</p>
+        <Label htmlFor="vehicle-mode-billing">Custo dos modos de movimento</Label>
+        <NativeSelect id="vehicle-mode-billing" value={structured.movementBilling} onChange={(event) => {
+          const movementBilling = event.target.value === "independent" ? "independent" : "alternate";
+          onChange((previous) => previous.construction ? { ...previous, construction: { ...previous.construction, movementBilling } } : previous);
+        }}>
+          <option value="alternate">Principal + alternativos</option>
+          <option value="independent">Todos a custo integral</option>
+        </NativeSelect>
+        <p className="text-xs text-muted-foreground">{structured.movementBilling === "alternate"
+          ? "Pague o modo mais caro + 1 PE por modo alternativo."
+          : "Pague o custo integral de cada modo."}</p>
+        {quote.status === "priced" && <div role="status" className="space-y-1">
+          <p className="font-medium">Total: {quote.points} PE</p>
+          <p>Tamanho {quote.size} + Força {quote.strength} + Defesa {quote.defense} + Resistência {quote.toughness}</p>
+          {quote.movements.map((row) => <p key={row.mode}>
+            {VEHICLE_MOVEMENT_EFFECTS[row.mode].label}: efeito {row.rank}, velocidade {row.effectiveRank}, {row.chargedPoints} PE
+          </p>)}
+          {!!quote.features.length && <p>Opcionais pagos: {quote.features.reduce((sum, row) => sum + row.points, 0)} PE.</p>}
+          {quote.specialEffectPoints > 0 && <p>Efeito montado do Midnight: {quote.specialEffectPoints} PE.</p>}
+        </div>}
+        {quote.status === "unsupported" && <p role="status">{VEHICLE_CONSTRUCTION_ISSUES[quote.reason]}</p>}
+      </div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="vehicle-size">Size</Label>
@@ -1980,24 +2078,19 @@ function VehicleProfileFields({
             <NativeSelect
               aria-label={`Modo de movimento ${index + 1}`}
               value={movement.mode}
-              onChange={(event) =>
-                onChange((previous) => ({
-                  ...previous,
-                  speed: previous.speed.map((entry, entryIndex) =>
-                    entryIndex === index
-                      ? {
-                          ...entry,
-                          mode: event.target
-                            .value as EquipmentVehicleMovementMode,
-                        }
-                      : entry,
-                  ),
-                }))
-              }
+              onChange={(event) => {
+                const mode = event.target.value as EquipmentVehicleMovementMode;
+                const spec = structured ? VEHICLE_MOVEMENT_EFFECTS[mode as keyof typeof VEHICLE_MOVEMENT_EFFECTS] : undefined;
+                onChange((previous) => ({ ...previous, speed: previous.speed.map((entry, entryIndex) =>
+                  entryIndex !== index ? entry : { ...entry, mode,
+                    ...(spec ? { effectId: spec.effectId, rank: String(Math.max(Number(entry.rank) || 0, spec.minimum)) } : {}),
+                  }) }));
+              }}
               className="border-input bg-background h-9 rounded-md border px-3 text-sm"
             >
-              {VEHICLE_MOVEMENT_MODES.map((option) => (
-                <option key={option.value} value={option.value}>
+              {validModes.map((option) => (
+                <option key={option.value} value={option.value} disabled={option.value !== movement.mode &&
+                  profile.speed.some((existing) => existing.mode === option.value)}>
                   {option.label}
                 </option>
               ))}
@@ -2005,6 +2098,7 @@ function VehicleProfileFields({
             <Input
               aria-label={`Efeito de movimento ${index + 1}`}
               value={movement.effectId}
+              readOnly={!!structured}
               onChange={(event) =>
                 onChange((previous) => ({
                   ...previous,
@@ -2054,13 +2148,37 @@ function VehicleProfileFields({
             </Button>
           </div>
         ))}
-        <Button type="button" variant="outline" onClick={onAddMovement}>
+        <Button type="button" variant="outline" onClick={onAddMovement} disabled={profile.speed.length >= validModes.length}>
           <Plus aria-hidden="true" /> Adicionar modo
         </Button>
       </fieldset>
 
+      {structured && (
+        <fieldset className="space-y-2 rounded-md border p-3">
+          <legend className="px-1 text-sm font-medium">Opcionais com custo</legend>
+          {Object.entries(VEHICLE_CONSTRUCTION_FEATURES).map(([rawId, spec]) => {
+            const id = rawId as VehicleConstructionFeatureId;
+            const enabled = structured.features.find((item) => item.id === id);
+            const update = (rank?: number) => onChange((previous) => previous.construction ? {
+              ...previous, construction: { ...previous.construction, features: [
+                ...previous.construction.features.filter((entry) => entry.id !== id),
+                ...(rank === undefined ? [] : [{ id, rank }]),
+              ] },
+            } : previous);
+            return <div key={id} className="space-y-1">
+              <label className="flex items-center gap-2 text-sm min-h-11">
+                <Checkbox checked={!!enabled} onCheckedChange={(checked) => update(checked === true ? 1 : undefined)} />
+                {spec.label} · {spec.resolution === "automatic" ? "usa as ações existentes" : "assistido pelo mestre"}
+              </label>
+              {enabled && spec.maxRank > 1 && <Input type="number" min={1} max={spec.maxRank} step={1}
+                value={enabled.rank || ""} aria-label={`Graduação: ${spec.label}`}
+                onChange={(event) => update(Number(event.target.value))} />}
+            </div>;
+          })}
+        </fieldset>
+      )}
       <div className="space-y-2">
-        <Label htmlFor="vehicle-features">Features</Label>
+        <Label htmlFor="vehicle-features">{structured ? "Descrição de outros opcionais (sem efeito automático)" : "Features"}</Label>
         <Input
           id="vehicle-features"
           value={profile.features}

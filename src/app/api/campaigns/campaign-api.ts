@@ -183,6 +183,7 @@ export function vehicleFromDocument(data: DocumentData): CampaignVehicleRecord {
           }
         : { kind: "campaign-storage" },
     equipmentCost: Number(data.equipmentCost ?? 0),
+    ...(data.constructionPricingVersion === 1 ? { constructionPricingVersion: 1 as const } : {}),
     costShares: Array.isArray(data.costShares)
       ? data.costShares.map((value: Record<string, unknown>) => ({
           userId: String(value.userId ?? ""),

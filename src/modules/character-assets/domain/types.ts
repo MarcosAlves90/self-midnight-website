@@ -58,6 +58,14 @@ export interface EquipmentVehicleSizeBaseline {
   defense: number;
 }
 
+export type VehicleConstructionFeatureId = "remote-control" | "alarm" | "hidden-compartments" | "navigation";
+
+export interface VehicleConstruction {
+  version: 1;
+  movementBilling: "alternate" | "independent";
+  features: readonly { id: VehicleConstructionFeatureId; rank: number }[];
+}
+
 export interface EquipmentVehicleProfile {
   kind: "vehicle";
   size: EquipmentVehicleSize;
@@ -70,6 +78,8 @@ export interface EquipmentVehicleProfile {
   /** Close Fortitude Affliction (dazed, stunned, incapacitated), paid as equipment. */
   mountedAfflictionRank?: number;
   features?: readonly string[];
+  /** Versioned mechanical selections; legacy feature text stays descriptive. */
+  construction?: VehicleConstruction;
 }
 
 export type EquipmentHeadquartersSize =

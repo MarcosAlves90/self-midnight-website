@@ -1,3 +1,4 @@
+import { quoteVehicleConstruction } from "@/modules/character-assets/domain/vehicle-construction";
 import { parseEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog";
 import { getMountedAfflictionVehicleCost } from "@/modules/character-assets/domain/asset-budget";
 import type {
@@ -9,6 +10,7 @@ import type {
   EquipmentVehicleMovementMode,
   EquipmentVehicleProfile,
   EquipmentVehicleSize,
+  VehicleConstruction,
 } from "@/modules/character-assets";
 import {
   getCharacterAssetOperationalProfileViolations,
@@ -34,6 +36,7 @@ export interface VehicleProfileDraft {
   passengerCapacity?: string;
   mountedAfflictionRank?: string;
   features: string;
+  construction?: VehicleConstruction;
 }
 
 export interface HeadquartersProfileDraft {
@@ -102,7 +105,7 @@ export function validateAssetDraft(
   if (!Number.isInteger(pointCost) || pointCost < 0) {
     errors.pointCost = "Informe um custo inteiro não negativo.";
   }
-  if (alternateBaseAssetId && !draft.alternateVehicleFullPointCost?.trim()) {
+  if (alternateBaseAssetId && !draft.vehicleProfile?.construction && !draft.alternateVehicleFullPointCost?.trim()) {
     errors.alternateVehicle = "Informe o custo normal do veículo alternativo.";
   }
 
@@ -183,7 +186,9 @@ export function createCharacterAssetFromDraft(
       ? buildHeadquartersProfile(draft.headquartersProfile)
       : draft.preservedProfile;
   const alternateBaseAssetId = draft.alternateVehicleBaseAssetId?.trim();
-  const alternateFullPointCost = Number(draft.alternateVehicleFullPointCost);
+  const construction = quoteVehicleConstruction(profile);
+  const alternateFullPointCost = construction.status === "priced"
+    ? construction.points : Number(draft.alternateVehicleFullPointCost);
 
   return {
     id,
@@ -275,6 +280,21 @@ export function createEmptyVehicleProfileDraft(
   };
 }
 
+export function createStructuredVehicleProfileDraft(
+  sample: "ground" | "amphibious" | "air" = "ground",
+): VehicleProfileDraft {
+  const base = createEmptyVehicleProfileDraft();
+  return {
+    ...base,
+    speed: sample === "air" ? [{ mode: "air", effectId: "voo", rank: "4" }]
+      : sample === "amphibious" ? [
+        { mode: "ground", effectId: "velocidade", rank: "5" },
+        { mode: "water", effectId: "natacao", rank: "4" },
+      ] : [{ mode: "ground", effectId: "velocidade", rank: "1" }],
+    construction: { version: 1, movementBilling: "alternate", features: [] },
+  };
+}
+
 export function createEmptyHeadquartersProfileDraft(
   size: EquipmentHeadquartersSize = "small",
 ): HeadquartersProfileDraft {
@@ -286,24 +306,26 @@ export function createEmptyHeadquartersProfileDraft(
   };
 }
 
-function buildVehicleProfile(
+export function buildVehicleProfile(
   draft: VehicleProfileDraft,
 ): EquipmentVehicleProfile {
   const features = uniqueNonEmpty(
     draft.features.split(",").map((feature) => feature.trim()),
   );
 
+  const rank = (value: string) => draft.construction && !value.trim() ? Number.NaN : Number(value);
   return {
     kind: "vehicle",
     size: draft.size,
-    strength: Number(draft.strength),
+    ...(draft.construction ? { construction: structuredClone(draft.construction) } : {}),
+    strength: rank(draft.strength),
     speed: draft.speed.map((movement) => ({
       mode: movement.mode,
       effectId: movement.effectId.trim(),
-      rank: Number(movement.rank),
+      rank: rank(movement.rank),
     })),
-    defense: Number(draft.defense),
-    toughness: Number(draft.toughness),
+    defense: rank(draft.defense),
+    toughness: rank(draft.toughness),
     ...(draft.mountedAfflictionRank?.trim()
       ? { mountedAfflictionRank: Number(draft.mountedAfflictionRank) }
       : {}),
@@ -329,12 +351,13 @@ function buildHeadquartersProfile(
   };
 }
 
-function vehicleProfileToDraft(
+export function vehicleProfileToDraft(
   profile: EquipmentVehicleProfile,
 ): VehicleProfileDraft {
   return {
     kind: "vehicle",
     size: profile.size,
+    ...(profile.construction ? { construction: structuredClone(profile.construction) } : {}),
     strength: String(profile.strength),
     speed: profile.speed.map((movement) => ({
       mode: movement.mode,

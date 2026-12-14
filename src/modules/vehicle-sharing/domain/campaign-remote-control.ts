@@ -1,3 +1,4 @@
+import { getStructuredVehicleFundingIssue } from "@/modules/character-assets/domain/vehicle-construction";
 import {
   hasRemoteControlVehicleFeature,
   type CharacterAsset,
@@ -78,6 +79,7 @@ export function setCampaignVehicleRemoteControl(input: {
     !record.groupAssetIds.includes(asset.id) ||
     asset.kind !== "equipment" ||
     asset.profile?.kind !== "vehicle" ||
+    getStructuredVehicleFundingIssue(asset) !== undefined ||
     !hasRemoteControlVehicleFeature(asset.profile)
   ) {
     throw new Error(
