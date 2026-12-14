@@ -3,7 +3,7 @@ import { EFFECTS } from "@/lib/powers/effects";
 
 import { getHandbookModifierDefinition } from "../../powers/domain/handbook-modifier-catalog";
 import type { ModifierInstance, Power } from "../../powers/domain/types";
-import { deriveCanonicalAssetPrice, diagnoseAssetPricing } from "./canonical-asset-pricing";
+import { deriveCanonicalAssetPrice, diagnoseAssetPricing, previewExplicitlyOwnedDeviceQuote } from "./canonical-asset-pricing";
 import { SESSION_EQUIPMENT_PRESETS } from "./session-equipment";
 import type { CharacterAsset } from "./types";
 
@@ -51,6 +51,23 @@ describe("canonical asset price candidates", () => {
         });
       expect(asset.pointCost).toBe(5);
       expect(asset.deviceRemovability).toBe("easily-removable");
+    },
+  );
+
+  it.each([[10, 6], [12, 6]] as const)(
+    "uses the canonical easily-removable quote for %i finalized gross PP",
+    (gross, net) => {
+      const powered = { ...power(gross), modifiers: [
+        { ...removable(), options: { removableMode: "easy", indestructible: false } },
+      ] };
+      const price = deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [powered] });
+      expect(price).toMatchObject({
+        status: "derived", source: "sheet-power", unit: "PP",
+        gross, points: net, removability: "easily-removable",
+      });
+      // Quoting is not a checkout, an ownership inference, or a legacy repricing.
+      expect(baseAsset.pointCost).toBe(5);
+      expect(baseAsset.linkedPowerIds).toEqual(["main"]);
     },
   );
 
@@ -183,4 +200,70 @@ describe("canonical asset price candidates", () => {
       .toMatchObject({ status: "unpriced" });
   });
 
+});
+
+
+describe("explicit Device graph quote, without a checkout or legacy conversion", () => {
+  const p = { ...power(11), modifiers: [
+    { ...removable(), options: { removableMode: "easy", indestructible: false } },
+  ], alternatives: [power(4, "alt")] };
+  const device = { ...baseAsset, linkedPowerIds: undefined };
+  const scope = {
+    sheetId: "sheet",
+    sameSheetItemIds: new Set([baseAsset.id]),
+    reservedLegacyDefinitionIds: new Set<string>(),
+    explicitRoots: [{ root: p, owner: { kind: "item", sheetId: "sheet", itemId: baseAsset.id } as const }],
+  };
+
+  it("prices the same finalized array exactly as the existing canonical quote", () => {
+    const previous = deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [p] });
+    const computed = previewExplicitlyOwnedDeviceQuote(baseAsset.id, { assets: [device], ownership: scope });
+    expect(previous).toMatchObject({ points: 6, gross: 12, unit: "PP", memberIds: ["main", "alt"] });
+    expect(computed).toEqual({
+      kind: "priced", provenance: { kind: "item", sheetId: "sheet", itemId: "device", rootId: "main" },
+      quote: previous,
+    });
+    expect(device.pointCost).toBe(5);
+    expect(device.linkedPowerIds).toBeUndefined();
+  });
+
+  it("does not accept an explicit graph that would replace or compete with a legacy link", () => {
+    expect(previewExplicitlyOwnedDeviceQuote(baseAsset.id, { assets: [baseAsset], ownership: scope }))
+      .toEqual({ kind: "ineligible", reason: "legacy-device-link" });
+    expect(previewExplicitlyOwnedDeviceQuote(baseAsset.id, {
+      assets: [device, { ...baseAsset, id: "legacy", linkedPowerIds: ["alt"] }], ownership: scope,
+    })).toEqual({ kind: "ineligible", reason: "competing-legacy-link" });
+  });
+
+  it("reports malformed link shapes without changing unrelated legacy records", () => {
+    const malformed = { ...device, linkedPowerIds: "unexpected" } as unknown as CharacterAsset;
+    expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [malformed], ownership: scope }))
+      .toEqual({ kind: "ineligible", reason: "invalid-device-link-shape" });
+    const neighbor = { ...malformed, id: "existing-legacy" };
+    expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [device, neighbor], ownership: scope }))
+      .toMatchObject({ kind: "priced", quote: { points: 6 } });
+    expect(neighbor.linkedPowerIds).toBe("unexpected");
+  });
+
+  it("distinguishes a valid ownership topology from a graph with no verified price", () => {
+    const unsupported = { ...p, effects: [], alternatives: [] };
+    const ownership = { ...scope, explicitRoots: [{ ...scope.explicitRoots[0], root: unsupported }] };
+    expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [device], ownership })).toEqual({
+      kind: "unpriced", provenance: { kind: "item", sheetId: "sheet", itemId: "device", rootId: "main" },
+      quote: { status: "unpriced", unit: "PP", reason: "invalid-power-price" },
+    });
+  });
+
+  it("does not infer a power from a personal definition or resolve a cross-sheet claim", () => {
+    expect(previewExplicitlyOwnedDeviceQuote(baseAsset.id, {
+      assets: [device], ownership: { ...scope, explicitRoots: [
+        { root: p, owner: { kind: "personal", sheetId: "sheet" } },
+      ] },
+    })).toEqual({ kind: "ineligible", reason: "missing-or-ambiguous-root" });
+    expect(previewExplicitlyOwnedDeviceQuote(baseAsset.id, {
+      assets: [device], ownership: { ...scope, explicitRoots: [
+        { root: p, owner: { kind: "item", sheetId: "other", itemId: baseAsset.id } },
+      ] },
+    })).toEqual({ kind: "ineligible", reason: "wrong-sheet" });
+  });
 });

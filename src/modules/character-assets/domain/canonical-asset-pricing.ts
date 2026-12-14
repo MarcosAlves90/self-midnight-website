@@ -18,6 +18,7 @@ import type { Power } from "../../powers/domain/types";
 import { quoteVehicleConstruction } from "./vehicle-construction";
 import { quoteEquipmentCapability } from "./operational-equipment-capability";
 import type { CharacterAsset } from "./types";
+import { indexOwnedPowerDefinitions } from "./effect-ownership-graph";
 
 type DeviceRemovability = NonNullable<CharacterAsset["deviceRemovability"]>;
 type UnpricedReason =
@@ -52,8 +53,11 @@ type CanonicalAssetPrice =
       indestructible: boolean;
     };
 
-const unpriced = (unit: "EP" | "PP", reason: UnpricedReason): CanonicalAssetPrice =>
-  ({ status: "unpriced", unit, reason });
+const unpriced = <Unit extends "EP" | "PP">(unit: Unit, reason: UnpricedReason) =>
+  ({ status: "unpriced", unit, reason } as const);
+
+type CanonicalDeviceGraphPrice = Extract<CanonicalAssetPrice, { status: "derived"; unit: "PP" }>
+  | { status: "unpriced"; unit: "PP"; reason: UnpricedReason };
 
 const positiveRank = (rank: number) => Number.isSafeInteger(rank) && rank > 0;
 
@@ -131,6 +135,45 @@ export function deriveCanonicalTemporaryPowerCost(power: Power): number | undefi
 }
 
 /**
+ * Price the resolved canonical graph once. Provenance, legacy links, scope,
+ * and membership are resolved by the caller before entering this shared
+ * arithmetic boundary. This function does not authorize or persist an item.
+ */
+function priceCanonicalDeviceGraph(power: Power, memberIds: readonly string[]): CanonicalDeviceGraphPrice {
+  for (const member of [power, ...(power.alternatives ?? [])]) {
+    const priceError = validatePowerPriceInput(member);
+    if (priceError) return unpriced("PP", priceError);
+  }
+  if (power.alternatives?.length) {
+    if (power.alternatives.some((child) => child.modifiers.some(isRemovableModifier)))
+      return unpriced("PP", "invalid-removable");
+    const budget = calculateArrayMemberBudget(power.effects, power.modifiers, power.effectOptions ?? {}, power.rank);
+    if (power.alternatives.some((member) =>
+      calculateArrayMemberBudget(member.effects, member.modifiers, member.effectOptions ?? {}, member.rank) > budget))
+      return unpriced("PP", "alternate-over-budget");
+  }
+  const whole = getWholePowerRemovable(power.effects, power.modifiers, memberIds.length > 1);
+  if (!whole && power.modifiers.some(isRemovableModifier))
+    return unpriced("PP", "invalid-removable");
+  const gross = calculatePowerTotalCostDomain({
+    ...power,
+    modifiers: power.modifiers.filter((entry) => !isRemovableModifier(entry)),
+  });
+  const points = calculatePowerTotalCostDomain(power);
+  if (!power.effects.length || !Number.isSafeInteger(gross) ||
+      !Number.isSafeInteger(points) || points < 1 || points > gross)
+    return unpriced("PP", "invalid-power-price");
+
+  const removability: DeviceRemovability | undefined = !whole ? undefined
+    : whole.options?.removableMode === "easy" ? "easily-removable" : "removable";
+  return {
+    status: "derived", unit: "PP", points, gross, source: "sheet-power", rootId: power.id, memberIds,
+    ...(removability ? { removability } : {}),
+    indestructible: whole?.options?.indestructible === true,
+  };
+}
+
+/**
  * Derive a candidate, without changing an asset, debiting a pool, certifying
  * an effect for execution or assigning authority to a supplied Power object.
  * Callers must supply the sheet's canonical, unprojected powers. Multiple
@@ -197,37 +240,52 @@ export function deriveCanonicalAssetPrice(
   if (sheet.assets.some((other) => other?.kind === "device" && other.id !== asset.id &&
       Array.isArray(other.linkedPowerIds) && other.linkedPowerIds.some((id: unknown) => typeof id === "string" && memberIds.includes(id))))
     return unpriced("PP", "competing-device");
-  for (const member of [power, ...(power.alternatives ?? [])]) {
-    const priceError = validatePowerPriceInput(member);
-    if (priceError) return unpriced("PP", priceError);
-  }
-  if (power.alternatives?.length) {
-    if (power.alternatives.some((child) => child.modifiers.some(isRemovableModifier)))
-      return unpriced("PP", "invalid-removable");
-    const budget = calculateArrayMemberBudget(power.effects, power.modifiers, power.effectOptions ?? {}, power.rank);
-    if (power.alternatives.some((member) =>
-      calculateArrayMemberBudget(member.effects, member.modifiers, member.effectOptions ?? {}, member.rank) > budget))
-      return unpriced("PP", "alternate-over-budget");
-  }
-  const whole = getWholePowerRemovable(power.effects, power.modifiers, memberIds.length > 1);
-  if (!whole && power.modifiers.some(isRemovableModifier))
-    return unpriced("PP", "invalid-removable");
-  const gross = calculatePowerTotalCostDomain({
-    ...power,
-    modifiers: power.modifiers.filter((entry) => !isRemovableModifier(entry)),
-  });
-  const points = calculatePowerTotalCostDomain(power);
-  if (!power.effects.length || !Number.isSafeInteger(gross) ||
-      !Number.isSafeInteger(points) || points < 1 || points > gross)
-    return unpriced("PP", "invalid-power-price");
+  return priceCanonicalDeviceGraph(power, memberIds);
+}
 
-  const removability: DeviceRemovability | undefined = !whole ? undefined
-    : whole.options?.removableMode === "easy" ? "easily-removable" : "removable";
-  return {
-    status: "derived", unit: "PP", points, gross, source: "sheet-power", rootId, memberIds,
-    ...(removability ? { removability } : {}),
-    indestructible: whole?.options?.indestructible === true,
-  };
+/**
+ * Read-only preview of a quote using an explicit, already validated in-memory
+ * graph. No client route calls this, and it does not infer ownership from
+ * linkedPowerIds, decide permissions, or create a purchase or ledger entry.
+ */
+export function previewExplicitlyOwnedDeviceQuote(
+  deviceId: string,
+  authority: {
+    assets: readonly CharacterAsset[];
+    ownership: Parameters<typeof indexOwnedPowerDefinitions>[0];
+  },
+) {
+  const matching = authority.assets.filter((asset) => asset?.id === deviceId);
+  const device = matching[0];
+  if (matching.length !== 1 || device?.kind !== "device") {
+    return { kind: "ineligible", reason: "missing-or-ambiguous-device" } as const;
+  }
+  if (device.linkedPowerIds !== undefined && !Array.isArray(device.linkedPowerIds)) {
+    return { kind: "ineligible", reason: "invalid-device-link-shape" } as const;
+  }
+  if (device.linkedPowerIds?.length) {
+    return { kind: "ineligible", reason: "legacy-device-link" } as const;
+  }
+  const ownership = indexOwnedPowerDefinitions(authority.ownership);
+  if (!ownership.ok) return { kind: "ineligible", reason: ownership.issue } as const;
+
+  const ownedRoots = authority.ownership.explicitRoots
+    .filter(({ owner }) => owner.kind === "item" && owner.itemId === deviceId);
+  if (ownedRoots.length !== 1) {
+    return { kind: "ineligible", reason: "missing-or-ambiguous-root" } as const;
+  }
+  const root = ownedRoots[0].root;
+  const memberIds = new Set([root.id, ...(root.alternatives ?? []).map(({ id }) => id)]);
+  // An existing legacy attachment is not authorization to claim or reprice it.
+  if (authority.assets.some((asset) => Array.isArray(asset?.linkedPowerIds) &&
+      asset.linkedPowerIds.some((id) => memberIds.has(id)))) {
+    return { kind: "ineligible", reason: "competing-legacy-link" } as const;
+  }
+  const provenance = { kind: "item", sheetId: authority.ownership.sheetId, itemId: device.id, rootId: root.id } as const;
+  const quote = priceCanonicalDeviceGraph(root, [...memberIds]);
+  return quote.status === "derived"
+    ? { kind: "priced", provenance, quote } as const
+    : { kind: "unpriced", provenance, quote } as const;
 }
 
 export type AssetPricingDiagnosis =
