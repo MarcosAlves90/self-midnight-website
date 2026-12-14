@@ -1,3 +1,4 @@
+import { projectEquipmentCatalogSources } from "./equipment-catalog-lineage";
 import { describe, expect, it } from "vitest";
 import baseline from "../../../../docs/inventory/chapter-7-capability-baseline.json";
 import { getSessionEquipmentPreset } from "./session-equipment-presets";
@@ -60,6 +61,17 @@ describe("versioned Midnight equipment catalog", () => {
     expect(a.id).not.toBe(b.id);
     expect(a.catalogSource).toEqual(b.catalogSource);
     expect(resolveEquipmentCapability(a).status).toBe("assisted");
+  });
+
+  it("uses a trusted character receipt, not optional presentation data in the asset", () => {
+    const template = createAssetFromCatalog("midnight-training-shield", "copied")!;
+    const [raw] = projectEquipmentCatalogSources([template], undefined);
+    expect(raw).not.toHaveProperty("catalogSource");
+    const source = { id: "midnight-training-shield", version: 1 };
+    const [hydrated] = projectEquipmentCatalogSources([{ ...raw, name: "Later customization" }],
+      [{ assetId: raw.id, source }]);
+    expect(hydrated).toMatchObject({ name: "Later customization", catalogSource: source });
+    expect(projectEquipmentCatalogSources([], [{ assetId: raw.id, source }])).toEqual([]);
   });
 
   it("will not acquire restricted or reference-only source records or assign false and future lineage", () => {

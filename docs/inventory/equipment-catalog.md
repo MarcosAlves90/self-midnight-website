@@ -38,12 +38,21 @@ Owners may open a new editable copy, then review and save through the same
 versioned Inventory flow. Copying never saves automatically. The existing
 legacy model can be kept or explicitly converted to an editable custom
 profile. A copy's name, description, calculated price, media and profile
-can change without altering the catalog. The receipt retains its stable
-catalog ID and version as lineage, not as authority to bypass campaign,
-readiness, PP/EP or Power Level decisions. New provenance cannot be assigned
-on someone else's sheet, while older clients remain able to edit a previously
-acquired item without erasing its lineage.
+can change without altering the catalog. A new calculable copy requires a
+confirmed canonical quote and sufficient Equipment Points, including after
+customization. Legacy manual editing stays available independently.
+
+The trusted Inventory write stores the stable catalog ID and version in a
+protected character receipt. Sheet reads attach that receipt to a matching
+owned item; ordinary sheet writes cannot assign or erase the receipt and a
+client-supplied nested label is ignored. Older clients can edit existing items
+without erasing lineage. Lineage cannot bypass campaign, readiness, PP/EP or
+Power Level decisions.
 
 Catalog rollback changes what is offered, not the stored items or prices.
 A previously copied item continues to use the existing session rules. Older
 unlabeled presets remain recognizable without rewriting any historic sheet.
+
+For a hosted release, publish the accompanying Firestore rules before the
+web UI. Existing items have no new field to backfill. This order protects
+the lineage receipt during mixed-version client use.

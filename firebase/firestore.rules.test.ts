@@ -1,3 +1,4 @@
+import { mapFirestoreToCharacter } from "../src/lib/mappers/character-mapper";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deleteApp, initializeApp } from "firebase-admin/app";
@@ -84,6 +85,30 @@ firestoreRulesDescribe("Firestore security rules", () => {
         doc(context.firestore(), "campaigns/c1/powerPointGrants/existing"),
         { amount: 1, createdBy: "gm" },
       );
+    });
+  });
+
+  it("keeps trusted catalog lineage behind the Inventory writer across legacy sheet saves", async () => {
+    const env = testEnvironment!;
+    const path = "users/player/characters/catalog-lineage-test";
+    const owner = env.authenticatedContext("player").firestore();
+    const operator = env.authenticatedContext("administrator", { admin: true }).firestore();
+    const hero = doc(owner, path);
+    const asset = { id: "authored-item", name: "Item fictício", kind: "equipment", pointCost: 1 };
+    const origin = { assetId: asset.id, source: { id: "midnight-field-beacon", version: 1 } };
+    const base = { userId: "player", version: 1, assets: [asset] };
+    await assertFails(setDoc(hero, { ...base, catalogAssetOrigins: [origin] }));
+    await assertFails(setDoc(doc(operator, path), { ...base, catalogAssetOrigins: [origin] }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), path), { ...base, catalogAssetOrigins: [origin] });
+    });
+    await assertFails(updateDoc(hero, { catalogAssetOrigins: [] }));
+    await assertFails(updateDoc(doc(operator, path), { catalogAssetOrigins: [] }));
+    await assertSucceeds(updateDoc(hero, { version: 2, assets: [{ ...asset, name: "Editado sem o recibo" }] }));
+    const result = (await getDoc(hero)).data()!;
+    expect(result.catalogAssetOrigins).toEqual([origin]);
+    expect(mapFirestoreToCharacter("catalog-lineage-test", result).assets?.[0]).toMatchObject({
+      name: "Editado sem o recibo", catalogSource: origin.source,
     });
   });
 

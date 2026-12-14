@@ -1,4 +1,6 @@
-import { equipmentCatalogSourceAllowed, parseEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog";
+import { equipmentCatalogSourceAllowed, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
+import { parseEquipmentCatalogSource, readCatalogAssetOrigins, withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
+import { deriveCanonicalAssetPrice } from "@/modules/character-assets/domain/canonical-asset-pricing";
 import { planAlternateEquipmentChange, type AlternateEquipmentSelection } from "@/modules/character-assets/domain/alternate-equipment";
 import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
 import type { Firestore } from "firebase-admin/firestore";
@@ -241,8 +243,9 @@ export async function writeInventoryItem(
       );
 
     const assets: CharacterAsset[] = Array.isArray(sheet.assets)
-      ? sheet.assets
+      ? (sheet.assets as CharacterAsset[]).map(withoutEquipmentCatalogSource)
       : [];
+    const origins = readCatalogAssetOrigins(sheet.catalogAssetOrigins);
     if (protectedItem(assets, sheet.campaignVehicleFunding, mutation.itemId))
       throw new InventoryWriteError(
         403,
@@ -260,7 +263,7 @@ export async function writeInventoryItem(
       );
     const index = assets.findIndex((row) => row.id === mutation.itemId);
     const previousItem = assets[index];
-    const oldSource = parseEquipmentCatalogSource(previousItem?.catalogSource);
+    const oldSource = previousItem ? origins.get(previousItem.id) : undefined;
     const newSource = mutation.item?.catalogSource;
     if (newSource && (
       !equipmentCatalogSourceAllowed(newSource, oldSource) ||
@@ -268,13 +271,28 @@ export async function writeInventoryItem(
       (!previousItem && (mutation.item?.kind !== "equipment" || actor.uid !== userId))
     )) throw new InventoryWriteError(422, "Esta origem de catálogo não está disponível para o item.");
     const source = oldSource ?? newSource;
+    if (!previousItem && newSource && mutation.item) {
+      const benchmark = readEquipmentCatalogEntry(newSource.id);
+      const profile = deriveCanonicalAssetPrice(mutation.item, { assets, powers: Array.isArray(sheet.powers) ? sheet.powers : [] });
+      const needsQuote = benchmark?.auditedPoints != null || profile.status === "derived";
+      if (needsQuote && (!canonical || canonical.quote.unit !== "EP"))
+        throw new InventoryWriteError(422, "Uma cópia calculável do catálogo requer orçamento confirmado em PE.");
+      if (!canonical) {
+        const before = calculateEquipmentPointBreakdown(sheet.advantages ?? [], assets).remaining;
+        const after = calculateEquipmentPointBreakdown(sheet.advantages ?? [], [...assets, mutation.item]).remaining;
+        if (after < 0 && after < before)
+          throw new InventoryWriteError(422, "O item ultrapassa o saldo de PE da ficha.");
+      }
+    }
+    const updateOrigin = newSource !== undefined || origins.has(mutation.itemId);
+    if (!mutation.item || !source) origins.delete(mutation.itemId);
+    else origins.set(mutation.itemId, source);
     if (previousItem?.alternateEquipment && (!mutation.item ||
         mutation.item.kind !== previousItem.kind || mutation.item.pointCost !== previousItem.pointCost ||
         canonicalInventoryFingerprint(0, mutation.item.profile) !== canonicalInventoryFingerprint(0, previousItem.profile)))
       throw new InventoryWriteError(409, "Retire o item do grupo antes de mudar seu perfil ou removê-lo.", "canonical-conflict", "group-member-edit");
     const incomingItem = mutation.item && {
-      ...mutation.item,
-      ...(source ? { catalogSource: source } : {}),
+      ...withoutEquipmentCatalogSource(mutation.item),
       ...(previousItem?.alternateEquipment ? { alternateEquipment: previousItem.alternateEquipment } : {}),
     };
     let next = incomingItem
@@ -427,7 +445,8 @@ export async function writeInventoryItem(
     if (!Number.isSafeInteger(newVersion))
       throw new InventoryWriteError(409, "Versão da ficha indisponível.");
     tx.update(character, {
-      assets: next,
+      assets: next.map(withoutEquipmentCatalogSource),
+      ...(updateOrigin ? { catalogAssetOrigins: [...origins.entries()].map(([assetId, source]) => ({ assetId, source })) } : {}),
       ...(revisedPowers ? { powers: revisedPowers } : {}),
       ...(receiptKey && fingerprint ? { canonicalAssetReceipts: [
         ...receipts.slice(-31), { key: receiptKey, fingerprint, committedVersion: newVersion },

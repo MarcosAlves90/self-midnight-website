@@ -211,14 +211,7 @@ export function createAssetFromCatalog(id: string, assetId: string): CharacterAs
   };
 }
 
-export function parseEquipmentCatalogSource(value: unknown): EquipmentCatalogSource | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return;
-  const row = value as Record<string, unknown>;
-  if (Object.keys(row).length !== 2 || !Object.hasOwn(row, "id") || !Object.hasOwn(row, "version") ||
-      typeof row.id !== "string" || !/^(legacy|midnight)-[a-z0-9-]{1,75}$/.test(row.id) ||
-      typeof row.version !== "number" || !Number.isSafeInteger(row.version) || row.version < 1) return;
-  return { id: row.id, version: row.version };
-}
+export { parseEquipmentCatalogSource } from "./equipment-catalog-lineage";
 
 /** Existing provenance survives edits and retired catalogue versions. A new
  * source can only name a currently offered, non-restricted template. */

@@ -1,3 +1,4 @@
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { createAssetFromCatalog, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
 import { randomUUID } from "node:crypto";
 import admin from "firebase-admin";
@@ -281,11 +282,19 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect((await send(owner, 1, { ...first, item: { ...source,
         catalogSource: { id: "midnight-scene-area-reference", version: 1 },
       } })).status).toBe(422);
+      expect((await send(owner, 1, { itemId: source.id, item: source })).status).toBe(422);
+      await sheet.update({ advantages: [] });
+      expect((await send(owner, 1, first)).status).toBe(422);
       expect((await sheet.get()).data()?.version).toBe(1);
+      expect((await sheet.get()).data()?.catalogAssetOrigins).toBeUndefined();
+      await sheet.update({ advantages: [{ id: "catalog-funding", advantageId: "equipamento", ranks: 5 }] });
       const created = await send(owner, 1, first);
       expect(created.status, await created.clone().text()).toBe(200);
       expect((await send(owner, 1, first)).status).toBe(200);
-      expect((await sheet.get()).data()?.assets).toEqual([source]);
+      const mapped = async () => mapFirestoreToCharacter(id, (await sheet.get()).data()!);
+      expect((await mapped()).assets).toEqual([source]);
+      expect((await sheet.get()).data()?.assets[0]).not.toHaveProperty("catalogSource");
+      expect((await sheet.get()).data()?.catalogAssetOrigins).toEqual([{ assetId: source.id, source: source.catalogSource }]);
 
       const changed = { ...source, name: "Escudo fictício ajustado", pointCost: 4, notes: "Nota do jogador",
         profile: { kind: "armor", category: "shield", activeDefenseBonus: 2 } as const,
@@ -296,7 +305,7 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect((await send(owner, 1, edit)).status).toBe(409);
       const revised = await send(owner, 2, edit);
       expect(revised.status, await revised.clone().text()).toBe(200);
-      expect((await sheet.get()).data()?.assets).toEqual([changed]);
+      expect((await mapped()).assets).toEqual([changed]);
       expect(readEquipmentCatalogEntry(source.catalogSource!.id)).toEqual(origin);
 
       const wrong = { ...changed, catalogSource: { id: "midnight-practice-emitter", version: 1 } };
@@ -304,7 +313,7 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       const { catalogSource: _stripped, ...olderClient } = changed;
       const receipt = await send(owner, 3, { itemId: source.id, item: { ...olderClient, notes: "Preserve lineage" } });
       expect(receipt.status, await receipt.clone().text()).toBe(200);
-      expect((await sheet.get()).data()?.assets[0]).toMatchObject({ catalogSource: source.catalogSource, notes: "Preserve lineage" });
+      expect((await mapped()).assets?.[0]).toMatchObject({ catalogSource: source.catalogSource, notes: "Preserve lineage" });
     }, 35_000);
 
     it("atomically confirms an alternate equipment quote and keeps the retired item and legacy vehicle records", async () => {

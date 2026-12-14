@@ -1,3 +1,5 @@
+import { equipmentCatalogSourceAllowed } from "@/modules/character-assets/domain/equipment-catalog";
+import { parseEquipmentCatalogSource, withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 import type {
   CharacterData,
@@ -216,11 +218,14 @@ function mergeCharacter(
   const {
     campaignVehicleFunding: _clientFunding,
     awardedPowerPoints: _clientAwardedPowerPoints,
+    catalogAssetOrigins: _hostedCatalogOrigins,
     ...safeUpdates
   } = updates as Partial<CharacterData> & {
     campaignVehicleFunding?: unknown;
     awardedPowerPoints?: unknown;
+    catalogAssetOrigins?: unknown;
   };
+  void _hostedCatalogOrigins;
   void _clientFunding;
   void _clientAwardedPowerPoints;
   const identityUpdates = updateRecord.identity as
@@ -240,13 +245,20 @@ function mergeCharacter(
     vontade: 0,
   };
 
+  const previousAssets = new Map((current.assets ?? []).map((asset) => [asset.id, asset]));
+  const assets = safeUpdates.assets === undefined ? clone(current.assets) :
+    stripProjectedCampaignAssets(safeUpdates.assets)?.map((raw) => {
+      const previous = previousAssets.get(raw.id);
+      const candidate = parseEquipmentCatalogSource(raw.catalogSource);
+      const source = previous ? parseEquipmentCatalogSource(previous.catalogSource)
+        : candidate && equipmentCatalogSourceAllowed(candidate) ? candidate : undefined;
+      return { ...withoutEquipmentCatalogSource(raw), ...(source ? { catalogSource: source } : {}) };
+    });
+
   return {
     ...clone(current),
     ...clone(safeUpdates),
-    assets:
-      safeUpdates.assets === undefined
-        ? clone(current.assets)
-        : stripProjectedCampaignAssets(safeUpdates.assets),
+    assets,
     campaignVehicleFunding: clone(current.campaignVehicleFunding ?? []),
     identity: identityUpdates
       ? { ...clone(current.identity), ...clone(identityUpdates) }
@@ -387,7 +399,7 @@ export class LocalCharacterRepository implements CharacterRepository {
         advantages: rekeyPowerAdvantages(importedData.advantages ?? [], references),
         ...(assets === undefined
           ? {}
-          : { assets: stripProjectedCampaignAssets(assets) }),
+          : { assets: stripProjectedCampaignAssets(assets)?.map(withoutEquipmentCatalogSource) }),
         campaignVehicleFunding: [],
         awardedPowerPoints: 0,
         folderId,

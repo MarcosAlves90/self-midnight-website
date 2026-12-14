@@ -48,6 +48,11 @@ try {
     await p.fill("#asset-name", "Escudo Eclipse de treino");
     await p.fill("#asset-shield-rank", "2");
     await p.waitForFunction(() => document.querySelector("#asset-cost")?.value === "4");
+    assert.deepEqual(await p.evaluate(() => {
+      const banner = [...document.querySelectorAll('[role="dialog"] label')].find((label) =>
+        label.textContent.includes("Custo calculado obrigatório no catálogo"));
+      return [document.querySelector("#asset-cost")?.disabled, banner?.querySelector('button[role="checkbox"]')?.disabled];
+    }), [true, true]);
     assert.ok(await verifyDialog());
     await p.evaluate(() => document.querySelector("#asset-shield-rank").scrollIntoView({ block: "center" }));
     await p.screenshot({ path: `${evidence}/${width}-customized-quote.png` });
