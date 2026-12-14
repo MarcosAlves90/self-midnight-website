@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -11,15 +12,30 @@ import {
   type CSSProperties,
   type ReactNode,
   type Ref,
+  type KeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MapArtPoint } from "@/lib/tabletop-map-art";
 import type { MapArtView } from "./tabletop-map-art-layer";
 import { useTabletopDirectEditorPosition } from "./tabletop-direct-editor-position";
 
+import { CanvasSelectionToolbar } from "./tabletop-canvas-object";
+import { TabletopTextEditingSurface } from "./tabletop-text-editing-surface";
+import tabletopStyles from "./encounter-tabletop.module.css";
+
+export type TabletopTextProperty = "size" | "color" | "align" | "paper" | "dimensions";
+type FormattingSurface = {
+  docked: boolean;
+  property: TabletopTextProperty | null;
+  setProperty: (value: TabletopTextProperty | null) => void;
+  refocusField: () => void;
+};
+
 export function TabletopInlineTextEditor<Style>({
   label,
+  contextLabel,
   fieldLabel,
   saveLabel,
   original,
@@ -41,6 +57,7 @@ export function TabletopInlineTextEditor<Style>({
   fieldClassName,
 }: {
   label: string;
+  contextLabel?: string;
   fieldLabel: string;
   saveLabel: string;
   original?: string;
@@ -60,6 +77,7 @@ export function TabletopInlineTextEditor<Style>({
     style: Style,
     changeStyle: (value: Style) => void,
     busy: boolean,
+    surface: FormattingSurface,
   ) => ReactNode;
   fieldStyle?: (style: Style) => CSSProperties;
   fieldSize: (style: Style, value: string) => { width: number; height: number };
@@ -67,6 +85,11 @@ export function TabletopInlineTextEditor<Style>({
 }) {
   const fieldId = useId();
   const hintId = useId();
+  const surface = useContext(TabletopTextEditingSurface);
+  const docked = !!surface?.mobile;
+  const toolbarHost = docked ? surface?.dock : null;
+  const setActive = surface?.setActive;
+  const [property, setProperty] = useState<TabletopTextProperty | null>(null);
   const [value, setValue] = useState(original ?? "");
   const [style, setStyle] = useState(initialStyle);
   const [busy, setBusy] = useState(false);
@@ -84,10 +107,20 @@ export function TabletopInlineTextEditor<Style>({
     active,
     requested,
     mapPlane,
+    docked,
+    toolbarHost,
   );
   const fitted = frame?.fitted;
+  // Native inputs can dismiss a software keyboard; returning to the existing
+  // textarea on a deliberate close keeps its selection and draft in place.
+  const refocusField = () => field.current?.focus({ preventScroll: true });
 
   useEffect(() => () => pending.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!active || !setActive) return;
+    setActive(fieldId, true);
+    return () => setActive(fieldId, false);
+  }, [active, fieldId, setActive]);
   useLayoutEffect(() => {
     visible.current = active;
     if (active) {
@@ -110,10 +143,10 @@ export function TabletopInlineTextEditor<Style>({
         (explicit ||
           !target ||
           target === owner?.body ||
-          !!form?.contains(target));
+          !!form?.contains(target) || !!controls.current?.contains(target));
       close(returnFocus, visible.current);
     },
-    [close, editor],
+    [close, controls, editor],
   );
   const cancel = useCallback(() => {
     if (visible.current && !pending.current) closeEditor(true);
@@ -175,11 +208,12 @@ export function TabletopInlineTextEditor<Style>({
     const document = form?.ownerDocument;
     if (!form || !document || !active) return;
     const outside = (event: PointerEvent) => {
-      if (event.button !== 0 || event.composedPath().includes(form)) return;
+      const path = event.composedPath();
+      if (event.button !== 0 || path.includes(form) || (controls.current && path.includes(controls.current))) return;
       // Camera and mobile navigation are not attempts to submit the draft.
       if (
         event.target instanceof Element &&
-        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-zone="mobile-commands"],[data-mobile-panel-layout],[data-tabletop-panel-dock][data-position="camera"],[data-tabletop-exit]') ||
+        (event.target.closest('[data-tabletop-zone="camera"],[data-tabletop-zone="mobile-commands"],[data-mobile-panel-layout],[data-tabletop-panel-dock][data-position="camera"],[data-tabletop-exit],[data-canvas-editing-context],[data-tabletop-zone="mobile-combat"],[data-tabletop-zone="mobile-feedback"]') ||
           document.querySelector('[data-tabletop-exit][role="alertdialog"]'))
       )
         return;
@@ -187,7 +221,62 @@ export function TabletopInlineTextEditor<Style>({
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
-  }, [active, editor, save]);
+  }, [active, controls, editor, save]);
+
+  const handleKeys = (event: KeyboardEvent) => {
+    event.stopPropagation();
+    if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (property) setProperty(null);
+      else cancel();
+    } else if (event.key === "Enter" && event.target === field.current && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (!event.repeat) void save();
+    }
+  };
+
+  const toolbar = (
+    <div
+      ref={controls}
+      data-map-control="true"
+      data-map-text-toolbar=""
+      data-tabletop-zone={docked ? "text-formatting" : undefined}
+      aria-label="Formatação e edição"
+      role="group"
+      className={docked ? tabletopStyles.mobileTextToolbar : "pointer-events-auto absolute grid gap-1 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"}
+      style={docked ? undefined : {
+        left: frame?.toolbarLeft, top: frame?.toolbarTop, width: frame?.toolbarWidth || 104,
+        maxHeight: frame?.toolbarMaxHeight, visibility: frame?.toolbarWidth ? undefined : "hidden",
+      }}
+    >
+      <div data-map-text-toolbar-body="" className={"flex min-w-0 items-start gap-1 " +
+        (!docked && frame && frame.toolbarWidth < 220 ? "flex-col-reverse" : "flex-row")}>
+        <div className="min-w-0 flex-1">
+          {renderStyle?.(style, setStyle, busy || stale, { docked, property, setProperty, refocusField })}
+        </div>
+        <div className={"sticky top-0 z-10 flex shrink-0 items-center gap-1 bg-popover " +
+          (!docked && frame && frame.toolbarWidth < 104 ? "flex-col" : "")}>
+          <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0"
+            aria-label="Cancelar" title="Cancelar" disabled={busy} onClick={cancel}>
+            <X aria-hidden="true" />
+          </Button>
+          <Button type="button" size="icon" className="size-11 shrink-0"
+            aria-label={busy ? "Salvando…" : saveLabel} title={saveLabel}
+            disabled={busy || stale || text === null} onClick={() => void save()}>
+            <Check aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      {fitted && <p className={docked ? "sr-only" : "px-1 text-xs text-muted-foreground"}>
+        Área de edição ajustada à tela, sem mudar o tamanho do objeto.
+      </p>}
+      {stale && !busy && <p role="status" className="px-1 text-xs">
+        O texto mudou ou foi travado. Feche e abra novamente para editar a versão atual.
+      </p>}
+      {error && <p role="alert" className="px-1 text-xs">{error}</p>}
+    </div>
+  );
 
   return (
     <form
@@ -213,26 +302,7 @@ export function TabletopInlineTextEditor<Style>({
         event.stopPropagation();
         void save();
       }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (
-          composing.current ||
-          event.nativeEvent.isComposing ||
-          event.keyCode === 229
-        )
-          return;
-        if (event.key === "Escape") {
-          event.preventDefault();
-          cancel();
-        } else if (
-          event.key === "Enter" &&
-          event.target === field.current &&
-          (event.ctrlKey || event.metaKey)
-        ) {
-          event.preventDefault();
-          if (!event.repeat) void save();
-        }
-      }}
+      onKeyDown={handleKeys}
     >
       <label htmlFor={fieldId} className="sr-only">
         {fieldLabel}
@@ -263,79 +333,8 @@ export function TabletopInlineTextEditor<Style>({
         Enter quebra a linha, Control ou Command mais Enter salva, Escape
         cancela. {value.length}/{maxLength} caracteres.
       </p>
-      <div
-        ref={controls}
-        data-map-text-toolbar=""
-        aria-label="Formatação e edição"
-        role="group"
-        className="pointer-events-auto absolute grid gap-1 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"
-        style={{
-          left: frame?.toolbarLeft,
-          top: frame?.toolbarTop,
-          width: frame?.toolbarWidth || 104,
-          maxHeight: frame?.toolbarMaxHeight,
-          visibility: frame?.toolbarWidth ? undefined : "hidden",
-        }}
-      >
-        <div
-          data-map-text-toolbar-body=""
-          className={
-            "flex min-w-0 items-start gap-1 " +
-            (frame && frame.toolbarWidth < 220
-              ? "flex-col"
-              : "flex-row-reverse")
-          }
-        >
-          <div
-            className={
-              "flex shrink-0 flex-wrap items-center gap-1 bg-popover " +
-              (frame && frame.toolbarWidth >= 104 ? "sticky top-0 z-10" : "")
-            }
-          >
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label="Cancelar"
-              title="Cancelar"
-              disabled={busy}
-              onClick={cancel}
-            >
-              <X aria-hidden="true" />
-            </Button>
-            <Button
-              type="submit"
-              size="icon"
-              className="size-11"
-              aria-label={busy ? "Salvando…" : saveLabel}
-              title={saveLabel}
-              disabled={busy || stale || text === null}
-            >
-              <Check aria-hidden="true" />
-            </Button>
-          </div>
-          <div className="min-w-0 flex-1">
-            {renderStyle?.(style, setStyle, busy || stale)}
-          </div>
-        </div>
-        {fitted && (
-          <p className="px-1 text-xs text-muted-foreground">
-            Área de edição ajustada à tela, sem mudar o tamanho do objeto.
-          </p>
-        )}
-        {stale && !busy && (
-          <p role="status" className="px-1 text-xs">
-            O texto mudou ou foi travado. Feche e abra novamente para editar a
-            versão atual.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="px-1 text-xs">
-            {error}
-          </p>
-        )}
-      </div>
+      {active && contextLabel && <CanvasSelectionToolbar name={contextLabel} editing={original === undefined ? "new" : "object"} />}
+      {docked ? active && toolbarHost && createPortal(toolbar, toolbarHost) : toolbar}
     </form>
   );
 }

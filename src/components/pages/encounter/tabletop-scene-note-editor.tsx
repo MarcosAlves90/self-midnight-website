@@ -31,6 +31,7 @@ export function TabletopSceneNoteEditor({ draft, view, anchor, mapPlane, stale, 
   const sizeFor = (style: DraftStyle) => style.size * view.cellSize;
   return <TabletopInlineTextEditor<DraftStyle>
     label={draft.original ? "Editar anotação no mapa" : "Adicionar anotação ao mapa"}
+    contextLabel={draft.original ? "Anotação · " + draft.original.text : "Nova anotação"}
     fieldLabel="Texto da anotação" saveLabel="Salvar anotação" original={draft.original?.text} initialStyle={initial}
     active stale={stale} close={(returnFocus) => { close(); if (returnFocus) draft.restoreFocus(); }} view={view} anchor={anchor} mapPlane={mapPlane} cancelRef={cancelRef}
     maxLength={maxSceneNoteTextLength}
@@ -42,20 +43,18 @@ export function TabletopSceneNoteEditor({ draft, view, anchor, mapPlane, stale, 
       ...NOTE_PRESENTATION[style.background].style, ...tabletopTextPresentation(style),
       fontSize: tabletopFontPixels(style.fontSize, view.cellSize),
     })}
-    renderStyle={(style, change, busy) => <TabletopTextFormatting style={style} change={change} busy={busy} onLightBackground
-      extra={<>
-        <TabletopColorSwatches label="Cor da anotação" options={colors} value={style.background}
+    renderStyle={(style, change, busy, formatting) => <TabletopTextFormatting style={style} change={change} busy={busy} {...formatting} onLightBackground
+      paper={<TabletopColorSwatches label="Cor da anotação" options={colors} value={style.background}
           onChange={(color) => {
             const next = colors.find(({ value }) => color === value);
             if (next) change({ ...style, background: next.value });
-          }} />
-        <label className="grid gap-1">Tamanho da anotação
+          }} />}
+      dimensions={<label className="grid gap-1">Tamanho da anotação
           <select className="min-h-11 rounded border bg-background p-1 text-foreground" value={style.size}
             onChange={(event) => change({ ...style, size: Number(event.currentTarget.value) })}>
             {sceneNoteSizes.map((size) => <option key={size} value={size}>{size.toLocaleString("pt-BR")} casas</option>)}
           </select>
-        </label>
-      </>} />}
+        </label>} />}
     commit={(text, { background: color, ...style }) => commit(draft.original
       ? { type: "edit-scene-note", markerId: draft.original.id, expectedVersion: draft.expectedVersion, text, color, style }
       : { type: "place-scene-note", expectedVersion: draft.expectedVersion, position: draft.position, text, color, style })} />;

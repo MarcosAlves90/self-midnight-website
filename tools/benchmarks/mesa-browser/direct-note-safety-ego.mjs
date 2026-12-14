@@ -126,8 +126,8 @@ for (const scene of [
   await p.focus(note);
   await p.keyboard.press("F2");
   await wait((s) => document.activeElement?.matches(s + " textarea"), form);
-  await p.click('[aria-label="Mais opções de formatação"]', {
-    label: "Expand the formatting toolbar",
+  await p.click('[aria-label="Opções: Cor do texto"]', {
+    label: "Open the text color options",
   });
   if (scene.limit) {
     // Overlay-style mobile keyboard: preserve layout viewport, shrink only
@@ -168,7 +168,7 @@ for (const scene of [
           .map((el) => el.dataset.tabletopZone);
         const hits = [
           ...bar.querySelectorAll(
-            'button[type="submit"],button[aria-label="Cancelar"]',
+            'button[aria-label="Salvar anotação"],button[aria-label="Cancelar"]',
           ),
         ].map((b) => {
           const x = b.getBoundingClientRect();

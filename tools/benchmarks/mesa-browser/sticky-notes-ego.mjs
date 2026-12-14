@@ -45,7 +45,10 @@ async function waitOpen() {
 async function waitClose() { await wait(page, sel => !document.querySelector(sel), form); }
 async function startNote(color = "Amarelo") {
   const entry = 'role:button[name="' + color + '"]';
-  if (await page.evaluate(() => document.querySelector('[data-tabletop-zone="pieces"]')?.getAttribute("data-tray-mode") === "closed")) {
+  const piecesCommand = '[data-tabletop-mobile-command="pieces"]';
+  if (await page.evaluate((s) => document.querySelector(s)?.getAttribute("aria-expanded") === "false", piecesCommand)) {
+    await click(piecesCommand, "Open the mobile pieces panel");
+  } else if (await page.evaluate(() => document.querySelector('[data-tabletop-zone="pieces"]')?.getAttribute("data-tray-mode") === "closed")) {
     await click('button[data-piece-toggle]', "Open the pieces tray");
   }
   if (!await page.evaluate(label => [...document.querySelectorAll('[data-tabletop-zone="pieces"] button')].some(b => b.textContent.trim() === label), color)) {
@@ -90,11 +93,13 @@ await waitOpen();
 await page.cdp("Input.insertText", { text: "Fictional sticky text" });
 await page.keyboard.press("Enter");
 await page.cdp("Input.insertText", { text: "Second line" });
-await click(form + ' [aria-label="Mais opções de formatação"]', "Expand the note style");
+await click('button[aria-label="Opções: Tamanho da anotação"]', "Open note dimensions");
 await page.selectOption('role:combobox[name="Tamanho da anotação"]', { label: "4 casas" });
 const firstSize = await page.evaluate(sel => document.querySelector(sel).getBoundingClientRect().width, field);
+await click('button[aria-label="Opções: Tamanho da fonte"]', "Open note font size");
 await page.selectOption('role:combobox[name="Tamanho da fonte"]', { label: "24 px" });
 assert.equal(await page.evaluate(sel => document.querySelector(sel).getBoundingClientRect().width, field), firstSize);
+await click('button[aria-label="Opções: Cor da anotação"]', "Open paper color");
 await page.focus(form + ' input[aria-label="Rosa"]');
 await page.keyboard.press("Space");
 await capture("1440-sticky-inline-style");
@@ -144,8 +149,9 @@ const loc = await hit(caption);
 await page.mouse.click(loc.x, loc.y, { button: "right", label: "Open text label menu" });
 await click('role:menuitem[name="Editar texto"]', "Open inline text settings");
 await waitOpen();
-await click(form + ' [aria-label="Mais opções de formatação"]', "Expand text style inputs");
+await click('button[aria-label="Opções: Tamanho da fonte"]', "Open text font size");
 await page.selectOption('role:combobox[name="Tamanho da fonte"]', { label: "28 px" });
+await click('button[aria-label="Opções: Cor do texto"]', "Open text color");
 await page.focus(form + ' input[aria-label="Violeta"]');
 await page.keyboard.press("Space");
 await page.focus(field);
@@ -222,7 +228,7 @@ await tapAt(touch);
 await waitOpen();
 await page.cdp("Input.insertText", { text: "Nota no toque" });
 await capture("390-sticky-inline");
-const mobileSubmit = form + ' button[type="submit"]';
+const mobileSubmit = '[data-tabletop-zone="text-formatting"] button[aria-label="Salvar anotação"]';
 await wait(page, s => {
   const button = document.querySelector(s), rect = button?.getBoundingClientRect();
   return !!rect && !button.disabled && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));

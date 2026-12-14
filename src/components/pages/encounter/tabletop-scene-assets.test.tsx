@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { TabletopSceneNoteEditor, type SceneNoteDraft } from "./tabletop-scene-note-editor";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -129,16 +129,19 @@ describe("scene assets UI", () => {
     expect(commit).not.toHaveBeenCalled();
     unmount();
     render(editor());
-    const details = screen.getByLabelText("Mais opções de formatação").closest("details")!;
-    details.open = true;
+    fireEvent.click(screen.getByRole("button", { name: "Opções: Tamanho da anotação" }));
     const original = field().closest("form")!.style.width;
-    fireEvent.change(screen.getByLabelText("Tamanho da anotação"), { target: { value: "4" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Tamanho da anotação" }), { target: { value: "4" } });
     const larger = field().closest("form")!.style.width;
     expect(parseFloat(larger)).toBeGreaterThan(parseFloat(original));
-    fireEvent.change(screen.getByLabelText("Tamanho da fonte"), { target: { value: "24" } });
+    fireEvent.click(screen.getByRole("button", { name: "Opções: Tamanho da fonte" }));
+    expect(screen.queryByRole("combobox", { name: "Tamanho da anotação" })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Tamanho da fonte" }), { target: { value: "24" } });
     expect(field().closest("form")!.style.width).toBe(larger);
     expect(field().style.fontSize).toBe("24px");
-    fireEvent.click(within(screen.getByRole("group", {name: "Cor da anotação"})).getByRole("radio", { name: "Azul" }));
+    fireEvent.click(screen.getByRole("button", { name: "Opções: Cor da anotação" }));
+    expect(screen.queryByRole("combobox", { name: "Tamanho da fonte" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Azul" }));
     fireEvent.change(field(), { target: { value: "  Entrada do leste  " } });
     expect(commit).not.toHaveBeenCalled();
     fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true });

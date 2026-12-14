@@ -161,6 +161,7 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
   const current = draft && texts.find(({ id }) => id === draft.id);
   const editor = draft && <TabletopInlineTextEditor<TabletopLabelStyle | undefined> key={draft.id}
     label={draft.original ? "Editar texto no mapa" : "Adicionar texto ao mapa"} fieldLabel="Texto do mapa" saveLabel="Salvar texto"
+    contextLabel={draft.original ? "Texto · " + draft.original.text : "Novo texto"}
     anchor={draft.anchor} view={view} active={editorActive} mapPlane={overlay} cancelRef={cancelRef}
     original={draft.original?.text} initialStyle={draft.original?.style}
     stale={!!draft.original && (!current || !!current.positionLocked || (current.revision ?? 0) !== (draft.original.revision ?? 0))}
@@ -184,8 +185,8 @@ function MapTextMode({ tableId, view, texts, placing, editing, stopTool, selecte
       fontSize: style ? tabletopFontPixels(style.fontSize, view.cellSize) : legacyFontSize,
       ...tabletopTextPresentation(style),
     })}
-    renderStyle={(style, change, busy) =>
-      <TabletopTextFormatting style={style ?? { fontSize: defaultTabletopFontSize }} change={change} busy={busy} />}
+    renderStyle={(style, change, busy, formatting) =>
+      <TabletopTextFormatting style={style ?? { fontSize: defaultTabletopFontSize }} change={change} busy={busy} {...formatting} />}
     commit={async (text, style, signal) => {
       if (draft.original) {
         const replaces = draft.original.revision ?? 0;

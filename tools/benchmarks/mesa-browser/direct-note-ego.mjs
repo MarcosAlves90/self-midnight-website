@@ -134,23 +134,27 @@ await page.click('loc=role:button[name="Negrito"]', {
 await page.click('loc=role:button[name="Itálico"]', {
   label: "Toggle whole-note italics",
 });
-await page.click('[aria-label="Mais opções de formatação"]', {
-  label: "Open note formatting options",
+await page.click('[aria-label="Opções: Alinhamento do texto"]', {
+  label: "Open note alignment options",
 });
 await page.click('loc=role:button[name="Centralizar"]', {
   label: "Center the note text",
 });
+await page.click('[aria-label="Opções: Tamanho da fonte"]');
 await page.selectOption('loc=role:combobox[name="Tamanho da fonte"]', {
   label: "24 px",
 });
 const afterFont = await rect(page, field);
 assert.equal(afterFont.width, editor.width);
+await page.click('[aria-label="Opções: Tamanho da anotação"]');
 await page.selectOption('loc=role:combobox[name="Tamanho da anotação"]', {
   label: "4 casas",
 });
 assert.ok((await rect(page, field)).width > editor.width);
+await page.click('[aria-label="Opções: Cor da anotação"]');
 await page.focus(toolbar + ' input[aria-label="Rosa"]');
 await page.keyboard.press("Space");
+await page.click('[aria-label="Opções: Cor do texto"]');
 await page.focus(toolbar + ' input[aria-label="Vermelho"]');
 await page.keyboard.press("Space");
 await screenshot("after-formatting");

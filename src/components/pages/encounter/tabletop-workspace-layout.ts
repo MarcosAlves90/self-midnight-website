@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useLayoutEffect, useState, type RefObject } from "react";
+import { createContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export type WorkspaceBox = { left: number; top: number; right: number; bottom: number };
 export type WorkspacePoint = { x: number; y: number };
@@ -77,7 +77,9 @@ type WorkspaceLayout = {
   mobile: boolean;
   cameraHeight?: number;
   commandHeight?: number;
+  mobileCombatHeight?: number;
   keyboardInset?: number;
+  visualTopInset?: number;
   mobileFeedbackHeight?: number;
   appNavigationHeight?: number;
   appNavigationWidth?: number;
@@ -103,6 +105,8 @@ const slots = {
   canvas: "[data-encounter-canvas]",
   dice: "[data-tabletop-dice-dock]",
   safe: "[data-tabletop-safe-frame]",
+  formatting: '[data-tabletop-zone="text-formatting"]',
+  textProperty: '[data-tabletop-zone="text-property"]',
   commands: '[data-tabletop-zone="mobile-commands"]',
   mobileCombat: '[data-tabletop-zone="mobile-combat"]',
   textNotice: '[data-tabletop-zone="text-notice"]',
@@ -111,7 +115,7 @@ const slots = {
 type Slot = keyof typeof slots;
 const keys = Object.keys(slots) as Slot[];
 const slotSelector = Object.values(slots).join(",");
-const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "application", "camera", "selection", "pieces", "panel", "commands", "mobileCombat", "textNotice", "mobileFeedback"];
+const controlSlots: Slot[] = ["play", "tools", "brush", "navigation", "application", "camera", "selection", "pieces", "panel", "commands", "formatting", "textProperty", "mobileCombat", "textNotice", "mobileFeedback"];
 
 function relativeBox(rect: DOMRect, origin: DOMRect): WorkspaceBox {
   return { left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top };
@@ -135,6 +139,7 @@ export function focusTabletopControl(root: HTMLElement | null, trigger?: HTMLEle
 /** One observer for live workspace slots. Pointer movement is never a measurement source. */
 export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null>) {
   const [layout, setLayout] = useState<WorkspaceLayout>(empty);
+  const queueLayout = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current;
     const win = root?.ownerDocument.defaultView;
@@ -191,6 +196,8 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       // of browser chrome with a keyboard.
       const keyboardInset = mobile && visual?.scale === 1
         ? Math.max(0, Math.round(viewport.bottom - (visual.offsetTop + visual.height))) : 0;
+      const visualTopInset = mobile && visual?.scale === 1
+        ? Math.max(0, Math.round(visual.offsetTop - root!.getBoundingClientRect().top)) : 0;
       const trayPriority = !mobile && elements.get("pieces")?.dataset.trayMode === "expanded" &&
         getComputedStyle(canvas).getPropertyValue("--tabletop-tray-priority").trim() === "1";
       if (trayPriority && !blocked) {
@@ -238,11 +245,12 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       const appNavigationHeight = application?.height;
       const appNavigationWidth = application?.width;
       const mobileFeedbackHeight = worldBoxes.find(({ name }) => name === "mobileFeedback")?.rect.height;
-      const commandHeight = worldBoxes.find(({ name }) => name === "commands")?.rect.height;
+      const commandHeight = worldBoxes.find(({ name }) => name === "commands" || name === "formatting")?.rect.height;
+      const mobileCombatHeight = worldBoxes.find(({ name }) => name === "mobileCombat")?.rect.height;
       const cameraHeight = worldBoxes.find(({ name }) => name === "camera")?.rect.height;
       const tray = worldBoxes.find(({ name }) => name === "pieces")?.rect;
       const trayClearance = tray && Math.max(0, box.bottom - tray.top);
-      const next = { controls, trayPriority, mobile, cameraHeight, commandHeight, keyboardInset, mobileFeedbackHeight, appNavigationHeight, appNavigationWidth, trayClearance, group, dice };
+      const next = { controls, trayPriority, mobile, cameraHeight, commandHeight, keyboardInset, visualTopInset, mobileCombatHeight, mobileFeedbackHeight, appNavigationHeight, appNavigationWidth, trayClearance, group, dice };
       const serialized = JSON.stringify(next);
       if (serialized !== snapshot) {
         snapshot = serialized;
@@ -252,6 +260,7 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       }
     };
     const queue = () => { if (!frame) frame = win.requestAnimationFrame(measure); };
+    queueLayout.current = queue;
     const resized = new win.ResizeObserver(queue);
     function observeSlots() {
       for (const name of keys) {
@@ -279,6 +288,7 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
     visual?.addEventListener("scroll", queue);
     root.addEventListener("scroll", queue, { passive: true });
     return () => {
+      queueLayout.current = null;
       if (frame) win.cancelAnimationFrame(frame);
       if (focusFrame) win.cancelAnimationFrame(focusFrame);
       resized.disconnect();
@@ -290,5 +300,12 @@ export function useTabletopWorkspaceLayout(rootRef: RefObject<HTMLElement | null
       root.removeEventListener("scroll", queue);
     };
   }, [rootRef]);
+  useLayoutEffect(() => {
+    // CSS moves the mobile docks when these measurements are committed. Their
+    // rectangles can change without resizing, so sample the new positions
+    // through the same batched measurement before treating them as obstacles.
+    if (layout.mobile) queueLayout.current?.();
+  }, [layout.mobile, layout.keyboardInset, layout.visualTopInset, layout.commandHeight, layout.mobileCombatHeight,
+    layout.mobileFeedbackHeight, layout.appNavigationHeight, layout.appNavigationWidth, layout.cameraHeight]);
   return layout;
 }

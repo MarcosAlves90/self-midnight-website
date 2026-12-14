@@ -812,8 +812,93 @@
   max-inline-size: calc(100% - var(--tabletop-start) - var(--tabletop-end));
 }
 
-.workspace[data-tabletop-mobile]:has(:is([data-mobile-panel-layout]:not([hidden]), [data-map-text-editor])) .selectionDock {
+.workspace[data-tabletop-mobile]:has([data-mobile-panel-layout]:not([hidden])) .selectionDock:not(:has([data-canvas-editing-context])) {
   display: none;
+}
+
+.workspace[data-tabletop-text-editing] .selectionDock > :not([data-canvas-editing-context]) {
+  display: none;
+}
+
+.workspace[data-tabletop-text-editing] .selectionDock:not(:has([data-canvas-editing-context])) {
+  display: none;
+}
+
+.selectionEditingHint {
+  flex: none;
+  color: var(--muted-foreground);
+  padding-inline: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.selectionToolbar[data-canvas-editing-context] {
+  min-block-size: 2rem;
+}
+
+.workspace[data-tabletop-mobile][data-tabletop-text-editing] {
+  --tabletop-top: calc(max(var(--tabletop-gutter), env(safe-area-inset-top, 0px)) + var(--tabletop-visual-top-inset, 0px));
+  --tabletop-text-context-top: max(var(--tabletop-play-top),
+    calc(var(--tabletop-top) + var(--tabletop-mobile-combat-height, 0px) + var(--tabletop-gap)));
+}
+
+.workspace[data-tabletop-mobile] .selectionDock:has([data-canvas-editing-context]) {
+  inset: var(--tabletop-text-context-top) var(--tabletop-end) auto var(--tabletop-start);
+  inline-size: fit-content;
+}
+
+.workspace[data-tabletop-mobile][data-tabletop-text-editing] .mobileFeedback {
+  inset-block-start: calc(var(--tabletop-text-context-top) + 2rem + var(--tabletop-gap));
+}
+
+.workspace[data-tabletop-mobile][data-tabletop-text-editing] [data-tabletop-zone="text-notice"] {
+  inset-block-start: calc(var(--tabletop-text-context-top) + 2rem + var(--tabletop-mobile-feedback-height, 0px) + var(--tabletop-gap));
+}
+
+.mobileTextDock {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  container-type: size;
+}
+
+.mobileTextToolbar,
+.mobileTextProperty {
+  position: absolute;
+  min-inline-size: 0;
+  padding: 0.25rem;
+  pointer-events: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--popover-foreground);
+  background: var(--popover);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 26%);
+}
+
+.mobileTextToolbar {
+  inset: auto var(--tabletop-end) var(--tabletop-mobile-bottom) var(--tabletop-start);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.textFormattingStrip {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.mobileTextProperty {
+  inset: auto 0 calc(100% + var(--tabletop-gap));
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 0.75rem;
+  /* Leave a line of the field between the upper context and the panel. */
+  max-block-size: clamp(2.5rem,
+    calc(100cqh - var(--tabletop-text-context-top) - var(--tabletop-mobile-stack) - 6.5rem),
+    10rem);
 }
 
 .mobileCursorControls {
