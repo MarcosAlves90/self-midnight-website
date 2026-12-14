@@ -177,8 +177,10 @@ beforeEach(() => {
   mocked.mapFirestoreToCharacter.mockImplementation((id, data) => ({
     id,
     userId: data.userId,
-    status: { powerLevel: 10 },
-    powers: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    version: data.version ?? 1,
+    powers: data.powers ?? [],
+    assets: data.assets ?? [],
     attributes: INITIAL_ATTRIBUTES,
     skills: [
       { ...INITIAL_SKILLS.find(({ id }) => id === "TECNOLOGIA"), value: 5 },
@@ -202,6 +204,7 @@ describe("private invention transport and atomic Hero Point spending", () => {
             id: "shield",
             name: "Escudo",
             source: "gm-library",
+            points: 2,
             attackBonuses: [],
           },
         ],
@@ -276,4 +279,58 @@ describe("private invention transport and atomic Hero Point spending", () => {
     expect(heroPoints()).toBe(points);
     expect(mocked.randomInt).not.toHaveBeenCalled();
   });
+  it("stages a verified recipe without a charge, then converts a completed project once", async () => {
+    const initialHeroPoints = heroPoints();
+    const proposed = { action: "submit-recipe", actorId: "actor", expectedVersion: 4,
+      method: "inventor", candidate: {
+        id: "fixture-recipe", name: "Protótipo fictício", rank: 10, effectIds: ["imunidade"],
+        descriptors: [], modifiers: [],
+      } };
+    expect((await send(proposed, "gm")).status).toBe(403);
+    const opened = await send(proposed, "owner");
+    expect(opened.status, await opened.clone().text()).toBe(200);
+    const { invention } = await opened.json();
+    expect(invention).toMatchObject({ stage: "recipe-draft", project: {
+      recipe: { auditedPowerPointCost: 10 }, work: { amount: 36_000, unit: "seconds" },
+    } });
+    expect(invention).not.toHaveProperty("ruling");
+    expect(invention).not.toHaveProperty("recipeEffects");
+    expect((await (await read("gm")).json()).invention).toMatchObject({
+      recipeEffects: [{ label: "Imunidade", rank: 10 }], recipeAttackReview: [],
+    });
+    expect(rows.get("users/owner/characters/sheet")?.assets).toBeUndefined();
+    const command = { actorId: "actor", expectedVersion: 4, projectId: invention.project.id };
+    expect((await send({ ...command, action: "approve-recipe", clock: 0 }, "owner")).status).toBe(403);
+    expect((await send({ ...command, action: "approve-recipe", clock: 0 })).status).toBe(200);
+    mocked.randomInt.mockReturnValue(20);
+    expect((await send({ ...command, action: "complete", clock: 36_000, rollMode: "rolled" })).status).toBe(200);
+    expect((await send({ ...command, action: "prepare-execution", clock: 36_000 })).status).toBe(200);
+    expect((await send({ ...command, action: "complete", clock: 180_000, rollMode: "rolled" })).status).toBe(200);
+    expect((await send({ ...command, action: "use" })).status).toBe(200);
+    const offered = await send({ ...command, action: "approve-permanent", mode: "normal" });
+    expect(offered.status, await offered.clone().text()).toBe(200);
+    const offerView = (await (await read("owner")).json()).invention;
+    expect(offerView).toMatchObject({ purchaseOffer: { points: 8, undiscountedPoints: 10 }, sheetVersion: 1 });
+    expect(offerView).not.toHaveProperty("ruling");
+    const purchase = { ...command, action: "purchase-permanent", expectedSheetVersion: 1, expectedPoints: 8, expectedMode: "normal" };
+    const wrong = await send({ ...purchase, expectedPoints: 7 }, "owner");
+    expect(wrong.status).toBe(409);
+    expect((await send(purchase)).status).toBe(403);
+    const stored = await send(purchase, "owner");
+    expect(stored.status, await stored.clone().text()).toBe(200);
+    expect((await stored.json()).invention).toMatchObject({ purchased: { points: 8 }, thisScene: false, canAcceptRenew: false });
+    expect(rows.get("users/owner/characters/sheet")).toMatchObject({
+      version: 2,
+      assets: [{ kind: "device", name: "Protótipo fictício", pointCost: 8, deviceRemovability: "removable" }],
+      powers: [{ modifiers: [{ modifierId: "removivel" }] }],
+    });
+    const writesAfter = writes.length;
+    expect((await send(purchase, "owner")).status).toBe(200);
+    expect((await send({ ...purchase, expectedMode: "easy" }, "owner")).status).toBe(409);
+    expect(writes.length).toBe(writesAfter);
+    expect(heroPoints()).toBe(initialHeroPoints);
+    expect((await send({ ...command, expectedVersion: 5, action: "approve-renew" })).status).toBe(409);
+    expect((await (await read("owner")).json()).invention).toMatchObject({ purchased: { points: 8 }, thisScene: false });
+  });
+
 });

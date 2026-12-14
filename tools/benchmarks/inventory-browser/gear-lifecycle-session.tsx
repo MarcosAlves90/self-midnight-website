@@ -72,3 +72,23 @@ export function GearLifecycleFixture() {
     </aside>
   );
 }
+
+
+export function InventionWorkshopTableFixture() {
+  const sheet = useCharacter().selectedCharacter;
+  useEffect(() => {
+    const fixture = disarmFixture();
+    const table: EncounterDocument = {
+      id: "synthetic-606", title: "Oficina da Aurora", tabletop: true, adminId: "synthetic-gm",
+      status: "active", state: { ...fixture.encounter, participants: {
+        ...fixture.encounter.participants,
+        actor: { ...fixture.encounter.participants.actor, characterId: sheet.id, userId: sheet.userId },
+      } }, session: fixture.session, version: 4, participantUserIds: [sheet.userId],
+      createdAt: new Date(0), updatedAt: new Date(0),
+    };
+    current = [table];
+    listeners.forEach((accept) => accept(current));
+    return () => { current = []; };
+  }, [sheet.id, sheet.userId]);
+  return null;
+}

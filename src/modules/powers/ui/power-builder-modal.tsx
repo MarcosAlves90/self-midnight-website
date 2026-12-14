@@ -26,7 +26,7 @@ interface PowerBuilderModalProps {
   onSave: (power: Power) => void | boolean;
   mode?: "sheet" | "inventory-draft";
   draftError?: string;
-  draftTarget?: "device" | "equipment";
+  draftTarget?: "device" | "equipment" | "invention";
   editingPower?: Power;
 }
 
@@ -191,6 +191,7 @@ function PowerBuilderModalContent({
             <DialogTitle>
               {isDraft
                 ? draftTarget === "equipment" ? "Compor componente de proteção"
+                  : draftTarget === "invention" ? "Compor receita de criação"
                   : (isEditing ? "Editar poder do dispositivo" : "Compor poder do dispositivo")
                 : (isEditing ? "Editar poder" : "Novo poder")}
             </DialogTitle>
@@ -232,7 +233,8 @@ function PowerBuilderModalContent({
               onRemoveModifier={removeModifierInstance}
               onUpdateModifierOptions={updateModifierOptions}
               availableExtras={filteredExtras}
-              availableFlaws={filteredFlaws}
+              availableFlaws={draftTarget === "invention"
+                ? filteredFlaws.filter(({ id }) => id !== "removivel") : filteredFlaws}
               selectedDescriptors={selectedDescriptors}
               onDescriptorsChange={setSelectedDescriptors}
               onUpdateEffectDescriptors={updateEffectDescriptors}
@@ -246,7 +248,7 @@ function PowerBuilderModalContent({
               image={image}
               onImageChange={setImage}
               deviceSettings={
-                draftTarget === "equipment" ? undefined : <RemovablePricingControls
+                draftTarget !== "device" ? undefined : <RemovablePricingControls
                   power={previewPower}
                   onChange={setRemovability}
                 />

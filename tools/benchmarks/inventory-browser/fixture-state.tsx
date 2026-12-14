@@ -31,6 +31,7 @@ const uid = "synthetic-owner";
 const pricing = query.get("pricing") === "1";
 const authoring = query.get("authoring") === "1";
 const alternateGroups = query.get("alternate") === "1";
+const workshop = query.get("workshop") === "1";
 const showBudget = query.get("gear") === "1" || alternateGroups;
 const syntheticAdvantages = [{ id: "synthetic-equipment", advantageId: "equipamento", ranks: 5 }];
 const power: CharacterDocument["powers"][number] = {
@@ -84,6 +85,7 @@ let board: Stored = JSON.parse(
 type FixtureCharacter = Pick<
   CharacterDocument,
   "id" | "userId" | "version" | "assets" | "powers" | "updatedAt" | "advantages"
+  | "skills" | "identity" | "status"
 >;
 const doc = (): FixtureCharacter => ({
   id: "synthetic-inventory",
@@ -91,7 +93,11 @@ const doc = (): FixtureCharacter => ({
   version: board.version,
   assets: board.assets,
   powers: board.powers ?? (pricing ? [power] : []),
-  advantages: showBudget ? syntheticAdvantages : [],
+  advantages: workshop ? [{ id: "workshop-advantage", advantageId: "inventor", ranks: 1 }]
+    : showBudget ? syntheticAdvantages : [],
+  skills: [],
+  identity: { name: "Aurora", heroName: "Aurora" } as CharacterDocument["identity"],
+  status: { powerLevel: 10, extraPoints: 0 },
   updatedAt: new Date(0),
 });
 let character = doc();

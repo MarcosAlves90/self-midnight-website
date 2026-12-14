@@ -1,3 +1,5 @@
+import { parseCanonicalPowerSelection, type CanonicalPowerSelection } from "@/lib/canonical-power-selection";
+import { quoteInventionPurchase, type InventionPurchaseQuote, type InventionRemovableMode } from "./invention-acquisition";
 import type { CharacterDocument } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { hasPositiveAdvantage } from "@/modules/advantages";
@@ -15,14 +17,7 @@ import {
 } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { Power } from "@/modules/powers/domain/types";
-import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
-import {
-  attackEffectFitsPowerLevel,
-  getPowerLimitEvaluations,
-  inventionEffectNeedsReview,
-  getPowerReactionActionViolations,
-  getPowerReactionTriggerViolations,
-} from "@/modules/powers/domain/power-validation";
+import { inspectInventionRecipe, type FrozenInventionBuild } from "./invention-recipe";
 import { applySessionEvent, type SessionState } from "@/modules/session-state";
 import {
   resolveCharacterRoutineSkillCheckOutcome,
@@ -48,6 +43,7 @@ export type InventionApplicationAction =
       action: "design";
       id: string;
       powerId: string;
+      modeId?: string;
       method: InventionMethod;
       clock: number;
       timeRankReduction?: number;
@@ -57,33 +53,31 @@ export type InventionApplicationAction =
       action: "approve-rush";
       id: string;
       powerId: string;
+      modeId?: string;
       method: InventionMethod;
       clock: number;
       approvedAttackBonuses?: Readonly<Record<string, number>>;
     }
+  | { action: "submit-recipe"; id: string; method: InventionMethod; candidate: CanonicalPowerSelection; modeId?: string }
+  | { action: "approve-recipe"; clock: number; timeRankReduction?: number; approvedAttackBonuses?: Readonly<Record<string, number>> }
   | { action: "accept-rush" }
   | { action: "complete"; clock: number; rollMode: "routine" | "rolled" }
   | { action: "prepare-execution"; clock: number; timeRankReduction?: number }
   | { action: "use" }
   | { action: "approve-renew" }
-  | { action: "accept-renew" };
+  | { action: "accept-renew" }
+  | { action: "approve-permanent"; mode: InventionRemovableMode };
 
 export type InventionLedger = {
   actorId: string;
   sheetId: string;
   sceneId: string;
   /** Approved effects frozen at project creation; no image or free-text notes. */
-  build: Pick<
-    Power,
-    | "id"
-    | "name"
-    | "effects"
-    | "modifiers"
-    | "effectOptions"
-    | "rank"
-    | "descriptors"
-  >;
+  build: FrozenInventionBuild;
+  approvedPurchase?: InventionPurchaseQuote;
+  purchased?: InventionPurchaseQuote;
 } & (
+  | { status: "recipe-draft"; project: InventionProject }
   | { status: "rush-offer"; project: InventionProject }
   | { status: "active"; project: InventionProject; nextSceneApproval?: string }
 );
@@ -127,75 +121,6 @@ function skillFor(sheet: CharacterDocument, method: InventionMethod) {
       (specialization?.trim().toLowerCase() === "magia" ||
         specialization?.trim().toLowerCase() === "magic"),
   );
-}
-
-/** The GM supplies only the attack-side values the normal build validator
- * cannot derive. Costs are never supplied by clients.
- */
-function auditRecipe(
-  ctx: InventionContext,
-  powerId: string,
-  approvedAttackBonuses: Readonly<Record<string, number>>,
-) {
-  const power =
-    ctx.recipeTemplate?.id === powerId
-      ? ctx.recipeTemplate
-      : ctx.sheet.powers.find(({ id }) => id === powerId);
-  const level = ctx.sheet.status.powerLevel;
-  if (
-    !power ||
-    !Number.isSafeInteger(level) ||
-    level < 1 ||
-    !power.effects.length ||
-    power.alternatives?.length ||
-    getPowerReactionActionViolations(power).length ||
-    getPowerReactionTriggerViolations(power).length
-  )
-    throw new Error(
-      "Escolha uma configuração de poder válida, sem arranjos alternativos.",
-    );
-  const evaluations = getPowerLimitEvaluations(power, level);
-  for (const item of evaluations) {
-    if (!Number.isSafeInteger(item.rank) || item.rank < 1)
-      throw new Error("A graduação auditada do efeito não é válida.");
-    if (item.status === "exceeded")
-      throw new Error("O efeito excede o limite de nível da série.");
-    if (inventionEffectNeedsReview(item, level))
-      throw new Error("Não foi possível auditar o limite de NP deste efeito para a construção.");
-    if (item.status === "not-evaluable" && item.reason === "attack-profile") {
-      const bonus = Object.hasOwn(approvedAttackBonuses, item.effectId)
-        ? approvedAttackBonuses[item.effectId]
-        : undefined;
-      if (
-        bonus === undefined ||
-        !attackEffectFitsPowerLevel(item.rank, bonus, level)
-      )
-        throw new Error(
-          "O mestre deve validar o bônus de ataque mais a graduação no limite de NP.",
-        );
-    }
-  }
-  const cost = calculatePowerCostDomain(
-    power.effects,
-    power.modifiers,
-    power.effectOptions ?? {},
-    power.rank,
-    false,
-  );
-  if (!Number.isSafeInteger(cost) || cost < 1)
-    throw new Error("O custo em pontos de poder não pôde ser auditado.");
-  const { id, name, effects, modifiers, effectOptions, rank, descriptors } =
-    power;
-  const build = structuredClone({
-    id,
-    name,
-    effects,
-    modifiers,
-    ...(effectOptions === undefined ? {} : { effectOptions }),
-    rank,
-    descriptors,
-  });
-  return { recipe: { id, label: name, auditedPowerPointCost: cost }, build };
 }
 
 function complete(
@@ -262,9 +187,24 @@ export function applyInventionCommand(
 ): { ledger: InventionLedger; session: SessionState } {
   assertLiveActor(ctx);
   assertEncounterMutationAllowed(ctx.encounter);
-  if (command.action === "accept-rush" || command.action === "accept-renew")
+  if (command.action === "accept-rush" || command.action === "accept-renew" || command.action === "submit-recipe")
     ownerOnly(ctx);
   else gmOnly(ctx);
+
+  if (command.action === "submit-recipe") {
+    if (row) throw new Error("Esta ficha já tem um projeto registrado.");
+    if (!hasPositiveAdvantage(ctx.sheet.advantages, command.method) || !skillFor(ctx.sheet, command.method))
+      throw new Error("A ficha precisa da vantagem e da perícia de criação.");
+    const candidate = parseCanonicalPowerSelection(command.candidate);
+    const { recipe, build } = inspectInventionRecipe(candidate, ctx.sheet.status.powerLevel,
+      command.modeId);
+    const { project } = startInventionProject({
+      id: command.id, ownerId: ctx.sheet.userId, gmId: ctx.gmId, recipe,
+      method: command.method, rush: false, clock: 0,
+    });
+    return { ledger: { status: "recipe-draft", actorId: ctx.actorId, sheetId: ctx.sheet.id,
+      sceneId: ctx.sceneId, project, build }, session: ctx.session };
+  }
 
   if (command.action === "design" || command.action === "approve-rush") {
     if (row) throw new Error("Este personagem já tem um projeto registrado.");
@@ -273,11 +213,10 @@ export function applyInventionCommand(
     const rush = command.action === "approve-rush";
     if (rush && !ctx.encounter.started)
       throw new Error("Improvisação exige um encontro iniciado.");
-    const { recipe, build } = auditRecipe(
-      ctx,
-      command.powerId,
-      command.approvedAttackBonuses ?? {},
-    );
+    const power = ctx.recipeTemplate?.id === command.powerId ? ctx.recipeTemplate :
+      ctx.sheet.powers.find(({ id }) => id === command.powerId);
+    const { recipe, build } = inspectInventionRecipe(power, ctx.sheet.status.powerLevel, command.modeId,
+      { approvedAttackBonuses: command.approvedAttackBonuses ?? {} });
     const { project } = startInventionProject({
       id: command.id,
       ownerId: ctx.sheet.userId,
@@ -313,6 +252,27 @@ export function applyInventionCommand(
     throw new Error("Projeto indisponível para esta ficha.");
   if (!hasPositiveAdvantage(ctx.sheet.advantages, row.project.method))
     throw new Error("A ficha perdeu a vantagem necessária para este projeto.");
+  if (row.purchased)
+    throw new Error("Este projeto já foi convertido em dispositivo permanente.");
+  if (command.action === "approve-recipe") {
+    if (row.status !== "recipe-draft") throw new Error("Não há uma receita em revisão.");
+    const { recipe } = inspectInventionRecipe(row.build, ctx.sheet.status.powerLevel, undefined,
+      { approvedAttackBonuses: command.approvedAttackBonuses ?? {} });
+    if (!skillFor(ctx.sheet, row.project.method))
+      throw new Error("A ficha precisa da perícia de criação.");
+    const { project } = startInventionProject({
+      id: row.project.id, ownerId: ctx.sheet.userId, gmId: ctx.gmId, recipe,
+      method: row.project.method, rush: false, clock: command.clock,
+      timeRankReduction: command.timeRankReduction,
+    });
+    return { ledger: { ...row, status: "active", project }, session: ctx.session };
+  }
+  if (command.action === "approve-permanent") {
+    if (row.status !== "active") throw new Error("O projeto não está disponível para aquisição.");
+    const { quote } = quoteInventionPurchase(row.project, row.build, ctx.sheet.status.powerLevel,
+      command.mode, ctx.sheet.powers);
+    return { ledger: { ...row, approvedPurchase: quote }, session: ctx.session };
+  }
   if (command.action === "accept-rush") {
     if (
       row.sceneId !== ctx.sceneId ||
