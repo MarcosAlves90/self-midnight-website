@@ -1,3 +1,4 @@
+import { parseEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog";
 import { getMountedAfflictionVehicleCost } from "@/modules/character-assets/domain/asset-budget";
 import type {
   CharacterAsset,
@@ -48,6 +49,7 @@ type PreservedAssetProfile = Exclude<
 >;
 
 export interface AssetDraft {
+  catalogSource?: CharacterAsset["catalogSource"];
   kind: CharacterAssetKind;
   name: string;
   pointCost: string;
@@ -188,6 +190,7 @@ export function createCharacterAssetFromDraft(
     name: draft.name.trim(),
     kind: draft.kind,
     pointCost: alternateBaseAssetId ? 1 : Number(draft.pointCost),
+    ...(draft.catalogSource ? { catalogSource: { ...draft.catalogSource } } : {}),
     ...(descriptors.length > 0 ? { descriptors } : {}),
     ...(notes ? { notes } : {}),
     ...(draft.kind === "device"
@@ -214,6 +217,7 @@ export function createCharacterAssetFromDraft(
 }
 
 export function assetToDraft(asset: CharacterAsset): AssetDraft {
+  const source = parseEquipmentCatalogSource(asset.catalogSource);
   const vehicleProfile =
     asset.profile?.kind === "vehicle"
       ? vehicleProfileToDraft(asset.profile)
@@ -233,6 +237,7 @@ export function assetToDraft(asset: CharacterAsset): AssetDraft {
     kind: asset.kind,
     name: asset.name,
     pointCost: String(asset.pointCost),
+    ...(source ? { catalogSource: source } : {}),
     alternateVehicleBaseAssetId:
       asset.alternateVehicle?.baseVehicleAssetId ?? "",
     alternateVehicleFullPointCost:

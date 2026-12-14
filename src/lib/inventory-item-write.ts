@@ -1,3 +1,4 @@
+import { equipmentCatalogSourceAllowed, parseEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog";
 import { planAlternateEquipmentChange, type AlternateEquipmentSelection } from "@/modules/character-assets/domain/alternate-equipment";
 import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
 import type { Firestore } from "firebase-admin/firestore";
@@ -70,6 +71,7 @@ const writableKeys = new Set([
   "descriptors",
   "imageUrl",
   "profile",
+  "catalogSource",
   "deviceRemovability",
   "deviceIndestructible",
   "linkedPowerIds",
@@ -108,6 +110,11 @@ export function parseInventoryMutation(value: unknown): InventoryItemMutation {
   )
     throw new InventoryWriteError(400, "Dados do item inválidos.");
   const data = item as unknown as CharacterAsset;
+  if (Object.hasOwn(data, "catalogSource")) {
+    const source = parseEquipmentCatalogSource(data.catalogSource);
+    if (!source) throw new InventoryWriteError(400, "Origem de catálogo inválida.");
+    data.catalogSource = source;
+  }
   if (data.imageUrl !== undefined) {
     if (removeImage || managedUploadId || !externalInventoryImageUrl(data.imageUrl)) {
       throw new InventoryWriteError(
@@ -253,12 +260,23 @@ export async function writeInventoryItem(
       );
     const index = assets.findIndex((row) => row.id === mutation.itemId);
     const previousItem = assets[index];
+    const oldSource = parseEquipmentCatalogSource(previousItem?.catalogSource);
+    const newSource = mutation.item?.catalogSource;
+    if (newSource && (
+      !equipmentCatalogSourceAllowed(newSource, oldSource) ||
+      (previousItem && (!oldSource || oldSource.id !== newSource.id || oldSource.version !== newSource.version)) ||
+      (!previousItem && (mutation.item?.kind !== "equipment" || actor.uid !== userId))
+    )) throw new InventoryWriteError(422, "Esta origem de catálogo não está disponível para o item.");
+    const source = oldSource ?? newSource;
     if (previousItem?.alternateEquipment && (!mutation.item ||
         mutation.item.kind !== previousItem.kind || mutation.item.pointCost !== previousItem.pointCost ||
         canonicalInventoryFingerprint(0, mutation.item.profile) !== canonicalInventoryFingerprint(0, previousItem.profile)))
       throw new InventoryWriteError(409, "Retire o item do grupo antes de mudar seu perfil ou removê-lo.", "canonical-conflict", "group-member-edit");
-    const incomingItem = mutation.item && previousItem?.alternateEquipment
-      ? { ...mutation.item, alternateEquipment: previousItem.alternateEquipment } : mutation.item;
+    const incomingItem = mutation.item && {
+      ...mutation.item,
+      ...(source ? { catalogSource: source } : {}),
+      ...(previousItem?.alternateEquipment ? { alternateEquipment: previousItem.alternateEquipment } : {}),
+    };
     let next = incomingItem
       ? index < 0
         ? [...assets, incomingItem]
