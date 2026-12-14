@@ -195,6 +195,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       const stored = snapshot.exists() ? snapshot.data() : undefined;
       const awardedPowerPoints = stored?.awardedPowerPoints;
       const canonicalAssetReceipts = stored?.canonicalAssetReceipts;
+      // Full saves must carry the existing trusted receipt exactly; the
+      // caller's replacement never establishes catalog lineage.
+      const catalogAssetOrigins = stored?.catalogAssetOrigins;
       if (stored) {
         const existing = this.mapCharacter(id, stored);
         assertDeviceLinksPreserved({ assets: existing.assets ?? [], powers: existing.powers },
@@ -209,6 +212,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         defenses: reconcileDefenseManualBonuses(payload.defenses, stored?.defenses),
         ...(awardedPowerPoints === undefined ? {} : { awardedPowerPoints }),
         ...(canonicalAssetReceipts === undefined ? {} : { canonicalAssetReceipts }),
+        ...(catalogAssetOrigins === undefined ? {} : { catalogAssetOrigins }),
       });
     });
     return id;

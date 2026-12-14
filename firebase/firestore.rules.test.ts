@@ -110,6 +110,10 @@ firestoreRulesDescribe("Firestore security rules", () => {
     expect(mapFirestoreToCharacter("catalog-lineage-test", result).assets?.[0]).toMatchObject({
       name: "Editado sem o recibo", catalogSource: origin.source,
     });
+    await assertSucceeds(setDoc(hero, { ...result, version: 3, assets: [{ ...asset, name: "Salvamento completo" }] }));
+    expect(mapFirestoreToCharacter("catalog-lineage-test", (await getDoc(hero)).data()!).assets?.[0]).toMatchObject({
+      name: "Salvamento completo", catalogSource: origin.source,
+    });
   });
 
   it("protects canonical receipts and commits a Device and its linked power in one server transaction", async () => {

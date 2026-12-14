@@ -210,6 +210,19 @@ function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function preserveLocalCatalogLineage(
+  before: CharacterData["assets"], next: CharacterData["assets"], allowNew: boolean,
+): CharacterData["assets"] {
+  const existing = new Map((before ?? []).map((asset) => [asset.id, asset]));
+  return stripProjectedCampaignAssets(next)?.map((raw) => {
+    const previous = existing.get(raw.id);
+    const candidate = allowNew && parseEquipmentCatalogSource(raw.catalogSource);
+    const source = previous ? parseEquipmentCatalogSource(previous.catalogSource)
+      : candidate && equipmentCatalogSourceAllowed(candidate) ? candidate : undefined;
+    return { ...withoutEquipmentCatalogSource(raw), ...(source ? { catalogSource: source } : {}) };
+  });
+}
+
 function mergeCharacter(
   current: CharacterDocument,
   updates: Partial<CharacterData>,
@@ -245,15 +258,8 @@ function mergeCharacter(
     vontade: 0,
   };
 
-  const previousAssets = new Map((current.assets ?? []).map((asset) => [asset.id, asset]));
-  const assets = safeUpdates.assets === undefined ? clone(current.assets) :
-    stripProjectedCampaignAssets(safeUpdates.assets)?.map((raw) => {
-      const previous = previousAssets.get(raw.id);
-      const candidate = parseEquipmentCatalogSource(raw.catalogSource);
-      const source = previous ? parseEquipmentCatalogSource(previous.catalogSource)
-        : candidate && equipmentCatalogSourceAllowed(candidate) ? candidate : undefined;
-      return { ...withoutEquipmentCatalogSource(raw), ...(source ? { catalogSource: source } : {}) };
-    });
+  const assets = safeUpdates.assets === undefined ? clone(current.assets)
+    : preserveLocalCatalogLineage(current.assets, safeUpdates.assets, true);
 
   return {
     ...clone(current),
@@ -314,7 +320,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       updatedAt: now,
       version: current?.version ?? data.version ?? 1,
       adminHidden: data.adminHidden ?? false,
-      assets: stripProjectedCampaignAssets(data.assets),
+      assets: preserveLocalCatalogLineage(current?.assets, data.assets, false),
       campaignVehicleFunding: clone(current?.campaignVehicleFunding ?? []),
       awardedPowerPoints: current?.awardedPowerPoints ?? 0,
     };

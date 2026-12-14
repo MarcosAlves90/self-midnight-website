@@ -489,3 +489,18 @@ it("allows ordinary rollback edits without silently writing stale manual defense
     vi.unstubAllEnvs();
   }
 });
+
+it("replaces an existing Firebase sheet without erasing trusted copy lineage", async () => {
+  firestore.reset();
+  const data = importPlan().characters[0].data;
+  const id = "existing-character";
+  const origin = { assetId: "catalog-asset", source: { id: "midnight-field-beacon", version: 1 } };
+  const asset = { id: origin.assetId, kind: "equipment" as const, name: "Teste", pointCost: 1 };
+  firestore.setExistingCharacter({ ...data, userId: "viewer", version: 8, assets: [asset], catalogAssetOrigins: [origin] });
+  const repository = new FirebaseCharacterRepository("viewer");
+  await repository.saveCharacter({ ...data, userId: "viewer", createdAt: new Date(0), updatedAt: new Date(0),
+    version: 8, assets: [{ ...asset, name: "Editado sem o recibo" }] }, id);
+  expect(firestore.characterWrites.at(-1)?.payload).toMatchObject({
+    catalogAssetOrigins: [origin], assets: [{ ...asset, name: "Editado sem o recibo" }], version: 9,
+  });
+});
