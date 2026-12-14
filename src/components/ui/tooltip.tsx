@@ -58,16 +58,25 @@ function TooltipTrigger({
   onPointerDown,
   onPointerUp,
   onPointerCancel,
+  onPointerDownCapture,
+  onPointerUpCapture,
+  onPointerMoveCapture,
+  onPointerCancelCapture,
+  onContextMenuCapture,
   onContextMenu,
+  onClickCapture,
   onClick,
+  guardedTouch = false,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger> & { guardedTouch?: boolean }) {
   const context = React.useContext(TooltipContext);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
   const isLongPressRef = React.useRef(false);
+  const touchOrigin = React.useRef<{ id: number; x: number; y: number } | undefined>(undefined);
+  const suppressTouchClick = React.useRef(false);
 
   React.useEffect(() => {
     return () => {
@@ -79,6 +88,7 @@ function TooltipTrigger({
   const handlePointerDown = (e: React.PointerEvent) => {
     // Apenas para dispositivos touch
     if (e.pointerType !== "touch") return;
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
 
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current);
@@ -130,16 +140,72 @@ function TooltipTrigger({
   return (
     <TooltipPrimitive.Trigger
       data-slot="tooltip-trigger"
+      onPointerDownCapture={(e) => {
+        if (guardedTouch && e.isPrimary !== false) {
+          suppressTouchClick.current = false;
+          if (e.pointerType === "touch" && !e.currentTarget.matches(":disabled")) {
+            if (isLongPressRef.current || closeTimerRef.current !== null) context?.setOpen(false);
+            touchOrigin.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            handlePointerDown(e);
+          } else {
+            touchOrigin.current = undefined;
+            handlePointerCancel();
+          }
+        }
+        onPointerDownCapture?.(e);
+      }}
+      onPointerMoveCapture={(e) => {
+        const origin = touchOrigin.current;
+        if (guardedTouch && origin?.id === e.pointerId &&
+            Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 8) {
+          suppressTouchClick.current = true;
+          touchOrigin.current = undefined;
+          handlePointerCancel();
+        }
+        onPointerMoveCapture?.(e);
+      }}
+      onPointerUpCapture={(e) => {
+        if (guardedTouch && touchOrigin.current?.id === e.pointerId) {
+          touchOrigin.current = undefined;
+          suppressTouchClick.current = isLongPressRef.current;
+          handlePointerUp();
+        }
+        onPointerUpCapture?.(e);
+      }}
+      onPointerCancelCapture={(e) => {
+        if (guardedTouch && touchOrigin.current?.id === e.pointerId) {
+          touchOrigin.current = undefined;
+          suppressTouchClick.current = true;
+          handlePointerCancel();
+        }
+        onPointerCancelCapture?.(e);
+      }}
+      onContextMenuCapture={(e) => {
+        // Touch context menus can arrive before pointerup or the hold threshold.
+        if (guardedTouch && (touchOrigin.current || suppressTouchClick.current)) e.preventDefault();
+        onContextMenuCapture?.(e);
+      }}
+      onClickCapture={(e) => {
+        // Capture precedes the wrapped control's click (Radix Slot composes child-first).
+        const touchClick = "pointerType" in e.nativeEvent && e.nativeEvent.pointerType === "touch";
+        if (guardedTouch && (e.detail !== 0 || touchClick) && suppressTouchClick.current) {
+          // Keep the whole contact suppressed; the next pointerdown clears it.
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onClickCapture?.(e);
+      }}
       onPointerDown={(e) => {
-        handlePointerDown(e);
+        if (!guardedTouch) handlePointerDown(e);
         onPointerDown?.(e);
       }}
       onPointerUp={(e) => {
-        handlePointerUp();
+        if (!guardedTouch) handlePointerUp();
         onPointerUp?.(e);
       }}
       onPointerCancel={(e) => {
-        handlePointerCancel();
+        if (!guardedTouch) handlePointerCancel();
         onPointerCancel?.(e);
       }}
       onContextMenu={(e) => {
@@ -149,7 +215,7 @@ function TooltipTrigger({
       }}
       onClick={(e) => {
         // Se foi um long press, cancelamos o clique para não disparar ações acidentais
-        if (isLongPressRef.current) {
+        if (!guardedTouch && isLongPressRef.current) {
           e.preventDefault();
           e.stopPropagation();
         } else {

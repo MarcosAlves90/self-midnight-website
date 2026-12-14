@@ -588,6 +588,10 @@ bounds and asserts they do not overlap the adjoining embedded action.
 
 ## Compact map tool rail (#561)
 
+Historical comparison only: #612 replaced the curved silhouette, permanent
+labels and landscape rows. Use `icon-tool-rail-ego.mjs` for the current vertical
+rail and mobile tool verification.
+
 Use the same local synthetic fixture to record a baseline and candidate.
 Run with a disposable Ego workspace, an agent-owned page and the appropriate
 local Vite port for each build:

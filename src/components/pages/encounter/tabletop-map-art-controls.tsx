@@ -1,7 +1,8 @@
 "use client";
 import { Crosshair, ImagePlus, Layers2, MousePointer2, Pencil, Type, X } from "lucide-react";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { defaultMapArtBrush, maxMapArtBrushWidth, maxMapImageBytes, minMapArtBrushWidth, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
@@ -36,7 +37,13 @@ const brushColors = [
   ["#c084fc", "Violeta"],
 ].map(([value, label]) => ({ value, label, color: value || undefined }));
 
-export function TabletopMapArtControls({ tableId, tool, setTool, brush = defaultMapArtBrush, setBrush, disabled, canEdit = true, layerBrowser }: {
+function ToolTip({ label, mobile, children }: { label: string; mobile: boolean; children: ReactNode }) {
+  return <Tip content={label} side={mobile ? "top" : "left"} delayDuration={480} guardedTouch>
+    {children}
+  </Tip>;
+}
+
+export function TabletopMapArtControls({ tableId, tool, setTool, brush = defaultMapArtBrush, setBrush, disabled, canEdit = true, layerBrowser, mobile = false }: {
   tableId: string;
   tool: MapArtTool;
   setTool: (tool: MapArtTool) => void;
@@ -44,9 +51,12 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
   setBrush?: (brush: MapArtBrush) => void;
   disabled?: boolean;
   canEdit?: boolean;
+  mobile?: boolean;
   layerBrowser?: { ref: Ref<HTMLButtonElement>; open: boolean; toggle: () => void };
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const [imageOpen, setImageOpen] = useState(false);
+  const imageTouch = useRef(false);
   const current = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState<"preparing" | "sending" | null>(null);
   const [notice, setNotice] = useState<{ label: string; error?: true }>();
@@ -80,38 +90,55 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
   }
 
   return (
-    <div className={styles.toolSurface} role="group" data-tabletop-write-pending={busy === "sending" || undefined} aria-label={canEdit ? "Desenho e imagem do mapa" : "Visualização do mapa"}>
-      <svg aria-hidden="true" focusable="false" className={styles.toolProfile} viewBox="0 0 68 280" preserveAspectRatio="none">
-        <path fill="currentColor" d="M68 0C68 14 62 20 51 26L13 46C5 50 0 57 0 64V216C0 223 5 230 13 234L51 254C62 260 68 266 68 280Z" />
-      </svg>
-      {canEdit && <>
-      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="cursor"
-        aria-label="Cursor" title="Cursor: selecione peças, imagens e desenhos ou arraste o mapa" aria-pressed={tool === null}
-        onClick={() => toggle(null)}>
-        <span className={styles.toolIcon} aria-hidden="true"><MousePointer2 /></span><span aria-hidden="true">Cursor</span>
-      </Button>
-      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="pointer"
-        aria-label="Ponteiro" title="Ponteiro" aria-pressed={tool === "pointer"} disabled={disabled || !!busy} onClick={() => toggle("pointer")}>
-        <span className={styles.toolIcon} aria-hidden="true"><Crosshair /></span><span aria-hidden="true">Ponteiro</span>
-      </Button>
-      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="draw"
-        aria-label="Lápis" title="Lápis" aria-pressed={tool === "draw"} disabled={disabled || !!busy} onClick={() => toggle("draw")}>
-        <span className={styles.toolIcon} aria-hidden="true"><Pencil /></span><span aria-hidden="true">Lápis</span>
-      </Button>
-      <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="text"
-        aria-label="Texto" title="Adicionar texto ao mapa" aria-pressed={tool === "text"} disabled={disabled || !!busy} onClick={() => toggle("text")}>
-        <span className={styles.toolIcon} aria-hidden="true"><Type /></span><span aria-hidden="true">Texto</span>
-      </Button>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="image" disabled={!!busy} aria-label="Imagem e desenhos" title="Imagem e desenhos">
-            <span className={styles.toolIcon} aria-hidden="true"><ImagePlus /></span><span aria-hidden="true">Imagem</span>
+    <div className={styles.toolSurface} data-tabletop-write-pending={busy === "sending" || undefined}>
+      <div className={styles.toolList} role="group" aria-label={canEdit ? "Desenho e imagem do mapa" : "Visualização do mapa"}>
+        {canEdit && <>
+          {([
+            { key: "cursor", label: "Cursor", description: "Cursor: selecione peças ou arraste o mapa", icon: MousePointer2, value: null },
+            { key: "pointer", label: "Ponteiro", description: "Ponteiro", icon: Crosshair, value: "pointer" },
+            { key: "draw", label: "Lápis", description: "Lápis", icon: Pencil, value: "draw" },
+            { key: "text", label: "Texto", description: "Adicionar texto ao mapa", icon: Type, value: "text" },
+          ] as const).map(({ key, label, description, icon: Icon, value }) =>
+            <ToolTip key={key} label={description} mobile={mobile}>
+              <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool={key}
+                aria-label={label} aria-pressed={tool === value} disabled={value !== null && (disabled || !!busy)}
+                onClick={() => toggle(value)}>
+                <Icon aria-hidden="true" />{mobile && <span aria-hidden="true">{label}</span>}
+              </Button>
+            </ToolTip>
+          )}
+          <DropdownMenu open={imageOpen} onOpenChange={setImageOpen} modal={false}>
+            <ToolTip label="Imagem e desenhos" mobile={mobile}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" className={styles.toolButton} data-art-tool="image"
+                  disabled={!!busy} aria-label="Imagem e desenhos"
+                  onPointerDown={(event) => {
+                    imageTouch.current = event.pointerType === "touch";
+                    // Radix opens on pointerdown. A touch must wait to distinguish tap from help.
+                    if (imageTouch.current) event.preventDefault();
+                  }}
+                  onClick={(event) => {
+                    if (!imageTouch.current || event.detail === 0) return;
+                    imageTouch.current = false;
+                    setImageOpen((open) => !open);
+                  }}>
+                  <ImagePlus aria-hidden="true" />{mobile && <span aria-hidden="true">Imagem</span>}
+                </Button>
+              </DropdownMenuTrigger>
+            </ToolTip>
+            <DropdownMenuContent align="start" side={mobile ? "top" : "left"} collisionPadding={8}>
+              <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>}
+        {layerBrowser && <ToolTip label="Camadas do mapa" mobile={mobile}>
+          <Button ref={layerBrowser.ref} type="button" variant="ghost" className={styles.toolButton} data-art-tool="layers"
+            aria-label="Camadas" aria-haspopup="dialog" aria-expanded={layerBrowser.open} onClick={layerBrowser.toggle}>
+            <Layers2 aria-hidden="true" />{mobile && <span aria-hidden="true">Camadas</span>}
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="left" collisionPadding={8}>
-          <DropdownMenuItem className="min-h-11" onSelect={() => fileInput.current?.click()}>Adicionar imagem ao mapa</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </ToolTip>}
+      </div>
+      {canEdit && <>
       {tool === "draw" && setBrush && <fieldset data-tabletop-tool-panel="" className={styles.brushSettings} disabled={disabled || !!busy} aria-label="Ajustes do lápis">
         <TabletopColorSwatches label="Cor do pincel" options={brushColors} value={brush.color ?? ""}
           onChange={(color) => setBrush({ ...brush, color: color || undefined })} />
@@ -135,10 +162,6 @@ export function TabletopMapArtControls({ tableId, tool, setTool, brush = default
       </div>}
       {!busy && notice && <p role={notice.error ? "alert" : "status"} className="absolute right-full top-0 mr-2 w-40 rounded-md border bg-background p-2 text-xs shadow-md">{notice.label}</p>}
       </>}
-      {layerBrowser && <Button ref={layerBrowser.ref} type="button" variant="ghost" className={styles.toolButton} data-art-tool="layers"
-        aria-label="Camadas" title="Camadas do mapa" aria-haspopup="dialog" aria-expanded={layerBrowser.open} onClick={layerBrowser.toggle}>
-        <span className={styles.toolIcon} aria-hidden="true"><Layers2 /></span><span aria-hidden="true">Camadas</span>
-      </Button>}
     </div>
   );
 }
