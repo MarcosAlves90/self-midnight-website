@@ -90,6 +90,7 @@ describe("appearance editor preview shell", () => {
     fireEvent.change(screen.getByLabelText("Cor de destaque"), { target: { value: "preset" } });
     expect(accent()).toBe("#9b7549");
     fireEvent.change(screen.getByLabelText("Cor de destaque"), { target: { value: "custom" } });
+    expect(accent()).toBe("#9B7549");
     fireEvent.change(screen.getByLabelText("Escolher cor personalizada"), { target: { value: "#245abe" } });
     expect(accent()).toBe("#245ABE");
     expect(commit).not.toHaveBeenCalled();

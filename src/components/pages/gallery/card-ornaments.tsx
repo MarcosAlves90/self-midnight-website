@@ -24,7 +24,7 @@ function OrnamentGraphic({ value }: { value: Ornament }) {
     inlineSize: value.width + "%", height: value.height + "%", opacity: value.opacity,
   };
   if (value.type === "motif") {
-    return <svg style={geometry} viewBox="0 0 24 24" focusable="false">
+    return <svg style={geometry} viewBox="0 0 24 24" preserveAspectRatio="none" focusable="false">
       <path d={MOTIF_PATHS[value.motif]} fill="none" stroke={value.color} strokeWidth={1.4} />
     </svg>;
   }

@@ -108,12 +108,12 @@ function EditorSession({ scope, initial, onCommit }: Props) {
                 const mode = event.target.value;
                 if (!draft.ok) return;
                 if (mode === "favorite" || mode === "preset" || mode === "custom") {
-                  const accent = mode === "custom" ? { mode, value: FIXTURE_FAVORITE } : { mode };
+                  const accent = mode === "custom" ? { mode, value: preview?.accentColor ?? FIXTURE_FAVORITE } : { mode };
                   update(JSON.stringify({ ...draft.value, accent }, null, 2));
                 }
               }}>
               {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
-              <option value="favorite">Favorita da ficha</option>
+              <option value="favorite">Favorita (exemplo)</option>
               <option value="preset">Da moldura</option>
               <option value="custom">Personalizada</option>
             </NativeSelect>

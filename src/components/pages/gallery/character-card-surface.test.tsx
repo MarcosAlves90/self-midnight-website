@@ -45,7 +45,7 @@ describe("isolated ornament strip", () => {
     expect(markup).toContain('data-character-card-hidden="true"');
     expect(markup).toContain('data-card-ornaments="true" aria-hidden="true"');
     expect(markup).toContain("linear-gradient(90deg, #cd1234, #dbab89)");
-    expect(markup).toContain('focusable="false"');
+    expect(markup).toContain('preserveAspectRatio="none" focusable="false"');
     expect(markup).not.toContain("#123456");
     expect(markup.indexOf("data-character-portrait-heading")).toBeLessThan(markup.indexOf("data-card-ornaments"));
     expect(markup.indexOf("data-card-ornaments")).toBeLessThan(markup.indexOf("data-character-card-footer"));
