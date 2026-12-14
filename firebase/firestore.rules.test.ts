@@ -17,6 +17,7 @@ import { DELETE as deleteAccount, PATCH as patchAccount } from "../src/app/api/a
 import { GET as personalPrefs, PATCH as updatePersonalPrefs } from "../src/app/api/account/tabletop-preferences/route";
 import { GET as discover } from "../src/app/api/encounters/discovery/route";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
+import { DELETE as resetAppearance, PUT as saveAppearance } from "../src/app/api/characters/[characterId]/appearance/route";
 import { mapStoredEncounter } from "../src/app/api/encounters/encounter-document";
 import { applyEncounterEvent } from "../src/modules/encounter-state";
 import { createEncounterDocument, type EncounterDocument } from "../src/services/repository/encounter-repo";
@@ -150,6 +151,51 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertSucceeds(updateDoc(owner, { version: 2, "identity.name": "Fictícia" }));
     await assertSucceeds(setDoc(owner, { ...sheet, version: 3, cardAppearance: stored }));
     expect((await getDoc(owner)).data()?.cardAppearance).toBe(stored);
+  });
+
+  it("saves and resets an appearance only for the owner with a current version through the real route", async () => {
+    const env = testEnvironment!;
+    const path = "users/player/characters/appearance-route-fixture";
+    const owner = doc(env.authenticatedContext("player").firestore(), path);
+    const sheet = { userId: "player", version: 7, identity: { name: "Ficha sintética" } };
+    await assertSucceeds(setDoc(owner, sheet));
+    backend.getAdminDb.mockReturnValue(serverDb!);
+    backend.getAdminAuth.mockReturnValue({ verifyIdToken: async (token: string) => {
+      if (token === "owner") return { uid: "player" };
+      if (token === "other") return { uid: "administrator", admin: true };
+      throw new Error("Fixture token revoked");
+    }});
+    const params = { params: Promise.resolve({ characterId: "appearance-route-fixture" }) };
+    const template = JSON.stringify({ version: 1, name: "Corsário fictício", frame: "corsair",
+      accent: { mode: "custom", value: "#aabbcc" }, layout: "classic", portrait: { fit: "cover" }, ornaments: [] });
+    function request(method: "PUT" | "DELETE", token: string, version: number, body?: string) {
+      return new Request("http://localhost/api/characters/appearance-route-fixture/appearance", {
+        method, headers: { Authorization: `Bearer ${token}`, "If-Match": `"${version}"`, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body }),
+      });
+    }
+    expect((await saveAppearance(request("PUT", "revoked", 7, template), params)).status).toBe(401);
+    expect((await saveAppearance(request("PUT", "other", 7, template), params)).status).toBe(404);
+    expect((await saveAppearance(request("PUT", "owner", 6, template), params)).status).toBe(412);
+    expect((await saveAppearance(request("PUT", "owner", 7, '{"version":2}'), params)).status).toBe(422);
+    expect((await getDoc(owner)).data()).toEqual(sheet);
+
+    const saved = await saveAppearance(request("PUT", "owner", 7, template), params);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ version: 8 });
+    const stored = (await getDoc(owner)).data()!;
+    expect(stored).toMatchObject({ version: 8, identity: sheet.identity });
+    expect(JSON.parse(stored.cardAppearance)).toMatchObject({ accent: { mode: "custom", value: "#AABBCC" } });
+    const same = await saveAppearance(request("PUT", "owner", 8, template), params);
+    expect(await same.json()).toEqual({ version: 8 });
+    const reset = await resetAppearance(request("DELETE", "owner", 8), params);
+    expect(await reset.json()).toEqual({ version: 9 });
+    const after = (await getDoc(owner)).data()!;
+    expect(after).toMatchObject({ version: 9, identity: sheet.identity });
+    expect(after).not.toHaveProperty("cardAppearance");
+    await serverDb!.doc("privateAccountErasureLocks/player").set({ pending: true });
+    expect((await saveAppearance(request("PUT", "owner", 9, template), params)).status).toBe(423);
+    expect((await getDoc(owner)).data()).not.toHaveProperty("cardAppearance");
   });
 
   it("keeps trusted catalog lineage behind the Inventory writer across legacy sheet saves", async () => {

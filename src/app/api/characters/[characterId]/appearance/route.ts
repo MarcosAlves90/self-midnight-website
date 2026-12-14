@@ -1,0 +1,83 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { NextResponse } from "next/server";
+import { AccountErasureWriteLocked, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { CARD_APPEARANCE_FIELD } from "@/modules/character-card-appearance/domain/appearance-storage-field";
+import { decideAppearanceChange } from "@/modules/character-card-appearance/domain/appearance-change";
+import { readCardTemplateBody } from "@/modules/character-card-appearance/domain/card-template-body";
+
+export const runtime = "nodejs";
+type Params = { params: Promise<{ characterId: string }> };
+
+function reply(value: Record<string, unknown>, status: number) {
+  return NextResponse.json(value, { status, headers: { "Cache-Control": "no-store, private" } });
+}
+
+async function writeAppearance(request: Request, { params }: Params, reset: boolean) {
+  const credential = request.headers.get("Authorization");
+  if (!credential || !/^Bearer [^\s]+$/.test(credential)) {
+    return reply({ error: "Sessão inválida." }, 401);
+  }
+
+  try {
+    const actor = await getAdminAuth().verifyIdToken(credential.slice(7), true).catch(() => undefined);
+    if (!actor || !actor.uid || actor.uid.includes("/") || actor.uid === "." || actor.uid === "..") {
+      return reply({ error: "Sessão inválida." }, 401);
+    }
+    const { characterId } = await params;
+    if (!/^[a-z0-9_-]{1,200}$/i.test(characterId)) return reply({ error: "Ficha indisponível." }, 404);
+    const tag = request.headers.get("If-Match");
+    if (tag === null) return reply({ error: "Confirme a versão da ficha." }, 428);
+    const expectedVersion = /^"[1-9][0-9]{0,15}"$/.test(tag) ? Number(tag.slice(1, -1)) : NaN;
+    if (!Number.isSafeInteger(expectedVersion)) return reply({ error: "Versão inválida." }, 400);
+
+    let submission: string | null = null;
+    if (reset) {
+      if (request.body) return reply({ error: "Restaure sem enviar um modelo." }, 400);
+    } else {
+      if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        return reply({ error: "Envie um modelo JSON." }, 415);
+      }
+      const body = await readCardTemplateBody(request.body, request.headers.get("Content-Length"));
+      if (!body.ok) return reply({ error: "Tamanho ou conteúdo do modelo inválido." }, body.status);
+      submission = body.text;
+    }
+
+    const db = getAdminDb();
+    const ref = db.collection("users").doc(actor.uid).collection("characters").doc(characterId);
+    const result = await db.runTransaction(async (tx) => {
+      // Both the ownership and erasure guard are checked on the write snapshot.
+      await assertAccountNotUnderErasure(db, actor.uid, tx);
+      const snapshot = await tx.get(ref);
+      const decision = decideAppearanceChange(snapshot.data() ?? null, actor.uid, expectedVersion, submission);
+      if (decision.kind === "set" || decision.kind === "reset") {
+        tx.update(ref, {
+          [CARD_APPEARANCE_FIELD]: decision.kind === "set" ? decision.value : FieldValue.delete(),
+          version: decision.nextVersion,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      return decision;
+    });
+
+    switch (result.kind) {
+      case "unavailable": return reply({ error: "Ficha indisponível." }, 404);
+      case "invalidRevision": return reply({ error: "Versão inválida." }, 400);
+      case "conflict": return reply({ error: "A ficha mudou. Recarregue a versão sem descartar seu rascunho.", version: result.version }, 412);
+      case "invalid": return reply({ error: "Modelo inválido.", issue: result.issue }, 422);
+      case "unchanged": return reply({ version: result.version }, 200);
+      default: return reply({ version: result.nextVersion }, 200);
+    }
+  } catch (error) {
+    if (error instanceof AccountErasureWriteLocked) return reply({ error: "A conta está em processo de exclusão." }, 423);
+    return reply({ error: "Não foi possível atualizar o cartão." }, 503);
+  }
+}
+
+export function PUT(request: Request, params: Params) {
+  return writeAppearance(request, params, false);
+}
+
+export function DELETE(request: Request, params: Params) {
+  return writeAppearance(request, params, true);
+}
