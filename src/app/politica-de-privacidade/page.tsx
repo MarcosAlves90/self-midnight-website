@@ -196,7 +196,6 @@ export default function PrivacyPolicyPage() {
         <div className="relative min-h-[60vh] flex items-center">
           <ParallaxBackground
             src="gifprivacypolicy_ncr1rl.gif"
-            alt="Midnight Blue Background"
             intensity={8}
             priority
           />

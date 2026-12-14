@@ -28,7 +28,6 @@ export function AuthPageWrapper({ children }: AuthPageWrapperProps) {
     <div className="relative flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10 overflow-hidden">
       <ParallaxBackground
         src="https://res.cloudinary.com/dflvo098t/image/upload/login-page_tkiymv.gif"
-        alt="Midnight Blue Background"
         overlayType="blue"
         intensity={8}
         priority

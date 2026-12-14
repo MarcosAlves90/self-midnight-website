@@ -11,7 +11,6 @@ export default function Home() {
       <div className="relative flex flex-col items-center justify-center min-h-screen px-6 text-center overflow-hidden">
         <ParallaxBackground
           src="midnight-main-menu_bafpwg.gif"
-          alt="Midnight Blue Background"
           overlayType="blue"
           intensity={8}
           priority
@@ -59,7 +58,6 @@ export default function Home() {
       <div className="relative overflow-hidden border-t border-white/10">
         <ParallaxBackground
           src="landing-page_vgw7yx.gif"
-          alt="Midnight Blue Background"
           overlayType="black"
           intensity={8}
           deferUntilVisible

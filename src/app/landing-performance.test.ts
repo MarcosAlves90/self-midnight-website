@@ -32,8 +32,16 @@ describe("landing page performance", () => {
     expect(signupPageSource).toContain("<AuthProviders>");
   });
 
-  it("defers the below-the-fold background until it enters the viewport", () => {
-    expect(landingPageSource).toContain("deferUntilVisible");
+  it("prioritizes the hero and defers the separate below-the-fold background", () => {
+    const backgrounds = landingPageSource.match(/<ParallaxBackground\b[\s\S]*?\/>/g);
+    expect(backgrounds).toHaveLength(2);
+    const [hero, secondary] = backgrounds!;
+    expect(hero).toContain("midnight-main-menu_bafpwg.gif");
+    expect(hero).toMatch(/\bpriority\b/);
+    expect(hero).not.toContain("deferUntilVisible");
+    expect(secondary).toContain("landing-page_vgw7yx.gif");
+    expect(secondary).toContain("deferUntilVisible");
+    expect(secondary).not.toMatch(/\bpriority\b/);
   });
 
   it("disables landing backdrop filters on mobile", () => {
