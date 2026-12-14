@@ -1,0 +1,150 @@
+[
+  {
+    "width": 1440,
+    "proof": [
+      {
+        "frame": "modern",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 450.34375,
+        "height": 900
+      },
+      {
+        "frame": "corsair",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 450.34375,
+        "height": 900
+      },
+      {
+        "frame": "modern",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 856.53125,
+        "height": 900
+      },
+      {
+        "frame": "corsair",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 856.53125,
+        "height": 900
+      }
+    ]
+  },
+  {
+    "width": 768,
+    "proof": [
+      {
+        "frame": "modern",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 480.390625,
+        "height": 1024
+      },
+      {
+        "frame": "corsair",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 480.390625,
+        "height": 1024
+      },
+      {
+        "frame": "modern",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 981.484375,
+        "height": 1024
+      },
+      {
+        "frame": "corsair",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 981.484375,
+        "height": 1024
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "proof": [
+      {
+        "frame": "modern",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 233.59375,
+        "height": 844
+      },
+      {
+        "frame": "corsair",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 233.59375,
+        "height": 844
+      },
+      {
+        "frame": "modern",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 492.1875,
+        "height": 844
+      },
+      {
+        "frame": "corsair",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 492.1875,
+        "height": 844
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "proof": [
+      {
+        "frame": "modern",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 184.59375,
+        "height": 740
+      },
+      {
+        "frame": "corsair",
+        "hidden": "false",
+        "hit": true,
+        "focus": true,
+        "y": 184.59375,
+        "height": 740
+      },
+      {
+        "frame": "modern",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 394.1875,
+        "height": 740
+      },
+      {
+        "frame": "corsair",
+        "hidden": "true",
+        "hit": true,
+        "focus": true,
+        "y": 394.1875,
+        "height": 740
+      }
+    ]
+  }
+]
