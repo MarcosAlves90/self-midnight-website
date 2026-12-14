@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect, useRef, memo } from "react";
+import { useState, useEffect, useRef, useCallback, memo } from "react";
 import { buildImageUrl } from "@/lib/cloudinary";
 
 // Global mouse position state with RAF-based update
@@ -165,6 +165,9 @@ function ParallaxBackground({
       : "absolute inset-0 bg-gradient-to-br from-black/40 via-black/10 to-indigo-900/40";
 
   const { original, animation, still } = getParallaxImageSources(src);
+  const detectEarlyFailure = useCallback((img: HTMLImageElement | null) => {
+    if (img?.complete && img.currentSrc && img.naturalWidth === 0) setFailed(original);
+  }, [original]);
   // A 1.05 scale has at most 2.5% overscan per edge; keep translations
   // inside it even for a short landscape viewport or privacy banner.
   const x = "clamp(-2.4%, " + -mousePosition.x * intensity + "px, 2.4%)";
@@ -191,22 +194,35 @@ function ParallaxBackground({
             />
           )}
           {animation && <source type="image/webp" srcSet={animation} />}
-          <Image
-            src={original}
-            alt=""
-            fill
-            className="object-cover"
-            style={animation ? undefined : { imageRendering: "pixelated" }}
-            // An absent derivative leaves the existing themed background;
-            // do not retry with a full-size GIF on mobile or reduced motion.
-            onError={() => setFailed(original)}
-            priority={imageLoading.priority}
-            loading={imageLoading.loading}
-            fetchPriority={imageLoading.fetchPriority}
-            sizes="100vw"
-            quality={75}
-            unoptimized={imageLoading.isAnimatedImage}
-          />
+          {imageLoading.isAnimatedImage ? (
+            // The CDN already optimizes these sources. Next's Image onError
+            // reassigns src on hydration, causing a repeat request in Gecko.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              alt=""
+              ref={detectEarlyFailure}
+              className="absolute inset-0 size-full object-cover"
+              style={animation ? undefined : { imageRendering: "pixelated" }}
+              loading={imageLoading.loading}
+              fetchPriority={imageLoading.fetchPriority}
+              decoding="async"
+              onError={() => setFailed(original)}
+              src={original}
+            />
+          ) : (
+            <Image
+              src={original}
+              alt=""
+              fill
+              className="object-cover"
+              style={{ imageRendering: "pixelated" }}
+              priority={imageLoading.priority}
+              loading={imageLoading.loading}
+              fetchPriority={imageLoading.fetchPriority}
+              sizes="100vw"
+              quality={75}
+            />
+          )}
         </picture>
       )}
 
