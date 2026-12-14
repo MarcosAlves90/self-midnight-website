@@ -1,0 +1,208 @@
+export type ComplicationCategory = "motivation" | "other";
+
+export interface ComplicationType {
+  readonly name: string;
+  readonly category: ComplicationCategory;
+  readonly definition: string;
+  readonly guidance: string;
+  readonly example: string;
+}
+
+export const COMPLICATION_CATALOG: readonly ComplicationType[] = [
+  {
+    name: "Motivação: Aceitação",
+    category: "motivation",
+    definition: "O desejo de pertencer orienta as escolhas do herói.",
+    guidance: "Que grupo ele deseja integrar?",
+    example: "Ela protege o bairro que ainda não a aceita.",
+  },
+  {
+    name: "Motivação: Adrenalina",
+    category: "motivation",
+    definition: "A busca de desafios e emoções leva o herói à ação.",
+    guidance: "Que risco ele tem dificuldade de recusar?",
+    example: "Ele se oferece para a missão mais arriscada da equipe.",
+  },
+  {
+    name: "Motivação: Cobiça",
+    category: "motivation",
+    definition: "O herói age em busca de recompensa ou vantagem pessoal.",
+    guidance: "Qual recompensa faz o herói aceitar uma missão?",
+    example: "Ela aceita investigar em troca de recursos para seu laboratório.",
+  },
+  {
+    name: "Motivação: Fazer o Bem",
+    category: "motivation",
+    definition: "O herói quer ajudar os outros porque acredita ser o certo.",
+    guidance: "Quem ele ajuda mesmo sem recompensa?",
+    example: "Ela presta socorro a um antigo adversário.",
+  },
+  {
+    name: "Motivação: Justiça",
+    category: "motivation",
+    definition: "O desejo de reparar injustiças move o herói.",
+    guidance: "Que injustiça ele mais deseja enfrentar?",
+    example: "Ele defende pessoas acusadas sem direito de resposta.",
+  },
+  {
+    name: "Motivação: Patriotismo",
+    category: "motivation",
+    definition: "O compromisso com seu país ou comunidade política inspira o herói.",
+    guidance: "O que ele deseja proteger em sua pátria?",
+    example: "Ela defende moradores quando sua cidade sofre uma crise.",
+  },
+  {
+    name: "Motivação: Reconhecimento",
+    category: "motivation",
+    definition: "O herói deseja que seus feitos sejam reconhecidos.",
+    guidance: "De quem ele espera reconhecimento?",
+    example: "Ele quer provar à antiga equipe que merece confiança.",
+  },
+  {
+    name: "Motivação: Responsabilidade",
+    category: "motivation",
+    definition: "Um compromisso pessoal leva o herói a agir.",
+    guidance: "Que dever o leva a escolher a vida heroica?",
+    example: "Ela se tornou heroína para honrar uma promessa à mentora.",
+  },
+  {
+    name: "Acidente",
+    category: "other",
+    definition: "Um imprevisto ligado às ações ou poderes do herói cria um problema.",
+    guidance: "Que efeito não intencional pode atrapalhar o herói?",
+    example: "Sua transformação apaga as luzes ao redor durante um resgate.",
+  },
+  {
+    name: "Deficiência",
+    category: "other",
+    definition: "Uma deficiência gera obstáculos em situações específicas.",
+    guidance: "Que barreira aparece e como ele costuma lidar com ela?",
+    example: "Um prédio sem elevador dificulta o acesso da heroína.",
+  },
+  {
+    name: "Fama",
+    category: "other",
+    definition: "Ser conhecido atrai atenção indesejada.",
+    guidance: "Quando a visibilidade atrapalha seus planos?",
+    example: "Fãs reconhecem o herói enquanto ele tenta passar despercebido.",
+  },
+  {
+    name: "Fobia",
+    category: "other",
+    definition: "Um medo intenso dificulta agir diante de certo estímulo.",
+    guidance: "O que desperta o medo, e como ele reage?",
+    example: "Ela precisa de apoio para entrar num túnel apertado.",
+  },
+  {
+    name: "Fraqueza",
+    category: "other",
+    definition: "Uma circunstância ou substância torna o herói especialmente vulnerável.",
+    guidance: "O que o afeta e de que forma?",
+    example: "Uma liga fictícia próxima provoca vertigem no herói.",
+  },
+  {
+    name: "Honra",
+    category: "other",
+    definition: "Um código de conduta restringe o que o herói aceita fazer.",
+    guidance: "Que princípio ele não abandona sob pressão?",
+    example: "Ela não rompe uma promessa nem diante de uma oferta tentadora.",
+  },
+  {
+    name: "Identidade",
+    category: "other",
+    definition: "Conciliar identidades distintas gera problemas na vida cotidiana.",
+    guidance: "Em que situação os dois papéis entram em conflito?",
+    example: "Ele precisa deixar uma reunião sem explicar por que a equipe o chamou.",
+  },
+  {
+    name: "Inimigo",
+    category: "other",
+    definition: "Uma pessoa ou organização age contra o herói.",
+    guidance: "Quem o persegue e por qual motivo?",
+    example: "Uma antiga parceira tenta sabotar seus planos por ressentimento.",
+  },
+  {
+    name: "Irritação",
+    category: "other",
+    definition: "Algo desperta uma reação de irritação difícil de controlar.",
+    guidance: "Que provocação quebra sua concentração?",
+    example: "Ao ser interrompida repetidamente, ela perde o fio de uma negociação.",
+  },
+  {
+    name: "Obsessão",
+    category: "other",
+    definition: "Um interesse dominante desvia a atenção de outras prioridades.",
+    guidance: "Que objetivo faz o herói perder a noção do que é urgente?",
+    example: "Ele abandona uma pista imediata para examinar suas antigas anotações.",
+  },
+  {
+    name: "Ódio",
+    category: "other",
+    definition: "Uma aversão intensa interfere no julgamento do herói.",
+    guidance: "Contra quem ou o que ele tem dificuldade de agir com equilíbrio?",
+    example: "Ela se recusa a ouvir um grupo que associa a uma traição passada.",
+  },
+  {
+    name: "Peculiaridade",
+    category: "other",
+    definition: "Um hábito ou traço incomum cria dificuldades para o herói.",
+    guidance: "Quando essa peculiaridade entra em conflito com a situação?",
+    example: "Ele insiste em registrar cada detalhe quando a equipe precisa partir.",
+  },
+  {
+    name: "Perda de Poder",
+    category: "other",
+    definition: "Um poder deixa de funcionar em determinadas circunstâncias.",
+    guidance: "Em que condição o poder fica indisponível?",
+    example: "O poder de criar luz se apaga durante um eclipse fictício.",
+  },
+  {
+    name: "Preconceito",
+    category: "other",
+    definition: "O herói enfrenta tratamento injusto por preconceito de outras pessoas.",
+    guidance: "Que barreira a discriminação cria na história?",
+    example: "Uma autoridade recusa sua ajuda por causa de sua origem alienígena.",
+  },
+  {
+    name: "Relacionamento",
+    category: "other",
+    definition: "Um vínculo importante traz escolhas ou vulnerabilidades ao herói.",
+    guidance: "Quem importa para ele, e quando esse vínculo cria um dilema?",
+    example: "Ela precisa conciliar um pedido do irmão com um chamado da equipe.",
+  },
+  {
+    name: "Reputação",
+    category: "other",
+    definition: "O que outros acreditam sobre o herói dificulta suas ações.",
+    guidance: "Que reputação o precede, e como ela o prejudica?",
+    example: "Moradores evitam colaborar porque o julgam pouco confiável.",
+  },
+  {
+    name: "Responsabilidade",
+    category: "other",
+    definition: "Uma obrigação concreta compete com outras prioridades do herói.",
+    guidance: "Que obrigação entra em conflito com as missões?",
+    example: "Ele precisa cuidar de um familiar na noite em que a equipe se reúne.",
+  },
+  {
+    name: "Rivalidade",
+    category: "other",
+    definition: "Uma competição recorrente pressiona as escolhas do herói.",
+    guidance: "Quem o desafia, e por que a disputa pesa?",
+    example: "Duas heroínas disputam a confiança da mesma comunidade.",
+  },
+  {
+    name: "Segredo",
+    category: "other",
+    definition: "Uma informação oculta pode trazer consequências se revelada.",
+    guidance: "O que ele esconde, e quem seria afetado pela descoberta?",
+    example: "Ela esconde que já pertenceu ao grupo que hoje investiga.",
+  },
+  {
+    name: "Vício",
+    category: "other",
+    definition: "Uma dependência impõe dificuldades ou conflitos recorrentes.",
+    guidance: "Como a dependência afeta sua rotina ou decisões?",
+    example: "Ele precisa reorganizar a rotina de missões para participar de seu grupo de apoio.",
+  },
+];
