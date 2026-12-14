@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { AccountErasureWriteLocked, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { CARD_APPEARANCE_FIELD, PRIVATE_CHARACTER_APPEARANCES } from "@/modules/character-card-appearance/domain/appearance-storage-field";
+import { appearanceSheetGeneration } from "@/modules/character-card-appearance/domain/appearance-generation";
 import { decideAppearanceChange } from "@/modules/character-card-appearance/domain/appearance-change";
 import { readCardTemplateBody } from "@/modules/character-card-appearance/domain/card-template-body";
 
@@ -53,15 +54,17 @@ async function writeAppearance(request: Request, { params }: Params, reset: bool
       await assertAccountNotUnderErasure(db, actor.uid, tx);
       const snapshot = await tx.get(ref);
       const current = snapshot.data();
-      if (!current || current.userId !== actor.uid) return { kind: "unavailable" as const };
+      const generation = appearanceSheetGeneration(snapshot.createTime);
+      if (!current || current.userId !== actor.uid || !generation) return { kind: "unavailable" as const };
       const privateSnapshot = await tx.get(privateRef);
+      const stored = privateSnapshot.data();
       const decision = decideAppearanceChange({
         userId: current.userId,
         version: current.version,
-        cardAppearance: privateSnapshot.data()?.[CARD_APPEARANCE_FIELD],
+        cardAppearance: stored?.generation === generation ? stored[CARD_APPEARANCE_FIELD] : undefined,
       }, actor.uid, expectedVersion, submission);
       if (decision.kind === "set" || decision.kind === "reset") {
-        if (decision.kind === "set") tx.set(privateRef, { [CARD_APPEARANCE_FIELD]: decision.value });
+        if (decision.kind === "set") tx.set(privateRef, { generation, [CARD_APPEARANCE_FIELD]: decision.value });
         else tx.delete(privateRef);
         tx.update(ref, { version: decision.nextVersion, updatedAt: FieldValue.serverTimestamp() });
       }

@@ -18,6 +18,7 @@ import { GET as personalPrefs, PATCH as updatePersonalPrefs } from "../src/app/a
 import { GET as discover } from "../src/app/api/encounters/discovery/route";
 import { POST as applyEvent } from "../src/app/api/encounters/[encounterId]/events/route";
 import { DELETE as resetAppearance, PUT as saveAppearance } from "../src/app/api/characters/[characterId]/appearance/route";
+import { GET as batchAppearances } from "../src/app/api/account/character-appearances/route";
 import { mapStoredEncounter } from "../src/app/api/encounters/encounter-document";
 import { applyEncounterEvent } from "../src/modules/encounter-state";
 import { createEncounterDocument, type EncounterDocument } from "../src/services/repository/encounter-repo";
@@ -195,6 +196,21 @@ firestoreRulesDescribe("Firestore security rules", () => {
     const operator = env.authenticatedContext("administrator", { admin: true }).firestore();
     await assertFails(getDoc(doc(operator, privatePath)));
     await assertFails(setDoc(doc(operator, privatePath), { cardAppearance: "not a trusted write" }));
+    const batch = (token: string, query: string) =>
+      batchAppearances(new Request("http://localhost/api/account/character-appearances?" + query, {
+        headers: { Authorization: `Bearer ${token}` },
+      }));
+    const own = await batch("owner", "id=appearance-route-fixture&id=not-owned&id=appearance-route-fixture");
+    expect(own.status).toBe(200);
+    expect(own.headers.get("Cache-Control")).toContain("no-store");
+    expect(await own.json()).toMatchObject({ appearances: [{ id: "appearance-route-fixture", version: 8, appearance: { frame: "corsair" } }] });
+    expect(await (await batch("other", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+    expect((await batch("owner", new Array(25).fill("id=appearance-route-fixture").join("&"))).status).toBe(400);
+    const previousPrivate = (await privateRef.get()).data()!;
+    await privateRef.update({ generation: "0:0" });
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+    await privateRef.set(previousPrivate);
+
     const same = await saveAppearance(request("PUT", "owner", 8, template), params);
     expect(await same.json()).toEqual({ version: 8 });
     const reset = await resetAppearance(request("DELETE", "owner", 8), params);
@@ -203,6 +219,14 @@ firestoreRulesDescribe("Firestore security rules", () => {
     expect(after).toMatchObject({ version: 9, identity: sheet.identity });
     expect(after).not.toHaveProperty("cardAppearance");
     expect((await privateRef.get()).exists).toBe(false);
+    // A leftover private record from a deleted and recreated ID must not
+    // resolve against that new document even under the same owner.
+    await privateRef.set(previousPrivate);
+    await assertSucceeds(deleteDoc(owner));
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+    await assertSucceeds(setDoc(owner, { ...sheet, version: 9 }));
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+
     await serverDb!.doc("privateAccountErasureLocks/player").set({ pending: true });
     expect((await saveAppearance(request("PUT", "owner", 9, template), params)).status).toBe(423);
     expect((await getDoc(owner)).data()).not.toHaveProperty("cardAppearance");
