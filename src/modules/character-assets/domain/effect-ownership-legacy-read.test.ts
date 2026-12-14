@@ -18,7 +18,7 @@ const deviceRoot = parseCanonicalPowerSelection({
 const device = { kind: "device", id: "synthetic-device", name: "Fictício", pointCost: 6 } as const;
 const entry = { root: deviceRoot, owner: { kind: "item", sheetId: "synthetic-sheet", itemId: device.id } } as const;
 
-describe("compatibility evidence for the existing legacy mapper, not a stored-schema proposal", () => {
+describe("synthetic legacy mapper and registration tolerance", () => {
   it("preserves the previous legacy projection when an isolated synthetic envelope is present", () => {
     const legacyDocument = { userId: "fixture-owner", powers: [legacy], status: { powerLevel: 10, extraPoints: 0 } };
     const before = mapFirestoreToCharacter("synthetic-sheet", legacyDocument);
@@ -39,7 +39,7 @@ describe("compatibility evidence for the existing legacy mapper, not a stored-sc
     expect(fixture._syntheticUnconsumedEnvelope).toEqual([entry]);
   });
 
-  it("keeps the genuine legacy registration and its frozen regeneration source unchanged", () => {
+  it("keeps the synthetic registration and frozen regeneration source equivalent", () => {
     const regeneration = parseCanonicalPowerSelection({
       ...basic, id: "legacy-recovery", rank: 2, effectIds: ["regeneracao"],
     });
