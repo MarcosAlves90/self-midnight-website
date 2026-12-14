@@ -1,0 +1,4 @@
+0ed2d0e188c731af456609d3eb91fdf33e5f8becd8b4fc565ff1e7b02180c6fb  src/components/pages/inventory/inventory.tsx
+eed44165c232a70528c2e7319b909c161c8d9b6bd4a821e6ee44dc028d2f1dcc  src/components/pages/inventory/inventory-device-power-editor.tsx
+43a69ea1c2bcaa543441ad8a51010f0fbd096d8c746596bafcff89ab70c5c914  src/components/pages/inventory/inventory-save.interaction.test.tsx
+7683f909f0b35f588b796f7f20312eb92af2fc5ef24532f8333b7998354217ca  src/modules/powers/ui/power-builder-content.tsx
