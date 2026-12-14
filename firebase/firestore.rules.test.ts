@@ -169,21 +169,32 @@ firestoreRulesDescribe("Firestore security rules", () => {
     const params = { params: Promise.resolve({ characterId: "appearance-route-fixture" }) };
     const template = JSON.stringify({ version: 1, name: "Corsário fictício", frame: "corsair",
       accent: { mode: "custom", value: "#aabbcc" }, layout: "classic", portrait: { fit: "cover" }, ornaments: [] });
-    function request(method: "PUT" | "DELETE", token: string, version: number, body?: string) {
+    const query = "id=appearance-route-fixture";
+    const batch = (token: string, q: string) =>
+      batchAppearances(new Request("http://localhost/api/account/character-appearances?" + q, {
+        headers: { Authorization: `Bearer ${token}` },
+      }));
+    const draftStart = await (await batch("owner", query)).json();
+    expect(draftStart.appearances).toEqual([]);
+    expect(draftStart.revisions).toMatchObject([{ id: "appearance-route-fixture", version: 7 }]);
+    const tag = draftStart.revisions[0].editTag as string;
+    function request(method: "PUT" | "DELETE", token: string, editTag: string, body?: string) {
       return new Request("http://localhost/api/characters/appearance-route-fixture/appearance", {
-        method, headers: { Authorization: `Bearer ${token}`, "If-Match": `"${version}"`, "Content-Type": "application/json" },
+        method, headers: { Authorization: `Bearer ${token}`, "If-Match": editTag, "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body }),
       });
     }
-    expect((await saveAppearance(request("PUT", "revoked", 7, template), params)).status).toBe(401);
-    expect((await saveAppearance(request("PUT", "other", 7, template), params)).status).toBe(404);
-    expect((await saveAppearance(request("PUT", "owner", 6, template), params)).status).toBe(412);
-    expect((await saveAppearance(request("PUT", "owner", 7, '{"version":2}'), params)).status).toBe(422);
+    expect((await saveAppearance(request("PUT", "revoked", tag, template), params)).status).toBe(401);
+    expect((await saveAppearance(request("PUT", "other", tag, template), params)).status).toBe(404);
+    expect((await saveAppearance(request("PUT", "owner", '"6"', template), params)).status).toBe(400);
+    expect((await saveAppearance(request("PUT", "owner", tag, '{"version":2}'), params)).status).toBe(422);
     expect((await getDoc(owner)).data()).toEqual(sheet);
 
-    const saved = await saveAppearance(request("PUT", "owner", 7, template), params);
+    const saved = await saveAppearance(request("PUT", "owner", tag, template), params);
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ version: 8 });
+    const updated = await saved.json();
+    expect(updated).toMatchObject({ version: 8 });
+    expect((await saveAppearance(request("PUT", "owner", tag, template), params)).status).toBe(412);
     const stored = (await getDoc(owner)).data()!;
     expect(stored).toMatchObject({ version: 8, identity: sheet.identity });
     expect(stored).not.toHaveProperty("cardAppearance");
@@ -196,25 +207,24 @@ firestoreRulesDescribe("Firestore security rules", () => {
     const operator = env.authenticatedContext("administrator", { admin: true }).firestore();
     await assertFails(getDoc(doc(operator, privatePath)));
     await assertFails(setDoc(doc(operator, privatePath), { cardAppearance: "not a trusted write" }));
-    const batch = (token: string, query: string) =>
-      batchAppearances(new Request("http://localhost/api/account/character-appearances?" + query, {
-        headers: { Authorization: `Bearer ${token}` },
-      }));
     const own = await batch("owner", "id=appearance-route-fixture&id=not-owned&id=appearance-route-fixture");
     expect(own.status).toBe(200);
     expect(own.headers.get("Cache-Control")).toContain("no-store");
     expect(await own.json()).toMatchObject({ appearances: [{ id: "appearance-route-fixture", version: 8, appearance: { frame: "corsair" } }] });
-    expect(await (await batch("other", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
-    expect((await batch("owner", new Array(25).fill("id=appearance-route-fixture").join("&"))).status).toBe(400);
+    expect(await (await batch("other", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
+    const limit = Array.from({ length: 24 }, (_, i) => "id=" + (i === 0 ? "appearance-route-fixture" : `absent-${i}`)).join("&");
+    expect(await (await batch("owner", limit)).json()).toMatchObject({ revisions: [{ id: "appearance-route-fixture" }] });
+    expect((await batch("owner", limit + "&id=one-too-many")).status).toBe(400);
     const previousPrivate = (await privateRef.get()).data()!;
     await privateRef.update({ generation: "0:0" });
-    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
     await privateRef.set(previousPrivate);
 
-    const same = await saveAppearance(request("PUT", "owner", 8, template), params);
-    expect(await same.json()).toEqual({ version: 8 });
-    const reset = await resetAppearance(request("DELETE", "owner", 8), params);
-    expect(await reset.json()).toEqual({ version: 9 });
+    const same = await saveAppearance(request("PUT", "owner", updated.editTag, template), params);
+    expect(await same.json()).toEqual(updated);
+    const reset = await resetAppearance(request("DELETE", "owner", updated.editTag), params);
+    const resetRevision = await reset.json();
+    expect(resetRevision).toMatchObject({ version: 9 });
     const after = (await getDoc(owner)).data()!;
     expect(after).toMatchObject({ version: 9, identity: sheet.identity });
     expect(after).not.toHaveProperty("cardAppearance");
@@ -223,12 +233,20 @@ firestoreRulesDescribe("Firestore security rules", () => {
     // resolve against that new document even under the same owner.
     await privateRef.set(previousPrivate);
     await assertSucceeds(deleteDoc(owner));
-    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
     await assertSucceeds(setDoc(owner, { ...sheet, version: 9 }));
-    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toEqual({ appearances: [] });
+    const recreated = await (await batch("owner", query)).json();
+    expect(recreated.revisions).toMatchObject([{ id: "appearance-route-fixture", version: 9 }]);
+    expect(recreated.revisions[0].editTag).not.toBe(resetRevision.editTag);
+    expect((await saveAppearance(request("PUT", "owner", resetRevision.editTag, template), params)).status).toBe(412);
+    expect((await resetAppearance(request("DELETE", "owner", resetRevision.editTag), params)).status).toBe(412);
+    expect((await getDoc(owner)).data()?.version).toBe(9);
+
+    expect(await (await batch("owner", "id=appearance-route-fixture")).json()).toMatchObject({ appearances: [] });
 
     await serverDb!.doc("privateAccountErasureLocks/player").set({ pending: true });
-    expect((await saveAppearance(request("PUT", "owner", 9, template), params)).status).toBe(423);
+    expect((await batch("owner", query)).status).toBe(423);
+    expect((await saveAppearance(request("PUT", "owner", recreated.revisions[0].editTag, template), params)).status).toBe(423);
     expect((await getDoc(owner)).data()).not.toHaveProperty("cardAppearance");
   });
 

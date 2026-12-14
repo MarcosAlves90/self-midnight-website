@@ -1,6 +1,7 @@
 import { FieldPath } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { assertAccountNotUnderErasure, AccountErasureWriteLocked } from "@/lib/account-erasure-write-guard";
+import { appearanceEditTag } from "@/lib/appearance-edit-tag";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { readStoredAppearance } from "@/modules/character-card-appearance/domain/appearance-change";
 import { appearanceSheetGeneration } from "@/modules/character-card-appearance/domain/appearance-generation";
@@ -24,26 +25,29 @@ export async function GET(request: Request) {
     }
     const ids = new URL(request.url).searchParams.getAll("id");
     if (ids.length > MAX_IDS || ids.some((id) => !/^[a-z0-9_-]{1,200}$/i.test(id))) return reply({ error: "Fichas inválidas." }, 400);
-    if (!ids.length) return reply({ appearances: [] }, 200);
+    if (!ids.length) return reply({ appearances: [], revisions: [] }, 200);
     const unique = Array.from(new Set(ids));
     const db = getAdminDb();
     const sheets = db.collection("users").doc(actor.uid).collection("characters").where(FieldPath.documentId(), "in", unique);
     const configs = db.collection(PRIVATE_CHARACTER_APPEARANCES).doc(actor.uid).collection("sheets").where(FieldPath.documentId(), "in", unique);
-    const appearances = await db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
       await assertAccountNotUnderErasure(db, actor.uid, tx);
       const [owned, stored] = await Promise.all([tx.get(sheets), tx.get(configs)]);
       const records = new Map(stored.docs.map((doc) => [doc.id, doc.data()]));
-      return owned.docs.flatMap((sheet) => {
+      const revisions: Array<{ id: string; version: number; editTag: string }> = [];
+      const appearances = owned.docs.flatMap((sheet) => {
         const version: unknown = sheet.get("version");
         const generation = appearanceSheetGeneration(sheet.createTime);
+        if (sheet.get("userId") !== actor.uid || typeof version !== "number" ||
+            !Number.isSafeInteger(version) || version < 1 || !generation) return [];
+        revisions.push({ id: sheet.id, version, editTag: appearanceEditTag(actor.uid, sheet.id, generation, version) });
         const config = records.get(sheet.id);
-        if (sheet.get("userId") !== actor.uid || typeof version !== "number" || !Number.isSafeInteger(version) || version < 1 ||
-            !config || !generation || config.generation !== generation) return [];
-        const appearance = readStoredAppearance(config[CARD_APPEARANCE_FIELD]);
+        const appearance = config?.generation === generation ? readStoredAppearance(config[CARD_APPEARANCE_FIELD]) : undefined;
         return appearance ? [{ id: sheet.id, version, appearance }] : [];
       });
+      return { appearances, revisions };
     });
-    return reply({ appearances }, 200);
+    return reply(result, 200);
   } catch (error) {
     if (error instanceof AccountErasureWriteLocked) return reply({ error: "A conta está em processo de exclusão." }, 423);
     return reply({ error: "Não foi possível carregar os cartões." }, 503);
