@@ -1,0 +1,26 @@
+[
+  {
+    "browser": "zen",
+    "width": 1440,
+    "rows": 18,
+    "derived": 10,
+    "quote": 4,
+    "writes": 1
+  },
+  {
+    "browser": "zen",
+    "width": 390,
+    "rows": 18,
+    "derived": 10,
+    "quote": 4,
+    "writes": 1
+  },
+  {
+    "browser": "zen",
+    "width": 320,
+    "rows": 18,
+    "derived": 10,
+    "quote": 4,
+    "writes": 1
+  }
+]

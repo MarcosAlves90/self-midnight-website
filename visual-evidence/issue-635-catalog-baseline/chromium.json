@@ -1,0 +1,293 @@
+[
+  {
+    "width": 1440,
+    "dialogInteractionMs": 86.747583999997,
+    "rows": [
+      {
+        "name": "Pistola leve",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de couro",
+        "price": "1 PE",
+        "offer": true
+      },
+      {
+        "name": "Cota de malha",
+        "price": "3 PE",
+        "offer": true
+      },
+      {
+        "name": "Sinalizador de equipe",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Chave modular de campo",
+        "price": "1 PE",
+        "offer": true
+      },
+      {
+        "name": "Visor de reconhecimento",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Mochila de abrigo",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Emissor de treino",
+        "price": "4 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo de academia",
+        "price": "2 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de placas",
+        "price": "5 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de placas completa",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo médio",
+        "price": "4 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo grande",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Colete de proteção condicional",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Efeito de área restrito",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Conjunto utilitário",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Construir veículo de cena",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Construir base de equipe",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      }
+    ],
+    "censusMs": 0.09999996423721313
+  },
+  {
+    "width": 390,
+    "dialogInteractionMs": 76.06554199999664,
+    "rows": [
+      {
+        "name": "Pistola leve",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de couro",
+        "price": "1 PE",
+        "offer": true
+      },
+      {
+        "name": "Cota de malha",
+        "price": "3 PE",
+        "offer": true
+      },
+      {
+        "name": "Sinalizador de equipe",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Chave modular de campo",
+        "price": "1 PE",
+        "offer": true
+      },
+      {
+        "name": "Visor de reconhecimento",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Mochila de abrigo",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Emissor de treino",
+        "price": "4 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo de academia",
+        "price": "2 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de placas",
+        "price": "5 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de placas completa",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo médio",
+        "price": "4 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo grande",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Colete de proteção condicional",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Efeito de área restrito",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Conjunto utilitário",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Construir veículo de cena",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Construir base de equipe",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      }
+    ],
+    "censusMs": 0
+  },
+  {
+    "width": 320,
+    "dialogInteractionMs": 76.7553329999937,
+    "rows": [
+      {
+        "name": "Pistola leve",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de couro",
+        "price": "1 PE",
+        "offer": true
+      },
+      {
+        "name": "Cota de malha",
+        "price": "3 PE",
+        "offer": true
+      },
+      {
+        "name": "Sinalizador de equipe",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Chave modular de campo",
+        "price": "1 PE",
+        "offer": true
+      },
+      {
+        "name": "Visor de reconhecimento",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Mochila de abrigo",
+        "price": "Sem cálculo automatizado",
+        "offer": true
+      },
+      {
+        "name": "Emissor de treino",
+        "price": "4 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo de academia",
+        "price": "2 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de placas",
+        "price": "5 PE",
+        "offer": true
+      },
+      {
+        "name": "Armadura de placas completa",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo médio",
+        "price": "4 PE",
+        "offer": true
+      },
+      {
+        "name": "Escudo grande",
+        "price": "6 PE",
+        "offer": true
+      },
+      {
+        "name": "Colete de proteção condicional",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Efeito de área restrito",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Conjunto utilitário",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Construir veículo de cena",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      },
+      {
+        "name": "Construir base de equipe",
+        "price": "Sem cálculo automatizado",
+        "offer": false
+      }
+    ],
+    "censusMs": 0
+  }
+]
