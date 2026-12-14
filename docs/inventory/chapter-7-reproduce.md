@@ -86,10 +86,15 @@ initially no filters). Chromium in Ego measured all 18 rows at desktop and
 390/320 px: 10 derived prices and eight non-derived labels. The fixture
 exercised details, a customized shield quote from 2 to 4 PE, a single save
 with catalog lineage after reload, three builder links without writes, and
-no actions on the restricted reference. This is not a hosted deployment
-check. Deployed release SHA, affected account/route settings, actual
-network/cache state, a real hosted save, and Firefox coverage remain
-unverified. No speculative product change or manual price substitution.
+no actions on the restricted reference. A temporary, headless Gecko
+profile (Zen) independently reproduced the 18/10 census and one edited
+4 PE synthetic save at each of the same widths. Neither browser reached
+production. GitHub Deployment 8525750681 recorded a successful Production
+deployment at 04:44:19 UTC on December 14, 2026, for the exact baseline
+SHA above. This corroborates the release record, not the artifact the
+reporter actually loaded. Affected build/account, actual incident
+filters, network/cache state and live behavior remain unverified. No
+speculative product change or manual price substitution.
 
 The matrix's `catalogRegression635` census pins each ID, canonical price,
 separate reference price, offer type, capability class and availability.
@@ -102,6 +107,15 @@ screen opens a draft rather than acquires on selection. Hosted saves use
 `inventory-item-write.ts` for lineage and canonical cost checks; local
 writes use the local character repository. The browser substitutes save
 transport, so retain that distinction even when the browser reload succeeds.
+The separate hosted-path execution invoked the actual Inventory Route Handler
+against loopback Auth/Firestore emulators (demo project, no browser or
+network request to production). The catalog round trip passed: 2 PE owner
+admission and idempotent retry, customized 4 PE with stored lineage and
+unchanged source; rejected managed/admin admission, restricted reference,
+missing quote, inadequate funding, stale revision and altered lineage.
+The tested route case concerns the shield, not all ten stored variants.
+The local repository suite also passed 13 tests including preserved legacy
+catalog lineage during existing-sheet replacement.
 
 For release, mechanical models need a verified derived price, shipped
 automatic or explicitly contextual capability, and authorization. The
@@ -136,3 +150,8 @@ npx vitest run src/modules/character-assets/domain/{equipment-catalog,canonical-
 The browser outputs the full price census and timing for opening the
 dialog and changing a quote. These include driver/polling overhead and
 are not timing budgets. Focused Vitest: 32 tests passed in five files.
+
+For the hosted-path case, start the dedicated demo emulators and run the
+command in the [fixture README](../../tools/benchmarks/inventory-browser/README.md)
+with `-t 'round-trips an owned catalog customization'`. One targeted test
+passed (eight unrelated cases filtered).
