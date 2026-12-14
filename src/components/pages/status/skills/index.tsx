@@ -1,14 +1,10 @@
 "use client";
 
+import { TableCell, TableRow } from "@/components/ui/table";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  STATUS_TABLE_MUTED_SURFACE, StatusTable, StatusTableBody,
+  StatusTableFooter, StatusTableHeader, StatusTableHeading, StatusTableNumber,
+} from "../status-table";
 import { NativeSelect } from "@/components/ui/native-select";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import React, { useRef, useState, useCallback, useMemo, useId } from "react";
@@ -430,28 +426,16 @@ function SkillsList({
         </div>
       )}
 
-      <Table className="w-full table-fixed">
-        <TableHeader>
-          <TableRow className="text-left text-xs text-muted-foreground border-b border-muted/20">
-            <TableHead className="w-[43%] sm:w-[35%] px-2 py-1 font-medium">
-              Perícia
-            </TableHead>
-            <TableHead className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
-              Atributo
-            </TableHead>
-            <TableHead className="w-[19%] sm:w-[15%] px-1 py-1 text-center font-medium">
-              Graus
-            </TableHead>
-            <TableHead className="w-[19%] sm:w-[15%] px-1 py-1 text-center font-medium">
-              Outros
-            </TableHead>
-            <TableHead scope="col" className="w-[19%] px-1 py-1 text-center font-medium sm:w-[15%]">
-              Total
-            </TableHead>
-          </TableRow>
-        </TableHeader>
+      <StatusTable data-status-table="skills">
+        <StatusTableHeader>
+          <StatusTableHeading className="w-[43%] sm:w-[35%]">Perícia</StatusTableHeading>
+          <StatusTableHeading className="hidden sm:table-cell sm:w-[20%]">Atributo</StatusTableHeading>
+          <StatusTableHeading numeric className="w-[19%] sm:w-[15%]">Graus</StatusTableHeading>
+          <StatusTableHeading numeric className="w-[19%] sm:w-[15%]">Outros</StatusTableHeading>
+          <StatusTableHeading numeric className="w-[19%] sm:w-[15%]">Total</StatusTableHeading>
+        </StatusTableHeader>
 
-        <TableBody className="divide-y divide-muted/10">
+        <StatusTableBody>
           {sortedSkills.map((skill) => (
             <SkillCard
               key={JSON.stringify([selectedCharacter?.id, skill.id])}
@@ -477,33 +461,24 @@ function SkillsList({
               </TableCell>
             </TableRow>
           )}
-        </TableBody>
-        <TableFooter
-          aria-label="Totais de perícias da ficha inteira"
-          className="bg-transparent"
-        >
-          <TableRow className="bg-muted/50">
+        </StatusTableBody>
+        <StatusTableFooter aria-label="Totais de perícias da ficha inteira">
+          <TableRow className={STATUS_TABLE_MUTED_SURFACE}>
             <th scope="row" className="px-2 py-2 text-left text-xs">
               Total da ficha
             </th>
             <TableCell className="hidden sm:table-cell" />
-            <TableCell
-              aria-label={`Total de Graus: ${skillTotals.ranks ?? "Indisponível"}`}
-              className="whitespace-normal wrap-anywhere px-1 py-2 text-center tabular-nums"
-            >
+            <StatusTableNumber aria-label={`Total de Graus: ${skillTotals.ranks ?? "Indisponível"}`} className="py-2">
               {skillTotals.ranks ?? "—"}
-            </TableCell>
-            <TableCell
-              aria-label={`Total de Outros: ${skillTotals.others ?? "Indisponível"}`}
-              className="whitespace-normal wrap-anywhere px-1 py-2 text-center tabular-nums"
-            >
+            </StatusTableNumber>
+            <StatusTableNumber aria-label={`Total de Outros: ${skillTotals.others ?? "Indisponível"}`} className="py-2">
               {skillTotals.others ?? "—"}
-            </TableCell>
+            </StatusTableNumber>
             <TableCell />
           </TableRow>
           <TableRow className="hover:bg-transparent">
             <TableCell colSpan={5} className="whitespace-normal p-0 text-right text-xs">
-              <div className="rounded-b-md bg-muted/50 px-2 py-2">
+              <div className={`rounded-b-md ${STATUS_TABLE_MUTED_SURFACE} px-2 py-2`}>
                 Graus + Outros:{" "}
                 <strong className="tabular-nums">
                   {skillTotals.combined ?? "Indisponível"}
@@ -511,8 +486,8 @@ function SkillsList({
               </div>
             </TableCell>
           </TableRow>
-        </TableFooter>
-      </Table>
+        </StatusTableFooter>
+      </StatusTable>
       <SkillCheckDialog
         open={skillToCheck !== null}
         onOpenChange={(open) => {

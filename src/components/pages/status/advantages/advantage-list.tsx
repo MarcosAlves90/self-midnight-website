@@ -25,7 +25,11 @@ import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { getBenefitSelections, isBenefitSelection, resizeBenefitSelections } from "@/modules/advantages/domain/benefit-profile";
 import { getSecondChanceFocuses, isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
 import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableCell, TableRow } from "@/components/ui/table";
+import {
+  STATUS_TABLE_MUTED_SURFACE, StatusTable, StatusTableBody,
+  StatusTableFooter, StatusTableHeader, StatusTableHeading, StatusTableNumber,
+} from "../status-table";
 import { getAdvantageCategoryLabel } from "./advantage-details";
 import AdvantageRow from "./advantage-row";
 
@@ -449,9 +453,9 @@ export default function AdvantageList({
           {visibleAdvantages.length} de {advantages.length} vantagens
         </p>
       )}
-      <Table
+      <StatusTable
+        data-status-table="advantages"
         aria-label="Vantagens adquiridas"
-        className="table-fixed"
         containerProps={{
           role: "region",
           "aria-label": "Lista de vantagens adquiridas",
@@ -459,15 +463,13 @@ export default function AdvantageList({
           className: "max-h-[min(52svh,20rem)] scroll-pt-10 scroll-pb-9 overflow-auto rounded-md focus-visible:outline-2 focus-visible:outline-ring",
         }}
       >
-        <TableHeader className="sticky top-0 z-10 bg-background">
-          <TableRow className="border-muted/20 text-xs text-muted-foreground">
-            <TableHead scope="col" className="w-[72%] sm:w-[53%]">Vantagem</TableHead>
-            <TableHead scope="col" className="hidden w-[19%] sm:table-cell">Tipo</TableHead>
-            <TableHead scope="col" className="w-[14%] px-1 text-center">Graus</TableHead>
-            <TableHead scope="col" className="w-[14%] px-1 text-center">PP</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody className="divide-y divide-muted/10">
+        <StatusTableHeader sticky>
+          <StatusTableHeading className="w-[72%] sm:w-[53%]">Vantagem</StatusTableHeading>
+          <StatusTableHeading className="hidden w-[19%] sm:table-cell">Tipo</StatusTableHeading>
+          <StatusTableHeading numeric className="w-[14%]">Graus</StatusTableHeading>
+          <StatusTableHeading numeric className="w-[14%]">PP</StatusTableHeading>
+        </StatusTableHeader>
+        <StatusTableBody>
           {visibleAdvantages.length === 0 && (
             <TableRow>
               <TableCell colSpan={4} className="whitespace-normal py-3 text-center text-xs text-muted-foreground">
@@ -586,21 +588,21 @@ export default function AdvantageList({
               />
             );
           })}
-        </TableBody>
-        <TableFooter aria-label="Total de vantagens da ficha inteira" className="sticky bottom-0 bg-background">
-          <TableRow className="bg-muted/50">
+        </StatusTableBody>
+        <StatusTableFooter sticky aria-label="Total de vantagens da ficha inteira">
+          <TableRow className={cn(STATUS_TABLE_MUTED_SURFACE, "[&>:first-child]:rounded-bl-md [&>:last-child]:rounded-br-md")}>
             <th scope="row" className="whitespace-normal px-2 py-2 text-left text-xs">Total em vantagens</th>
             <TableCell className="hidden sm:table-cell" />
             <TableCell />
-            <TableCell
+            <StatusTableNumber
               aria-label={advantagePointCost === null ? "Orçamento indisponível" : `${advantagePointCost} PP`}
-              className="whitespace-normal wrap-anywhere px-1 py-2 text-center text-xs tabular-nums"
+              className="py-2"
             >
               {advantagePointCost ?? "—"}
-            </TableCell>
+            </StatusTableNumber>
           </TableRow>
-        </TableFooter>
-      </Table>
+        </StatusTableFooter>
+      </StatusTable>
     </div>
   );
 }

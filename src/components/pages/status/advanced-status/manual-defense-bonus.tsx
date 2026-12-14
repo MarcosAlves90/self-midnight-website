@@ -1,14 +1,18 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { STATUS_TABLE_NUMBER_FIELD } from "../status-table";
 import { FormInput } from "@/components/ui/form-input";
 import {
   parseManualDefenseBonus,
   MAX_MANUAL_DEFENSE_BONUS,
 } from "@/modules/character-defense/domain/manual-bonuses";
 
-export const DEFENSE_NUMBER_FIELD =
-  "mx-auto h-9 w-full max-w-16 px-0.5 text-center font-mono text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+export const DEFENSE_NUMBER_FIELD = cn(
+  STATUS_TABLE_NUMBER_FIELD,
+  "mx-auto [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+);
 
 export interface ManualDefenseBonusProps {
   targetKey: string;

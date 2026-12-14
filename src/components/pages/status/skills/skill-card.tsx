@@ -10,7 +10,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { getColorClasses } from "@/lib/colors";
+import {
+  STATUS_ROLL_BUTTON, STATUS_TABLE_IDENTITY, STATUS_TABLE_NUMBER_FIELD, StatusTableNumber, StatusTableRow,
+} from "../status-table";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { useSkillsContext } from "@/contexts/SkillsContext";
@@ -139,10 +141,6 @@ function SkillCard({
   }, [lastPrecisionViolation, valueState]);
 
   const attributeColor = linkedAbility?.color ?? "gray";
-  const colorClasses = useMemo(
-    () => getColorClasses(attributeColor),
-    [attributeColor],
-  );
 
   const skillSnapshot = useMemo<Skill>(
     () => ({
@@ -267,19 +265,15 @@ function SkillCard({
             : ""}`;
 
   return (
-    <tr
-      className={`group hover:bg-muted/50 transition-colors border-b border-muted/20 last:border-0`}
-    >
-      <td
-        className={`px-1 py-0.5 align-middle border-l-2 sm:px-2 ${colorClasses.border}`}
-      >
+    <StatusTableRow accent={{ color: attributeColor, line: true, tint: true }} className="group">
+      <td className={STATUS_TABLE_IDENTITY}>
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 sm:gap-x-2">
           <div className="flex min-w-0 items-center">
             <button
               onClick={handleRollSkill}
               aria-label={`Rolar perícia ${name}`}
               type="button"
-              className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
+              className={STATUS_ROLL_BUTTON}
             >
               <DiceIcon className="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
             </button>
@@ -373,8 +367,9 @@ function SkillCard({
         {abilityDisplay}
       </td>
 
-      <td className="px-1 py-0 align-middle text-center">
-        <div className="flex flex-wrap items-center justify-center gap-0.5">
+      <StatusTableNumber>
+        {/* A house-rule warning has its own row so it cannot shift the rank. */}
+        <div className="flex flex-col items-center gap-0.5">
           {valueState.value < 0 && (
             <Tip
               content={
@@ -423,13 +418,13 @@ function SkillCard({
                   ? `${id}-value-negative-warning`
                   : undefined
               }
-              className="h-10 min-w-0 w-full max-w-20 px-1 text-center tabular-nums"
+              className={STATUS_TABLE_NUMBER_FIELD}
             />
           )}
         </div>
-      </td>
+      </StatusTableNumber>
 
-      <td className="px-1 py-0 align-middle text-center">
+      <StatusTableNumber>
         {disabled ? (
           <span className="wrap-anywhere text-sm font-medium tabular-nums text-foreground">
             {othersState.value}
@@ -443,17 +438,14 @@ function SkillCard({
             onBlur={othersState.handleBlur}
             onKeyDown={othersState.handleKeyDown}
             aria-label={`${name} outros`}
-            className="h-10 min-w-0 w-full max-w-20 px-1 text-center tabular-nums"
+            className={STATUS_TABLE_NUMBER_FIELD}
           />
         )}
-      </td>
-      <td
-        aria-label={totalLabel}
-        className="wrap-anywhere px-1 py-0 text-center text-sm font-semibold tabular-nums"
-      >
+      </StatusTableNumber>
+      <StatusTableNumber aria-label={totalLabel} className="font-semibold">
         {totalAvailable ? totalBonus : "—"}
-      </td>
-    </tr>
+      </StatusTableNumber>
+    </StatusTableRow>
   );
 }
 

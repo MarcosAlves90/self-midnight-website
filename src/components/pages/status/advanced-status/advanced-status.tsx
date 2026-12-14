@@ -10,14 +10,11 @@ import {
   ManualDefenseBonus,
   type ManualDefenseBonusProps,
 } from "./manual-defense-bonus";
+import { TableCell, TableRow } from "@/components/ui/table";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  STATUS_ROLL_BUTTON, STATUS_TABLE_IDENTITY, StatusTable, StatusTableBody, StatusTableHeader,
+  StatusTableHeading, StatusTableNumber, StatusTableRow,
+} from "../status-table";
 import { manualDefenseBonusWritesEnabled } from "@/modules/character-defense/domain/manual-bonuses";
 import { useCharacter } from "@/contexts/CharacterContext";
 import type { CharacterDefenseId } from "@/modules/character-defense/domain/types";
@@ -153,17 +150,17 @@ function DefenseCard({
   function renderRow(bonusControl: ReactNode, feedback: ReactNode) {
     return (
       <>
-        <TableRow
+        <StatusTableRow
           data-defense-row={title}
-          className="border-border/50 align-middle"
+          accent={{ color: attributeColor, line: true, tint: true }}
         >
-          <th scope="row" className={cn("px-1 py-1 text-left font-medium", showToughnessHelp && "@max-[20rem]:pr-0")}>
+          <th scope="row" className={cn(STATUS_TABLE_IDENTITY, "font-medium", showToughnessHelp && "@max-[20rem]:pr-0")}>
             <div className="flex min-w-0 flex-col items-start gap-x-1 @min-[24rem]:flex-row @min-[24rem]:items-center">
               <button
                 type="button"
                 onClick={handleRollDefense}
                 aria-label={`Rolar defesa ${title}`}
-                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                className={STATUS_ROLL_BUTTON}
               >
                 <DiceIcon className="size-3.5 text-muted-foreground hover:text-foreground" />
               </button>
@@ -179,7 +176,7 @@ function DefenseCard({
                   }>
                     <Button type="button" variant="ghost" size="icon"
                       aria-label="Ajustes de Resistência"
-                      className="size-6 -my-1 cursor-help text-muted-foreground @min-[24rem]:@max-[27rem]:my-0">
+                      className="size-6 -my-1 cursor-help text-muted-foreground @max-[24rem]:relative @max-[24rem]:-top-0.5 @min-[24rem]:@max-[27rem]:my-0">
                       <Info className="size-3.5" aria-hidden="true" />
                     </Button>
                   </Tip>
@@ -187,15 +184,15 @@ function DefenseCard({
               ) : nameHelp}
             </div>
           </th>
-          <TableCell className="px-0.5 py-1 text-center text-[10px] text-muted-foreground">
+          <StatusTableNumber className="text-[10px] text-muted-foreground">
             <span className="block leading-tight @min-[24rem]:inline">
               {attributeAbbrev}
             </span>{" "}
             <span className="font-mono text-xs text-foreground">
               {attributeValue}
             </span>
-          </TableCell>
-          <TableCell className="px-0.5 py-1 text-center">
+          </StatusTableNumber>
+          <StatusTableNumber>
             <FormInput
               id={pointsId}
               name={attributeAbbrev}
@@ -211,15 +208,15 @@ function DefenseCard({
               placeholder="0"
             />
             {showToughnessHelp && <span id={pointsHelpId} hidden>{toughnessAdjustmentHelp.points}</span>}
-          </TableCell>
-          <TableCell className="px-0.5 py-1 text-center">
+          </StatusTableNumber>
+          <StatusTableNumber>
             {bonusControl}
             {showToughnessHelp && <span id={manualHelpId} hidden>{toughnessAdjustmentHelp.manual}</span>}
-          </TableCell>
-          <TableCell className="whitespace-normal px-0.5 py-1 text-center text-xs font-semibold tabular-nums text-foreground [overflow-wrap:anywhere] @min-[24rem]:text-sm [&>button]:max-w-full">
+          </StatusTableNumber>
+          <StatusTableNumber className="font-semibold text-foreground">
             <EffectiveValue label={title} value={total} breakdown={breakdown} />
-          </TableCell>
-        </TableRow>
+          </StatusTableNumber>
+        </StatusTableRow>
         {(hasWarnings || feedback) && (
           <TableRow
             data-defense-detail={title}
@@ -785,53 +782,24 @@ export default function AdvancedStatus() {
           Bônus manuais ficam na ficha até serem removidos. Não são pontos
           investidos nem substituem a progressão normal.
         </p>
-        <Table
+        <StatusTable
+          data-status-table="defenses"
           aria-labelledby={defenseHeadingId}
-          className="table-fixed"
           containerProps={{
             className: "@container rounded-md border bg-background/35",
           }}
         >
-          <TableHeader>
-            <TableRow className="border-border/50 text-xs hover:bg-transparent">
-              <TableHead
-                scope="col"
-                className="h-auto whitespace-normal px-1 py-1.5 text-muted-foreground"
-              >
-                Defesa
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto w-[14%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
-              >
-                <span className="@min-[24rem]:hidden" aria-hidden="true">
-                  Atr.
-                </span>
-                <span className="sr-only @min-[24rem]:not-sr-only">
-                  Atributo
-                </span>
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto w-[19%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
-              >
-                Pontos
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto w-[19%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
-              >
-                Bônus manual
-              </TableHead>
-              <TableHead
-                scope="col"
-                className="h-auto w-[14%] whitespace-normal px-0.5 py-1.5 text-center text-muted-foreground"
-              >
-                Total
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+          <StatusTableHeader>
+            <StatusTableHeading className="px-1">Defesa</StatusTableHeading>
+            <StatusTableHeading numeric className="w-[14%]">
+              <span className="@min-[24rem]:hidden" aria-hidden="true">Atr.</span>
+              <span className="sr-only @min-[24rem]:not-sr-only">Atributo</span>
+            </StatusTableHeading>
+            <StatusTableHeading numeric className="w-[19%]">Pontos</StatusTableHeading>
+            <StatusTableHeading numeric className="w-[19%]">Bônus manual</StatusTableHeading>
+            <StatusTableHeading numeric className="w-[14%]">Total</StatusTableHeading>
+          </StatusTableHeader>
+          <StatusTableBody>
             <DefenseCard
               title="Aparar"
               manualBonus={manualBonus("aparar", "Aparar")}
@@ -945,8 +913,8 @@ export default function AdvancedStatus() {
               disparityPercent={fortitudeVontadeDisparity}
               defensePair="Fortitude + Vontade"
             />
-          </TableBody>
-        </Table>
+          </StatusTableBody>
+        </StatusTable>
       </div>
     </div>
   );

@@ -46,10 +46,11 @@ const baseSkill: Skill = {
   onlyTrained: false,
 };
 
-function renderCard(skill: Skill = baseSkill): string {
+function renderCard(skill: Skill = baseSkill, disabled = false): string {
   return renderToStaticMarkup(
     <SkillCard
       id={skill.id}
+      disabled={disabled}
       name={skill.name}
       attribute={skill.attribute}
       value={skill.value}
@@ -79,6 +80,13 @@ describe("NEGATIVE_SKILL_HOUSE_RULE", () => {
     // O input deve estar presente e habilitado para aceitar valor negativo
     expect(markup).toContain('id="INVESTIGACAO-value"');
     expect(markup).not.toContain('disabled=""');
+  });
+
+  it("preserva o valor e o aviso de regra da casa no modo somente leitura", () => {
+    const markup = renderCard({ ...baseSkill, value: -12345 }, true);
+    expect(markup).toContain(">-12345</span>");
+    expect(markup).toContain('aria-label="regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"');
+    expect(markup).not.toContain('name="INVESTIGACAO-value"');
   });
 
   it("valor zero não dispara aviso de regra da casa", () => {
