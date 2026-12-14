@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  HQ_CONSTRUCTION_ISSUES, quoteHeadquartersConstruction,
+} from "@/modules/character-assets/domain/headquarters-construction";
+
+import { HeadquartersProfileFields } from "./inventory-headquarters-fields";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -93,14 +98,14 @@ import type {
 } from "@/modules/character-assets";
 import {
   calculateEquipmentPointBreakdown,
-  getHeadquartersSizeEquipmentCost,
   getVehicleSizeBaseline,
 } from "@/modules/character-assets/domain/asset-budget";
 import {
   assetToDraft,
   createCharacterAssetFromDraft,
   createEmptyAssetDraft,
-  createEmptyHeadquartersProfileDraft,
+  buildHeadquartersProfile,
+  createStructuredHeadquartersDraft,
   buildVehicleProfile,
   createStructuredVehicleProfileDraft,
   vehicleProfileToDraft,
@@ -139,23 +144,6 @@ const VEHICLE_MOVEMENT_MODES: readonly {
   { value: "air", label: "Air" },
   { value: "space", label: "Space" },
   { value: "special", label: "Special" },
-];
-
-const HEADQUARTERS_SIZE_OPTIONS: readonly {
-  value: EquipmentHeadquartersSize;
-  label: string;
-}[] = [
-  { value: "miniscule", label: "Miniscule" },
-  { value: "fine", label: "Fine" },
-  { value: "diminutive", label: "Diminutive" },
-  { value: "tiny", label: "Tiny" },
-  { value: "small", label: "Small" },
-  { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" },
-  { value: "huge", label: "Huge" },
-  { value: "gargantuan", label: "Gargantuan" },
-  { value: "colossal", label: "Colossal" },
-  { value: "awesome", label: "Awesome" },
 ];
 
 export default function Inventory() {
@@ -331,8 +319,11 @@ function InventoryEditor({
         ids.add(id),
       );
     }
+    for (const entry of character.campaignVehicleFunding ?? []) {
+      if (entry.role === "owner") entry.groupAssetIds.forEach((id) => ids.add(id));
+    }
     return ids;
-  }, [assets]);
+  }, [assets, character.campaignVehicleFunding]);
   const equipmentBudget = buildReport?.equipmentBudget ??
     calculateEquipmentPointBreakdown(character.advantages ?? [], assets);
 
@@ -376,13 +367,17 @@ function InventoryEditor({
   const structuredVehicle = draft.vehicleProfile?.construction && draft.kind === "equipment"
     ? buildVehicleProfile(draft.vehicleProfile) : undefined;
   const vehicleQuote = quoteVehicleConstruction(structuredVehicle);
-  const candidatePrice = formOpen && (!isLocalMode || stagedPower || newCatalogTemplate || structuredVehicle) ? deriveCanonicalAssetPrice({
+  const structuredHeadquarters = draft.headquartersProfile?.construction && draft.kind === "equipment"
+    ? buildHeadquartersProfile(draft.headquartersProfile) : undefined;
+  const headquartersQuote = quoteHeadquartersConstruction(structuredHeadquarters);
+  const structuredProfile = structuredVehicle ?? structuredHeadquarters;
+  const candidatePrice = formOpen && (!isLocalMode || stagedPower || newCatalogTemplate || structuredProfile) ? deriveCanonicalAssetPrice({
     id: editingId ?? stableAssetId.current ?? "draft-inventory",
     kind: draft.kind,
     name: draft.name,
     pointCost: Number(draft.pointCost),
     linkedPowerIds: draft.kind === "device" ? draft.linkedPowerIds : undefined,
-    profile: draft.kind === "equipment" ? structuredVehicle ?? draft.preservedProfile : undefined,
+    profile: draft.kind === "equipment" ? structuredProfile ?? draft.preservedProfile : undefined,
     ...(structuredVehicle && draft.alternateVehicleBaseAssetId ? { alternateVehicle: {
       baseVehicleAssetId: draft.alternateVehicleBaseAssetId, fullPointCost: vehicleQuote.status === "priced" ? vehicleQuote.points : 0,
     } } : {}),
@@ -395,7 +390,8 @@ function InventoryEditor({
     ? beforeEquipment + oldEquipment - calculated.points : undefined;
   const catalogRequiresQuote = !!newCatalogTemplate && (newCatalogTemplate.auditedPoints !== null || calculated !== undefined);
   const requiresStructuredVehicleQuote = structuredVehicle !== undefined;
-  const priceOptIn = requiresStructuredVehicleQuote || catalogRequiresQuote || useCalculatedPrice || Boolean(stagedPower);
+  const requiresStructuredQuote = structuredProfile !== undefined;
+  const priceOptIn = requiresStructuredQuote || catalogRequiresQuote || useCalculatedPrice || Boolean(stagedPower);
   const canonicalDevice = priceOptIn && calculated?.unit === "PP" ? calculated : undefined;
   const powerBudgetInput = () => ({
     powerLevel: character.status?.powerLevel ?? 10,
@@ -464,7 +460,7 @@ function InventoryEditor({
       setDraft({
         ...createEmptyAssetDraft(),
         ...(entry.builder === "vehicle" ? { vehicleProfile: createStructuredVehicleProfileDraft() }
-          : { headquartersProfile: createEmptyHeadquartersProfileDraft() }),
+          : { headquartersProfile: createStructuredHeadquartersDraft() }),
       });
     }
     setCatalogOpen(false);
@@ -494,7 +490,9 @@ function InventoryEditor({
     if (priceOptIn && !calculated) {
       setSaveError(requiresStructuredVehicleQuote && vehicleQuote.status === "unsupported"
         ? VEHICLE_CONSTRUCTION_ISSUES[vehicleQuote.reason]
-        : "Este item não tem um custo calculável. Revise os vínculos ou o perfil.");
+        : structuredHeadquarters && headquartersQuote.status === "unsupported"
+          ? HQ_CONSTRUCTION_ISSUES[headquartersQuote.reason]
+          : "Este item não tem um custo calculável. Revise os vínculos ou o perfil.");
       return;
     }
     const priced = priceOptIn ? calculated : undefined;
@@ -525,7 +523,7 @@ function InventoryEditor({
       effectiveDraft,
       editingId ?? (stableAssetId.current ??= createClientAssetId()),
     );
-    if (isLocalMode && (newCatalogTemplate || structuredVehicle)) {
+    if (isLocalMode && (newCatalogTemplate || structuredProfile)) {
       if (priced) {
         const plan = planCanonicalAssetEdit(powerBudgetInput(), asset, { unit: priced.unit, points: priced.points });
         if (plan.status !== "ready") {
@@ -808,7 +806,7 @@ function InventoryEditor({
           alternateVehicleFullPointCost: "",
           headquartersProfile:
             previous.headquartersProfile ??
-            createEmptyHeadquartersProfileDraft(),
+            createStructuredHeadquartersDraft(),
           preservedProfile: undefined,
         };
       }
@@ -943,7 +941,7 @@ function InventoryEditor({
         }} />
       <div ref={catalogGroupTarget} tabIndex={-1} role="region" aria-label="Grupos de Equipamento Alternativo">
       <InventoryEquipmentGroups
-        assets={assets} advantages={character.advantages ?? []} version={version}
+        assets={assets} advantages={character.advantages ?? []} version={version} protectedAssetIds={campaignManagedAssetIds}
         canEdit={actorUid === userId && !isSyncing}
         onSave={async (edit, next, observed) => {
           const submitted = liveSheet.current;
@@ -1259,12 +1257,12 @@ function InventoryEditor({
               {(calculated || priceOptIn) && !stagedPower && !narrativeMode && (
                 <div className="space-y-1 rounded-md border p-3">
                   <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-                    <Checkbox checked={priceOptIn} disabled={catalogRequiresQuote || requiresStructuredVehicleQuote}
+                    <Checkbox checked={priceOptIn} disabled={catalogRequiresQuote || requiresStructuredQuote}
                       onCheckedChange={(selected) => {
                         setUseCalculatedPrice(selected === true);
                         setSaveError("");
                       }} />
-                    {requiresStructuredVehicleQuote ? "Custo calculado do veículo estruturado"
+                    {requiresStructuredQuote ? structuredHeadquarters ? "Custo calculado da sede estruturada" : "Custo calculado do veículo estruturado"
                       : catalogRequiresQuote ? "Custo calculado obrigatório no catálogo" : "Aplicar custo calculado"}
                   </label>
                   <p className="text-sm text-muted-foreground" role="status">
@@ -1514,6 +1512,9 @@ function InventoryEditor({
                       profile={draft.headquartersProfile}
                       onChange={updateHeadquartersProfile}
                       onSizeChange={changeHeadquartersSize}
+                      canStartSample={!editingId}
+                      previousCost={Number(draft.pointCost)}
+                      onAdopt={(headquartersProfile) => updateHeadquartersProfile(() => headquartersProfile)}
                     />
                   )}
                   {errors.profile && <FieldError message={errors.profile} />}
@@ -1828,71 +1829,6 @@ function AssetRow({
         </details>
       ) : null}
     </article>
-  );
-}
-
-function HeadquartersProfileFields({
-  profile,
-  onChange,
-  onSizeChange,
-}: {
-  profile: HeadquartersProfileDraft;
-  onChange: (
-    updater: (profile: HeadquartersProfileDraft) => HeadquartersProfileDraft,
-  ) => void;
-  onSizeChange: (size: EquipmentHeadquartersSize) => void;
-}) {
-  const sizeCost = getHeadquartersSizeEquipmentCost(profile.size);
-
-  return (
-    <div className="space-y-3">
-      <div className="space-y-2">
-        <Label htmlFor="headquarters-size">Size da estrutura</Label>
-        <NativeSelect
-          id="headquarters-size"
-          value={profile.size}
-          onChange={(event) =>
-            onSizeChange(event.target.value as EquipmentHeadquartersSize)
-          }
-          className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-        >
-          {HEADQUARTERS_SIZE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </NativeSelect>
-        <p className="text-xs text-muted-foreground">
-          Referência canônica: {sizeCost > 0 ? "+" + sizeCost : sizeCost} ponto
-          {Math.abs(sizeCost) === 1 ? "" : "s"} relativo a Small. O custo do
-          ativo continua explícito.
-        </p>
-      </div>
-
-      <VehicleNumberField
-        id="headquarters-toughness"
-        label="Toughness"
-        value={profile.toughness}
-        onChange={(value) =>
-          onChange((previous) => ({ ...previous, toughness: value }))
-        }
-      />
-
-      <div className="space-y-2">
-        <Label htmlFor="headquarters-features">Features</Label>
-        <Input
-          id="headquarters-features"
-          value={profile.features}
-          onChange={(event) =>
-            onChange((previous) => ({
-              ...previous,
-              features: event.target.value,
-            }))
-          }
-          placeholder="Separe por vírgulas"
-        />
-      </div>
-    </div>
   );
 }
 

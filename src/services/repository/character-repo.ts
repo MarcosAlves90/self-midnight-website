@@ -72,6 +72,7 @@ const IMPORT_RESERVED_KEYS = new Set([
   "defenses",
   "customDescriptors",
   "campaignVehicleFunding",
+  "headquartersAssetWriteLocked",
   "awardedPowerPoints",
 ]);
 
@@ -195,6 +196,8 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       const stored = snapshot.exists() ? snapshot.data() : undefined;
       const awardedPowerPoints = stored?.awardedPowerPoints;
       const canonicalAssetReceipts = stored?.canonicalAssetReceipts;
+      const campaignVehicleFunding = stored?.campaignVehicleFunding;
+      const headquartersAssetWriteLocked = stored?.headquartersAssetWriteLocked;
       // Full saves must carry the existing trusted receipt exactly; the
       // caller's replacement never establishes catalog lineage.
       const catalogAssetOrigins = stored?.catalogAssetOrigins;
@@ -212,6 +215,8 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         defenses: reconcileDefenseManualBonuses(payload.defenses, stored?.defenses),
         ...(awardedPowerPoints === undefined ? {} : { awardedPowerPoints }),
         ...(canonicalAssetReceipts === undefined ? {} : { canonicalAssetReceipts }),
+        ...(campaignVehicleFunding === undefined ? {} : { campaignVehicleFunding }),
+        ...(headquartersAssetWriteLocked === undefined ? {} : { headquartersAssetWriteLocked }),
         ...(catalogAssetOrigins === undefined ? {} : { catalogAssetOrigins }),
       });
     });
@@ -690,6 +695,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         key === "skills" ||
         key === "defenses" ||
         key === "campaignVehicleFunding" ||
+        key === "headquartersAssetWriteLocked" ||
         key === "awardedPowerPoints" ||
         key === "catalogAssetOrigins"
       ) {

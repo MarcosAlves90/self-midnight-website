@@ -88,6 +88,31 @@ firestoreRulesDescribe("Firestore security rules", () => {
     });
   });
 
+  it("allows sheet details but reserves inventory and unlinking of a linked headquarters for the server", async () => {
+    const env = testEnvironment!;
+    const path = "users/player/characters/linked-hq";
+    const assets = [{ id: "hq", kind: "equipment", pointCost: 7 }];
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), path), {
+        userId: "player", assets, version: 1, headquartersAssetWriteLocked: true,
+      });
+    });
+    const owner = env.authenticatedContext("player").firestore();
+    const sheet = doc(owner, path);
+    await assertSucceeds(updateDoc(sheet, { name: "Updated hero" }));
+    await assertFails(updateDoc(sheet, { assets: [], version: 2 }));
+    await assertFails(updateDoc(sheet, { headquartersAssetWriteLocked: false }));
+    await assertFails(deleteDoc(sheet));
+    await assertFails(setDoc(doc(owner, "users/player/characters/new-hq"), {
+      userId: "player", headquartersAssetWriteLocked: false,
+    }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), path), { headquartersAssetWriteLocked: false });
+    });
+    await assertSucceeds(updateDoc(sheet, { assets: [], version: 2 }));
+    await assertSucceeds(deleteDoc(sheet));
+  });
+
   it("keeps trusted catalog lineage behind the Inventory writer across legacy sheet saves", async () => {
     const env = testEnvironment!;
     const path = "users/player/characters/catalog-lineage-test";

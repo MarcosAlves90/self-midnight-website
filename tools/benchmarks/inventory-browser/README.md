@@ -80,3 +80,13 @@ widths. It verifies both billing modes, printed-vs-effective Swimming ranks,
 the optional Remote Control price, one canonical write, and reload. The
 separate Auth/Firestore fixture exercises campaign registration and two
 concurrent revision-matched funding requests from actual local Auth tokens.
+
+## Headquarters editor and campaign
+
+Run the loopback TLS Vite fixture on port 19762 and execute
+`ego-browser nodejs < tools/benchmarks/inventory-browser/headquarters-construction-ego.mjs`.
+Three widths exercise the mounted editor, a 7 EP team example, priced
+installations and exactly one confirmed write. The mobile campaign fixture
+checks the 4/3 EP split, bounded rebuild preview and cancel. It stubs the
+campaign transport; the optional actual Auth/Firestore fixture separately
+tests shared and personal-alternate persistence, access and concurrency.

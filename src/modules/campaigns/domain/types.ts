@@ -54,6 +54,8 @@ export interface CampaignPowerPointGrant {
 }
 
 export interface CampaignVehicleFundingRecord {
+  /** Headquarters use the same protected Equipment ledger, with distinct registry identity. */
+  headquarters?: { baseId: string; markerOnly?: true };
   campaignId: string;
   vehicleAssetId: string;
   groupAssetIds: string[];

@@ -454,7 +454,7 @@ function updateFunding(
     updates: {
       campaignVehicleFunding: [
         ...(character.campaignVehicleFunding ?? []).filter(
-          (entry) => `${entry.campaignId}/${entry.vehicleAssetId}` !== marker,
+          (entry) => entry.headquarters !== undefined || `${entry.campaignId}/${entry.vehicleAssetId}` !== marker,
         ),
         ...(replacement.get(`${character.userId}/${character.id}`) ?? []),
       ],

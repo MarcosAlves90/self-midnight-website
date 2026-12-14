@@ -18,13 +18,13 @@ import {
   type CharacterAsset,
 } from "@/modules/character-assets";
 import {
+  getAlternateEquipmentMemberPrice,
   listLegacyAlternateEquipmentGroups,
   planAlternateEquipmentChange,
   quoteAlternateEquipmentGroup,
   readAlternateEquipmentGroup,
   type AlternateEquipmentSelection,
 } from "@/modules/character-assets/domain/alternate-equipment";
-import { quoteEquipmentCapability } from "@/modules/character-assets/domain/operational-equipment-capability";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
 
@@ -35,12 +35,14 @@ export function InventoryEquipmentGroups({
   advantages,
   version,
   canEdit,
+  protectedAssetIds,
   onSave,
 }: {
   assets: readonly CharacterAsset[];
   advantages: readonly AdvantageInstance[];
   version: number;
   canEdit: boolean;
+  protectedAssetIds?: ReadonlySet<string>;
   onSave: (
     change: EquipmentGroupWrite,
     next: readonly CharacterAsset[],
@@ -66,6 +68,7 @@ export function InventoryEquipmentGroups({
   ].flatMap((groupId) => readAlternateEquipmentGroup(assets, groupId) ?? []);
   const legacyGroups = listLegacyAlternateEquipmentGroups(assets);
   const old = draft && groups.find((group) => group.groupId === draft.groupId);
+  const lockedGroup = !!(old && old.members.some(({ assetId }) => protectedAssetIds?.has(assetId)));
   const plan = draft && planAlternateEquipmentChange(assets, draft);
   const quote = draft && quoteAlternateEquipmentGroup(assets, draft);
   const selectedTies =
@@ -94,7 +97,8 @@ export function InventoryEquipmentGroups({
     );
   };
   const confirm = async (selection: Draft) => {
-    if (!canEdit || savingRef.current || selection.version !== version) return;
+    if (!canEdit || savingRef.current || selection.version !== version || lockedGroup ||
+        selection.memberIds.some((id) => protectedAssetIds?.has(id))) return;
     const updated = planAlternateEquipmentChange(assets, selection);
     if (updated.status !== "ready") {
       setError("Revise a seleção e o custo do grupo.");
@@ -240,7 +244,7 @@ export function InventoryEquipmentGroups({
               }}
             >
               <fieldset
-                disabled={saving || draft.version !== version}
+                disabled={saving || draft.version !== version || lockedGroup}
                 className="min-w-0 space-y-3"
               >
                 <Label htmlFor="equipment-group-label">Nome do grupo</Label>
@@ -261,15 +265,16 @@ export function InventoryEquipmentGroups({
                   onChange={(event) =>
                     setDraft({
                       ...draft,
-                      kind:
-                        event.target.value === "item-modes"
-                          ? "item-modes"
-                          : undefined,
+                      kind: event.target.value === "item-modes" || event.target.value === "headquarters"
+                        ? event.target.value : undefined,
+                      baseAssetId: undefined,
+                      memberIds: [],
                     })
                   }
                 >
                   <option value="collection">Conjunto de itens</option>
                   <option value="item-modes">Modos do mesmo item</option>
+                  <option value="headquarters">Sedes pessoais alternativas</option>
                 </NativeSelect>
                 {draft.kind === "item-modes" && (
                   <p className="text-xs text-muted-foreground">
@@ -282,14 +287,16 @@ export function InventoryEquipmentGroups({
                     Opções do grupo
                   </legend>
                   <p className="text-xs text-muted-foreground">
-                    Somente equipamentos com custo e perfil reconhecidos.
-                    Veículos e bases mantêm as opções próprias.
+                    {draft.kind === "headquarters"
+                      ? "A sede mais cara integral, mais 1 PE por alternativa. Sedes compartilhadas são pagas separadamente."
+                      : "Somente equipamentos com custo e perfil reconhecidos. Veículos mantêm as opções próprias."}
                   </p>
                   {assets.flatMap((asset) => {
-                    const profile = quoteEquipmentCapability(asset);
+                    const points = getAlternateEquipmentMemberPrice(asset, draft.kind);
                     if (
-                      profile.status !== "certified" ||
-                      asset.pointCost !== profile.points ||
+                      points === undefined ||
+                      protectedAssetIds?.has(asset.id) ||
+                      asset.pointCost !== points ||
                       (asset.alternateEquipment &&
                         asset.alternateEquipment.groupId !== draft.groupId) ||
                       asset.campaignVehicleCostShare ||
@@ -319,7 +326,7 @@ export function InventoryEquipmentGroups({
                           }}
                         />
                         <span className="[overflow-wrap:anywhere]">
-                          {asset.name} · {profile.points} PE integral
+                          {asset.name} · {points} PE integral
                         </span>
                       </label>
                     );
@@ -366,6 +373,9 @@ export function InventoryEquipmentGroups({
                   operacionais.
                 </p>
               )}
+              {lockedGroup && <p role="status" className="text-sm">
+                Desvincule a sede da campanha antes de alterar o grupo.
+              </p>}
               {(error || draft.version !== version) && (
                 <p role="alert" className="text-sm text-destructive">
                   {draft.version !== version
@@ -386,7 +396,7 @@ export function InventoryEquipmentGroups({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={saving || draft.version !== version}
+                    disabled={saving || draft.version !== version || lockedGroup}
                     onClick={() =>
                       setDraft({
                         ...draft,
@@ -403,6 +413,7 @@ export function InventoryEquipmentGroups({
                   disabled={
                     saving ||
                     draft.version !== version ||
+                    lockedGroup ||
                     plan?.status !== "ready"
                   }
                 >

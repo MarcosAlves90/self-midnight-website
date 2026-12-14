@@ -1,3 +1,6 @@
+import { HEADQUARTERS_SIZES } from "./headquarters-size";
+import { quoteHeadquartersConstruction, HQ_CONSTRUCTION_ISSUES } from "./headquarters-construction";
+export { getHeadquartersSizeEquipmentCost } from "./headquarters-size";
 import { getVehicleSizeBaseline, VEHICLE_SIZES } from "./vehicle-size";
 import { getStructuredVehicleFundingIssue, quoteVehicleConstruction, VEHICLE_CONSTRUCTION_ISSUES } from "./vehicle-construction";
 export { getVehicleSizeBaseline } from "./vehicle-size";
@@ -6,7 +9,6 @@ import type { AdvantageInstance } from "../../advantages/domain/types";
 import type {
   CharacterAsset,
   CharacterAssetValidationViolation,
-  EquipmentHeadquartersSize,
   EquipmentVehicleSize,
   EquipmentPointBreakdown,
 } from "./types";
@@ -23,36 +25,6 @@ const VEHICLE_MOVEMENT_MODES = [
   "space",
   "special",
 ] as const;
-const HEADQUARTERS_SIZES = [
-  "miniscule",
-  "fine",
-  "diminutive",
-  "tiny",
-  "small",
-  "medium",
-  "large",
-  "huge",
-  "gargantuan",
-  "colossal",
-  "awesome",
-] as const;
-
-const HEADQUARTERS_SIZE_COSTS: Readonly<
-  Record<EquipmentHeadquartersSize, number>
-> = {
-  miniscule: -4,
-  fine: -3,
-  diminutive: -2,
-  tiny: -1,
-  small: 0,
-  medium: 1,
-  large: 2,
-  huge: 3,
-  gargantuan: 4,
-  colossal: 5,
-  awesome: 6,
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -69,12 +41,6 @@ function addViolation(
   message: string,
 ): void {
   violations.push({ code, path, severity, message });
-}
-
-export function getHeadquartersSizeEquipmentCost(
-  size: EquipmentHeadquartersSize,
-): number {
-  return HEADQUARTERS_SIZE_COSTS[size];
 }
 
 /** Minimum complete cost for the supported baseline ground-only loadout (Handbook pp. 221–222). */
@@ -602,6 +568,10 @@ function validateOperationalProfile(
         );
       }
     }
+    const construction = quoteHeadquartersConstruction(profile);
+    if (construction.status === "unsupported")
+      addViolation(violations, "asset.headquarters-construction-invalid",
+        `${path}.construction`, "error", HQ_CONSTRUCTION_ISSUES[construction.reason]);
     return;
   }
 
@@ -626,6 +596,12 @@ export function getCharacterAssetOperationalProfileViolations(
     `${path}.profile`,
     violations,
   );
+  if ("pointCost" in asset && isRecord(asset.profile) && asset.profile.kind === "headquarters") {
+    const quote = quoteHeadquartersConstruction(asset.profile);
+    if (quote.status === "priced" && asset.pointCost !== quote.points)
+      addViolation(violations, "asset.headquarters-construction-cost", `${path}.pointCost`, "error",
+        "O custo registrado não coincide com o cálculo da base.");
+  }
   if ("pointCost" in asset && isRecord(asset.profile) && asset.profile.kind === "vehicle" &&
       quoteVehicleConstruction(asset.profile).status === "priced") {
     const issue = getStructuredVehicleFundingIssue(asset as unknown as CharacterAsset);

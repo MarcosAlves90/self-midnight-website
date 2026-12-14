@@ -1,9 +1,13 @@
+import {
+  HQ_COMMUNICATIONS_KEY, quoteHeadquartersConstruction,
+} from "@/modules/character-assets/domain/headquarters-construction";
 import type { Campaign, CampaignMember } from "./types";
 import {
   getCharacterAssetOperationalProfileViolations,
   getHeadquartersSizeEquipmentCost,
   type CharacterAsset,
   type EquipmentHeadquartersSize,
+  type EquipmentHeadquartersProfile,
 } from "@/modules/character-assets";
 
 export const HQ_MESSAGE_LIMIT = 500;
@@ -15,7 +19,15 @@ export interface HeadquartersAccess {
   memberSince: string;
 }
 
+export interface HeadquartersContribution {
+  userId: string;
+  characterId: string;
+  equipmentPoints: number;
+}
+
 export interface CampaignHeadquarters {
+  fundingRevision?: number;
+  contributions?: HeadquartersContribution[];
   id: string;
   name: string;
   size: EquipmentHeadquartersSize;
@@ -26,6 +38,7 @@ export interface CampaignHeadquarters {
   characterId: string;
   assetId: string;
   communicationsFeature: string | null;
+  constructionPrice?: number;
   access: HeadquartersAccess[];
   active: boolean;
   generation: number;
@@ -53,7 +66,9 @@ export type HeadquartersCommand =
     }
   | { type: "grant" | "revoke"; baseId: string; userId: string }
   | { type: "unlink"; baseId: string }
-  | { type: "transmit"; baseId: string; text: string; commandId: string };
+  | { type: "share"; baseId: string; expectedRevision: number; contributions: HeadquartersContribution[] }
+  | { type: "rebuild"; baseId: string; expectedRevision: number; profile: EquipmentHeadquartersProfile; communicationsFeature: string | null }
+  | { type: "transmit"; baseId: string; text: string; commandId: string; generation?: number };
 
 export function headquartersDocumentId(value: unknown): value is string {
   return (
@@ -96,6 +111,34 @@ export function parseHeadquartersCommand(
     };
   }
   if (!baseId(body.baseId)) return null;
+  const expectedRevision = body.expectedRevision;
+  if (typeof expectedRevision === "number" && Number.isSafeInteger(expectedRevision) && expectedRevision >= 0) {
+    if (body.type === "share" && exact("type", "baseId", "expectedRevision", "contributions") &&
+        Array.isArray(body.contributions) && body.contributions.length <= HQ_ACTIVE_LIMIT) {
+      const contributions: HeadquartersContribution[] = [];
+      for (const value of body.contributions) {
+        if (!value || typeof value !== "object" || Object.keys(value).length !== 3 ||
+            !headquartersDocumentId(value.userId) || !headquartersDocumentId(value.characterId) ||
+            !Number.isSafeInteger(value.equipmentPoints) || value.equipmentPoints < 1) return null;
+        contributions.push({ userId: value.userId, characterId: value.characterId,
+          equipmentPoints: value.equipmentPoints });
+      }
+      return { type: body.type, baseId: body.baseId, expectedRevision, contributions };
+    }
+    if (body.type === "rebuild" && exact("type", "baseId", "expectedRevision", "profile", "communicationsFeature") &&
+        (body.communicationsFeature === null || body.communicationsFeature === HQ_COMMUNICATIONS_KEY)) {
+      const candidate = body.profile;
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate) ||
+          Object.keys(candidate).some((key) => !["kind", "size", "toughness", "construction", "features"].includes(key)) ||
+          quoteHeadquartersConstruction(candidate).status !== "priced") return null;
+      const profile = candidate as EquipmentHeadquartersProfile;
+      if (getCharacterAssetOperationalProfileViolations({ kind: "equipment", profile }, "headquarters").length)
+        return null;
+      return { type: body.type, baseId: body.baseId, expectedRevision,
+        profile, communicationsFeature: body.communicationsFeature };
+    }
+  }
+
   if (
     (body.type === "grant" || body.type === "revoke") &&
     exact("type", "baseId", "userId") &&
@@ -106,7 +149,9 @@ export function parseHeadquartersCommand(
     return { type: body.type, baseId: body.baseId };
   if (
     body.type === "transmit" &&
-    exact("type", "baseId", "text", "commandId") &&
+    (exact("type", "baseId", "text", "commandId") ||
+      (exact("type", "baseId", "text", "commandId", "generation") &&
+        typeof body.generation === "number" && Number.isSafeInteger(body.generation) && body.generation >= 1)) &&
     typeof body.text === "string" &&
     body.text.trim() !== "" &&
     body.text.length <= HQ_MESSAGE_LIMIT &&
@@ -118,6 +163,7 @@ export function parseHeadquartersCommand(
       baseId: body.baseId,
       text: body.text.trim(),
       commandId: body.commandId,
+      ...(typeof body.generation === "number" ? { generation: body.generation } : {}),
     };
   }
   return null;
@@ -173,6 +219,19 @@ export function describeHeadquarters(
     descriptions.some((entry) => entry.length > 160)
   )
     return null;
+
+  const quote = quoteHeadquartersConstruction(profile);
+  if (quote.status === "unsupported") return null;
+  if (quote.status === "priced") {
+    if (asset.pointCost !== quote.points ||
+        (communicationsFeature !== null && (communicationsFeature !== HQ_COMMUNICATIONS_KEY ||
+          !quote.facilities.some(({ operation }) => operation === "communications")))) return null;
+    return {
+      name: asset.name.trim(), size: profile.size, toughness: profile.toughness,
+      descriptions: [...quote.facilities.map(({ label }) => label), ...descriptions],
+      communicationsFeature, constructionPrice: quote.points,
+    };
+  }
 
   // Standard Headquarters Features each cost 1 point (Handbook p. 226).
   // The other entries remain descriptive: their special costs or powers are not inferred.

@@ -1,3 +1,5 @@
+import { GET as readHeadquarters, POST as issueHeadquarters } from "../campaigns/[campaignId]/headquarters/route";
+import type { EquipmentHeadquartersProfile } from "@/modules/character-assets";
 import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
 import { POST as campaignVehicle } from "../campaigns/[campaignId]/vehicles/route";
 import { calculateEquipmentPointBreakdown, type CharacterAsset } from "@/modules/character-assets";
@@ -490,6 +492,133 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect(reduced.status, await reduced.clone().text()).toBe(422);
       expect((await reduced.json()).diagnosis).toBe("bad-asset");
       expect((await standaloneSheet.get()).data()).toMatchObject({ version: 1, assets: [standalone, dependent] });
+    }, 45_000);
+
+    it("funds and rebuilds a fictional headquarters atomically while preserving access and media", async () => {
+      const db = getAdminDb();
+      const campaignId = "hq-fixture-" + fixtureRun;
+      const otherCampaignId = campaignId + "-other";
+      const ownerSheetId = "hq-owner";
+      const otherSheetId = "hq-member";
+      const ownerSheet = db.doc("users/" + owner + "/characters/" + ownerSheetId);
+      const otherSheet = db.doc("users/" + editor + "/characters/" + otherSheetId);
+      const now = new Date();
+      const state = {
+        name: "Campanha de teste de sede", ownerUserId: owner, version: 1, createdAt: now, updatedAt: now,
+        members: [
+          { userId: owner, role: "administrator", joinedAt: now, characterIds: [ownerSheetId] },
+          { userId: editor, role: "member", joinedAt: now, characterIds: [otherSheetId] },
+        ],
+      };
+      const profile: EquipmentHeadquartersProfile = { kind: "headquarters", size: "medium", toughness: 10,
+        construction: { version: 1, facilities: [
+          { id: "communications" }, { id: "computer" }, { id: "library" }, { id: "living-space" },
+        ] } };
+      const imageUrl = "https://assets.example.invalid/fictional-hq.jpg";
+      const base: CharacterAsset = { id: "bound-hq", name: "Sede fictícia", kind: "equipment", pointCost: 7, profile, imageUrl };
+      const advantage = (ranks: number) => [{ id: "hq-budget", advantageId: "equipamento", ranks }];
+      await Promise.all([
+        db.doc("campaigns/" + campaignId).set(state), db.doc("campaigns/" + otherCampaignId).set(state),
+        ownerSheet.set({ userId: owner, version: 1, assets: [base], advantages: advantage(2) }),
+        otherSheet.set({ userId: editor, version: 1, assets: [], advantages: advantage(1) }),
+      ]);
+      const url = (id: string) => "http://localhost/api/campaigns/" + id + "/headquarters";
+      const issue = (uid: string, body: object, id = campaignId) =>
+        issueHeadquarters(request(url(id), uid, "POST", body), { params: Promise.resolve({ campaignId: id }) });
+      const list = (uid: string, baseId?: string) =>
+        readHeadquarters(request(url(campaignId) + (baseId ? "?baseId=" + baseId : ""), uid, "GET"),
+          { params: Promise.resolve({ campaignId }) });
+      const link = { type: "link", characterId: ownerSheetId, assetId: base.id, communicationsFeature: "communications" };
+      const initial = await issue(owner, link);
+      expect(initial.status, await initial.clone().text()).toBe(200);
+      const linked = (await initial.json()).bases[0];
+      expect(linked).toMatchObject({ assetId: base.id, constructionPrice: 7, generation: 1, fundingRevision: 0 });
+      expect((await ownerSheet.get()).data()).toMatchObject({ headquartersAssetWriteLocked: true });
+      expect((await issue(owner, link, otherCampaignId)).status).toBe(409);
+      const shares = [{ userId: owner, characterId: ownerSheetId, equipmentPoints: 4 },
+        { userId: editor, characterId: otherSheetId, equipmentPoints: 3 }];
+      const split = { type: "share", baseId: linked.id, expectedRevision: 0, contributions: shares };
+      expect((await issue(editor, split)).status).toBe(403);
+      const low = await issue(owner, { ...split, contributions: [
+        { ...shares[0], equipmentPoints: 1 }, { ...shares[1], equipmentPoints: 6 },
+      ] });
+      expect(low.status).toBe(409);
+      expect((await otherSheet.get()).data()?.version).toBe(1);
+
+      const results = await Promise.all([issue(owner, split), issue(owner, split)]);
+      expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(await (await list(editor)).json()).toEqual({ bases: [] });
+      expect((await issue(owner, { type: "grant", baseId: linked.id, userId: editor })).status).toBe(200);
+      const channel = (await (await list(editor, linked.id)).json()).bases[0];
+      expect(channel.access).toEqual([]);
+      expect(channel).not.toHaveProperty("contributions");
+      const send = { type: "transmit", baseId: linked.id, generation: 1, text: "Mensagem fictícia de teste", commandId: randomUUID() };
+      expect((await issue(editor, send)).status).toBe(200);
+      const rebuilt: EquipmentHeadquartersProfile = { ...profile, construction: { version: 1, facilities: [
+        { id: "communications" }, { id: "garage" }, { id: "library" }, { id: "living-space" },
+      ] } };
+      const rebuild = { type: "rebuild", baseId: linked.id, expectedRevision: 1, profile: rebuilt,
+        communicationsFeature: "communications" };
+      expect((await issue(owner, { ...rebuild, profile: { ...rebuilt, toughness: 12 } })).status).toBe(409);
+      const replaced = await issue(owner, rebuild);
+      expect(replaced.status, await replaced.clone().text()).toBe(200);
+      expect((await replaced.json()).bases[0]).toMatchObject({ id: linked.id, assetId: base.id,
+        generation: 2, fundingRevision: 2, contributions: expect.arrayContaining(shares) });
+      expect((await issue(owner, rebuild)).status).toBe(409);
+      expect((await issue(editor, send)).status).toBe(409);
+      expect(await (await list(editor, linked.id)).json()).toMatchObject({ transmissions: [], bases: [{ generation: 2 }] });
+      const rawOwner = (await ownerSheet.get()).data()!;
+      const rawOther = (await otherSheet.get()).data()!;
+      expect(rawOwner.assets).toEqual([{ ...base, profile: rebuilt }]);
+      expect(rawOther.assets).toEqual([]);
+      const ownerModel = projectCampaignVehicleFunding(mapFirestoreToCharacter(ownerSheetId, rawOwner), rawOwner.campaignVehicleFunding);
+      const memberModel = projectCampaignVehicleFunding(mapFirestoreToCharacter(otherSheetId, rawOther), rawOther.campaignVehicleFunding);
+      expect(calculateEquipmentPointBreakdown(ownerModel.advantages, ownerModel.assets ?? []).spent).toBe(4);
+      expect(calculateEquipmentPointBreakdown(memberModel.advantages, memberModel.assets ?? []).spent).toBe(3);
+      expect((await db.doc(`campaignHeadquarters/${campaignId}/bases/${linked.id}/rebuilds/1`).get())
+        .data()).toMatchObject({ priorProfile: profile });
+      const ended = await issue(owner, { type: "unlink", baseId: linked.id });
+      expect(ended.status, await ended.clone().text()).toBe(200);
+      expect((await ownerSheet.get()).data()).toMatchObject({ campaignVehicleFunding: [], headquartersAssetWriteLocked: false });
+      expect((await otherSheet.get()).data()).toMatchObject({ campaignVehicleFunding: [] });
+      expect((await list(editor, linked.id)).status).toBe(404);
+      const endedOwner = (await ownerSheet.get()).data()!;
+      const second: CharacterAsset = { id: "private-hq", kind: "equipment", name: "Anexo fictício", pointCost: 2,
+        profile: { kind: "headquarters", size: "small", toughness: 8,
+          construction: { version: 1, facilities: [{ id: "library" }] } } };
+      const invPath = "http://localhost/api/inventory/" + ownerSheetId;
+      const ctx = { params: Promise.resolve({ characterId: ownerSheetId }) };
+      const purchased = await POST(request(invPath, owner, "POST", {
+        ownerId: owner, baseVersion: endedOwner.version, mutation: { itemId: second.id, item: second,
+          canonical: { operationId: "buy-personal-hq", quote: { unit: "EP", points: 2 } } },
+      }), ctx);
+      expect(purchased.status, await purchased.clone().text()).toBe(200);
+      const groups = { operationId: "group-hq", selection: { label: "Sedes", groupId: "hq-alternates",
+        memberIds: [base.id, second.id], kind: "headquarters" }, expected: { previousPoints: 9, nextPoints: 8 } };
+      const grouped = await POST(request(invPath, owner, "POST", {
+        ownerId: owner, baseVersion: endedOwner.version + 1, groupEdit: groups,
+      }), ctx);
+      expect(grouped.status, await grouped.clone().text()).toBe(200);
+      const archive = (await ownerSheet.get()).data()!;
+      expect(archive.assets).toMatchObject([{ id: base.id, pointCost: 7, imageUrl, profile: rebuilt },
+        { id: second.id, pointCost: 2 }]);
+      const groupedBudget = mapFirestoreToCharacter(ownerSheetId, archive);
+      expect(calculateEquipmentPointBreakdown(groupedBudget.advantages, groupedBudget.assets ?? []).spent).toBe(8);
+      const personal = await issue(owner, link);
+      expect(personal.status, await personal.clone().text()).toBe(200);
+      const personalBase = (await personal.json()).bases[0];
+      expect(personalBase).toMatchObject({ id: linked.id, contributions: [], generation: 3 });
+      const cantShareGroup = await issue(owner, { ...split, expectedRevision: personalBase.fundingRevision });
+      expect(cantShareGroup.status).toBe(409);
+      const alongside = await issue(owner, {
+        ...link, assetId: second.id, communicationsFeature: null,
+      }, otherCampaignId);
+      expect(alongside.status, await alongside.clone().text()).toBe(200);
+      const differentBase = (await alongside.json()).bases[0];
+      expect((await issue(owner, { type: "unlink", baseId: linked.id })).status).toBe(200);
+      expect((await ownerSheet.get()).data()).toMatchObject({ headquartersAssetWriteLocked: true });
+      expect((await issue(owner, { type: "unlink", baseId: differentBase.id }, otherCampaignId)).status).toBe(200);
+      expect((await ownerSheet.get()).data()).toMatchObject({ headquartersAssetWriteLocked: false, campaignVehicleFunding: [] });
     }, 45_000);
   },
 );

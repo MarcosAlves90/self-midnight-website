@@ -276,13 +276,14 @@ export async function writeInventoryItem(
       (!previousItem && (mutation.item?.kind !== "equipment" || actor.uid !== userId))
     )) throw new InventoryWriteError(422, "Esta origem de catálogo não está disponível para o item.");
     const source = oldSource ?? newSource;
-    if (mutation.item?.profile?.kind === "vehicle" && Object.hasOwn(mutation.item.profile, "construction")) {
+    if ((mutation.item?.profile?.kind === "vehicle" || mutation.item?.profile?.kind === "headquarters") &&
+        Object.hasOwn(mutation.item.profile, "construction")) {
       const changed = !previousItem ||
         mutation.item.pointCost !== previousItem.pointCost ||
         canonicalInventoryFingerprint(0, mutation.item.profile) !== canonicalInventoryFingerprint(0, previousItem.profile) ||
         canonicalInventoryFingerprint(0, mutation.item.alternateVehicle) !== canonicalInventoryFingerprint(0, previousItem.alternateVehicle);
       if (changed && (!canonical || canonical.quote.unit !== "EP"))
-        throw new InventoryWriteError(422, "Confirme o cálculo em PE antes de salvar o veículo estruturado.");
+        throw new InventoryWriteError(422, "Confirme o cálculo em PE antes de salvar o perfil estruturado.");
     }
     const registeredFunding: CampaignVehicleFundingRecord[] =
       Array.isArray(sheet.campaignVehicleFunding) ? sheet.campaignVehicleFunding : [];
@@ -505,7 +506,7 @@ export function parseEquipmentGroupWrite(input: unknown): EquipmentGroupWrite {
       !isInventoryKey(groupId) || typeof label !== "string" || label.length > 96 ||
       !Array.isArray(memberIds) || memberIds.length > 24 || !memberIds.every(isInventoryKey) ||
       (baseAssetId !== undefined && !isInventoryKey(baseAssetId)) ||
-      (kind !== undefined && kind !== "item-modes") ||
+      (kind !== undefined && kind !== "item-modes" && kind !== "headquarters") ||
       typeof previousPoints !== "number" || !Number.isSafeInteger(previousPoints) || previousPoints < 0 ||
       typeof nextPoints !== "number" || !Number.isSafeInteger(nextPoints) || nextPoints < 0)
     throw new InventoryWriteError(400, "Preço ou membros do grupo inválidos.");
