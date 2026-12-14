@@ -220,7 +220,7 @@ describe("explicit Device graph quote, without a checkout or legacy conversion",
     const computed = previewExplicitlyOwnedDeviceQuote(baseAsset.id, { assets: [device], ownership: scope });
     expect(previous).toMatchObject({ points: 6, gross: 12, unit: "PP", memberIds: ["main", "alt"] });
     expect(computed).toEqual({
-      kind: "quote", provenance: { kind: "item", sheetId: "sheet", itemId: "device", rootId: "main" },
+      kind: "priced", provenance: { kind: "item", sheetId: "sheet", itemId: "device", rootId: "main" },
       quote: previous,
     });
     expect(device.pointCost).toBe(5);
@@ -241,8 +241,17 @@ describe("explicit Device graph quote, without a checkout or legacy conversion",
       .toEqual({ kind: "ineligible", reason: "invalid-device-link-shape" });
     const neighbor = { ...malformed, id: "existing-legacy" };
     expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [device, neighbor], ownership: scope }))
-      .toMatchObject({ kind: "quote", quote: { points: 6 } });
+      .toMatchObject({ kind: "priced", quote: { points: 6 } });
     expect(neighbor.linkedPowerIds).toBe("unexpected");
+  });
+
+  it("distinguishes a valid ownership topology from a graph with no verified price", () => {
+    const unsupported = { ...p, effects: [], alternatives: [] };
+    const ownership = { ...scope, explicitRoots: [{ ...scope.explicitRoots[0], root: unsupported }] };
+    expect(previewExplicitlyOwnedDeviceQuote(device.id, { assets: [device], ownership })).toEqual({
+      kind: "unpriced", provenance: { kind: "item", sheetId: "sheet", itemId: "device", rootId: "main" },
+      quote: { status: "unpriced", unit: "PP", reason: "invalid-power-price" },
+    });
   });
 
   it("does not infer a power from a personal definition or resolve a cross-sheet claim", () => {

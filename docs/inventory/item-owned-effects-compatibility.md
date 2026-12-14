@@ -66,3 +66,5 @@ versus explicit-root examples under the same existing pricing arithmetic.
 These test a bounded preflight only: there is no active projection or write
 strategy, no new persisted tag or alternate source of PP/PE charges, and no
 proof yet for real mixed-client or frozen-session data.
+
+See also the [mixed-client fencing audit](./item-owned-effects-mixed-client-fencing.md) for the same-sheet envelope recommendation, deployed-client uncertainty, and tests that must pass before any hosted or Local Mode activation.

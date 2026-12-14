@@ -53,8 +53,11 @@ type CanonicalAssetPrice =
       indestructible: boolean;
     };
 
-const unpriced = (unit: "EP" | "PP", reason: UnpricedReason): CanonicalAssetPrice =>
-  ({ status: "unpriced", unit, reason });
+const unpriced = <Unit extends "EP" | "PP">(unit: Unit, reason: UnpricedReason) =>
+  ({ status: "unpriced", unit, reason } as const);
+
+type CanonicalDeviceGraphPrice = Extract<CanonicalAssetPrice, { status: "derived"; unit: "PP" }>
+  | { status: "unpriced"; unit: "PP"; reason: UnpricedReason };
 
 const positiveRank = (rank: number) => Number.isSafeInteger(rank) && rank > 0;
 
@@ -136,7 +139,7 @@ export function deriveCanonicalTemporaryPowerCost(power: Power): number | undefi
  * and membership are resolved by the caller before entering this shared
  * arithmetic boundary. This function does not authorize or persist an item.
  */
-function priceCanonicalDeviceGraph(power: Power, memberIds: readonly string[]): CanonicalAssetPrice {
+function priceCanonicalDeviceGraph(power: Power, memberIds: readonly string[]): CanonicalDeviceGraphPrice {
   for (const member of [power, ...(power.alternatives ?? [])]) {
     const priceError = validatePowerPriceInput(member);
     if (priceError) return unpriced("PP", priceError);
@@ -278,11 +281,11 @@ export function previewExplicitlyOwnedDeviceQuote(
       asset.linkedPowerIds.some((id) => memberIds.has(id)))) {
     return { kind: "ineligible", reason: "competing-legacy-link" } as const;
   }
-  return {
-    kind: "quote",
-    provenance: { kind: "item", sheetId: authority.ownership.sheetId, itemId: device.id, rootId: root.id },
-    quote: priceCanonicalDeviceGraph(root, [...memberIds]),
-  } as const;
+  const provenance = { kind: "item", sheetId: authority.ownership.sheetId, itemId: device.id, rootId: root.id } as const;
+  const quote = priceCanonicalDeviceGraph(root, [...memberIds]);
+  return quote.status === "derived"
+    ? { kind: "priced", provenance, quote } as const
+    : { kind: "unpriced", provenance, quote } as const;
 }
 
 export type AssetPricingDiagnosis =
