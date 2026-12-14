@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useReducer, useRef } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -31,6 +31,7 @@ export function CardAppearanceEditor(props: Props) {
 
 function EditorSession({ scope, initial, onCommit }: Props) {
   const [state, dispatch] = useReducer(appearanceEditor, initial, (saved) => openAppearanceEditor(scope, saved));
+  const [previewSize, setPreviewSize] = useState<"card" | "thumbnail">("card");
   const seq = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
   useEffect(() => () => inFlight.current?.abort(), []);
@@ -188,12 +189,23 @@ function EditorSession({ scope, initial, onCommit }: Props) {
       </div>
       <div className="mx-auto w-full max-w-60 space-y-2">
         <p className="text-sm text-muted-foreground">Prévia com personagem fictício</p>
+        <div className="space-y-1">
+          <label className="text-sm font-medium" htmlFor={label + "-preview-size"}>Tamanho da prévia</label>
+          <NativeSelect id={label + "-preview-size"} className="w-full" value={previewSize}
+            onChange={(event) => setPreviewSize(event.target.value === "thumbnail" ? "thumbnail" : "card")}>
+            <option value="card">Cartão</option>
+            <option value="thumbnail">Miniatura</option>
+          </NativeSelect>
+        </div>
         {preview ? (
-          <div className={styles.card + " @container/card relative"}>
+          <div data-interactive-card data-appearance-preview-size={previewSize}
+            className={styles.card + " @container/card relative mx-auto" + (previewSize === "thumbnail" ? " max-w-36" : "")}>
             <CharacterCardSurface
               heroName="Sentinela fictícia" civilName="Personagem de exemplo" powerLevel={10} profileImage="/card-preview-portrait.svg"
               previewPresentation={preview}
-            />
+            >
+              <span aria-hidden="true" className="block w-full py-2 text-center text-xs">Ver ficha</span>
+            </CharacterCardSurface>
           </div>
         ) : null}
       </div>

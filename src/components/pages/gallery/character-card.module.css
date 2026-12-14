@@ -382,7 +382,7 @@
     align-self: end;
   }
 
-  .dockedHeading .heroName {
+  .artPanel[data-title-placement] > .dockedHeading .heroName {
     font-size: 0.6875rem;
     line-height: 1.12;
   }

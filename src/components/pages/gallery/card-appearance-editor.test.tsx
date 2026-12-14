@@ -108,6 +108,16 @@ describe("appearance editor preview shell", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("switches to interactive thumbnail sizing without changing or saving the template", () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    fireEvent.change(screen.getByLabelText("Tamanho da prévia"), { target: { value: "thumbnail" } });
+    expect(document.querySelector('[data-appearance-preview-size="thumbnail"]')?.hasAttribute("data-interactive-card")).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Ver ficha" })).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
     const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
       layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;
