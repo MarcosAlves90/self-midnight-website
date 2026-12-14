@@ -219,7 +219,10 @@ describe("explicit Device graph quote, without a checkout or legacy conversion",
     const previous = deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [p] });
     const computed = previewExplicitlyOwnedDeviceQuote(baseAsset.id, { assets: [device], ownership: scope });
     expect(previous).toMatchObject({ points: 6, gross: 12, unit: "PP", memberIds: ["main", "alt"] });
-    expect(computed).toEqual({ kind: "quote", quote: previous });
+    expect(computed).toEqual({
+      kind: "quote", provenance: { kind: "item", sheetId: "sheet", itemId: "device", rootId: "main" },
+      quote: previous,
+    });
     expect(device.pointCost).toBe(5);
     expect(device.linkedPowerIds).toBeUndefined();
   });

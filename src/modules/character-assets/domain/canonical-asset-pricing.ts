@@ -278,7 +278,11 @@ export function previewExplicitlyOwnedDeviceQuote(
       asset.linkedPowerIds.some((id) => memberIds.has(id)))) {
     return { kind: "ineligible", reason: "competing-legacy-link" } as const;
   }
-  return { kind: "quote", quote: priceCanonicalDeviceGraph(root, [...memberIds]) } as const;
+  return {
+    kind: "quote",
+    provenance: { kind: "item", sheetId: authority.ownership.sheetId, itemId: device.id, rootId: root.id },
+    quote: priceCanonicalDeviceGraph(root, [...memberIds]),
+  } as const;
 }
 
 export type AssetPricingDiagnosis =
