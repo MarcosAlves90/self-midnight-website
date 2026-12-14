@@ -18,7 +18,8 @@ describe("shared text editing ownership", () => {
   it("keeps a single draft and native range through portalled commands and layout changes", async () => {
     const dock = document.createElement("div");
     const context = document.createElement("div");
-    document.body.append(dock, context);
+    const outside = document.createElement("button");
+    document.body.append(dock, context, outside);
     const commit = vi.fn().mockResolvedValue(undefined);
     const close = vi.fn();
     const setActive = vi.fn();
@@ -56,11 +57,29 @@ describe("shared text editing ownership", () => {
       fireEvent.keyDown(field, { key: "Escape" });
       expect(toolbar.queryByRole("button", { name: "Centralizar" })).toBeNull();
       expect(close).not.toHaveBeenCalled();
+      const size = toolbar.getByRole("button", { name: "Opções: Tamanho da fonte" });
+      fireEvent.click(size, { detail: 1 });
+      toolbar.getByRole("combobox").focus();
+      expect(document.activeElement).toBe(toolbar.getByRole("combobox"));
+      fireEvent.click(color, { detail: 1 });
+      expect(document.activeElement).toBe(field);
+      fireEvent.click(size, { detail: 1 });
+      toolbar.getByRole("combobox").focus();
       rerender(scenario(false));
+      await waitFor(() => expect(document.activeElement).toBe(field));
       expect(dock.childElementCount).toBe(0);
       expect(screen.getByRole("textbox")).toBe(field);
       expect([field.selectionStart, field.selectionEnd]).toEqual([1, 5]);
+      screen.getByRole("combobox").focus();
       rerender(scenario(true));
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([1, 5, "backward"]);
+      expect(commit).not.toHaveBeenCalled();
+      outside.focus();
+      rerender(scenario(false));
+      rerender(scenario(true));
+      expect(document.activeElement).toBe(outside);
+      field.focus();
       fireEvent.click(toolbar.getByRole("button", { name: "Salvar" }));
       expect(commit).toHaveBeenCalledOnce();
       expect(commit).toHaveBeenCalledWith("Edited text", { fontSize: 16, color: "#d8b4fe" }, expect.any(AbortSignal));
@@ -69,6 +88,7 @@ describe("shared text editing ownership", () => {
       cleanup();
       dock.remove();
       context.remove();
+      outside.remove();
     }
   });
 });

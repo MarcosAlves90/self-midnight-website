@@ -9,7 +9,9 @@ identity and portals its actions there without moving the textarea or treating
 those controls as outside clicks. The slot replaces (not overlays) the mobile
 command bar. The usual selection dock renders a compact editing identity and
 explains why conflicting object actions are unavailable. A new draft is not a
-saved selection. Desktop still fits the same actions around the field.
+saved selection. Desktop still fits the same actions around the field. If a property switch or layout change
+destroys the focused toolbar input, focus returns to the existing textarea
+with its native range intact. Unrelated controls keep their focus.
 
 Workspace layout measures the command strip and the open property panel as
 occupied rectangles using the existing visual viewport listener. Positions

@@ -110,6 +110,24 @@ export function TabletopInlineTextEditor<Style>({
     docked,
     toolbarHost,
   );
+  const fieldHandoff = useRef<HTMLTextAreaElement | null>(null);
+  const bindToolbar = useCallback((node: HTMLDivElement | null) => {
+    const old = controls.current;
+    // React detaches refs before removing a portal. Capture only focus that
+    // would be destroyed; a focused textarea or unrelated control owns itself.
+    if (!node && old?.contains(old.ownerDocument.activeElement)) fieldHandoff.current = field.current;
+    controls.current = node;
+    if (!node) return;
+    const input = fieldHandoff.current;
+    fieldHandoff.current = null;
+    if (!input) return;
+    queueMicrotask(() => {
+      if (visible.current && controls.current === node && field.current === input &&
+        input.isConnected && input.ownerDocument.activeElement === input.ownerDocument.body) {
+        input.focus({ preventScroll: true });
+      }
+    });
+  }, [controls]);
   const fitted = frame?.fitted;
   // Native inputs can dismiss a software keyboard; returning to the existing
   // textarea on a deliberate close keeps its selection and draft in place.
@@ -238,7 +256,7 @@ export function TabletopInlineTextEditor<Style>({
 
   const toolbar = (
     <div
-      ref={controls}
+      ref={bindToolbar}
       data-map-control="true"
       data-map-text-toolbar=""
       data-tabletop-zone={docked ? "text-formatting" : undefined}

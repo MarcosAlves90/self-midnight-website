@@ -862,6 +862,8 @@
   container-type: size;
 }
 
+.mobileTextDock:empty { display: none; }
+
 .mobileTextToolbar,
 .mobileTextProperty {
   position: absolute;

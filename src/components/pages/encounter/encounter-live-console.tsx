@@ -2578,7 +2578,9 @@ export function EncounterLiveConsole({
           <div className="px-4 pb-6">{renderActionPanel()}</div>
         </SheetContent>
       </Sheet>
-      {mobile && <div ref={setMobileTextDock} className={styles.mobileTextDock} />}
+      {/* Keep the empty host mounted across breakpoints so a focused portal
+          can hand off before its controls are removed. */}
+      <div ref={setMobileTextDock} className={styles.mobileTextDock} />
     </section>
     </TabletopTextEditingSurface.Provider>
     </TabletopWorkspaceLayout.Provider>

@@ -47,7 +47,7 @@ export function TabletopTextFormatting<Style extends TabletopLabelStyle>({
 }) {
   const panelId = useId();
   const panel = useRef<HTMLFieldSetElement>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const update = (patch: Partial<TabletopLabelStyle>) => change({ ...style, ...patch });
   const inks = palette.map(([label, light, dark]) => {
     const value = onLightBackground ? dark : light;
@@ -63,7 +63,7 @@ export function TabletopTextFormatting<Style extends TabletopLabelStyle>({
   const current = properties.find(({ key }) => key === property);
   return (
     <div className="min-w-0">
-      <div role="group" aria-label="Formatação do objeto inteiro" className={docked ? styles.textFormattingStrip : "flex flex-wrap items-center"}>
+      <div ref={strip} role="group" aria-label="Formatação do objeto inteiro" className={docked ? styles.textFormattingStrip : "flex flex-wrap items-center"}>
         {([{ styleKey: "bold", label: "Negrito", Icon: Bold }, { styleKey: "italic", label: "Itálico", Icon: Italic }] as const)
           .map(({ styleKey, label, Icon }) => <Button key={styleKey} type="button" size="icon"
             variant={style[styleKey] ? "secondary" : "ghost"} className="size-11 shrink-0"
@@ -76,14 +76,16 @@ export function TabletopTextFormatting<Style extends TabletopLabelStyle>({
           variant={property === key ? "secondary" : "ghost"} className="size-11 shrink-0"
           aria-label={"Opções: " + name} title={name} aria-expanded={property === key}
           aria-controls={property === key ? panelId : undefined} disabled={busy}
+          data-text-property-trigger={key}
           onPointerDown={(event) => event.preventDefault()}
           onClick={(event) => {
-            if (property === key) {
-              setProperty(null);
-              if (event.detail > 0) refocusField();
-              return;
+            const oldPanel = panel.current;
+            if (event.detail > 0 && oldPanel?.contains(oldPanel.ownerDocument.activeElement)) {
+              // Pointer presses deliberately do not move focus to the trigger.
+              // Return to the field before this click removes the focused property.
+              refocusField();
             }
-            trigger.current = event.currentTarget;
+            if (property === key) return setProperty(null);
             setProperty(key);
             if (event.detail === 0) {
               requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(
@@ -106,7 +108,9 @@ export function TabletopTextFormatting<Style extends TabletopLabelStyle>({
           event.stopPropagation();
           event.preventDefault();
           setProperty(null);
-          trigger.current?.focus({ preventScroll: true });
+          const previous = strip.current?.querySelector<HTMLButtonElement>('[data-text-property-trigger="' + current.key + '"]');
+          if (previous && !previous.disabled) previous.focus({ preventScroll: true });
+          else refocusField();
         }}>
         {property === "size" && <label className="grid gap-1">Tamanho da fonte
           <select className="min-h-11 rounded border bg-background p-1 text-foreground"

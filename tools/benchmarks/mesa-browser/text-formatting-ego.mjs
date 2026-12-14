@@ -85,6 +85,31 @@ await p.keyboard.press("Escape");
 await w(s=>document.activeElement.matches(s),btn("Opções: Cor do texto"));
 await p.focus(field);
 await p.evaluate(s=>document.querySelector(s).setSelectionRange(2,8,"backward"),field);
+const nativeSize = '[data-map-text-toolbar] select';
+const rangeStillOwned = () => w(sel => {
+  const active = document.querySelector(sel);
+  return document.activeElement === active && active.selectionStart === 2 &&
+    active.selectionEnd === 8 && active.selectionDirection === "backward";
+},field);
+const focusSize = async () => {
+  await p.focus(nativeSize);
+  await w(sel => document.activeElement?.matches(sel),nativeSize);
+};
+await tap(btn("Opções: Tamanho da fonte"));
+await focusSize();
+await tap(btn("Opções: Cor do texto"));
+await rangeStillOwned();
+await tap(btn("Opções: Tamanho da fonte"));
+await focusSize();
+await metrics(1440,900,false);
+await p.waitForSelector(bar,{state:"hidden"});
+await rangeStillOwned();
+await focusSize();
+await metrics(390,844,true);
+await p.waitForSelector(bar);
+await rangeStillOwned();
+assert.deepEqual(await count(),[0,0]);
+console.log({pointerPropertyFocusHandoff:true,focusedControlAcrossBothBreakpoints:true,rangePreserved:true,writes:0});
 await tap(btn("Opções: Cor do texto"));
 await p.waitForSelector(panel);
 await boxes(844);
