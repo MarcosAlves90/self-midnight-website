@@ -54,6 +54,23 @@ describe("canonical asset price candidates", () => {
     },
   );
 
+  it.each([[10, 6], [12, 6]] as const)(
+    "uses the canonical easily-removable quote for %i finalized gross PP",
+    (gross, net) => {
+      const powered = { ...power(gross), modifiers: [
+        { ...removable(), options: { removableMode: "easy", indestructible: false } },
+      ] };
+      const price = deriveCanonicalAssetPrice(baseAsset, { assets: [baseAsset], powers: [powered] });
+      expect(price).toMatchObject({
+        status: "derived", source: "sheet-power", unit: "PP",
+        gross, points: net, removability: "easily-removable",
+      });
+      // Quoting is not a checkout, an ownership inference, or a legacy repricing.
+      expect(baseAsset.pointCost).toBe(5);
+      expect(baseAsset.linkedPowerIds).toEqual(["main"]);
+    },
+  );
+
   it("prices the root of a flat array once and does not admit member links", () => {
     const p = { ...power(9), modifiers: [removable()],
       alternatives: [power(4, "alt")] };
