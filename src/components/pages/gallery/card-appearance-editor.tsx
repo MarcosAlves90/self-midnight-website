@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useReducer, useRef } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -31,6 +31,7 @@ export function CardAppearanceEditor(props: Props) {
 
 function EditorSession({ scope, initial, onCommit }: Props) {
   const [state, dispatch] = useReducer(appearanceEditor, initial, (saved) => openAppearanceEditor(scope, saved));
+  const [previewSize, setPreviewSize] = useState<"card" | "thumbnail">("card");
   const seq = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
   useEffect(() => () => inFlight.current?.abort(), []);
@@ -127,6 +128,39 @@ function EditorSession({ scope, initial, onCommit }: Props) {
             />
           ) : null}
         </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="min-w-0 space-y-1">
+            <label className="text-sm font-medium" htmlFor={label + "-layout"}>Posição do título</label>
+            <NativeSelect id={label + "-layout"} className="w-full" disabled={!draft.ok || blocked}
+              value={draft.ok ? draft.value.layout : ""}
+              onChange={(event) => {
+                const layout = event.target.value;
+                if (draft.ok && (layout === "classic" || layout === "title-top" || layout === "title-bottom")) {
+                  update(JSON.stringify({ ...draft.value, layout }, null, 2));
+                }
+              }}>
+              {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
+              <option value="classic">Sobre o retrato</option>
+              <option value="title-top">Acima do retrato</option>
+              <option value="title-bottom">Abaixo do retrato</option>
+            </NativeSelect>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <label className="text-sm font-medium" htmlFor={label + "-portrait-fit"}>Encaixe do retrato</label>
+            <NativeSelect id={label + "-portrait-fit"} className="w-full" disabled={!draft.ok || blocked}
+              value={draft.ok ? draft.value.portrait.fit : ""}
+              onChange={(event) => {
+                const fit = event.target.value;
+                if (draft.ok && (fit === "cover" || fit === "contain")) {
+                  update(JSON.stringify({ ...draft.value, portrait: { fit } }, null, 2));
+                }
+              }}>
+              {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
+              <option value="cover">Preencher</option>
+              <option value="contain">Imagem inteira</option>
+            </NativeSelect>
+          </div>
+        </div>
         <div className="space-y-1">
           <label className="text-sm font-medium" htmlFor={label + "-json"}>Modelo em JSON</label>
           <Textarea
@@ -155,12 +189,23 @@ function EditorSession({ scope, initial, onCommit }: Props) {
       </div>
       <div className="mx-auto w-full max-w-60 space-y-2">
         <p className="text-sm text-muted-foreground">Prévia com personagem fictício</p>
+        <div className="space-y-1">
+          <label className="text-sm font-medium" htmlFor={label + "-preview-size"}>Tamanho da prévia</label>
+          <NativeSelect id={label + "-preview-size"} className="w-full" value={previewSize}
+            onChange={(event) => setPreviewSize(event.target.value === "thumbnail" ? "thumbnail" : "card")}>
+            <option value="card">Cartão</option>
+            <option value="thumbnail">Miniatura</option>
+          </NativeSelect>
+        </div>
         {preview ? (
-          <div className={styles.card + " @container/card relative"}>
+          <div data-interactive-card data-appearance-preview-size={previewSize}
+            className={styles.card + " @container/card relative mx-auto" + (previewSize === "thumbnail" ? " max-w-36" : "")}>
             <CharacterCardSurface
-              heroName="Sentinela fictícia" civilName="Personagem de exemplo" powerLevel={10}
+              heroName="Sentinela fictícia" civilName="Personagem de exemplo" powerLevel={10} profileImage="/card-preview-portrait.svg"
               previewPresentation={preview}
-            />
+            >
+              <span aria-hidden="true" className="block w-full py-2 text-center text-xs">Ver ficha</span>
+            </CharacterCardSurface>
           </div>
         ) : null}
       </div>

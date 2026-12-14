@@ -42,6 +42,9 @@ export function CharacterCardSurface({
     : undefined;
 
   const RailIcon = hidden ? EyeOff : VenetianMask;
+  const layout = previewPresentation?.layout ?? "classic";
+  const title = <CardHeading Heading={Heading} heroName={heroName} civilName={civilName}
+    powerLevel={powerLevel} docked={layout !== "classic"} />;
 
   return (
     <div
@@ -62,33 +65,13 @@ export function CharacterCardSurface({
             )}
           </div>
         </div>
-        <div className={styles.artPanel}>
-          <MugshotArea profileImage={profileImage} imagePosition={imagePosition} heroName={heroName} exportPortrait={exportPortrait}>
-            <div data-character-portrait-heading
-              className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 @min-[12rem]/card:gap-2")}>
-              <div className="min-w-0">
-                <Heading className={cn(styles.heroName, "line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground @min-[12rem]/card:text-base")}>
-                  {heroName}
-                </Heading>
-                {civilName && civilName !== heroName && (
-                  <p className="mt-0.5 truncate text-xs text-foreground/85">
-                    {civilName}
-                  </p>
-                )}
-              </div>
-              <div
-                className={cn(styles.powerBadge, "flex min-w-8 shrink-0 flex-col items-center rounded-md border bg-background/70 px-1.5 py-0.5 text-foreground")}
-              >
-                <span className="sr-only">Nível de poder {powerLevel}</span>
-                <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
-                  NP
-                </span>
-                <strong aria-hidden="true" className={cn(styles.powerValue, "text-xs leading-tight tabular-nums @min-[12rem]/card:text-sm")}>
-                  {powerLevel}
-                </strong>
-              </div>
-            </div>
+        <div className={styles.artPanel} data-title-placement={layout === "classic" ? undefined : layout}>
+          {layout === "title-top" ? title : null}
+          <MugshotArea profileImage={profileImage} imagePosition={imagePosition} heroName={heroName}
+            exportPortrait={exportPortrait} containPortrait={previewPresentation?.portraitFit === "contain"}>
+            {layout === "classic" ? title : null}
           </MugshotArea>
+          {layout === "title-bottom" ? title : null}
           {previewPresentation ? <CardOrnaments values={previewPresentation.ornaments} /> : null}
         </div>
       </div>
@@ -101,17 +84,54 @@ export function CharacterCardSurface({
   );
 }
 
+function CardHeading({ Heading, heroName, civilName, powerLevel, docked }: {
+  Heading: "h2" | "h3";
+  heroName: string;
+  civilName?: string;
+  powerLevel: number;
+  docked: boolean;
+}) {
+  return (
+    <div data-character-portrait-heading
+      className={cn(docked ? styles.dockedHeading : styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 @min-[12rem]/card:gap-2")}>
+      <div className="min-w-0">
+        <Heading className={cn(styles.heroName, "line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground @min-[12rem]/card:text-base")}>
+          {heroName}
+        </Heading>
+        {civilName && civilName !== heroName && (
+          <p className={cn(docked && styles.dockedCivilName, "mt-0.5 truncate text-xs text-foreground/85")}>
+            {civilName}
+          </p>
+        )}
+      </div>
+      <div
+        className={cn(styles.powerBadge, "flex min-w-8 shrink-0 flex-col items-center rounded-md border bg-background/70 px-1.5 py-0.5 text-foreground")}
+      >
+        <span className="sr-only">Nível de poder {powerLevel}</span>
+        <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
+          NP
+        </span>
+        <strong aria-hidden="true" className={cn(styles.powerValue, "text-xs leading-tight tabular-nums @min-[12rem]/card:text-sm")}>
+          {powerLevel}
+        </strong>
+      </div>
+    </div>
+  );
+}
+
 function MugshotArea({
   profileImage,
   imagePosition,
   heroName,
   exportPortrait,
+  containPortrait,
   children,
 }: {
   profileImage?: string | null;
   imagePosition?: number;
   heroName: string;
   exportPortrait: boolean;
+  containPortrait: boolean;
   children: ReactNode;
 }) {
   const hasPortrait = Boolean(profileImage);
@@ -124,6 +144,7 @@ function MugshotArea({
       <CharacterImage
         src={profileImage}
         alt={heroName}
+        className={containPortrait ? "object-contain" : undefined}
         imagePosition={imagePosition}
         fill
         loading={exportPortrait ? "eager" : undefined}

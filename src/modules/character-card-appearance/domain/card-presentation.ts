@@ -32,6 +32,8 @@ export function isPilotFrame(value: unknown): value is PilotFrameId {
 export type CardPresentation = {
   frame: PilotFrameId;
   accentColor?: string;
+  layout: CardTemplateV1["layout"];
+  portraitFit: CardTemplateV1["portrait"]["fit"];
   ornaments: Readonly<CardTemplateV1["ornaments"]>;
 };
 
@@ -40,9 +42,10 @@ export function resolvePilotCardPresentation(
   template: CardTemplateV1,
   favoriteColor?: string,
 ): CardPresentation | null {
-  if (!isPilotFrame(template.frame) || template.layout !== "classic" || template.portrait.fit !== "cover") return null;
+  if (!isPilotFrame(template.frame)) return null;
   const accentColor = template.accent.mode === "favorite"
     ? favoriteColor
     : template.accent.mode === "preset" ? PRESET_ACCENTS[template.frame] : template.accent.value;
-  return { frame: template.frame, accentColor, ornaments: template.ornaments };
+  return { frame: template.frame, accentColor, layout: template.layout,
+    portraitFit: template.portrait.fit, ornaments: template.ornaments };
 }

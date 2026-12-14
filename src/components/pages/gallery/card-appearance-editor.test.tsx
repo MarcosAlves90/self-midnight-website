@@ -96,6 +96,28 @@ describe("appearance editor preview shell", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("previews the trusted position and image fit before an explicit save", () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    fireEvent.change(screen.getByLabelText("Posição do título"), { target: { value: "title-bottom" } });
+    fireEvent.change(screen.getByLabelText("Encaixe do retrato"), { target: { value: "contain" } });
+    expect(screen.getByRole("img", { name: "Sentinela fictícia" }).classList.contains("object-contain")).toBe(true);
+    const heading = document.querySelector("[data-character-portrait-heading]");
+    expect(heading?.previousElementSibling?.hasAttribute("data-character-portrait")).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("switches to interactive thumbnail sizing without changing or saving the template", () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    fireEvent.change(screen.getByLabelText("Tamanho da prévia"), { target: { value: "thumbnail" } });
+    expect(document.querySelector('[data-appearance-preview-size="thumbnail"]')?.hasAttribute("data-interactive-card")).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Ver ficha" })).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
     const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
       layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;
