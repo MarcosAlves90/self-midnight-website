@@ -280,6 +280,9 @@ describe("private invention transport and atomic Hero Point spending", () => {
     expect(mocked.randomInt).not.toHaveBeenCalled();
   });
   it("stages a verified recipe without a charge, then converts a completed project once", async () => {
+    const sheetPath = "users/owner/characters/sheet";
+    const legacyPower = { ...template, id: "existing-personal-power" };
+    rows.set(sheetPath, { ...rows.get(sheetPath), powers: [legacyPower] });
     const initialHeroPoints = heroPoints();
     const proposed = { action: "submit-recipe", actorId: "actor", expectedVersion: 4,
       method: "inventor", candidate: {
@@ -313,21 +316,33 @@ describe("private invention transport and atomic Hero Point spending", () => {
     expect(offerView).toMatchObject({ purchaseOffer: { points: 8, undiscountedPoints: 10 }, sheetVersion: 1 });
     expect(offerView).not.toHaveProperty("ruling");
     const purchase = { ...command, action: "purchase-permanent", expectedSheetVersion: 1, expectedPoints: 8, expectedMode: "normal" };
+    const beforePurchase = structuredClone(rows.get(sheetPath));
+    const sessionBeforePurchase = structuredClone(rows.get("encounters/scene")?.session);
+    const writesBeforePurchase = writes.length;
     const wrong = await send({ ...purchase, expectedPoints: 7 }, "owner");
     expect(wrong.status).toBe(409);
+    expect((await send({ ...purchase, expectedSheetVersion: 2 }, "owner")).status).toBe(409);
     expect((await send(purchase)).status).toBe(403);
+    expect(rows.get(sheetPath)).toEqual(beforePurchase);
+    expect(writes.length).toBe(writesBeforePurchase);
     const stored = await send(purchase, "owner");
     expect(stored.status, await stored.clone().text()).toBe(200);
     expect((await stored.json()).invention).toMatchObject({ purchased: { points: 8 }, thisScene: false, canAcceptRenew: false });
-    expect(rows.get("users/owner/characters/sheet")).toMatchObject({
+    const purchasedPowerId = "invention-power-" + invention.project.id;
+    const purchasedSheet = structuredClone(rows.get(sheetPath));
+    expect(purchasedSheet).toMatchObject({
       version: 2,
-      assets: [{ kind: "device", name: "Protótipo fictício", pointCost: 8, deviceRemovability: "removable" }],
-      powers: [{ modifiers: [{ modifierId: "removivel" }] }],
+      assets: [{ kind: "device", name: "Protótipo fictício", pointCost: 8, deviceRemovability: "removable", linkedPowerIds: [purchasedPowerId] }],
+      powers: [legacyPower, { id: purchasedPowerId, modifiers: [{ modifierId: "removivel" }] }],
     });
+    expect(writes.slice(writesBeforePurchase).filter(path => path === sheetPath)).toHaveLength(1);
+    expect(rows.get("encounters/scene")?.session).toEqual(sessionBeforePurchase);
     const writesAfter = writes.length;
     expect((await send(purchase, "owner")).status).toBe(200);
     expect((await send({ ...purchase, expectedMode: "easy" }, "owner")).status).toBe(409);
     expect(writes.length).toBe(writesAfter);
+    expect(rows.get(sheetPath)).toEqual(purchasedSheet);
+    expect(rows.get("encounters/scene")?.session).toEqual(sessionBeforePurchase);
     expect(heroPoints()).toBe(initialHeroPoints);
     expect((await send({ ...command, expectedVersion: 5, action: "approve-renew" })).status).toBe(409);
     expect((await (await read("owner")).json()).invention).toMatchObject({ purchased: { points: 8 }, thisScene: false });
