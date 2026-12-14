@@ -33,7 +33,11 @@ import {
   withLocalPowerPointGrantLock,
 } from "./local-power-point-state";
 
-type LocalStoredCharacter = Omit<CharacterDocument, "cardAppearance"> & { cardAppearance?: unknown };
+type LocalStoredCharacter = Omit<CharacterDocument, "cardAppearance"> & {
+  cardAppearance?: unknown;
+  localAppearanceEpoch?: unknown;
+};
+type LocalAppearanceRevision = { version: number; editEpoch: string };
 type Unsubscribe = () => void;
 type CharacterListener = (characters: CharacterDocument[]) => void;
 type CharacterListenerMap = Map<string, Set<CharacterListener>>;
@@ -190,8 +194,16 @@ function emitCharacters(userId: string) {
   );
 }
 
+function localAppearanceRevision(character: LocalStoredCharacter): LocalAppearanceRevision {
+  const epoch = character.localAppearanceEpoch;
+  // Existing sheets remain readable without a migration; full saves and new
+  // documents always receive a fresh epoch, including after ID reuse.
+  return { version: character.version, editEpoch: typeof epoch === "string" ? epoch : "legacy" };
+}
+
 function projectCharacter(character: LocalStoredCharacter): CharacterDocument {
-  const { cardAppearance: raw, ...stored } = character;
+  const { cardAppearance: raw, localAppearanceEpoch: _epoch, ...stored } = character;
+  void _epoch;
   const cardAppearance = readStoredAppearance(raw);
   return projectCampaignVehicleFunding(
     { ...clone(stored), ...(cardAppearance === undefined ? {} : { cardAppearance }) },
@@ -354,6 +366,7 @@ export class LocalCharacterRepository implements CharacterRepository {
     const character: LocalStoredCharacter = {
       ...hydrateCharacterEconomy(clone(withoutUntrustedAppearance(data))),
       ...(cardAppearance === undefined ? {} : { cardAppearance: clone(cardAppearance) }),
+      localAppearanceEpoch: createId("appearance-epoch"),
       id,
       userId: this.userId,
       createdAt: current?.createdAt ?? data.createdAt ?? now,
@@ -432,6 +445,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       void _campaignFunding;
       return {
         ...hydrateCharacterEconomy(clone(withoutUntrustedAppearance(importedData))),
+        localAppearanceEpoch: createId("appearance-epoch"),
         id: createId("character"),
         userId: this.userId,
         createdAt: now,
@@ -542,13 +556,23 @@ export class LocalCharacterRepository implements CharacterRepository {
     );
   }
 
-  /** Local mode mirrors the versioned dedicated appearance write. */
-  async changeCardAppearance(characterId: string, expectedVersion: number, submission: string | null) {
+  getCardAppearanceRevision(characterId: string): LocalAppearanceRevision | undefined {
+    this.refreshFromStorage();
+    const current = charactersByUser.get(this.userId)?.find((item) => item.id === characterId);
+    return current?.userId === this.userId ? localAppearanceRevision(current) : undefined;
+  }
+
+  /** Local revision plus an epoch fence retained independently of old full-save version rules. */
+  async changeCardAppearance(characterId: string, expected: LocalAppearanceRevision, submission: string | null) {
     return this.runCharacterWrite(() => {
       const characters = charactersByUser.get(this.userId) ?? [];
       const current = characters.find((item) => item.id === characterId);
-      const decision = decideAppearanceChange(current ?? null, this.userId, expectedVersion, submission);
-      if (!current || (decision.kind !== "set" && decision.kind !== "reset")) return decision;
+      if (!current || current.userId !== this.userId) return { kind: "unavailable" as const };
+      if (expected.editEpoch !== localAppearanceRevision(current).editEpoch) {
+        return { kind: "conflict" as const, version: current.version };
+      }
+      const decision = decideAppearanceChange(current, this.userId, expected.version, submission);
+      if (decision.kind !== "set" && decision.kind !== "reset") return decision;
 
       const next = { ...current, version: decision.nextVersion, updatedAt: new Date() };
       if (decision.kind === "set") next.cardAppearance = decision.value;
@@ -557,7 +581,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       writeStorage(storageKey(CHARACTERS_STORAGE_PREFIX, this.userId), records);
       charactersByUser.set(this.userId, records);
       emitCharacters(this.userId);
-      return { kind: "saved" as const, version: decision.nextVersion };
+      return { kind: "saved" as const, ...localAppearanceRevision(next) };
     });
   }
 
