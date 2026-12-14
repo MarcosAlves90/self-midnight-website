@@ -38,7 +38,7 @@ export function InventoryInventionWorkshop({ character, isAdmin }: {
   const options = inventoryTableContext(tables ?? [], owner, character.id);
   const active = options.find(({ table }) => table.id === selected);
   return <section className="space-y-3 rounded-md border p-3" aria-label="Oficina do Inventário">
-    <Button type="button" variant="outline" size="sm" aria-expanded={open}
+    <Button type="button" variant="outline" size="sm" className="min-h-11" aria-expanded={open}
       onClick={() => { setOpen(!open); setSelected(""); setTables(undefined); setError(false); }}>
       {open ? "Fechar oficina" : "Abrir oficina"}
     </Button>
@@ -49,7 +49,7 @@ export function InventoryInventionWorkshop({ character, isAdmin }: {
           : !tables ? <p role="status" className="text-sm">Consultando suas Mesas…</p>
             : !options.length ? <p role="status" className="text-sm">Posicione esta ficha em uma Mesa ativa para consultar o projeto.</p>
               : <label className="grid gap-1 text-sm">Mesa da oficina
-                <NativeSelect className="w-full" value={active ? selected : ""} onChange={(event) => setSelected(event.target.value)}>
+                <NativeSelect className="min-h-11 w-full" value={active ? selected : ""} onChange={(event) => setSelected(event.target.value)}>
                   <option value="">Escolha uma Mesa</option>
                   {options.map(({ table }) => <option key={table.id} value={table.id}>{table.title}</option>)}
                 </NativeSelect>

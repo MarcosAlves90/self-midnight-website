@@ -386,3 +386,41 @@ describe("shared builder from Inventory", () => {
   });
 
 });
+
+describe("Inventory browsing across resource areas", () => {
+  it("keeps the same item, category, search and preference across views and the editor without writing", () => {
+    fixture.current = { ...fixture.originals, assets: [
+      { id: "kit-test", name: "Kit médico", kind: "equipment", pointCost: 2 },
+      { id: "dev-test", name: "Dispositivo legado", kind: "device", pointCost: 7, linkedPowerIds: ["inexistente"] },
+    ] };
+    const view = render(<Inventory />);
+    const category = screen.getByRole("combobox", { name: "Categoria" });
+    const search = screen.getByRole("searchbox", { name: "Buscar itens" });
+    fireEvent.change(category, { target: { value: "device" } });
+    fireEvent.change(search, { target: { value: "legado" } });
+    expect(screen.getByRole("heading", { name: "Dispositivo legado" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Kit médico" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(screen.getByRole("button", { name: "Cards" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Projetos" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir oficina" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Itens" }));
+    expect((category as HTMLSelectElement).value).toBe("device");
+    expect((search as HTMLInputElement).value).toBe("legado");
+    expect(screen.getByText(/Configuração sem cálculo confirmado/)).toBeTruthy();
+    const edit = screen.getByRole("button", { name: "Editar Dispositivo legado" });
+    fireEvent.click(edit);
+    const editor = within(screen.getByRole("dialog", { name: "Editar item" }));
+    fireEvent.change(editor.getByLabelText("Nome", { exact: true }), { target: { value: "Rascunho sem salvar" } });
+    fireEvent.click(editor.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("heading", { name: "Dispositivo legado" })).toBeTruthy();
+    expect((search as HTMLInputElement).value).toBe("legado");
+    view.unmount();
+    render(<Inventory />);
+    expect(screen.getByRole("button", { name: "Cards" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    expect(fixture.update).not.toHaveBeenCalled();
+  });
+});

@@ -113,3 +113,15 @@ at 1440, 390 and 320 CSS pixels. Also start the Mesa browser fixture with
 `MESA_BENCH_PORT=19765`: the same script verifies that the actual Session
 dialog opens and focuses the construct section on landing, as a player,
 without making a write.
+
+### Responsive inventory browsing and diagnostics
+
+Start the loopback TLS fixture with `INVENTORY_ENTITY_FIXTURE=1` and
+`--port 19766`. Run
+`ego-browser nodejs < tools/benchmarks/inventory-browser/inventory-browse-ego.mjs`.
+The fixture exercises item categories, normalized search, table/cards,
+linked sheets, the existing scoped Mesa view, pending loading, broken images
+and an intentionally rejected synthetic save.
+An isolated Gecko BiDi browser on loopback port 19767 can run
+`node tools/benchmarks/inventory-browser/inventory-browse-gecko.cjs`
+for an independent browser-engine check (no profile or production data).

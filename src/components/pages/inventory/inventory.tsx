@@ -58,6 +58,8 @@ import { InventorySceneContext } from "./inventory-scene-context";
 import { InventoryEquipmentGroups } from "./inventory-equipment-groups";
 import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
 import { InventoryHeading } from "./inventory-heading";
+import { browseInventoryItems, inventoryCampaignCharges, ITEM_FILTERS, readItemFilter, type InventoryCampaignCharge, type InventoryItemFilter, type InventorySection } from "./inventory-browse";
+import { InventoryCostDetails } from "./inventory-cost-details";
 import { Textarea } from "@/components/ui/textarea";
 import { CustomDescriptorsProvider } from "@/contexts/CustomDescriptorsContext";
 import { PowerBuilderModal } from "@/modules/powers/ui/power-builder-modal";
@@ -77,7 +79,7 @@ import {
   externalInventoryImageUrl,
   type InventoryItemMediaMap,
 } from "@/lib/inventory-media-reference";
-import { deriveCanonicalAssetPrice, diagnoseInventoryPrices } from "@/modules/character-assets/domain/canonical-asset-pricing";
+import { deriveCanonicalAssetPrice, diagnoseInventoryPrices, type AssetPricingDiagnosis } from "@/modules/character-assets/domain/canonical-asset-pricing";
 import type { InventoryItemWriteRequest } from "@/lib/inventory-item-client";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -278,6 +280,9 @@ function InventoryEditor({
     () => "table" as const,
   );
   const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState<InventoryItemFilter>("all");
+  const [section, setSection] = useState<InventorySection>("overview");
   const [formOpen, setFormOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const catalogButton = useRef<HTMLButtonElement>(null);
@@ -308,6 +313,7 @@ function InventoryEditor({
     () => new Map(powers.map((power) => [power.id, power.name || power.id])),
     [powers],
   );
+  const campaignCharges = useMemo(() => inventoryCampaignCharges(assets), [assets]);
   const equipmentAssets = assets.filter((asset) => asset.kind === "equipment");
   const assetNames = useMemo(
     () => new Map(assets.map((asset) => [asset.id, asset.name])),
@@ -329,27 +335,8 @@ function InventoryEditor({
   const equipmentBudget = buildReport?.equipmentBudget ??
     calculateEquipmentPointBreakdown(character.advantages ?? [], assets);
 
-  const visible = useMemo(() => {
-    const terms = searchable(query).split(/\s+/).filter(Boolean);
-    return !terms.length
-      ? assets
-      : assets.filter((item) => {
-          const haystack = searchable(
-            [
-              item.name,
-              item.notes,
-              ...(item.descriptors ?? []),
-              ...(item.linkedPowerIds ?? []).map((id) => powerNames.get(id)),
-              item.kind === "equipment"
-                ? "Equipamentos"
-                : "Dispositivos ligados a poderes",
-            ]
-              .filter(Boolean)
-              .join(" "),
-          );
-          return terms.every((term) => haystack.includes(term));
-        });
-  }, [assets, powerNames, query]);
+  const visible = useMemo(() => browseInventoryItems(assets, powerNames, query, filter),
+    [assets, powerNames, query, filter]);
   const referencedVehicleIds = useMemo(
     () =>
       new Set(
@@ -413,9 +400,39 @@ function InventoryEditor({
       pointCost: canonicalDevice.points, linkedPowerIds: [stagedPower.power.id] },
     { unit: "PP", points: canonicalDevice.points }, { type: "add", power: stagedPower.power },
   ) : undefined;
-  const priceDiscrepancies = useMemo(() => isLocalMode ? 0 :
-    diagnoseInventoryPrices({ assets, powers }).filter(({ diagnosis }) =>
-      diagnosis.status === "discrepancy").length, [assets, powers]);
+  const prices = useMemo(() => new Map(diagnoseInventoryPrices({ assets, powers })
+    .map(({ assetId, diagnosis }) => [assetId, diagnosis])), [assets, powers]);
+  const priceDiscrepancies = assets.filter((asset) => !campaignManagedAssetIds.has(asset.id) &&
+    prices.get(asset.id)?.status === "discrepancy").length;
+  const assetIssues = useMemo(() => {
+    const results = new Map<string, string[]>();
+    const linked = new Map<string, string[]>();
+    for (const asset of assets) for (const powerId of asset.linkedPowerIds ?? []) {
+      const ids = linked.get(powerId) ?? [];
+      ids.push(asset.id);
+      linked.set(powerId, ids);
+    }
+    for (const problem of buildReport?.violations ?? []) {
+      const itemIndex = /^assets\[(\d+)\](?:\.|$)/u.exec(problem.path);
+      const powerIndex = /^powers\[(\d+)\](?:\.|$)/u.exec(problem.path);
+      const item = itemIndex ? assets[Number(itemIndex[1])] : undefined;
+      const power = powerIndex ? powers[Number(powerIndex[1])] : undefined;
+      const affected = item ? [item.id] : power ? linked.get(power.id) ?? [] : [];
+      for (const id of affected) {
+        const messages = results.get(id) ?? [];
+        if (!messages.includes(problem.message)) messages.push(problem.message);
+        results.set(id, messages);
+      }
+    }
+    return results;
+  }, [assets, powers, buildReport?.violations]);
+  const ownerResources = actorUid === userId;
+  const entityResources = !!character.constructProfile || (character.advantages ?? [])
+    .some(({ advantageId }) => advantageId === "capanga" || advantageId === "sidekick") ||
+    (powers ?? []).some((power) => power.effects?.some(({ id }) => id === "invocar"));
+  const activeSection = !ownerResources || (section === "entities" && !entityResources) ? "overview" : section;
+  const showItems = activeSection === "overview" || activeSection === "items";
+  const showResource = (area: InventorySection) => activeSection === "overview" || activeSection === area;
 
   if (!isReady) return <InventorySkeleton />;
 
@@ -439,6 +456,7 @@ function InventoryEditor({
   const chooseCatalogEntry = (entry: EquipmentCatalogEntry, mode: "model" | "custom") => {
     if (actorUid !== userId || savingRef.current || isSyncing) return;
     if (entry.builder === "alternate-equipment") {
+      if (!showItems) setSection("items");
       catalogDestination.current = "groups";
       setCatalogOpen(false);
       return;
@@ -901,7 +919,9 @@ function InventoryEditor({
   return (
     <div className="space-y-6">
       <InventoryHeading
-        description={`${spent} de ${allowance} pontos de equipamento usados`}
+        description={<>{spent} de {allowance} pontos de equipamento usados
+          <span className="ml-2 whitespace-nowrap">· Saldo: {equipmentBudget.remaining} PE</span>
+        </>}
         busy={isSyncing}
         action={
         <div className="flex flex-wrap gap-2">
@@ -932,6 +952,16 @@ function InventoryEditor({
         </div>
         }
       />
+      {ownerResources && <div role="group" aria-label="Áreas do inventário" className="flex flex-wrap gap-1.5">
+        {([
+          ["overview", "Visão geral"], ["items", "Itens"],
+          ...(entityResources ? [["entities", "Fichas e constructos"] as const] : []),
+          ["workshop", "Projetos"], ["scene", "Em cena"],
+        ] as const).map(([id, label]) => <Button key={id} type="button" variant={activeSection === id ? "secondary" : "ghost"}
+          size="sm" className="min-h-11" aria-pressed={activeSection === id} onClick={() => setSection(id)}>
+          {label}
+        </Button>)}
+      </div>}
       <InventoryEquipmentCatalog open={catalogOpen} onOpenChange={setCatalogOpen} onChoose={chooseCatalogEntry}
         canSelect={actorUid === userId && !isSyncing && !saving}
         returnFocus={() => {
@@ -941,7 +971,7 @@ function InventoryEditor({
           if (destination === "groups") catalogGroupTarget.current?.focus();
           else catalogButton.current?.focus();
         }} />
-      <div ref={catalogGroupTarget} tabIndex={-1} role="region" aria-label="Grupos de Equipamento Alternativo">
+      <div hidden={!showItems} ref={catalogGroupTarget} tabIndex={-1} role="region" aria-label="Grupos de Equipamento Alternativo">
       <InventoryEquipmentGroups
         assets={assets} advantages={character.advantages ?? []} version={version} protectedAssetIds={campaignManagedAssetIds}
         canEdit={actorUid === userId && !isSyncing}
@@ -970,15 +1000,18 @@ function InventoryEditor({
           O custo dos equipamentos excede a vantagem Equipamento.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Input
-          type="search"
-          aria-label="Buscar itens"
-          placeholder="Buscar itens"
-          className="w-full sm:max-w-xs"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+      <div hidden={!showItems} className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
+          <Input ref={searchInput} type="search" aria-label="Buscar itens" placeholder="Buscar itens"
+            className="min-h-11 w-full sm:max-w-xs" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+            <span className="block">Categoria</span>
+            <NativeSelect className="min-h-11" value={filter} onChange={(event) => setFilter(readItemFilter(event.target.value))}>
+              {ITEM_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </NativeSelect>
+          </label>
+        </div>
         <div
           role="group"
           aria-label="Visualização do inventário"
@@ -1007,20 +1040,16 @@ function InventoryEditor({
         </div>
       </div>
       {visible.length === 0 && (
-        <p
-          role="status"
-          className="rounded-md border border-dashed p-5 text-sm text-muted-foreground"
-        >
-          {assets.length === 0
+        <div className="space-y-1 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+          <p role="status">{assets.length === 0
             ? "O inventário está vazio. Use Adicionar item para começar."
-            : "Nenhum item corresponde à busca."}
-        </p>
-      )}
-      {actorUid === userId && <InventoryEntityLinks sheet={character} viewerId={actorUid}
-        isAdmin={isAdmin} ownerPowerPoints={buildReport?.budget?.initial} />}
-      {actorUid === userId && <InventoryInventionWorkshop character={character} isAdmin={isAdmin} />}
-      {actorUid === userId && (
-        <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} />
+            : "Nenhum item corresponde à busca e à categoria."}</p>
+          {assets.length > 0 && (query || filter !== "all") &&
+            <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => {
+              setQuery(""); setFilter("all");
+              searchInput.current?.focus();
+            }}>Limpar filtros</Button>}
+        </div>
       )}
       {(["equipment", "device"] as const).map((kind) => {
         const items = visible.filter((asset) => asset.kind === kind);
@@ -1074,6 +1103,9 @@ function InventoryEditor({
                     onRemove={() => handleRemove(asset.id)}
                     readOnly={campaignManagedAssetIds.has(asset.id)}
                     alternatePoints={alternateCharges.get(asset.id)}
+                    campaignCharge={campaignCharges.get(asset.id)}
+                    pricing={prices.get(asset.id)}
+                    issues={assetIssues.get(asset.id)}
                     removeDisabled={referencedVehicleIds.has(asset.id) || !!asset.alternateEquipment}
                   />
                 </li>
@@ -1082,6 +1114,17 @@ function InventoryEditor({
           </section>
         );
       })}
+
+      </div>
+      {ownerResources && entityResources && <div hidden={!showResource("entities")}>
+        <InventoryEntityLinks sheet={character} viewerId={actorUid} isAdmin={isAdmin} ownerPowerPoints={buildReport?.budget?.initial} />
+      </div>}
+      {ownerResources && <div hidden={!showResource("workshop")}>
+        <InventoryInventionWorkshop character={character} isAdmin={isAdmin} />
+      </div>}
+      {ownerResources && <div hidden={!showResource("scene")}>
+        <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} powers={powers} />
+      </div>}
 
       <Dialog
         open={formOpen}
@@ -1654,13 +1697,6 @@ function InventoryEditor({
   );
 }
 
-const searchable = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
-
 function AssetRow({
   asset,
   managedPhoto,
@@ -1668,6 +1704,9 @@ function AssetRow({
   powerNames,
   alternateBaseName,
   alternatePoints,
+  campaignCharge,
+  pricing,
+  issues,
   onEdit,
   onRemove,
   readOnly = false,
@@ -1679,6 +1718,9 @@ function AssetRow({
   powerNames: ReadonlyMap<string, string>;
   alternateBaseName?: string;
   alternatePoints?: number;
+  campaignCharge?: InventoryCampaignCharge;
+  pricing?: AssetPricingDiagnosis;
+  issues?: readonly string[];
   onEdit: (trigger: HTMLElement) => void;
   onRemove: () => void;
   readOnly?: boolean;
@@ -1695,15 +1737,15 @@ function AssetRow({
       <div
         className={
           view === "cards"
-            ? "flex flex-wrap items-start gap-2"
-            : "flex flex-wrap items-center gap-2 md:grid md:grid-cols-[minmax(0,1fr)_5rem_8rem]"
+            ? "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"
+            : "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 md:grid-cols-[minmax(0,1fr)_5rem_8rem] md:items-center"
         }
       >
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <InventoryImage
             url={managedPhoto ?? asset.imageUrl}
             managed={Boolean(managedPhoto)}
-            className={view === "cards" ? "size-14" : "size-9"}
+            className={view === "cards" ? "size-11 sm:size-14" : "size-9"}
           >
             {asset.kind === "device" ? (
               <Cpu className="size-4" />
@@ -1733,14 +1775,14 @@ function AssetRow({
         </div>
         <span className="shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground"
           title={alternatePoints === undefined ? undefined : `No grupo: ${alternatePoints} PE. Integral: ${asset.pointCost} PE.`}>
-          {alternatePoints ?? asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
+          {alternatePoints ?? campaignCharge?.points ?? asset.pointCost} {asset.kind === "device" ? "PP" : "PE"}
         </span>
         {readOnly ? (
-          <span className="shrink-0 rounded-full border px-2 py-1 text-xs text-muted-foreground">
+          <span className={`col-span-2 w-fit rounded-full border px-2 py-1 text-xs text-muted-foreground ${view === "table" ? "md:col-span-1" : ""}`}>
             Gerenciado pela campanha
           </span>
         ) : (
-          <div className="flex shrink-0 gap-1">
+          <div className={`col-span-2 flex justify-end gap-1 ${view === "table" ? "md:col-span-1" : ""}`}>
             <Button
               type="button"
               variant="ghost"
@@ -1769,7 +1811,7 @@ function AssetRow({
           </div>
         )}
       </div>
-      {asset.notes ||
+      {pricing || issues?.length || asset.notes ||
       asset.descriptors?.length ||
       asset.profile ||
       asset.alternateVehicle ||
@@ -1780,6 +1822,8 @@ function AssetRow({
           <summary className="w-fit cursor-pointer py-1 text-xs text-muted-foreground">
             Detalhes<span className="sr-only"> de {asset.name}</span>
           </summary>
+          <InventoryCostDetails asset={asset} pricing={pricing} issues={issues}
+            alternatePoints={alternatePoints} campaignCharge={campaignCharge} campaignManaged={readOnly} sourceName={source?.version === catalogSource?.version ? source?.name : undefined} />
           {asset.descriptors && asset.descriptors.length > 0 && (
             <p className="mt-3 text-sm text-muted-foreground">
               {asset.descriptors.join(" · ")}
@@ -1797,21 +1841,6 @@ function AssetRow({
               Veículo alternativo de{" "}
               {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
               {asset.alternateVehicle.fullPointCost} EP
-            </p>
-          )}
-          {asset.campaignVehicleCostShare && (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Cota de equipamento:{" "}
-              {asset.campaignVehicleCostShare.contributionPoints} de{" "}
-              {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos ·
-              compartilhado com a campanha.
-            </p>
-          )}
-          {asset.campaignVehicleContribution && (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Contribuição de{" "}
-              {asset.campaignVehicleContribution.contributionPoints} pontos para{" "}
-              {asset.name}.
             </p>
           )}
           {asset.profile?.kind === "headquarters" && (

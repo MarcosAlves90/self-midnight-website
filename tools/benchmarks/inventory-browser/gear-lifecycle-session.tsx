@@ -22,24 +22,28 @@ export function GearLifecycleFixture() {
   const sheet = useCharacter().selectedCharacter;
   const fixture = disarmFixture();
   const loanOnly = new URLSearchParams(location.search).get("loanOnly") === "1";
+  const deviceFixture = new URLSearchParams(location.search).get("browse") === "1";
   const [table, setTable] = useState<EncounterDocument>(() => {
     const registered = applySessionEvent(createSessionState(), {
-      type: "register-participant", participantId: "actor", kind: "character", equipmentAssets: sheet.assets,
+      type: "register-participant", participantId: "actor", kind: "character", equipmentAssets: deviceFixture ? [] : sheet.assets,
       equipmentBudgetVerified: true,
     }).state.participants.actor;
     const admitted = { ...fixture.session, participants: { ...fixture.session.participants, actor: registered } };
     const session = loanOnly ? freezeDeviceLifecycleSource({ ...admitted, deviceProtectionLoans: [{
       lenderId: "holder", borrowerId: "actor", assetId: "synthetic-loan", label: "Colete emprestado", powerId: "loan-power", rank: 3,
     }] }, "holder", { kind: "device", id: "synthetic-loan", name: "Colete emprestado", pointCost: 3, linkedPowerIds: ["loan-power"] }) :
-      applySessionEvent(admitted, { type: "damage-equipment", participantId: "actor", assetId: "cast",
+      deviceFixture ? admitted : applySessionEvent(admitted, { type: "damage-equipment", participantId: "actor", assetId: "cast",
         mode: "circumstance-penalty", source: "gm-adjudication" }).state;
+    const registeredDevice = deviceFixture
+      ? sheet.assets?.find(({ id }) => id === "device") : undefined;
+    const withDevice = registeredDevice ? freezeDeviceLifecycleSource(session, "actor", registeredDevice) : session;
     return {
       id: "synthetic-602", title: "Mesa Eclipse · teste", tabletop: true, adminId: "synthetic-owner", status: "active",
       state: { ...fixture.encounter, started: false, activeParticipantId: null, participants: {
         ...fixture.encounter.participants,
         actor: { ...fixture.encounter.participants.actor, characterId: sheet.id, userId: sheet.userId },
       } },
-      session, version: 1, participantUserIds: [sheet.userId], createdAt: new Date(0), updatedAt: new Date(0),
+      session: withDevice, version: 1, participantUserIds: [sheet.userId], createdAt: new Date(0), updatedAt: new Date(0),
     };
   });
   useEffect(() => {

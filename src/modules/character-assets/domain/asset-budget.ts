@@ -824,6 +824,14 @@ export function getCharacterAssetValidationViolations(
   return violations;
 }
 
+/** Only a canonical base row can establish a shared charge. */
+export function readCampaignEquipmentCostShare(asset: CharacterAsset) {
+  const share = asset.campaignVehicleCostShare;
+  return share && share.vehicleAssetId === asset.id && share.groupAssetIds.includes(asset.id) &&
+    Number.isInteger(share.canonicalEquipmentCost) && share.canonicalEquipmentCost >= 0 &&
+    Number.isInteger(share.contributionPoints) && share.contributionPoints >= 0 ? share : undefined;
+}
+
 export function calculateEquipmentPointBreakdown(
   advantages: readonly AdvantageInstance[],
   assets: readonly CharacterAsset[] = [],
@@ -843,18 +851,8 @@ export function calculateEquipmentPointBreakdown(
   const sharedGroupAssets = new Set<string>();
   const sharedBaseCosts = new Map<string, number>();
   for (const asset of assets) {
-    const share = asset.campaignVehicleCostShare;
-    if (
-      !share ||
-      share.vehicleAssetId !== asset.id ||
-      !share.groupAssetIds.includes(asset.id) ||
-      !Number.isInteger(share.canonicalEquipmentCost) ||
-      share.canonicalEquipmentCost < 0 ||
-      !Number.isInteger(share.contributionPoints) ||
-      share.contributionPoints < 0
-    ) {
-      continue;
-    }
+    const share = readCampaignEquipmentCostShare(asset);
+    if (!share) continue;
     share.groupAssetIds.forEach((assetId) => sharedGroupAssets.add(assetId));
     sharedBaseCosts.set(asset.id, share.contributionPoints);
   }

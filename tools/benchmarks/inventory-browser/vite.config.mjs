@@ -49,6 +49,10 @@ export default defineConfig({
       configureServer(vite) {
         const jpg = readFileSync(process.env.INVENTORY_FIXTURE_JPEG);
         vite.middlewares.use((req, res, next) => {
+          if (req.url?.startsWith("/fixture-broken-image/")) {
+            res.statusCode = 404;
+            return res.end("Synthetic missing cover");
+          }
           if (!req.url?.startsWith("/fixture-image/")) return next();
           res.setHeader("Content-Type", "image/jpeg");
           res.end(jpg);

@@ -5,9 +5,11 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { CharacterAsset } from "@/modules/character-assets";
+import type { Power } from "@/modules/powers";
+import { expandDeviceArrayLinks } from "@/modules/asset-uses/domain/array-device-links";
 import { getSessionEquipmentAvailability } from "@/modules/character-assets/domain/session-equipment";
 import { getBorrowedDeviceProtection } from "@/modules/asset-uses/domain/device-protection-loan";
-import { getDeviceCondition } from "@/modules/asset-uses/domain/device-lifecycle";
+import { getDeviceCondition, isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getEquipmentCondition, getEquipmentEffectiveCondition } from "@/modules/equipment-lifecycle";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -37,12 +39,31 @@ export function inventoryTableContext(tables: readonly EncounterDocument[], owne
   });
 }
 
-function itemStatus(asset: CharacterAsset, context: ReturnType<typeof inventoryTableContext>[number]) {
-  const { session, id } = context;
+function itemStatus(
+  asset: CharacterAsset,
+  context: ReturnType<typeof inventoryTableContext>[number],
+  sheetAssets: readonly CharacterAsset[],
+  powers: readonly Power[],
+) {
+  const { session, id, table } = context;
   if (asset.kind === "device") {
+    const ledger = session.participants[id].deviceLifecycle;
+    const snapshots = ledger?.assets.filter((entry) => entry.kind === "device" && entry.id === asset.id);
+    const stored = snapshots?.length === 1 ? snapshots[0] : undefined;
+    if (!stored) return "Disponibilidade não confirmada no registro desta Mesa";
+    const current = expandDeviceArrayLinks(asset, sheetAssets, powers)?.linkedPowerIds;
+    const frozen = stored.linkedPowerIds;
+    if (!current?.length || !frozen?.length || current.length !== frozen.length ||
+        !current.every((powerId) => frozen.includes(powerId)))
+      return "Vínculos da ficha não confirmados pelo registro desta Mesa";
     const condition = getDeviceCondition(session, id, asset.id);
-    const loan = session.deviceProtectionLoans?.some((row) => row.lenderId === id && row.assetId === asset.id);
-    return loan ? "Emprestado nesta cena" : condition === "intact" ? "Disponível para a ficha" : CONDITION[condition];
+    if (condition !== "intact") return CONDITION[condition];
+    const loan = session.deviceProtectionLoans?.some((row) => row.lenderId === id &&
+      row.assetId === asset.id && Object.hasOwn(session.participants, row.borrowerId));
+    if (loan) return "Emprestado nesta cena";
+    const ready = frozen.filter((powerId) => isEncounterDevicePowerAvailable(table.state, session, id, powerId));
+    return ready.length === frozen.length ? "Disponível para a ficha"
+      : ready.length ? "Parte dos poderes está indisponível nesta cena" : "Indisponível nesta cena";
   }
   const availability = getSessionEquipmentAvailability(session, id, asset.id);
   if (availability.status === "not-acquired") return STATUS[availability.status];
@@ -59,8 +80,8 @@ function itemStatus(asset: CharacterAsset, context: ReturnType<typeof inventoryT
   ].filter(Boolean).join(" · ");
 }
 
-export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
-  owner: string; sheet: string; isAdmin: boolean; assets: readonly CharacterAsset[];
+export function InventorySceneContext({ owner, sheet, isAdmin, assets, powers = [] }: {
+  owner: string; sheet: string; isAdmin: boolean; assets: readonly CharacterAsset[]; powers?: readonly Power[];
 }) {
   const [enabled, enable] = useState(false);
   const [tables, setTables] = useState<readonly EncounterDocument[]>();
@@ -80,25 +101,25 @@ export function InventorySceneContext({ owner, sheet, isAdmin, assets }: {
   const borrowed = getBorrowedDeviceProtection(context?.session, context?.id);
   return (
     <section className="space-y-3 rounded-md border p-3" aria-label="Equipamentos em cena">
-      <Button variant="outline" type="button" size="sm" aria-expanded={enabled} onClick={() => {
+      <Button variant="outline" type="button" size="sm" className="min-h-11" aria-expanded={enabled} onClick={() => {
         select(""); setTables(undefined); setError(false); enable(!enabled);
       }}>{enabled ? "Ocultar estado em cena" : "Consultar estado em cena"}</Button>
       {enabled && <>
         {error ? <p role="status" className="text-sm">Não foi possível consultar suas mesas. Feche e tente novamente.</p>
           : !tables ? <p role="status" className="text-sm">Consultando suas mesas…</p>
             : !choices.length ? <p role="status" className="text-sm">Esta ficha não está posicionada em uma mesa ativa.</p>
-              : <label className="flex flex-wrap items-center gap-2 text-sm">Mesa
-                <NativeSelect value={context ? selected : ""} onChange={(event) => select(event.target.value)}>
+              : <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">Mesa
+                <NativeSelect className="min-h-11 max-w-full" value={context ? selected : ""} onChange={(event) => select(event.target.value)}>
                   <option value="">Selecione uma mesa</option>
                   {choices.map(({ table }) => <option key={table.id} value={table.id}>{table.title}</option>)}
                 </NativeSelect>
               </label>}
         {context && <>
-          <p className="text-sm text-muted-foreground">Consulta somente de leitura. Compras da ficha e disponibilidade em cena são independentes.</p>
+          <p className="text-sm text-muted-foreground">Consulta somente de leitura. Uma compra da ficha não garante que o item esteja preparado na Mesa selecionada.</p>
           <dl className="space-y-2 text-sm">
             {assets.map((item) => <div key={item.id} className="break-words">
               <dt className="font-medium">{item.name}</dt>
-              <dd className="text-muted-foreground">{itemStatus(item, context)}</dd>
+              <dd className="text-muted-foreground">{itemStatus(item, context, assets, powers)}</dd>
             </div>)}
           </dl>
           {borrowed && (
