@@ -10,5 +10,8 @@ export default async function TablesPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  return <EncounterPage key={typeof query.mesa === "string" ? query.mesa : ""} initialTableId={typeof query.mesa === "string" ? query.mesa : undefined} />;
+  const initialTableId = typeof query.mesa === "string" ? query.mesa : undefined;
+  const openConstructLifecycle = !!initialTableId && query.painel === "construct";
+  return <EncounterPage key={JSON.stringify([initialTableId, openConstructLifecycle])}
+    initialTableId={initialTableId} openConstructLifecycle={openConstructLifecycle} />;
 }

@@ -93,7 +93,7 @@ function LinkRow({
       ? advantage.companionCharacterId
       : "";
   const selectedId = selection ?? savedId;
-  const saved = choices.find(({ id }) => id === savedId);
+  const saved = !loading && !loadError ? choices.find(({ id }) => id === savedId) : undefined;
   const savedHref = ownedEntityHref(viewerId, savedId, saved);
   const savedResult =
     savedId && !loading && !loadError ? validate(savedId, saved ?? null) : null;
@@ -241,7 +241,7 @@ function OwnedCompanionBudgetPanel({
           setSheets(characters);
           setLoadError(false);
         },
-        () => setLoadError(true),
+        () => { setSheets(null); setLoadError(true); },
       ),
     [repo],
   );

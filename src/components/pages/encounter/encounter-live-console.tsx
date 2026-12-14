@@ -201,6 +201,7 @@ import { canPlayEncounterParticipant } from "./encounter-ui";
 export interface EncounterLiveConsoleProps {
   currentUserId: string;
   encounter: EncounterDocument;
+  openConstructLifecycle?: boolean;
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
@@ -787,6 +788,7 @@ function EncounterActionError({ message }: Readonly<{ message: string }>) {
 export function EncounterLiveConsole({
   currentUserId,
   encounter,
+  openConstructLifecycle = false,
   gmPrepPanel,
   sessionManagement,
   tabletopRoster,
@@ -849,7 +851,7 @@ export function EncounterLiveConsole({
   mapsButtonRef,
   onViewTableList,
 }: EncounterLiveConsoleProps) {
-  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | "layers" | "preferences" | null>(null);
+  const [dockPanel, setDockPanel] = useState<"roster" | "activity" | "inventory" | "session" | "tools" | "map" | "layers" | "preferences" | null>(openConstructLifecycle ? "session" : null);
   const personalPreferences = useTabletopPersonalPreferences(encounter.tabletop ? currentUserId : undefined);
   const dice = useTabletopDice({ tableId: encounter.id, version: encounter.version, getToken: tabletopDiceToken,
     settingsOpen: dockPanel === "session", mayManage: isAdministrator });
@@ -866,6 +868,8 @@ export function EncounterLiveConsole({
   const preparationButtonRef = useRef<HTMLButtonElement>(null);
   const [playPanelDock, setPlayPanelDock] = useState<HTMLDivElement | null>(null);
   const sessionOpen = dockPanel === "session";
+  const directConstructFocus = useRef(openConstructLifecycle);
+  const constructLifecycleRef = useRef<HTMLElement>(null);
   const activityTriggerRef = useRef<HTMLButtonElement>(null);
   const sceneMenuRef = useRef<HTMLButtonElement>(null);
   const mobilePreferencesRef = useRef<HTMLButtonElement>(null);
@@ -1588,6 +1592,19 @@ export function EncounterLiveConsole({
               <SheetContent
                 side="left"
                 closeLabel="Fechar sessão da mesa"
+                onOpenAutoFocus={(event) => {
+                  if (!directConstructFocus.current) return;
+                  directConstructFocus.current = false;
+                  const target = constructLifecycleRef.current;
+                  if (!target) return;
+                  const group = target.closest("details");
+                  if (group) group.open = true;
+                  event.preventDefault();
+                  // The browser reveals a details body on layout; avoid focusing it while hidden.
+                  requestAnimationFrame(() => {
+                    if (target.isConnected) target.focus();
+                  });
+                }}
                 onCloseAutoFocus={(event) => restoreToolbarFocus(event, extrasMenuRef.current)}
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
@@ -1630,6 +1647,7 @@ export function EncounterLiveConsole({
                         />
                       )}
                       <EncounterConstructLifecycle
+                        panelRef={constructLifecycleRef}
                         encounter={encounter}
                         currentUserId={currentUserId}
                         isAdministrator={isAdministrator}

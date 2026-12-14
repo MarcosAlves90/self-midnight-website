@@ -47,6 +47,7 @@ const firestoreHost = "127.0.0.1:18555";
 const fixtureRun = randomUUID();
 const owner = "inventory-owner-" + fixtureRun;
 const editor = "inventory-administrator-" + fixtureRun;
+const referee = "inventory-referee-" + fixtureRun;
 const hero = "inventory-hero";
 const item = {
   id: "first-aid",
@@ -118,11 +119,11 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
           "Refusing to run outside the dedicated loopback Auth and Firestore emulators",
         );
       admin.initializeApp({ projectId: project });
-      for (const uid of [owner, editor]) {
+      for (const uid of [owner, editor, referee]) {
         const email = uid + "@inventory-fixture.invalid";
         const password = "synthetic-inventory-only";
         await getAdminAuth().createUser({ uid, email, password });
-        if (uid === editor)
+        if (uid === editor || uid === referee)
           await getAdminAuth().setCustomUserClaims(uid, { admin: true });
         const result = await fetch(
           "http://" +
@@ -828,8 +829,8 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
           source: "damage-resistance", appliesTo: ["salvamento"],
         },
       }).state;
-      await encounter.set({ title: "Constructo na Mesa fictícia", status: "active", version: 1,
-        adminId: editor, participantUserIds: [owner, editor], state, session, createdAt: now, updatedAt: now });
+      await encounter.set({ title: "Constructo na Mesa fictícia", status: "active", version: 1, tabletop: true,
+        adminId: editor, participantUserIds: [owner, editor, referee], state, session, createdAt: now, updatedAt: now });
       const url = "http://localhost/api/encounters/" + encounterId + "/events";
       const context = { params: Promise.resolve({ encounterId }) };
       const issue = (uid: string, event: object) =>
@@ -841,6 +842,7 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       const assign = { type: "set-construct-authority", participantId: "unit",
         ownerParticipantId: "controller", expectedVersion: 1 };
       await assertStatus(owner, assign, 403);
+      await assertStatus(referee, assign, 403);
       await assertStatus(editor, assign, 200);
       const order = { type: "issue-construct-order", participantId: "unit",
         text: "Aguarde no ponto fictício.", expectedVersion: 2 };
@@ -852,8 +854,8 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
         source: "technology-check", check: { skillId: "TECNOLOGIA", outcome: "success" } };
       await assertStatus(owner, repair, 403);
       await assertStatus(editor, { ...repair, expectedVersion: 2 }, 409);
-      await assertStatus(editor, repair, 200);
-      await assertStatus(editor, repair, 409);
+      await assertStatus(referee, repair, 200);
+      await assertStatus(referee, repair, 409);
       const persisted = (await encounter.get()).data()!;
       expect(persisted).toMatchObject({ version: 4, state: {
         actionsByParticipant: { controller: { move: 0 } },

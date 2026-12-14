@@ -16,10 +16,12 @@ instead of assigning a new size. The companion point allowance is independent
 of power level and existing sheet validation.
 
 In play, an active table link requires the exact owned sheet to be registered
-and positioned. Registration, controller authority, immobility and Move-action
-orders still use the Mesa rules. Orders persist until changed and do not give
+and positioned. For a construct, the link opens the Session sheet and focuses
+its existing lifecycle section after the table loads. Registration, controller
+authority, immobility and Move-action orders still use the Mesa rules. Orders persist until changed and do not give
 the construct physical movement it lacks. A documented Technology repair is a
-GM action, not ordinary healing. Supported Regeneration follows its own
+GM or authorized tabletop referee action, not ordinary healing. Only the
+Mesa’s GM assigns the controller. Supported Regeneration follows its own
 rules and source restrictions. Authority, orders, and repairs from the Mesa
 panel send the observed session revision and reject a stale command. None of
 these actions runs when viewing Inventory.

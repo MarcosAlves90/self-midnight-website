@@ -29,7 +29,7 @@ const hrefClass = "inline-flex min-h-11 items-center text-sm font-medium underli
 const title = (sheet: CharacterDocument) => sheet.identity.heroName || sheet.identity.name || "Ficha";
 
 function sceneHref(id: string, construct = false) {
-  return "/dashboard/mesas?mesa=" + encodeURIComponent(id) + (construct ? "#construct-lifecycle" : "");
+  return "/dashboard/mesas?mesa=" + encodeURIComponent(id) + (construct ? "&painel=construct" : "");
 }
 
 function ConstructSummary({ entity }: { entity: CharacterDocument }) {
@@ -51,9 +51,9 @@ function ConstructSummary({ entity }: { entity: CharacterDocument }) {
     <p>{regeneration
       ? `Autorreparo por Regeneração ${regeneration.rank}${regeneration.source ? ", condicionado à fonte na Mesa" : ""}.`
       : hasRegeneration ? "A configuração de Regeneração requer revisão do GM." : "O Construct não recupera Dano naturalmente. Com o Construct registrado na Mesa, o GM pode registrar um reparo por Tecnologia."}</p>
-    {!!sizes.length && <p>{sizes.some(({ permanentInnate }) => permanentInnate)
+    {!!sizes.length && <p>{sizes.every(({ permanentInnate }) => permanentInnate)
       ? "Tamanho não padrão consta como Inato e Permanente na ficha; o GM confirma o tamanho em cena."
-      : "Tamanho não padrão exige Crescimento ou Encolhimento Inato e Permanente. Verifique a ficha com o GM."}</p>}
+      : "Nem todo efeito de tamanho consta como Inato e Permanente. Verifique Crescimento e Encolhimento com o GM."}</p>}
   </div>;
 }
 
@@ -83,7 +83,7 @@ function CompanionLink({ sheet, viewerId, ownerPowerPoints, advantage, lookup, t
   return <article className="space-y-2 rounded-md border p-3">
     <h4 className="text-sm font-medium">{name}{available ? " · " + title(available) : ""}</h4>
     <p className="text-sm text-muted-foreground">
-      {budget ? `${budget.powerPoints} PP pela vantagem, sem custo de Equipamento.` : "Vantagem sem graduação válida."}
+      {budget && Number.isSafeInteger(budget.powerPoints) ? `${budget.powerPoints} PP pela vantagem, sem custo de Equipamento.` : "Vantagem sem graduação válida."}
     </p>
     {!id ? <p className="text-sm">Sem ficha vinculada. Gerencie o vínculo em Status → Vantagens.</p>
       : target === undefined && isEntitySheetReference(id) && id !== sheet.id ? <p role="status" className="text-sm">Verificando ficha vinculada…</p>

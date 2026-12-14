@@ -38,10 +38,11 @@ vi.mock("@/services/repository/lazy-encounter-repo", () => ({
   },
 }));
 vi.mock("./encounter-live-console", () => ({
-  EncounterLiveConsole: ({ encounter, tabletopRoster }: {
+  EncounterLiveConsole: ({ encounter, tabletopRoster, openConstructLifecycle }: {
     encounter: EncounterDocument;
     tabletopRoster: React.ReactNode;
-  }) => <main><h2>{encounter.title}</h2>{tabletopRoster}</main>,
+    openConstructLifecycle?: boolean;
+  }) => <main><h2>{encounter.title}</h2>{tabletopRoster}{openConstructLifecycle && <p>Construct panel requested</p>}</main>,
 }));
 
 function table(id: string, title: string, tabletop?: true): EncounterDocument {
@@ -57,7 +58,7 @@ describe("canonical Mesas selection", () => {
 
   it("leaves persisted legacy records untouched and lets an authorized guest open the shared canonical roster", async () => {
     fixture.documents = [table("legacy", "Mapa legado"), table("canonical", "Mesa compartilhada", true)];
-    render(<EncounterPage initialTableId="legacy" />);
+    render(<EncounterPage initialTableId="legacy" openConstructLifecycle />);
     expect(await screen.findByText("Essa mesa não está disponível para a sua conta.")).toBeTruthy();
     expect(screen.queryByText("Mapa legado")).toBeNull();
     expect(screen.queryByText("Nova mesa")).toBeNull();
@@ -65,13 +66,15 @@ describe("canonical Mesas selection", () => {
     fireEvent.click(screen.getByRole("button", { name: /Mesa compartilhada/ }));
     expect(await screen.findByRole("heading", { name: "Mesa compartilhada" })).toBeTruthy();
     expect(await screen.findByRole("region", { name: "Contas da mesa" })).toBeTruthy();
+    expect(screen.queryByText("Construct panel requested")).toBeNull();
     expect(fixture.documents.map(({ id }) => id)).toEqual(["legacy", "canonical"]);
   });
 
   it("opens a canonical table directly without showing the global selector", async () => {
     fixture.documents = [table("canonical", "Mesa compartilhada", true)];
-    render(<EncounterPage initialTableId="canonical" />);
+    render(<EncounterPage initialTableId="canonical" openConstructLifecycle />);
     expect(await screen.findByRole("region", { name: "Contas da mesa" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Escolha uma mesa" })).toBeNull();
+    expect(screen.getByText("Construct panel requested")).toBeTruthy();
   });
 });

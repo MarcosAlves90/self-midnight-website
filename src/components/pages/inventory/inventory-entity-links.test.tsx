@@ -78,6 +78,27 @@ describe("Inventory entity navigation", () => {
     expect(screen.queryByRole("button", { name: /adicionar|comprar|reparar/i })).toBeNull();
   });
 
+  it("does not certify a mixed size build from one Innate and Permanent effect", () => {
+    render(<InventoryEntityLinks {...own} />);
+    fireEvent.click(screen.getByRole("button", { name: "Consultar constructos e companheiros" }));
+    const sizes: CharacterDocument["powers"][number] = {
+      id: "size", name: "Tamanho", rank: 2, descriptors: [],
+      effects: [
+        { id: "crescimento", name: "Crescimento", description: "", category: "controle",
+          action: "livre", range: "pessoal", duration: "permanente", baseCost: 2 },
+        { id: "encolhimento", name: "Encolhimento", description: "", category: "controle",
+          action: "livre", range: "pessoal", duration: "sustentado", baseCost: 2 },
+      ],
+      modifiers: [{ id: "innate", modifierId: "inato", appliesTo: ["crescimento"],
+        modifier: { id: "inato", name: "Inato", type: "extra", description: "", costPerRank: 1, isFlat: true } }],
+    };
+    act(() => receive?.({ ...target, powers: [sizes] }));
+    expect(screen.getByText(/Nem todo efeito de tamanho/)).toBeTruthy();
+    expect(screen.queryByText(/Tamanho não padrão consta como/)).toBeNull();
+    act(() => receive?.({ ...target, powers: [{ ...sizes, effects: [sizes.effects[0]] }] }));
+    expect(screen.getByText(/Tamanho não padrão consta como/)).toBeTruthy();
+  });
+
   it("removes stale links on access loss and never accepts a foreign sheet", () => {
     render(<InventoryEntityLinks {...own} />);
     fireEvent.click(screen.getByRole("button", { name: "Consultar constructos e companheiros" }));
@@ -114,7 +135,7 @@ describe("Inventory entity navigation", () => {
     };
     act(() => receiveTables?.([table]));
     expect(screen.getByRole("link", { name: "Abrir Mesa: Mesa de prova" }).getAttribute("href"))
-      .toBe("/dashboard/mesas?mesa=table#construct-lifecycle");
+      .toBe("/dashboard/mesas?mesa=table&painel=construct");
     act(() => receiveTables?.([{ ...table, state: { ...table.state, participants: { unit: {
       ...table.state.participants.unit, userId: "other",
     } } } }]));

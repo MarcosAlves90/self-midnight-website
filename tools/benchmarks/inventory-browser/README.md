@@ -109,4 +109,7 @@ port 19764, then run
 `ego-browser nodejs < tools/benchmarks/inventory-browser/construct-companion-ego.mjs`.
 The fixture uses fictional sheets and a table; it asserts owner scope, exact
 links, the absence of inventory writes, permission-loss clearing, and layout
-at 1440, 390 and 320 CSS pixels.
+at 1440, 390 and 320 CSS pixels. Also start the Mesa browser fixture with
+`MESA_BENCH_PORT=19765`: the same script verifies that the actual Session
+dialog opens and focuses the construct section on landing, as a player,
+without making a write.

@@ -2,16 +2,17 @@
 
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { getRegisteredConstructProfile } from "@/modules/encounter-session-state";
 import { getConstructAbilitySemantics } from "@/modules/constructs";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { canManageEncounter, type EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 
 export interface EncounterConstructLifecycleProps {
   encounter: EncounterDocument;
+  panelRef?: Ref<HTMLElement>;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -57,6 +58,7 @@ const TECHNOLOGY_SUCCESS = {
 
 export function EncounterConstructLifecycle({
   encounter,
+  panelRef,
   currentUserId,
   isAdministrator,
   isApplying = false,
@@ -65,12 +67,14 @@ export function EncounterConstructLifecycle({
   const rows = getConstructRows(encounter);
   const [ownerChoices, setOwnerChoices] = useState<Record<string, string>>({});
   const [orders, setOrders] = useState<Record<string, string>>({});
-  const isGm = isAdministrator && currentUserId === encounter.adminId;
+  const canAssignController = isAdministrator && currentUserId === encounter.adminId;
+  const canRepair = canManageEncounter(encounter, currentUserId, isAdministrator);
   if (rows.length === 0) return null;
 
   return (
     <section
-      id="construct-lifecycle"
+      ref={panelRef}
+      tabIndex={-1}
       aria-label="Ciclo de vida de Construct"
       className="mt-4 border-t border-slate-800 pt-4"
     >
@@ -141,7 +145,7 @@ export function EncounterConstructLifecycle({
                       ? `Controlador: ${owner.label}`
                       : "Sem controlador designado"}
                   </p>
-                  {isGm && (
+                  {canAssignController && (
                     <form
                       onSubmit={(event) => {
                         event.preventDefault();
@@ -275,7 +279,7 @@ export function EncounterConstructLifecycle({
                   </ul>
                 </details>
               )}
-              {isGm && (
+              {canRepair && (
                 <Button
                   type="button"
                   variant="outline"

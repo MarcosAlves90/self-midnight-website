@@ -285,6 +285,31 @@ function openToolbarMenuItem(group: "Cena" | "Extras da mesa", item: string) {
 }
 
 describe("maps and session", () => {
+  it("opens and focuses a deep-linked construct panel without granting controller authority", async () => {
+    const actor = disarmFixture();
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "actor", kind: "character",
+      noStamina: true, absentAbilities: ["VIG", "INT", "PRE"], constructBasePair: "intellect-presence",
+    }).state;
+    const table: EncounterDocument = { ...encounter, tabletop: true, state: actor.encounter, session, version: 7 };
+    const apply = vi.fn(async () => {});
+    const props = { ...consoleProps(), encounter: table, openConstructLifecycle: true, onApplyEvent: apply };
+    const view = render(<EncounterLiveConsole {...props} currentUserId="other-referee" />);
+    const dialog = await screen.findByRole("dialog", { name: "Sessão da mesa" });
+    const panel = await within(dialog).findByRole("region", { name: "Ciclo de vida de Construct" });
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    expect(panel.closest("details")?.open).toBe(true);
+    expect(within(panel).queryByText(/Autoridade de comando/)).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: /Reparar Construct/ }));
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledWith({ type: "repair-construct", participantId: "actor", expectedVersion: 7,
+      check: { skillId: "TECNOLOGIA", outcome: "success" }, source: "technology-check" });
+    view.rerender(<EncounterLiveConsole {...props} currentUserId="other-player" isAdministrator={false} />);
+    expect(within(panel).queryByRole("button", { name: /Reparar Construct/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar sessão da mesa" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sessão da mesa" })).toBeNull());
+  });
+
   it("keeps GM map tools separate from the play rail and restores keyboard focus", async () => {
     const gm = consoleProps();
     gm.encounter = { ...gm.encounter, tabletop: true };
