@@ -1,0 +1,68 @@
+const {strict:assert}=await import("node:assert");
+const {readFile,mkdir,writeFile}=await import("node:fs/promises");
+const t=await taskSpace("Midnight 641 exact a438ee2 disposable QA");
+const p=t.page("p1");
+const origin="http://127.0.0.1:19842";
+const id="64100000-0000-4000-9000-000000000641";
+const f=JSON.parse(await readFile("/tmp/midnight-558-sheet.json","utf8"));
+assert.equal(f.identity.name,"Pessoa sintética #556");
+const character={...f,id,userId:"local-user",version:1,identity:{...f.identity,name:"Pessoa sintética #641",profileImage:undefined},powers:[],assets:[]};
+const out="/tmp/midnight-641-exact-visual"; await mkdir(out,{recursive:true});
+const measurements=[];
+console.log({space:t.spaceId});
+try {
+await p.goto(origin+"/dashboard",{timeout:70000});
+await p.waitForFunction(()=>document.body.innerText.includes("Usuário Local"),undefined,{timeout:20000}).catch(()=>{});
+await p.evaluate(({character,id})=>{
+ localStorage.setItem("midnight-local-characters:local-user",JSON.stringify([character]));
+ localStorage.setItem("midnight-local-last-selected:local-user",JSON.stringify(id));
+},{character,id});
+for(const [width,height] of [[1440,900],[390,844],[320,740]]){
+ await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=390});
+ await p.goto(origin+"/dashboard/inventario/"+id,{timeout:70000});
+ await p.waitForFunction(()=>[...document.querySelectorAll("button")].some(e=>e.textContent.trim()==="Adicionar item"),undefined,{timeout:15000});
+ const record={viewport:{width,height},measurements:{}};
+ for (const method of ["Cancelar","Escape"]) {
+  await p.evaluate(()=>{const b=[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Adicionar item"); b.focus(); b.click();});
+  await p.waitForSelector("#asset-kind",{timeout:8000});
+  await p.selectOption("#asset-kind",{value:"device"});
+  await p.waitForFunction(()=>[...document.querySelectorAll("button")].some(e=>e.textContent.trim()==="Compor poder do dispositivo"),undefined,{timeout:10000});
+  await p.evaluate(()=>{const b=[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Compor poder do dispositivo"); b.focus(); b.click();});
+  await p.waitForSelector('button[aria-label="Fechar editor de poder"]',{timeout:8000});
+  await p.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Fechar editor de poder",undefined,{timeout:8000});
+  const result=await p.evaluate(()=>{
+   const b=document.querySelector('button[aria-label="Fechar editor de poder"]');
+   const dlg=b.closest('[role="dialog"]'); const rect=dlg.getBoundingClientRect();
+   const dialogs=[...document.querySelectorAll('[role="dialog"]')];
+   const accessible=dialogs.filter(v=>!v.closest('[aria-hidden="true"],[inert]'));
+   return {dom:dialogs.length,accessible:accessible.length,builderOnly:accessible[0]===dlg,w:innerWidth,docWidth:document.documentElement.scrollWidth,dialogW:dlg.clientWidth,dialogScroll:dlg.scrollWidth,rect:[rect.left,rect.right],action:[...dlg.querySelectorAll("button")].find(e=>e.textContent.trim()==="Usar no rascunho")?.disabled,effectTitle:dlg.innerText.includes("Efeitos")};
+  });
+  console.log({width,method,...result});
+  assert.equal(result.accessible,1); assert.ok(result.builderOnly);
+  assert.equal(result.w,width); assert.ok(result.docWidth<=width);
+  assert.ok(result.dialogScroll<=result.dialogW+1 && result.rect[0]>=-1 && result.rect[1]<=width+1);
+  assert.ok(result.action&&result.effectTitle);
+  if(method==="Cancelar") {
+   await p.screenshot({path:out+"/"+width+".png"});
+   await p.evaluate(()=>[...document.querySelectorAll('[role="dialog"]:not([aria-hidden="true"]) button')].find(b=>b.textContent.trim()==="Cancelar")?.click());
+  } else await p.keyboard.press("Escape");
+  await p.waitForFunction(()=>!document.querySelector('button[aria-label="Fechar editor de poder"]')&&document.activeElement?.textContent.trim()==="Compor poder do dispositivo",undefined,{timeout:8000});
+  assert.ok(await p.evaluate(()=>!!document.querySelector("#asset-kind")));
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(()=>!document.querySelector("#asset-kind")&&document.activeElement?.textContent.trim()==="Adicionar item",undefined,{timeout:8000});
+  record.measurements[method]={...result,builderOpenFocus:"Fechar editor de poder",builderCloseFocus:"Compor poder do dispositivo",inventoryCloseFocus:"Adicionar item",noHorizontalOverflow:true};
+ }
+ const storage=await p.evaluate(()=>JSON.parse(localStorage.getItem("midnight-local-characters:local-user")).map(c=>[c.id,c.powers.length,c.assets.length]));
+ assert.deepEqual(storage,[[id,0,0]]);
+ record.syntheticStorage={assets:storage[0][2],powers:storage[0][1]};
+ measurements.push(record);
+}
+const [head,base]=(await readFile(out+"/commits.txt","utf8")).trim().split("\n");
+assert.equal(head,"a438ee25506bd230f8bf9a0672aed7f68911f6bc");
+const sourceSha256=(await readFile(out+"/source.sha256","utf8")).trim().split("\n");
+await writeFile(out+"/measurements.json",JSON.stringify({head,base,sourceSha256,measurements},null,2)+"\n");
+console.log("Focus returned through both hosts; synthetic storage retained zero assets and powers.");
+} catch (e) {
+ console.log(await p.evaluate(()=>({url:location.href,body:document.body.innerText.slice(-1600),focus:document.activeElement?.outerHTML.slice(0,500)})).catch(()=>null));
+ throw e;
+} finally {if((await t.tabs()).every(x=>x.openedBy==="agent"&&x.url?.startsWith(origin)))await t.finish({keep:[]});}
