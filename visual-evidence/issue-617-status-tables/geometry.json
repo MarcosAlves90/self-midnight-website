@@ -1,0 +1,2054 @@
+{
+  "viewports": [
+    {
+      "label": "before",
+      "width": 1440,
+      "height": 900,
+      "modified": {
+        "raw": "3*",
+        "shift": null
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            501,
+            501
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            0,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            499,
+            499
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            53,
+            53
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            486,
+            486
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            37,
+            37
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "before",
+      "width": 768,
+      "height": 1024,
+      "modified": {
+        "raw": "3*",
+        "shift": null
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            391,
+            391
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            389,
+            389
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            53,
+            53
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            376,
+            376
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            37,
+            37
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "before",
+      "width": 390,
+      "height": 844,
+      "modified": {
+        "raw": "3*",
+        "shift": null
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            332,
+            332
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            330,
+            330
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            69,
+            69
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            332,
+            332
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            66,
+            66
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "before",
+      "width": 320,
+      "height": 740,
+      "modified": {
+        "raw": "3*",
+        "shift": null
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            262,
+            262
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            0,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            260,
+            260
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            69,
+            69
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            262,
+            262
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            66,
+            66
+          ],
+          "header": [
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "rgba(0, 0, 0, 0)",
+              "tl": "0px",
+              "tr": "0px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "after",
+      "width": 1440,
+      "height": 900,
+      "modified": {
+        "raw": "3*",
+        "shift": 0.01
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            501,
+            501
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            0,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            499,
+            499
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            486,
+            486
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            33,
+            33
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "after",
+      "width": 768,
+      "height": 1024,
+      "modified": {
+        "raw": "3*",
+        "shift": 0
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            391,
+            391
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            389,
+            389
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            376,
+            376
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            33,
+            33
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "after",
+      "width": 390,
+      "height": 844,
+      "modified": {
+        "raw": "3*",
+        "shift": 0.01
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            332,
+            332
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            330,
+            330
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            65,
+            65
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            332,
+            332
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            62,
+            62
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    },
+    {
+      "label": "after",
+      "width": 320,
+      "height": 740,
+      "modified": {
+        "raw": "3*",
+        "shift": 0
+      },
+      "colors": [
+        {
+          "key": "FOR",
+          "accent": "#ef6476",
+          "bg": "oklab(0.173205 0.0096841 -0.0349183)",
+          "line": "rgb(239, 100, 118)"
+        },
+        {
+          "key": "VIG",
+          "accent": "#45bb83",
+          "bg": "oklab(0.175563 -0.0136431 -0.0346488)",
+          "line": "rgb(69, 187, 131)"
+        },
+        {
+          "key": "AGI",
+          "accent": "#e9954d",
+          "bg": "oklab(0.178056 0.00193285 -0.0293081)",
+          "line": "rgb(233, 149, 77)"
+        },
+        {
+          "key": "DES",
+          "accent": "#e4c759",
+          "bg": "oklab(0.185359 -0.00441456 -0.0278966)",
+          "line": "rgb(228, 199, 89)"
+        },
+        {
+          "key": "LUT",
+          "accent": "#af526c",
+          "bg": "oklab(0.163595 0.0063168 -0.0377338)",
+          "line": "rgb(175, 82, 108)"
+        },
+        {
+          "key": "INT",
+          "accent": "#5caafb",
+          "bg": "oklab(0.176548 -0.00722843 -0.0491977)",
+          "line": "rgb(92, 170, 251)"
+        },
+        {
+          "key": "PRO",
+          "accent": "#8792ff",
+          "bg": "oklab(0.174654 -0.00199655 -0.0510757)",
+          "line": "rgb(135, 146, 255)"
+        },
+        {
+          "key": "PRE",
+          "accent": "#be83ef",
+          "bg": "oklab(0.175584 0.00442264 -0.0487108)",
+          "line": "rgb(190, 131, 239)"
+        }
+      ],
+      "referenceFooter": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+      "referenceRadius": "8px",
+      "tables": {
+        "skills": {
+          "scroll": [
+            262,
+            262
+          ],
+          "count": 10,
+          "markers": 0,
+          "centers": [
+            0,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            49,
+            49
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "defenses": {
+          "scroll": [
+            260,
+            260
+          ],
+          "count": 5,
+          "markers": 1,
+          "centers": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "h": [
+            65,
+            65
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": false,
+          "sticky": "static",
+          "backing": "rgba(0, 0, 0, 0)"
+        },
+        "advantages": {
+          "scroll": [
+            262,
+            262
+          ],
+          "count": 50,
+          "markers": 0,
+          "centers": [
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01,
+            -0.01
+          ],
+          "h": [
+            62,
+            62
+          ],
+          "header": [
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "8px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "0px"
+            },
+            {
+              "background": "oklab(0.279 -0.00709772 -0.040381 / 0.5)",
+              "tl": "0px",
+              "tr": "8px"
+            }
+          ],
+          "hasFooter": true,
+          "sticky": "sticky",
+          "backing": "oklch(0.129 0.042 264.695)"
+        }
+      }
+    }
+  ],
+  "signedAndLongAt320": [
+    {
+      "entered": "+9",
+      "value": "11",
+      "lines": [
+        0
+      ],
+      "markWithin": true
+    },
+    {
+      "entered": "-20",
+      "value": "-18",
+      "lines": [
+        0
+      ],
+      "markWithin": true
+    },
+    {
+      "entered": "+9999",
+      "value": "10001",
+      "lines": [
+        0,
+        0
+      ],
+      "markWithin": true
+    },
+    {
+      "entered": "-9999",
+      "value": "-9997",
+      "lines": [
+        0,
+        0
+      ],
+      "markWithin": true
+    },
+    {
+      "entered": "+1",
+      "value": "3",
+      "lines": [
+        0
+      ],
+      "markWithin": true
+    }
+  ],
+  "stickyAt320": {
+    "scroll": 240,
+    "head": 0,
+    "foot": 0,
+    "max": 3193
+  }
+}
