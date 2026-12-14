@@ -1,0 +1,98 @@
+[
+  {
+    "width": 1440,
+    "type": "Acidente",
+    "verifiedDefinition": true,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que acidente pode atrapalhar o herói e com que consequência?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  },
+  {
+    "width": 768,
+    "type": "Acidente",
+    "verifiedDefinition": true,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que acidente pode atrapalhar o herói e com que consequência?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  },
+  {
+    "width": 390,
+    "type": "Acidente",
+    "verifiedDefinition": true,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que acidente pode atrapalhar o herói e com que consequência?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  },
+  {
+    "width": 320,
+    "type": "Acidente",
+    "verifiedDefinition": true,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que acidente pode atrapalhar o herói e com que consequência?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  }
+]
