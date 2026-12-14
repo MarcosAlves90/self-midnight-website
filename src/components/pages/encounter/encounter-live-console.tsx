@@ -1,5 +1,6 @@
 "use client";
 
+import { TabletopTextEditingSurface } from "./tabletop-text-editing-surface";
 import { isLocalMode } from "@/lib/runtime-mode";
 
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
@@ -42,7 +43,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type Ref } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { defaultMapArtBrush, type MapArtBrush } from "@/lib/tabletop-map-art";
 import { TabletopPersonalPreferencesPanel } from "./tabletop-personal-preferences";
 import { useTabletopPersonalPreferences } from "./use-tabletop-personal-preferences";
@@ -892,12 +893,22 @@ export function EncounterLiveConsole({
   const [mobileAdvanceDock, setMobileAdvanceDock] = useState<HTMLDivElement | null>(null);
   const [mobileSelection, setMobileSelection] = useState<{ tableId: string; panel: TabletopMobilePanel }>();
   const mobile = encounter.tabletop === true && workspaceLayout.mobile;
+  const [mobileTextDock, setMobileTextDock] = useState<HTMLDivElement | null>(null);
+  const [textEditorOwner, setTextEditorOwner] = useState<{ tableId: string; editor: string }>();
+  const setActiveTextEditor = useCallback((editor: string, active: boolean) => {
+    setTextEditorOwner((current) => active
+      ? current?.tableId === encounter.id && current.editor === editor ? current : { tableId: encounter.id, editor }
+      : current?.tableId === encounter.id && current.editor === editor ? undefined : current);
+  }, [encounter.id]);
+  const textEditing = textEditorOwner?.tableId === encounter.id;
+  const textSurface = useMemo(() => ({ mobile, dock: mobileTextDock, setActive: setActiveTextEditor }),
+    [mobile, mobileTextDock, setActiveTextEditor]);
   // A nested surface owns its destination, including when the workspace
   // crosses a breakpoint while that surface is already open.
   const nestedMobileOwner: TabletopMobilePanel | null = !dockPanel ? null : dockPanel === "map" ? "camera"
     : dockPanel === "layers" ? "tools"
     : dockPanel === "inventory" || dockPanel === "preferences" ? "scene" : "play";
-  const mobilePanel = mobile ? nestedMobileOwner ?? (mobileSelection?.tableId === encounter.id ? mobileSelection.panel : null) : null;
+  const mobilePanel = mobile && !textEditing ? nestedMobileOwner ?? (mobileSelection?.tableId === encounter.id ? mobileSelection.panel : null) : null;
   const selectMobilePanel = (panel: TabletopMobilePanel | null) => {
     if (panel !== mobilePanel) setDockPanel(null);
     setMobileSelection(panel ? { tableId: encounter.id, panel } : undefined);
@@ -1470,11 +1481,14 @@ export function EncounterLiveConsole({
 
   return (
     <TabletopWorkspaceLayout.Provider value={workspaceLayout.controls}>
+    <TabletopTextEditingSurface.Provider value={textSurface}>
     <section
       ref={workspaceRef}
       data-tabletop-tray-priority={workspaceLayout.trayPriority || undefined}
       style={{
+        "--tabletop-mobile-combat-height": workspaceLayout.mobileCombatHeight ? workspaceLayout.mobileCombatHeight + "px" : undefined,
         "--tabletop-mobile-feedback-height": workspaceLayout.mobileFeedbackHeight ? workspaceLayout.mobileFeedbackHeight + "px" : undefined,
+        "--tabletop-visual-top-inset": workspaceLayout.visualTopInset ? workspaceLayout.visualTopInset + "px" : undefined,
         "--tabletop-keyboard-inset": workspaceLayout.keyboardInset ? workspaceLayout.keyboardInset + "px" : undefined,
         "--tabletop-command-height": workspaceLayout.commandHeight ? workspaceLayout.commandHeight + "px" : undefined,
         "--tabletop-camera-height": workspaceLayout.cameraHeight ? workspaceLayout.cameraHeight + "px" : undefined,
@@ -1487,6 +1501,7 @@ export function EncounterLiveConsole({
       } as CSSProperties}
       data-encounter-workspace="true"
       data-tabletop-mobile={mobile || undefined}
+      data-tabletop-text-editing={textEditing || undefined}
       onKeyDown={(event) => {
         if (!mobilePanel || event.key !== "Escape" || !(event.target instanceof Element)) return;
         if (event.defaultPrevented && !event.target.closest("[data-tabletop-mobile-command]")) return;
@@ -1503,7 +1518,7 @@ export function EncounterLiveConsole({
       <div className={styles.floatingDock} data-encounter-controls="true">
         {immersive && onViewTableList && <TabletopApplicationNavigation workspace={workspaceRef}
           onReturn={onViewTableList} busy={isApplying} mapsButtonRef={mapsButtonRef} />}
-        {mobile && <TabletopMobileCommandBar scope={mobileScope} active={mobilePanel}
+        {mobile && !textEditing && <TabletopMobileCommandBar scope={mobileScope} active={mobilePanel}
           toolLabel={layersOpen ? "Camadas" : mapArtTool === "draw" ? "Lápis" : mapArtTool === "text" ? "Texto"
             : mapArtTool === "pointer" ? "Ponteiro" : undefined}
           onChange={selectMobilePanel} />}
@@ -1516,7 +1531,7 @@ export function EncounterLiveConsole({
         {mobile && combatStarted && <div className={styles.mobileCombat} data-map-control="true"
           data-tabletop-zone="mobile-combat" role="group" aria-label="Combate em andamento">
           <span role="status" title={turnLabel}>{turnIsYours ? "Sua vez" : turnLabel || phaseLabel}</span>
-          <div ref={setMobileAdvanceDock} />
+          <div ref={setMobileAdvanceDock} inert={textEditing} hidden={textEditing} />
         </div>}
         <div className={styles.topbar} role="group" aria-label="Navegação da mesa" {...mobilePanelProps("scene")}>
           <div className={styles.sceneControls} role="group" aria-label="Ferramentas da cena" data-tabletop-zone="navigation">
@@ -2563,7 +2578,11 @@ export function EncounterLiveConsole({
           <div className="px-4 pb-6">{renderActionPanel()}</div>
         </SheetContent>
       </Sheet>
+      {/* Keep the empty host mounted across breakpoints so a focused portal
+          can hand off before its controls are removed. */}
+      <div ref={setMobileTextDock} className={styles.mobileTextDock} />
     </section>
+    </TabletopTextEditingSurface.Provider>
     </TabletopWorkspaceLayout.Provider>
   );
 }

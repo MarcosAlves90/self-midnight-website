@@ -412,19 +412,22 @@ export const CanvasPositionDockContext = createContext<HTMLElement | null>(null)
  * The selected renderer owns one slot, while the shared dock owns its layout.
  * Put only applicable controls in this row; they must not portal themselves.
  */
-export function CanvasSelectionToolbar({ name, move, positionName, disabled, children }: {
-  name: string; move?: CanvasMoveAdapter; positionName?: string; disabled?: boolean; children?: ReactNode;
+export function CanvasSelectionToolbar({ name, move, positionName, disabled, children, editing }: {
+  name: string; move?: CanvasMoveAdapter; positionName?: string; disabled?: boolean; children?: ReactNode; editing?: "object" | "new";
 }) {
   const dock = useContext(CanvasPositionDockContext);
   const scope = useContext(CanvasGestureContext);
   // Active tools and inline editors temporarily own the canvas. Keep the
   // selection for Cursor mode, but do not expose inert or duplicate controls.
-  if (!dock || scope?.disabled || (!move && !children)) return null;
-  return createPortal(<div role="group" aria-label={"Peça selecionada: " + name}
-    data-canvas-selection-toolbar="" className={styles.selectionToolbar}>
+  if (!dock || (!editing && (scope?.disabled || (!move && !children)))) return null;
+  return createPortal(<div role="group" aria-label={(editing === "new" ? "Rascunho: " : "Peça selecionada: ") + name}
+    data-canvas-selection-toolbar="" data-canvas-editing-context={editing} className={styles.selectionToolbar}>
     <span title={name} className={styles.selectionToolbarLabel}>{name}</span>
-    {move && <CanvasPositionControl name={positionName ?? name} move={move} disabled={disabled} />}
-    {children}
+    {!editing && move && <CanvasPositionControl name={positionName ?? name} move={move} disabled={disabled} />}
+    {editing === "object" ? <span className={styles.selectionEditingHint} title="Salve ou cancele para usar as ações da peça.">
+      <span aria-hidden="true">Editando</span>
+      <span className="sr-only">Salve ou cancele para usar as ações da peça.</span>
+    </span> : !editing && children}
   </div>, dock);
 }
 

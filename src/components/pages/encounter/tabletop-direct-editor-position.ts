@@ -94,6 +94,8 @@ export function useTabletopDirectEditorPosition(
   active: boolean,
   size: { width: number; height: number },
   mapPlane?: HTMLElement | null,
+  docked = false,
+  toolbarHost?: HTMLElement | null,
 ) {
   const editor = useRef<HTMLFormElement>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -178,7 +180,7 @@ export function useTabletopDirectEditorPosition(
           bottom: y + fieldHeight,
         });
       const toolbarContentHeight = Math.max(54, toolbar.scrollHeight + 2);
-      const placement = fitTabletopTextToolbar(
+      const placement = docked ? undefined : fitTabletopTextToolbar(
         available,
         occupied,
         fieldBox(),
@@ -274,6 +276,8 @@ export function useTabletopDirectEditorPosition(
     width,
     height,
     mapPlane,
+    docked,
+    toolbarHost,
     obstacles,
   ]);
   return { editor, controls, frame };

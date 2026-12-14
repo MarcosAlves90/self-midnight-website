@@ -149,6 +149,10 @@ await metrics(page, 390, 844, true);
 await page.goto(freshUrl());
 await page.cdp("Page.bringToFront", {});
 await page.waitForSelector(caption);
+const mobileTools = '[data-tabletop-mobile-command="tools"]';
+await page.waitForSelector(mobileTools);
+await tap(page, await locationOf(page, mobileTools));
+await page.waitForSelector(tool);
 await tap(page, await locationOf(page, tool));
 await page.waitForSelector(surface);
 const nearEdge = await page.evaluate(sel => {
@@ -168,7 +172,11 @@ await wait(page, sel => {
   return rect && rect.bottom <= innerHeight && rect.right <= innerWidth && rect.top >= 0 && rect.left >= 0;
 }, form);
 await snapshot("390-inline-reduced-height");
-const save = '[data-map-text-editor] button[type="submit"]';
+const save = '[data-tabletop-zone="text-formatting"] button[aria-label="Salvar texto"]';
+await wait(page, sel => {
+  const button = document.querySelector(sel), r = button?.getBoundingClientRect();
+  return !!r && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+}, save);
 const savePoint = await locationOf(page, save);
 assert.equal(await page.evaluate(({ point, selector }) =>
   document.elementFromPoint(point.x, point.y)?.closest(selector) !== null, { point: savePoint, selector: save }), true);
