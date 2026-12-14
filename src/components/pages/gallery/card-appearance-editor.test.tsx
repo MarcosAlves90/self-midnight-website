@@ -118,6 +118,43 @@ describe("appearance editor preview shell", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("imports a validated file into the draft only and does not use file text as the input path", async () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const raw = screen.getByLabelText<HTMLTextAreaElement>("Modelo em JSON");
+    const text = JSON.stringify({ ...JSON.parse(raw.value), frame: "corsair" });
+    const file = new File([text], "modelo.json", { type: "application/json" });
+    Object.defineProperty(file, "arrayBuffer", {
+      value: async () => new TextEncoder().encode(text).buffer,
+    });
+    fireEvent.change(screen.getByLabelText("Importar modelo JSON"), { target: { files: [file] } });
+    await screen.findByText("Modelo carregado no rascunho. A aparência ainda não foi salva.");
+    expect(screen.getByLabelText<HTMLSelectElement>("Moldura").value).toBe("corsair");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("does not overwrite more recent typing when a file read finishes later", async () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const raw = screen.getByLabelText<HTMLTextAreaElement>("Modelo em JSON");
+    const text = JSON.stringify({ ...JSON.parse(raw.value), frame: "corsair" });
+    const file = new File([text], "modelo.json", { type: "application/json" });
+    let finish = (_buffer: ArrayBuffer) => {};
+    Object.defineProperty(file, "arrayBuffer", {
+      value: () => new Promise<ArrayBuffer>((resolve) => { finish = resolve; }),
+    });
+    fireEvent.change(screen.getByLabelText("Importar modelo JSON"), { target: { files: [file] } });
+    expect(screen.getByRole("status").textContent).toBe("Lendo modelo…");
+    const local = JSON.stringify({ ...JSON.parse(raw.value), name: "Outro rascunho" });
+    fireEvent.change(raw, { target: { value: local } });
+    await act(async () => finish(new TextEncoder().encode(text).buffer));
+    expect(raw.value).toBe(local);
+    expect(screen.getByLabelText<HTMLSelectElement>("Moldura").value).toBe("modern");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
     const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
       layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;

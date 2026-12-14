@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   appearanceEditor, inspectAppearanceDraft, openAppearanceEditor,
 } from "@/modules/character-card-appearance/domain/appearance-editor-state";
+import { downloadCardTemplateFile, readCardTemplateFile } from "@/modules/character-card-appearance/client/card-template-file";
 import { CARD_TEMPLATE_LIMITS, type CardTemplateV1 } from "@/modules/character-card-appearance/domain/card-template";
 import {
   CARD_FRAME_LABELS, PILOT_FRAME_IDS, isPilotFrame, resolvePilotCardPresentation,
@@ -32,9 +33,15 @@ export function CardAppearanceEditor(props: Props) {
 function EditorSession({ scope, initial, onCommit }: Props) {
   const [state, dispatch] = useReducer(appearanceEditor, initial, (saved) => openAppearanceEditor(scope, saved));
   const [previewSize, setPreviewSize] = useState<"card" | "thumbnail">("card");
+  const [readingFile, setReadingFile] = useState(false);
+  const [fileFeedback, setFileFeedback] = useState<{ message: string; error?: boolean }>();
+  const readAttempt = useRef<AbortController | null>(null);
   const seq = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
-  useEffect(() => () => inFlight.current?.abort(), []);
+  useEffect(() => () => {
+    inFlight.current?.abort();
+    readAttempt.current?.abort();
+  }, []);
   const label = useId();
   const draft = inspectAppearanceDraft(state);
   const preview = draft.ok ? resolvePilotCardPresentation(draft.value, FIXTURE_FAVORITE) : null;
@@ -52,11 +59,47 @@ function EditorSession({ scope, initial, onCommit }: Props) {
           : !preview ? "Essa combinação ainda não está disponível na prévia." : null;
 
   function update(text: string) {
+    readAttempt.current?.abort();
+    readAttempt.current = null;
+    setReadingFile(false);
+    setFileFeedback(undefined);
     dispatch({ type: "edit", scope, text });
   }
 
-  async function commit(intent: "save" | "reset") {
+  async function readFile(file: File) {
     if (inFlight.current || blocked) return;
+    readAttempt.current?.abort();
+    const attempt = new AbortController();
+    readAttempt.current = attempt;
+    setReadingFile(true);
+    setFileFeedback(undefined);
+    try {
+      const result = await readCardTemplateFile(file, attempt.signal);
+      if (attempt.signal.aborted || readAttempt.current !== attempt) return;
+      if (!result.ok) {
+        const messages: Record<string, string> = {
+          bytes: "O arquivo excede 16 KiB.",
+          encoding: "Selecione um arquivo JSON em UTF-8.",
+          read: "Não foi possível ler o arquivo.",
+          version: "Essa versão de modelo não é compatível.",
+        };
+        setFileFeedback({ error: true, message: messages[result.issue.code] ?? `Modelo JSON inválido em ${result.issue.path}.` });
+        return;
+      }
+      dispatch({ type: "edit", scope, text: JSON.stringify(result.value) });
+      setFileFeedback({ message: "Modelo carregado no rascunho. A aparência ainda não foi salva." });
+    } catch {
+      if (!attempt.signal.aborted) setFileFeedback({ error: true, message: "Não foi possível ler o arquivo." });
+    } finally {
+      if (readAttempt.current === attempt) {
+        readAttempt.current = null;
+        setReadingFile(false);
+      }
+    }
+  }
+
+  async function commit(intent: "save" | "reset") {
+    if (inFlight.current || readAttempt.current || blocked) return;
     const value = intent === "reset" ? (state.saved ? null : undefined) : saveCandidate;
     if (value === undefined) return;
     const controller = new AbortController();
@@ -172,15 +215,37 @@ function EditorSession({ scope, initial, onCommit }: Props) {
             spellCheck={false}
           />
         </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium" htmlFor={label + "-file"}>Importar modelo JSON</label>
+          <Input id={label + "-file"} type="file" accept=".json,application/json" disabled={blocked}
+            aria-describedby={label + "-file-hint"}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void readFile(file);
+            }} />
+          <p id={label + "-file-hint"} className="text-xs text-muted-foreground">Um arquivo UTF-8 de até 16 KiB. Importar não salva.</p>
+          <Button type="button" variant="outline" disabled={blocked || readingFile || !draft.ok}
+            onClick={() => {
+              if (draft.ok && !downloadCardTemplateFile(draft.value)) {
+                setFileFeedback({ error: true, message: "Não foi possível exportar este modelo." });
+              }
+            }}>Baixar modelo JSON</Button>
+          {readingFile ? <p role="status" className="text-sm text-muted-foreground">Lendo modelo…</p> : null}
+          {fileFeedback ? <p role={fileFeedback.error ? "alert" : "status"}
+            className={fileFeedback.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+            {fileFeedback.message}
+          </p> : null}
+        </div>
         {feedback ? <p role="alert" className="text-sm text-destructive">{feedback}</p> : null}
         <div className="flex flex-wrap items-center justify-end gap-2">
           {state.saved ? (
-            <Button type="button" variant="outline" disabled={blocked} onClick={() => void commit("reset")}>
+            <Button type="button" variant="outline" disabled={blocked || readingFile} onClick={() => void commit("reset")}>
               Restaurar padrão
             </Button>
           ) : null}
           <Button
-            type="button" disabled={blocked || !saveCandidate}
+            type="button" disabled={blocked || readingFile || !saveCandidate}
             onClick={() => void commit("save")}
           >
             {blocked ? "Salvando…" : "Salvar aparência"}
