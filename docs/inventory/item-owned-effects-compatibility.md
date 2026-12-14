@@ -22,6 +22,28 @@ Companion to the [accepted ADR](./item-owned-effects-adr.md). Source reviewed st
 | **Local repository and persistence parity (AC2, AC4–AC7).** `src/services/repository/local-character-repo.ts`; `src/hooks/use-character-persistence.ts`. Local merge and full-write paths are separate; no legacy hosted `assertDeviceLinksPreserved` equivalent at the audited save/update sites. | Preserve same topology, permissions-as-applicable, revision, projection and funding invariants as hosted, including staged or old local data. Never route a local incompatible payload into a permissive fallback; use same pure codec/validation and observable failure behavior. Local synchronization and import are distinct from hosted protection, not proof of it. | Compare identical synthetic hosted/local fixtures; save→update→read→refresh, simultaneous tabs, stale field masks, direct replacement/import and delete, cancel and unavailable items. No orphan, silent repair, second charge or loss of known or opaque metadata. |
 | **Character pack, import/copy/export, portable media (AC1–AC2, AC5–AC7).** `src/lib/character-exchange/{template,export,export-media,import,import-build-report,validate}.ts` and repository import entry points. Existing pack validation traverses powers; import rekeys power/array references, clones asset IDs and can retain unresolved legacy linked IDs. | Portable data must distinguish explicit ownership from legacy links, never carry authority, receipts or private lifecycle/media access. Validate portable graph regardless of declared owner; import creates fresh destination ownership from authorized context and remaps *all* relevant asset/power/effect/array/advantage/attack references atomically. Supported legacy packs keep previous interpretation, including diagnosed broken links; unknown owned tags are not accepted as trusted grants. Decide authorized export of owned media explicitly. | Local/hosted pack round-trips with multiple characters, nested arrays and media; equivalent costs and relationships, IDs rescope per target, legacy untagged read, mixed client and unsupported schema, malformed/stale/orphaned refs, forged owner and receipt/hidden disclosure denied. Templates must not accidentally preserve runtime authorization or create personal clones of item-owned effects. |
 
+## Encounter API boundary inventory (AC1, partial static audit)
+
+In this tree the lexical `powers` / `linkedPowerIds` scan finds thirteen
+Encounter route files and the shared upload category. Several entries refer to
+imports or comments, so this is a source checklist, not a proof of semantic
+reachability. Route tests must check both what reaches the option/summary
+response and what the trusted handler authorizes independently.
+
+| Route group under `src/app/api/encounters/[encounterId]/` | Current path to preserve and verification needed |
+| --- | --- |
+| `devices/route.ts` | Resolves legacy linked definitions and alternate groups and certifies Protection loan from mapped sheets. Preserve recorded legacy links and lifecycle; new item grants require an explicit, eligible and in-scope owner. Compare available/unavailable/pending/expired and linked-array cases. |
+| `personal-powers/`, `object-powers/`, `linked-offense/` | Delegated personal/object option projectors and the linked offensive projector must get the right authoring/runtime views. Matching labels or effect types are not provenance; distinguish the eligible recorded grant from the same definition when disabled, and assert actual command eligibility and existing scope independently of options. |
+| `events/`, `damage/`, `countering/` | Event selection and damage-defense/counter lookups use sheet or dynamic views. Preserve recorded source and permissions across strategies; compare supported same-sheet source cases and previously valid encounter snapshots before and after reader changes, including no active session. |
+| `nullify/`, `nullify-area/`, `nullify-simultaneous/` | Resolve actor/target definitions and authorized targets with historical state and context, not from funding tags alone. Confirm ordinary powers still work, unavailable items are not offered as eligible sources, and multi-target resolution does not widen visibility. |
+| `inventions/` | Builds recipe options from sheet and shared library definitions. Treat reusable templates/recipes separately from an item-owned instance; confirm creation projects no private owned graph or authoring rights from an unrelated option. |
+| `assessments/`, `tabletop/accounts/` | Build power/trait or name summaries from authorized sheets. Establish deliberate visibility and minimum disclosure for item-derived information and hidden scopes; do not use raw storage as the response shape. |
+| `src/app/api/upload/route.ts` (`shared-power` category) | Library cover uploads and owned item media are distinct. Verify the correct audience and existing managed media bind/cleanup lifecycle rather than assuming access through the shared category. |
+
+This inventory covers direct lexical route references, not every imported
+projector, indirect execution route, or existing permission edge. Extend the
+coverage with typed-reader and schema fixtures before enabling new writes.
+
 ## Not yet verified / release gates
 
 1. Trace the remaining direct execution routes, dependent modifier/array edges, template/library/copy paths, and indirect selectors before claiming AC1 coverage. Prove snapshot compatibility across admission, re-admission, reload and active-session rollback, not just fresh synthetic registration. Index library/import templates and public account/portable disclosure separately.
