@@ -759,6 +759,7 @@ function InventoryEditor({
   };
 
   const openPowerEditor = (target: "device" | "equipment", trigger: HTMLButtonElement) => {
+    if (pendingCategory) return;
     if (formSheet.current !== liveSheet.current || !liveSheet.current) {
       setSaveError("A ficha mudou. Feche o formulário e reabra o item para revisar os dados.");
       return;
@@ -1522,7 +1523,7 @@ function InventoryEditor({
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Label htmlFor="asset-profile-kind">Perfil</Label>
-                      <Button ref={gearEditorTrigger} type="button" variant="outline" className="min-h-11 max-w-full whitespace-normal text-wrap leading-snug"
+                      <Button ref={gearEditorTrigger} type="button" disabled={!!pendingCategory} variant="outline" className="min-h-11 max-w-full whitespace-normal text-wrap leading-snug"
                         onClick={(event) => openPowerEditor("equipment", event.currentTarget)}>Compor componente de proteção</Button>
                     </div>
                     <NativeSelect
@@ -1706,7 +1707,7 @@ function InventoryEditor({
                           }));
                         }}>Usar estrutura de traje</Button>
                       )}
-                      <Button ref={deviceEditorTrigger} type="button" variant="outline" className="min-h-11" onClick={(event) => openPowerEditor("device", event.currentTarget)}>
+                      <Button ref={deviceEditorTrigger} type="button" disabled={!!pendingCategory} variant="outline" className="min-h-11" onClick={(event) => openPowerEditor("device", event.currentTarget)}>
                         {stagedPower ? "Editar poder do rascunho" : "Compor poder do dispositivo"}
                       </Button>
                       {stagedPower && (

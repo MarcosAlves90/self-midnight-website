@@ -396,6 +396,11 @@ describe("shared builder from Inventory", () => {
     fireEvent.change(type, { target: { value: "narrative" } });
     expect(type).toHaveProperty("value", "device");
     expect(editor.getByRole("alert").textContent).toContain("descarta o poder do rascunho");
+    const compose = editor.getByRole("button", { name: "Editar poder do rascunho" });
+    expect(compose).toHaveProperty("disabled", true);
+    fireEvent.click(compose);
+    expect(screen.getByRole("dialog", { name: "Adicionar item" })).toBe(dialog);
+    expect(editor.getByRole("alert").textContent).toContain("descarta o poder do rascunho");
     expect(editor.getByRole("button", { name: "Adicionar item" })).toHaveProperty("disabled", true);
     fireEvent.submit(dialog.querySelector("form")!);
     expect(fixture.writeHosted).not.toHaveBeenCalled();
