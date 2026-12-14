@@ -58,3 +58,22 @@ In the local test a concurrent duplicate caused one charge; an unrelated change 
 A separate test-only policy form checks whether an ordinary client can read its sheet but not directly access the private manifest, receipts or item, even as a client admin. The fixture admits a named metadata patch on a recognized marker and next revision; full replacement without the marker, dependent field changes, stale revisions, deletion, and client creation of a marker are rejected. An unrecognized marker remains viewable to the normal participant but read-only. An unmarked sheet still accepts the fictional legacy replacement. The test re-reads the original manifest and item to verify they did not change.
 
 This fixture has dummy paths, claims, a single allowlisted metadata field and no shipped policy. Simulated authenticated Firestore clients exercise the rules engine, but this does not establish real actor checks, deployed client compatibility, complete mutation field coverage, old offline behavior, local-tab fences, erasure or rollback. Validate those separately before considering activation.
+
+### Historical application repository, fictional rules only
+
+The local historical test executed `FirebaseCharacterRepository` and its own
+mapper/serializer from `5d6e680addc490ed534e85bcb5f4cb6c281f762a`, rather
+than constructing the legacy write in the test. With a fictional compatible
+identity already containing both names, the repository could read the sheet
+without projecting the private payload; a hero-name-only patch advanced its
+revision. Its full save and deletion of a protected sheet were rejected,
+and full save on the unmarked sheet succeeded. The private item was unchanged.
+
+A sparse historical identity exposed a compatibility boundary: the mapper
+supplies an empty civil name, so the nominal hero rename includes an extra
+identity field in the write. The narrow policy correctly rejects it. Do not
+broaden the direct-client fence just to make that fixture pass. An old client
+with a sparse identity needs an explicit supported replacement path or a
+clear upgrade/read-only boundary. This historical source experiment does
+not validate any currently deployed build or offline tabs, and it does not
+change application storage, rules, authorization, or UI.
