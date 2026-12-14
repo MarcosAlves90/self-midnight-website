@@ -1,3 +1,4 @@
+import { PATCH as changeCampaignMembership } from "../campaigns/[campaignId]/route";
 import { GET as readHeadquarters, POST as issueHeadquarters } from "../campaigns/[campaignId]/headquarters/route";
 import type { EquipmentHeadquartersProfile } from "@/modules/character-assets";
 import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
@@ -547,6 +548,17 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
 
       const results = await Promise.all([issue(owner, split), issue(owner, split)]);
       expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const membership = (uid: string, command: object) => changeCampaignMembership(
+        request("http://localhost/api/campaigns/" + campaignId, uid, "PATCH", {
+          expectedVersion: 1, ...command,
+        }), { params: Promise.resolve({ campaignId }) },
+      );
+      const leaveWhilePaying = await membership(editor, { type: "leave" });
+      expect(leaveWhilePaying.status).toBe(409);
+      expect((await leaveWhilePaying.json()).message).toMatch(/rateio/);
+      expect((await membership(owner, { type: "remove-member", userId: editor })).status).toBe(409);
+      expect((await otherSheet.get()).data()).toMatchObject({ headquartersFundingDeleteLocked: true,
+        headquartersAssetWriteLocked: false });
       expect(await (await list(editor)).json()).toEqual({ bases: [] });
       expect((await issue(owner, { type: "grant", baseId: linked.id, userId: editor })).status).toBe(200);
       const channel = (await (await list(editor, linked.id)).json()).bases[0];
@@ -580,8 +592,10 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       const ended = await issue(owner, { type: "unlink", baseId: linked.id });
       expect(ended.status, await ended.clone().text()).toBe(200);
       expect((await ownerSheet.get()).data()).toMatchObject({ campaignVehicleFunding: [], headquartersAssetWriteLocked: false });
-      expect((await otherSheet.get()).data()).toMatchObject({ campaignVehicleFunding: [] });
+      expect((await otherSheet.get()).data()).toMatchObject({ campaignVehicleFunding: [], headquartersFundingDeleteLocked: false });
       expect((await list(editor, linked.id)).status).toBe(404);
+      const left = await membership(editor, { type: "leave" });
+      expect(left.status, await left.clone().text()).toBe(200);
       const endedOwner = (await ownerSheet.get()).data()!;
       const second: CharacterAsset = { id: "private-hq", kind: "equipment", name: "Anexo fictício", pointCost: 2,
         profile: { kind: "headquarters", size: "small", toughness: 8,
@@ -620,5 +634,49 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect((await issue(owner, { type: "unlink", baseId: differentBase.id }, otherCampaignId)).status).toBe(200);
       expect((await ownerSheet.get()).data()).toMatchObject({ headquartersAssetWriteLocked: false, campaignVehicleFunding: [] });
     }, 45_000);
+
+    it("lets an owner remove an old HQ share when its former sheet is unavailable", async () => {
+      const db = getAdminDb();
+      const campaignId = "hq-recovery-" + fixtureRun;
+      const ownerSheetId = "hq-recovery-owner";
+      const formerSheetId = "hq-recovery-former";
+      const ownerSheet = db.doc("users/" + owner + "/characters/" + ownerSheetId);
+      const formerSheet = db.doc("users/" + editor + "/characters/" + formerSheetId);
+      const now = new Date();
+      await Promise.all([
+        db.doc("campaigns/" + campaignId).set({ name: "Sede de recuperação fictícia", ownerUserId: owner,
+          version: 1, createdAt: now, updatedAt: now, members: [
+            { userId: owner, role: "administrator", joinedAt: now, characterIds: [ownerSheetId] },
+            { userId: editor, role: "member", joinedAt: now, characterIds: [formerSheetId] },
+          ] }),
+        ownerSheet.set({ userId: owner, version: 1, advantages: [{ id: "budget", advantageId: "equipamento", ranks: 1 }],
+          assets: [{ id: "hq", kind: "equipment", name: "Sede de ensaio", pointCost: 2,
+            profile: { kind: "headquarters", size: "small", toughness: 10, construction: { version: 1, facilities: [] } } }] }),
+        formerSheet.set({ userId: editor, version: 1, assets: [],
+          advantages: [{ id: "budget", advantageId: "equipamento", ranks: 1 }] }),
+      ]);
+      const url = "http://localhost/api/campaigns/" + campaignId + "/headquarters";
+      const issue = (body: object) => issueHeadquarters(request(url, owner, "POST", body), {
+        params: Promise.resolve({ campaignId }),
+      });
+      const initial = await issue({ type: "link", characterId: ownerSheetId, assetId: "hq", communicationsFeature: null });
+      expect(initial.status, await initial.clone().text()).toBe(200);
+      const { id: baseId } = (await initial.json()).bases[0];
+      const split = { type: "share", baseId, expectedRevision: 0,
+        contributions: [{ userId: owner, characterId: ownerSheetId, equipmentPoints: 1 },
+          { userId: editor, characterId: formerSheetId, equipmentPoints: 1 }] };
+      expect((await issue(split)).status).toBe(200);
+      // Model an administrative erasure outside ordinary sheet editing.
+      await formerSheet.delete();
+      expect((await issue({ ...split, expectedRevision: 1 })).status).toBe(404);
+      const released = await issue({ ...split, expectedRevision: 1, contributions: [] });
+      expect(released.status, await released.clone().text()).toBe(200);
+      expect((await ownerSheet.get()).data()).toMatchObject({ headquartersFundingDeleteLocked: true,
+        campaignVehicleFunding: [{ headquarters: { markerOnly: true }, contributionPoints: 2 }] });
+      expect((await formerSheet.get()).exists).toBe(false);
+      expect((await issue({ type: "unlink", baseId })).status).toBe(200);
+      expect((await ownerSheet.get()).data()).toMatchObject({ headquartersFundingDeleteLocked: false,
+        headquartersAssetWriteLocked: false, campaignVehicleFunding: [] });
+    }, 35_000);
   },
 );

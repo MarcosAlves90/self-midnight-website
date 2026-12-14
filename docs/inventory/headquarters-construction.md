@@ -44,7 +44,12 @@ ownership or access by contributing. Personal (not shared) HQ linking uses a
 zero-effect marker for write protection, so it does not override the alternate
 group budget. A stale allocation or one that cannot be afforded commits
 nothing. Returning to personal use restores its whole cost on the owner's
-sheet. No separate database or application currency is involved.
+sheet. A contributor may still edit their own Inventory, but cannot delete
+the funding sheet or leave the campaign until the GM removes the share.
+Removing a member follows the same rule. If a historical contributor sheet
+is already missing, the GM can rebalance or end the shared financing without
+recreating that sheet. Reconstruction cannot silently keep a missing payer.
+No separate database or application currency is involved.
 
 ## Reconstruction
 

@@ -1,3 +1,4 @@
+import { HQ_ACTIVE_LIMIT } from "@/modules/campaigns/domain/headquarters";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -248,6 +249,15 @@ export async function PATCH(request: Request, context: RouteContext) {
             throw new Error(
               "Resolva veículos em custódia, propriedade ou contribuição antes de remover o membro.",
             );
+          }
+          const activeHeadquarters = await transaction.get(db.collection("campaignHeadquarters")
+            .doc(campaignId).collection("bases").where("active", "==", true).limit(HQ_ACTIVE_LIMIT));
+          if (activeHeadquarters.docs.some((document) => {
+            const base = document.data();
+            return typeof base.constructionPrice === "number" && (base.ownerId === userId ||
+              (Array.isArray(base.contributions) && base.contributions.some((share) => share?.userId === userId)));
+          })) {
+            throw new Error("Atualize o rateio ou desvincule a sede da campanha antes de remover o membro.");
           }
           campaign =
             type === "leave"

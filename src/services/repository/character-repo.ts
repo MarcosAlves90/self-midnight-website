@@ -73,6 +73,7 @@ const IMPORT_RESERVED_KEYS = new Set([
   "customDescriptors",
   "campaignVehicleFunding",
   "headquartersAssetWriteLocked",
+  "headquartersFundingDeleteLocked",
   "awardedPowerPoints",
 ]);
 
@@ -198,6 +199,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       const canonicalAssetReceipts = stored?.canonicalAssetReceipts;
       const campaignVehicleFunding = stored?.campaignVehicleFunding;
       const headquartersAssetWriteLocked = stored?.headquartersAssetWriteLocked;
+      const headquartersFundingDeleteLocked = stored?.headquartersFundingDeleteLocked;
       // Full saves must carry the existing trusted receipt exactly; the
       // caller's replacement never establishes catalog lineage.
       const catalogAssetOrigins = stored?.catalogAssetOrigins;
@@ -217,6 +219,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         ...(canonicalAssetReceipts === undefined ? {} : { canonicalAssetReceipts }),
         ...(campaignVehicleFunding === undefined ? {} : { campaignVehicleFunding }),
         ...(headquartersAssetWriteLocked === undefined ? {} : { headquartersAssetWriteLocked }),
+        ...(headquartersFundingDeleteLocked === undefined ? {} : { headquartersFundingDeleteLocked }),
         ...(catalogAssetOrigins === undefined ? {} : { catalogAssetOrigins }),
       });
     });
@@ -377,7 +380,11 @@ export class FirebaseCharacterRepository implements CharacterRepository {
   }
 
   async deleteCharacter(characterId: string): Promise<void> {
-    await deleteDoc(this.getDocRef(characterId));
+    const ref = this.getDocRef(characterId);
+    const data = (await getDoc(ref)).data();
+    if (data?.headquartersAssetWriteLocked === true || data?.headquartersFundingDeleteLocked === true)
+      throw new Error("Retire a contribuição ou desvincule a sede da campanha antes de excluir esta ficha.");
+    await deleteDoc(ref);
   }
 
   onCharactersChange(
@@ -696,6 +703,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         key === "defenses" ||
         key === "campaignVehicleFunding" ||
         key === "headquartersAssetWriteLocked" ||
+        key === "headquartersFundingDeleteLocked" ||
         key === "awardedPowerPoints" ||
         key === "catalogAssetOrigins"
       ) {

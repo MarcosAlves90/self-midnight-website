@@ -41,6 +41,12 @@ class HeadquartersError extends Error {
   }
 }
 
+class MissingHeadquartersSheet extends HeadquartersError {
+  constructor() {
+    super("Ficha não encontrada.", 404);
+  }
+}
+
 function key(...parts: string[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
@@ -107,11 +113,12 @@ async function handle(request: Request, { params }: Context, write: boolean) {
 
         async function readSheet(userId: string, characterId: string) {
           const ref = db.collection("users").doc(userId).collection("characters").doc(characterId);
+          const sheetData = (await tx.get(ref)).data();
+          if (!sheetData) throw new MissingHeadquartersSheet();
+          if (sheetData.userId !== userId)
+            throw new HeadquartersError("A ficha não pertence à conta informada.", 409);
           if (command && ["share", "rebuild", "unlink", "link", "transmit"].includes(command.type))
             await assertAccountNotUnderErasure(db, userId, tx);
-          const sheetData = (await tx.get(ref)).data();
-          if (!sheetData || sheetData.userId !== userId)
-            throw new HeadquartersError("Ficha não encontrada.", 404);
           const character = mapFirestoreToCharacter(characterId, sheetData);
           const funding = readHeadquartersFunding(sheetData.campaignVehicleFunding);
           if (!funding) throw new HeadquartersError("O rateio salvo precisa de revisão antes de operar esta sede.", 409);
@@ -175,6 +182,7 @@ async function handle(request: Request, { params }: Context, write: boolean) {
             tx.update(sheet.ref, {
               campaignVehicleFunding: next,
               headquartersAssetWriteLocked: next.some((entry) => entry.headquarters && entry.role === "owner"),
+              headquartersFundingDeleteLocked: next.some((entry) => entry.headquarters !== undefined),
               ...(assets ? { assets } : {}),
               version: Number(sheet.sheetData.version ?? 0) + 1,
               updatedAt: new Date(),
@@ -185,10 +193,24 @@ async function handle(request: Request, { params }: Context, write: boolean) {
         async function affectedSheets(
           base: CampaignHeadquarters,
           next: readonly HeadquartersFundingKey[],
+          releaseMissingOwner = false,
         ) {
-          const keys = [{ userId: base.ownerId, characterId: base.characterId }, ...(base.contributions ?? []), ...next];
+          const ownerKey = { userId: base.ownerId, characterId: base.characterId };
+          const keys = [ownerKey, ...(base.contributions ?? []), ...next];
           const unique = new Map(keys.map((key) => [headquartersFundingKey(key), key]));
-          return Promise.all([...unique.values()].map(({ userId, characterId }) => readSheet(userId, characterId)));
+          const required = new Set(next.map(headquartersFundingKey));
+          if (!releaseMissingOwner) required.add(headquartersFundingKey(ownerKey));
+          const states = await Promise.all([...unique].map(async ([key, { userId, characterId }]) => {
+            try {
+              return await readSheet(userId, characterId);
+            } catch (error) {
+              // A prior contribution from an already-deleted sheet must not
+              // strand the living owner; missing new contributors still fail.
+              if (error instanceof MissingHeadquartersSheet && !required.has(key)) return;
+              throw error;
+            }
+          }));
+          return states.filter((sheet): sheet is NonNullable<typeof sheet> => sheet !== undefined);
         }
 
         async function bumpDirectory() {
@@ -319,7 +341,7 @@ async function handle(request: Request, { params }: Context, write: boolean) {
           const replacementProfile = describeHeadquarters(rebuilt, command.communicationsFeature);
           if (!replacementProfile) throw new HeadquartersError("A reconstrução não tem instalação ou orçamento válidos.", 409);
           const next = { ...base, ...replacementProfile, generation: base.generation + 1, fundingRevision };
-          const sheets = await affectedSheets(base, []);
+          const sheets = await affectedSheets(base, base.contributions ?? []);
           const changes = fundingChanges(base, next, sheets, rebuilt);
           const history = baseRef.collection("rebuilds").doc(String(base.generation));
           writeFundingChanges(changes);
@@ -328,13 +350,14 @@ async function handle(request: Request, { params }: Context, write: boolean) {
           return { bases: [next] };
         }
         if (command?.type === "unlink") {
-          if (base.contributions?.length && actor.uid !== base.ownerId)
+          const ownerStillLinked = liveHeadquartersOwner(campaign, base);
+          if (base.contributions?.length && actor.uid !== base.ownerId && ownerStillLinked)
             throw new HeadquartersError("Somente o proprietário pode encerrar uma sede com contribuições.", 403);
           const nextDirectoryVersion = await bumpDirectory();
           const inactive = { ...base, active: false, access: [], contributions: [],
             ...(base.fundingRevision === undefined ? {} : { fundingRevision: base.fundingRevision + 1 }) };
           const changes = base.constructionPrice === undefined ? [] :
-            fundingChanges(base, inactive, await affectedSheets(base, []));
+            fundingChanges(base, inactive, await affectedSheets(base, [], !ownerStillLinked));
           tx.set(directoryRef, { version: nextDirectoryVersion });
           writeFundingChanges(changes);
           tx.set(baseRef, inactive);
