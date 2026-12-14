@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { AccountErasureWriteLocked, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
-import { CARD_APPEARANCE_FIELD } from "@/modules/character-card-appearance/domain/appearance-storage-field";
+import { CARD_APPEARANCE_FIELD, PRIVATE_CHARACTER_APPEARANCES } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 import { decideAppearanceChange } from "@/modules/character-card-appearance/domain/appearance-change";
 import { readCardTemplateBody } from "@/modules/character-card-appearance/domain/card-template-body";
 
@@ -45,17 +45,25 @@ async function writeAppearance(request: Request, { params }: Params, reset: bool
 
     const db = getAdminDb();
     const ref = db.collection("users").doc(actor.uid).collection("characters").doc(characterId);
+    // Do not place template text in the sheet document: the generic
+    // administrative sheet reader is broader than appearance authorization.
+    const privateRef = db.collection(PRIVATE_CHARACTER_APPEARANCES).doc(actor.uid).collection("sheets").doc(characterId);
     const result = await db.runTransaction(async (tx) => {
       // Both the ownership and erasure guard are checked on the write snapshot.
       await assertAccountNotUnderErasure(db, actor.uid, tx);
       const snapshot = await tx.get(ref);
-      const decision = decideAppearanceChange(snapshot.data() ?? null, actor.uid, expectedVersion, submission);
+      const current = snapshot.data();
+      if (!current || current.userId !== actor.uid) return { kind: "unavailable" as const };
+      const privateSnapshot = await tx.get(privateRef);
+      const decision = decideAppearanceChange({
+        userId: current.userId,
+        version: current.version,
+        cardAppearance: privateSnapshot.data()?.[CARD_APPEARANCE_FIELD],
+      }, actor.uid, expectedVersion, submission);
       if (decision.kind === "set" || decision.kind === "reset") {
-        tx.update(ref, {
-          [CARD_APPEARANCE_FIELD]: decision.kind === "set" ? decision.value : FieldValue.delete(),
-          version: decision.nextVersion,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
+        if (decision.kind === "set") tx.set(privateRef, { [CARD_APPEARANCE_FIELD]: decision.value });
+        else tx.delete(privateRef);
+        tx.update(ref, { version: decision.nextVersion, updatedAt: FieldValue.serverTimestamp() });
       }
       return decision;
     });

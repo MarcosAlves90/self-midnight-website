@@ -1,3 +1,4 @@
+import { decideAppearanceChange, readStoredAppearance } from "@/modules/character-card-appearance/domain/appearance-change";
 import { withoutUntrustedAppearance } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 import type { CharacterAsset } from "@/modules/character-assets";
 import { getNewDependentAlternateVehicleViolation } from "@/modules/character-assets/domain/alternate-vehicles";
@@ -32,6 +33,7 @@ import {
   withLocalPowerPointGrantLock,
 } from "./local-power-point-state";
 
+type LocalStoredCharacter = Omit<CharacterDocument, "cardAppearance"> & { cardAppearance?: unknown };
 type Unsubscribe = () => void;
 type CharacterListener = (characters: CharacterDocument[]) => void;
 type CharacterListenerMap = Map<string, Set<CharacterListener>>;
@@ -47,7 +49,7 @@ const CHARACTERS_STORAGE_PREFIX = "midnight-local-characters:";
 const FOLDERS_STORAGE_PREFIX = "midnight-local-folders:";
 const LAST_SELECTED_STORAGE_PREFIX = "midnight-local-last-selected:";
 
-const charactersByUser = new Map<string, CharacterDocument[]>();
+const charactersByUser = new Map<string, LocalStoredCharacter[]>();
 const foldersByUser = new Map<string, Folder[]>();
 const lastSelectedByUser = new Map<string, string | null>();
 const characterListeners: CharacterListenerMap = new Map();
@@ -115,10 +117,10 @@ function writeStorageTransaction(entries: Array<[string, unknown]>) {
   }
 }
 
-function reviveCharacter(value: unknown): CharacterDocument | null {
+function reviveCharacter(value: unknown): LocalStoredCharacter | null {
   if (!value || typeof value !== "object") return null;
 
-  const character = hydrateCharacterEconomy(clone(value as CharacterDocument));
+  const character = hydrateCharacterEconomy(clone(value as LocalStoredCharacter));
   character.createdAt = new Date(character.createdAt);
   character.updatedAt = new Date(character.updatedAt);
   character.version = Number(character.version ?? 1);
@@ -144,7 +146,7 @@ function ensureLoaded(userId: string) {
       (savedCharacters ?? [])
         .map(reviveCharacter)
         .filter(
-          (character): character is CharacterDocument => character !== null,
+          (character): character is LocalStoredCharacter => character !== null,
         ),
     );
   }
@@ -169,7 +171,7 @@ function ensureLoaded(userId: string) {
   }
 }
 
-function sortCharacters(characters: CharacterDocument[]) {
+function sortCharacters(characters: LocalStoredCharacter[]) {
   return [...characters].sort(
     (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime(),
   );
@@ -188,9 +190,11 @@ function emitCharacters(userId: string) {
   );
 }
 
-function projectCharacter(character: CharacterDocument): CharacterDocument {
+function projectCharacter(character: LocalStoredCharacter): CharacterDocument {
+  const { cardAppearance: raw, ...stored } = character;
+  const cardAppearance = readStoredAppearance(raw);
   return projectCampaignVehicleFunding(
-    clone(character),
+    { ...clone(stored), ...(cardAppearance === undefined ? {} : { cardAppearance }) },
     character.campaignVehicleFunding ?? [],
   );
 }
@@ -227,7 +231,7 @@ function preserveLocalCatalogLineage(
 }
 
 function assertLocalAlternateVehicleChanges(
-  current: CharacterDocument,
+  current: LocalStoredCharacter,
   editedAssets: CharacterData["assets"],
 ) {
   if (editedAssets === undefined) return;
@@ -257,9 +261,9 @@ function assertLocalAlternateVehicleChanges(
 }
 
 function mergeCharacter(
-  current: CharacterDocument,
+  current: LocalStoredCharacter,
   updates: Partial<CharacterData>,
-): CharacterDocument {
+): LocalStoredCharacter {
   const updateRecord = updates as Record<string, unknown>;
   const {
     campaignVehicleFunding: _clientFunding,
@@ -346,8 +350,8 @@ export class LocalCharacterRepository implements CharacterRepository {
     const current = characters.find((character) => character.id === id);
     if (current) assertLocalAlternateVehicleChanges(current, data.assets);
     const now = new Date();
-    const cardAppearance = (current as (CharacterDocument & { cardAppearance?: unknown }) | undefined)?.cardAppearance;
-    const character: CharacterDocument = {
+    const cardAppearance = current?.cardAppearance;
+    const character: LocalStoredCharacter = {
       ...hydrateCharacterEconomy(clone(withoutUntrustedAppearance(data))),
       ...(cardAppearance === undefined ? {} : { cardAppearance: clone(cardAppearance) }),
       id,
@@ -445,7 +449,7 @@ export class LocalCharacterRepository implements CharacterRepository {
         campaignVehicleFunding: [],
         awardedPowerPoints: 0,
         folderId,
-      } as CharacterDocument;
+      } as LocalStoredCharacter;
     });
     const nextFolders = [
       ...(foldersByUser.get(this.userId) ?? []),
@@ -494,7 +498,7 @@ export class LocalCharacterRepository implements CharacterRepository {
           savedCharacters
             .map(reviveCharacter)
             .filter(
-              (character): character is CharacterDocument => character !== null,
+              (character): character is LocalStoredCharacter => character !== null,
             ),
         );
       }
@@ -538,6 +542,25 @@ export class LocalCharacterRepository implements CharacterRepository {
     );
   }
 
+  /** Local mode mirrors the versioned dedicated appearance write. */
+  async changeCardAppearance(characterId: string, expectedVersion: number, submission: string | null) {
+    return this.runCharacterWrite(() => {
+      const characters = charactersByUser.get(this.userId) ?? [];
+      const current = characters.find((item) => item.id === characterId);
+      const decision = decideAppearanceChange(current ?? null, this.userId, expectedVersion, submission);
+      if (!current || (decision.kind !== "set" && decision.kind !== "reset")) return decision;
+
+      const next = { ...current, version: decision.nextVersion, updatedAt: new Date() };
+      if (decision.kind === "set") next.cardAppearance = decision.value;
+      else delete next.cardAppearance;
+      const records = characters.map((item) => item.id === characterId ? next : item);
+      writeStorage(storageKey(CHARACTERS_STORAGE_PREFIX, this.userId), records);
+      charactersByUser.set(this.userId, records);
+      emitCharacters(this.userId);
+      return { kind: "saved" as const, version: decision.nextVersion };
+    });
+  }
+
   async updateCharacter(
     characterId: string,
     updates: Partial<CharacterData>,
@@ -567,7 +590,7 @@ export class LocalCharacterRepository implements CharacterRepository {
     }
 
     assertLocalAlternateVehicleChanges(current, updates.assets);
-    const updated: CharacterDocument = {
+    const updated: LocalStoredCharacter = {
       ...mergeCharacter(current, updates),
       updatedAt: new Date(),
       version: current.version + 1,
@@ -816,7 +839,7 @@ export function commitLocalCampaignTransaction(input: {
     });
   }
 
-  const nextByUser = new Map<string, CharacterDocument[]>();
+  const nextByUser = new Map<string, LocalStoredCharacter[]>();
   for (const change of mergedChanges.values()) {
     ensureLoaded(change.userId);
     const existing = nextByUser.get(change.userId) ?? [

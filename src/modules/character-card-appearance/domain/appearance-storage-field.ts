@@ -1,5 +1,6 @@
 /** Owned exclusively by the explicit appearance save/reset path. */
 export const CARD_APPEARANCE_FIELD = "cardAppearance";
+export const PRIVATE_CHARACTER_APPEARANCES = "privateCharacterAppearances";
 
 /** Generic field paths and object inputs cannot supply the appearance. */
 export function isAppearanceStorageField(key: string): boolean {

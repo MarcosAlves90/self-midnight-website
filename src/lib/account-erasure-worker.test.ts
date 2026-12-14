@@ -161,6 +161,11 @@ describe("account erasure with a credential-free Firestore test double", () => {
     const unrelatedProject = db.doc("encounterInventionProjects/" + "f".repeat(64));
     const sensitiveTarget = db.doc("encounterSensoryReceipts/" + "1".repeat(64));
     const unrelatedReceipt = db.doc("encounterSensoryReceipts/" + "2".repeat(64));
+    const appearance = db.doc(`privateCharacterAppearances/${uid}/sheets/fictional-sheet`);
+    const unrelatedAppearance = db.doc("privateCharacterAppearances/other/sheets/fictional-sheet");
+    await appearance.set({ cardAppearance: "synthetic retained value" });
+    await unrelatedAppearance.set({ cardAppearance: "unrelated synthetic value" });
+
     await sensitiveTarget.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", outcome: { text: "private" } });
     await unrelatedReceipt.set({ ownerId: "other", targetOwnerId: "other-2", gmId: "other", outcome: { text: "unrelated" } });
     await assessment.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", draft: { degree: 2 } });
@@ -175,6 +180,8 @@ describe("account erasure with a credential-free Firestore test double", () => {
       updateUser: vi.fn().mockResolvedValue(undefined), revokeRefreshTokens: vi.fn().mockResolvedValue(undefined),
       deleteUser: vi.fn().mockImplementation(async () => {
         expect((await owned.get()).exists).toBe(false);
+        expect((await appearance.get()).exists).toBe(false);
+        expect((await unrelatedAppearance.get()).exists).toBe(true);
         expect((await targeting.get()).exists).toBe(false);
         expect((await assessment.get()).exists).toBe(false);
         expect((await project.get()).exists).toBe(false);

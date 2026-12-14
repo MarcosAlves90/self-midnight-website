@@ -185,7 +185,16 @@ firestoreRulesDescribe("Firestore security rules", () => {
     expect(await saved.json()).toEqual({ version: 8 });
     const stored = (await getDoc(owner)).data()!;
     expect(stored).toMatchObject({ version: 8, identity: sheet.identity });
-    expect(JSON.parse(stored.cardAppearance)).toMatchObject({ accent: { mode: "custom", value: "#AABBCC" } });
+    expect(stored).not.toHaveProperty("cardAppearance");
+    const privatePath = "privateCharacterAppearances/player/sheets/appearance-route-fixture";
+    const privateRef = serverDb!.doc(privatePath);
+    expect(JSON.parse((await privateRef.get()).data()?.cardAppearance)).toMatchObject({
+      frame: "corsair", accent: { mode: "custom", value: "#AABBCC" },
+    });
+    await assertFails(getDoc(doc(owner.firestore, privatePath)));
+    const operator = env.authenticatedContext("administrator", { admin: true }).firestore();
+    await assertFails(getDoc(doc(operator, privatePath)));
+    await assertFails(setDoc(doc(operator, privatePath), { cardAppearance: "not a trusted write" }));
     const same = await saveAppearance(request("PUT", "owner", 8, template), params);
     expect(await same.json()).toEqual({ version: 8 });
     const reset = await resetAppearance(request("DELETE", "owner", 8), params);
@@ -193,6 +202,7 @@ firestoreRulesDescribe("Firestore security rules", () => {
     const after = (await getDoc(owner)).data()!;
     expect(after).toMatchObject({ version: 9, identity: sheet.identity });
     expect(after).not.toHaveProperty("cardAppearance");
+    expect((await privateRef.get()).exists).toBe(false);
     await serverDb!.doc("privateAccountErasureLocks/player").set({ pending: true });
     expect((await saveAppearance(request("PUT", "owner", 9, template), params)).status).toBe(423);
     expect((await getDoc(owner)).data()).not.toHaveProperty("cardAppearance");

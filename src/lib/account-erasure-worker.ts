@@ -1,3 +1,4 @@
+import { PRIVATE_CHARACTER_APPEARANCES } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 import { tabletopPersonalPreference } from "@/lib/tabletop-personal-preference-storage";
 import { diceViewerPreference } from "@/lib/tabletop-dice-storage";
 import { narrativeInventoryOwner } from "./narrative-inventory-paths";
@@ -163,6 +164,7 @@ export async function runAccountErasureJob(jobId: string, dependencies: AccountE
       await db.collection("privateTableAccountRoles").doc(uid).delete();
       await diceViewerPreference(db, uid).delete();
       await tabletopPersonalPreference(db, uid).delete();
+      await db.recursiveDelete(db.collection(PRIVATE_CHARACTER_APPEARANCES).doc(uid));
       await db.recursiveDelete(db.collection("users").doc(uid));
     },
     async deleteAuthentication(uid) {

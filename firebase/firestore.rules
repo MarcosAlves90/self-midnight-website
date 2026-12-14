@@ -303,6 +303,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /privateCharacterAppearances/{document=**} {
+      allow read, write: if false;
+    }
+
     // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
@@ -313,6 +317,7 @@ service cloud.firestore {
         && collectionName != "privateAccountErasureHealth"
         && collectionName != "privateAccountErasureLocks"
         && collectionName != "privateAccountMedia"
+        && collectionName != "privateCharacterAppearances"
         && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "privateTableAccountRoles"
         && collectionName != "privateTabletopDicePreferences"
@@ -340,6 +345,7 @@ service cloud.firestore {
         && collectionName != "privateAccountErasureHealth"
         && collectionName != "privateAccountErasureLocks"
         && collectionName != "privateAccountMedia"
+        && collectionName != "privateCharacterAppearances"
         && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "privateTableAccountRoles"
         && collectionName != "privateTabletopDicePreferences"
