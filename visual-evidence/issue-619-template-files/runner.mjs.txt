@@ -1,0 +1,60 @@
+const {strict:assert}=await import("node:assert");
+const {mkdir,writeFile}=await import("node:fs/promises");
+const name="Midnight 619 Template Files Exact QA";
+const found=(await listTaskSpaces()).find(x=>x.name===name);
+const t=await taskSpace(found?.id??name),p=t.page("p1");
+assert.equal(t.name,name);
+assert((await t.tabs()).some(x=>x.label==="p1"&&x.openedBy==="agent"));
+const folder="/tmp/midnight-619-template-file-visual-exact"; await mkdir(folder,{recursive:true});
+const rows=[];
+const setFiles=async path=>{
+ const doc=await p.cdp("DOM.getDocument",{});
+ const {nodeId}=await p.cdp("DOM.querySelector",{nodeId:doc.root.nodeId,selector:'main input[type="file"]'});
+ assert.ok(nodeId);
+ await p.cdp("DOM.setFileInputFiles",{nodeId,files:[path]});
+};
+for(const [width,height] of [[1440,1050],[768,1024],[390,844],[320,740]]){
+ await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=390});
+ await p.goto("http://127.0.0.1:19811/qa-card-template-file-619",{timeout:65000});
+ await p.waitForFunction(()=>[...document.querySelectorAll("main button")].some(x=>x.textContent==="Importar modelo JSON"),undefined,{timeout:25000});
+ const pickerRequested=await p.evaluate(()=>{
+   const original=HTMLInputElement.prototype.click;
+   let called=false;
+   try{
+     HTMLInputElement.prototype.click=function(){called=this.type==="file"&&this.hidden;};
+     [...document.querySelectorAll("main button")].find(x=>x.textContent==="Importar modelo JSON").click();
+     return called;
+   }finally{HTMLInputElement.prototype.click=original;}
+ });
+ assert.ok(pickerRequested);
+ await setFiles("/tmp/midnight-619-fake-appearance-invalid.json");
+ await p.waitForFunction(()=>[...document.querySelectorAll("p[role=alert]")].some(x=>x.textContent.includes("UTF-8")),undefined,{timeout:7000});
+ assert.equal(await p.evaluate(()=>JSON.parse(document.querySelector("main textarea").value).frame),"modern");
+ await setFiles("/tmp/midnight-619-fake-appearance.json");
+ await p.waitForFunction(()=>[...document.querySelectorAll("p[role=status]")].some(x=>x.textContent.includes("Modelo carregado")),undefined,{timeout:7000});
+ const result=await p.evaluate(async()=>{
+   const orig=HTMLAnchorElement.prototype.click;
+   let payload;
+   try{
+    HTMLAnchorElement.prototype.click=function(){
+      payload={filename:this.download,scheme:new URL(this.href).protocol,content:fetch(this.href).then(r=>r.json())};
+    };
+    [...document.querySelectorAll("main button")].find(x=>x.textContent==="Baixar modelo JSON").click();
+    if(!payload) throw Error("No download");
+    return {download:payload.filename,protocol:payload.scheme,file:await payload.content,
+      saveCount:globalThis.qaSaveCount??0,overflow:document.documentElement.scrollWidth-innerWidth,
+      actualLayout:document.querySelector("[data-title-placement]")?.dataset.titlePlacement,
+      prompt:document.querySelector("p[role=status]")?.textContent};
+   }finally{HTMLAnchorElement.prototype.click=orig;}
+ });
+ assert.equal(result.download,"aparencia.midnight.json");
+ assert.equal(result.protocol,"blob:");
+ assert.deepEqual(Object.keys(result.file).sort(),["accent","frame","layout","name","ornaments","portrait","version"]);
+ assert.equal(result.file.frame,"corsair"); assert.equal(result.file.accent.value,"#274F9C");
+ assert.equal(result.actualLayout,"title-bottom"); assert.equal(result.saveCount,0); assert.ok(result.overflow<=0);
+ await p.evaluate(()=>[...document.querySelectorAll("main button")].find(x=>x.textContent==="Importar modelo JSON").scrollIntoView({block:"center"}));
+ await p.screenshot({path:folder+"/file-"+width+".png"});
+ rows.push({width,pickerRequested,invalidPreservedDraft:true,savedAfterImportOrDownload:result.saveCount,overflow:result.overflow,filename:result.download,layout:result.actualLayout});
+}
+await writeFile(folder+"/results.jsonl",rows.map(r=>JSON.stringify(r)).join("\n")+"\n");
+console.log(JSON.stringify(rows));

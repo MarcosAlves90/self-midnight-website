@@ -1,0 +1,8 @@
+"use client";
+import { CardAppearanceEditor } from "@/components/pages/gallery/card-appearance-editor";
+export default function QaFile() {
+  return <main className="mx-auto max-w-4xl p-4"><h1 className="mb-4 text-lg">Arquivo de aparência · teste fictício</h1>
+    <CardAppearanceEditor scope="fake-file-fixture" initial={null} onCommit={async () => {
+      (globalThis as typeof globalThis & { qaSaveCount?: number }).qaSaveCount = 1;
+    }} /></main>;
+}
