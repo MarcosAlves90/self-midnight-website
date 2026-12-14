@@ -1,0 +1,73 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CardAppearanceEditor } from "./card-appearance-editor";
+
+vi.hoisted(() => {
+  if (typeof navigator.userAgent !== "string") Object.defineProperty(navigator, "userAgent", { value: "Vitest jsdom" });
+});
+
+const scope = "fixture-owner/fictional-sheet/open-1";
+afterEach(cleanup);
+
+describe("appearance editor preview shell", () => {
+  it("does not save until requested and preserves a valid draft across a conflict", async () => {
+    const commit = vi.fn(async () => { throw Object.assign(new Error("conflict"), { status: 412 }); });
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const save = screen.getByRole("button", { name: "Salvar aparência" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Moldura"), { target: { value: "corsair" } });
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    expect((await screen.findByRole("alert")).textContent).toContain("rascunho");
+    expect((screen.getByLabelText("Moldura") as HTMLSelectElement).value).toBe("corsair");
+    expect(commit).toHaveBeenCalledOnce();
+  });
+
+  it("rejects malformed pasted JSON without showing it in the preview or saving", async () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    fireEvent.change(screen.getByLabelText("Modelo em JSON"), { target: { value: '{"version":9}' } });
+    expect((await screen.findByRole("alert")).textContent).toContain("versão");
+    expect((screen.getByRole("button", { name: "Salvar aparência" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(commit).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-character-card-surface]")).toBeNull();
+  });
+
+  it("disables submission of valid templates outside the rendered pilot", () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const raw = screen.getByLabelText<HTMLTextAreaElement>("Modelo em JSON");
+    fireEvent.change(raw, { target: { value: JSON.stringify({ ...JSON.parse(raw.value), frame: "glacial" }) } });
+    expect(screen.getByRole("alert").textContent).toContain("não está disponível");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(true);
+    expect(document.querySelector("[data-character-card-surface]")).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("does not carry a pending submission or its result into a new opening", async () => {
+    let finish = () => {};
+    const commit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const next = vi.fn(async () => {});
+    const { rerender } = render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    fireEvent.change(screen.getByLabelText("Moldura"), { target: { value: "corsair" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar aparência" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvando…" }).disabled).toBe(true);
+    rerender(<CardAppearanceEditor scope={scope + "next"} initial={null} onCommit={next} />);
+    await act(async () => finish());
+    expect(screen.getByLabelText<HTMLSelectElement>("Moldura").value).toBe("modern");
+    expect(screen.queryByRole("button", { name: "Restaurar padrão" })).toBeNull();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("waits for the explicit reset result before restoring the saved appearance", async () => {
+    const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
+      layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;
+    const commit = vi.fn(async () => undefined);
+    render(<CardAppearanceEditor scope={scope} initial={{ ...initial, ornaments: [] }} onCommit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar padrão" }));
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+    expect(commit).toHaveBeenCalledWith(null);
+    await waitFor(() => expect((screen.getByLabelText("Moldura") as HTMLSelectElement).value).toBe("modern"));
+  });
+});
