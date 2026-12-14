@@ -1,0 +1,90 @@
+[
+  {
+    "width": 1440,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que dever o leva a escolher a vida heroica?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  },
+  {
+    "width": 768,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que dever o leva a escolher a vida heroica?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  },
+  {
+    "width": 390,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que dever o leva a escolher a vida heroica?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  },
+  {
+    "width": 320,
+    "value": "Uma promessa fictícia.\nSegunda linha visível.",
+    "displayedQuestion": "Que dever o leva a escolher a vida heroica?",
+    "groups": [
+      8,
+      20
+    ],
+    "helpFits": true,
+    "sectionFits": true,
+    "example": true,
+    "targets": [
+      [
+        44,
+        44
+      ],
+      [
+        44,
+        44
+      ]
+    ]
+  }
+]

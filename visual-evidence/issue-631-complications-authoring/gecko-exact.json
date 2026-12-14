@@ -1,0 +1,26 @@
+[
+  {
+    "browser": "zen",
+    "width": 1440,
+    "value": "Uma promessa.\nOutra linha!",
+    "help": "Que dever o leva a escolher a vida heroica?",
+    "overflow": 0,
+    "disclosure": true
+  },
+  {
+    "browser": "zen",
+    "width": 390,
+    "value": "Uma promessa.\nOutra linha!",
+    "help": "Que dever o leva a escolher a vida heroica?",
+    "overflow": 0,
+    "disclosure": true
+  },
+  {
+    "browser": "zen",
+    "width": 320,
+    "value": "Uma promessa.\nOutra linha!",
+    "help": "Que dever o leva a escolher a vida heroica?",
+    "overflow": 0,
+    "disclosure": true
+  }
+]
