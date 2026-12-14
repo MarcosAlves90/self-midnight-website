@@ -6,7 +6,7 @@ import { Check, Plus } from "lucide-react";
 import { pruneBuilderEffect } from "./prune-builder-effect";
 import { PowerSummaryHeader } from "./components/summary-header";
 import { HubGlobalConfig } from "./components/hub-global-config";
-import { EffectSelector } from "./effect-selector";
+import { EffectSelector, type EffectPickerFocusScopeChange } from "./effect-selector";
 import { PowerBuilderProvider } from "./context/PowerBuilderContext";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,7 @@ type BuilderStep = "base" | "effects" | "alternatives" | "review";
 interface PowerCompositionHubProps {
   hideCover?: boolean;
   equipmentQuote?: number | null;
+  onEffectPickerFocusScopeChange?: EffectPickerFocusScopeChange;
   deviceSettings?: ReactNode;
   previewPower: Power;
   name: string;
@@ -116,6 +117,7 @@ export const PowerCompositionHub = memo(
     image,
     hideCover,
     equipmentQuote,
+    onEffectPickerFocusScopeChange,
     onImageChange,
     pendingImageFile,
     onPendingImageChange,
@@ -494,6 +496,7 @@ export const PowerCompositionHub = memo(
               onClose={() => setSelectorOpen(false)}
               onSelect={handleEffectSelect}
               excludeIds={excludeIds}
+              onFocusScopeChange={onEffectPickerFocusScopeChange}
             />
           )}
         </div>

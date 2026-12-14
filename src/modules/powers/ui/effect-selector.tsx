@@ -29,10 +29,13 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { EFFECTS } from "@/lib/powers";
 import type { Effect, EffectCategory } from "./types";
 
+export type EffectPickerFocusScopeChange = (scope: symbol, active: boolean) => void;
+
 interface EffectSelectorProps {
   onSelect: (effect: Effect) => void;
   onClose: () => void;
   excludeIds?: string[];
+  onFocusScopeChange?: EffectPickerFocusScopeChange;
 }
 
 const categories: Record<EffectCategory, string> = {
@@ -61,7 +64,9 @@ export function EffectSelector({
   onSelect,
   onClose,
   excludeIds,
+  onFocusScopeChange,
 }: EffectSelectorProps) {
+  const focusScope = useRef<symbol | undefined>(undefined);
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const searchId = useId();
@@ -92,12 +97,22 @@ export function EffectSelector({
           event.preventDefault();
           const active = document.activeElement;
           returnFocus.current = active instanceof HTMLElement ? active : null;
+          if (onFocusScopeChange) {
+            focusScope.current = Symbol("effect-picker-focus-scope");
+            onFocusScopeChange(focusScope.current, true);
+          }
           closeButton.current?.focus();
         }}
         onCloseAutoFocus={(event) => {
-          if (!returnFocus.current?.isConnected) return;
-          event.preventDefault();
-          returnFocus.current.focus();
+          if (returnFocus.current?.isConnected) {
+            event.preventDefault();
+            returnFocus.current.focus();
+          }
+          const closed = focusScope.current;
+          focusScope.current = undefined;
+          // Radix removes the closing picker from its focus-scope stack
+          // after dispatching this event, before the microtask can run.
+          if (closed) queueMicrotask(() => onFocusScopeChange?.(closed, false));
         }}
         className="flex h-[100dvh] max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(82dvh,46rem)] sm:w-[calc(100%-2rem)] sm:max-w-3xl sm:rounded-xl"
       >
