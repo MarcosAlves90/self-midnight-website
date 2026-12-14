@@ -1,0 +1,390 @@
+[
+  {
+    "width": 1440,
+    "geometry": {
+      "layout": 1440,
+      "overflow": -15,
+      "data": [
+        {
+          "width": 428,
+          "height": 599.1875,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            7.84375,
+            360.765625,
+            62
+          ],
+          "action": [
+            18.84375,
+            545.34375,
+            390.3125,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.259737 -0.0035975 -0.0579693) 62%, oklab(0.576738 -0.00488495 -0.110093 / 0.408108) 100%)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 428,
+          "height": 599.1875,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            7.84375,
+            360.765625,
+            62
+          ],
+          "action": [
+            18.84375,
+            545.34375,
+            390.3125,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 428,
+          "height": 599.1875,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            7.84375,
+            360.765625,
+            62
+          ],
+          "action": [
+            18.84375,
+            545.34375,
+            390.3125,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.278657 0.0114268 -0.038601) 62%, oklab(0.66491 0.0651328 -0.0198319 / 0.408108) 100%)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        },
+        {
+          "width": 428,
+          "height": 599.1875,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            7.84375,
+            360.765625,
+            62
+          ],
+          "action": [
+            18.84375,
+            545.34375,
+            390.3125,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        }
+      ]
+    }
+  },
+  {
+    "width": 768,
+    "geometry": {
+      "layout": 768,
+      "overflow": -15,
+      "data": [
+        {
+          "width": 356.5,
+          "height": 499.09375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            6.703125,
+            290.40625,
+            80.09375
+          ],
+          "action": [
+            16.75,
+            446.390625,
+            323,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.259737 -0.0035975 -0.0579693) 62%, oklab(0.576738 -0.00488495 -0.110093 / 0.408108) 100%)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 356.5,
+          "height": 499.09375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            6.703125,
+            290.40625,
+            80.09375
+          ],
+          "action": [
+            16.75,
+            446.390625,
+            323,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 356.5,
+          "height": 499.09375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            6.703125,
+            290.40625,
+            80.09375
+          ],
+          "action": [
+            16.75,
+            446.390625,
+            323,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.278657 0.0114268 -0.038601) 62%, oklab(0.66491 0.0651328 -0.0198319 / 0.408108) 100%)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        },
+        {
+          "width": 356.5,
+          "height": 499.09375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            59.390625,
+            6.703125,
+            290.40625,
+            80.09375
+          ],
+          "action": [
+            16.75,
+            446.390625,
+            323,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        }
+      ]
+    }
+  },
+  {
+    "width": 390,
+    "geometry": {
+      "layout": 390,
+      "overflow": 0,
+      "data": [
+        {
+          "width": 179,
+          "height": 250.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            21.53125,
+            5,
+            152.46875,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            199.59375,
+            158.21875,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.259737 -0.0035975 -0.0579693) 62%, oklab(0.576738 -0.00488495 -0.110093 / 0.408108) 100%)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 179,
+          "height": 250.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            21.53125,
+            5,
+            152.46875,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            199.59375,
+            158.21875,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 179,
+          "height": 250.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            21.53125,
+            5,
+            152.46875,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            199.59375,
+            158.21875,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.278657 0.0114268 -0.038601) 62%, oklab(0.66491 0.0651328 -0.0198319 / 0.408108) 100%)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        },
+        {
+          "width": 179,
+          "height": 250.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            21.53125,
+            5,
+            152.46875,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            199.59375,
+            158.21875,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        }
+      ]
+    }
+  },
+  {
+    "width": 320,
+    "geometry": {
+      "layout": 320,
+      "overflow": 0,
+      "data": [
+        {
+          "width": 144,
+          "height": 201.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            19,
+            5,
+            120,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            150.59375,
+            123.21875,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.259737 -0.0035975 -0.0579693) 62%, oklab(0.576738 -0.00488495 -0.110093 / 0.408108) 100%)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 144,
+          "height": 201.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            19,
+            5,
+            120,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            150.59375,
+            123.21875,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": false,
+          "paintedAccent": "#415cac",
+          "visibleHit": true
+        },
+        {
+          "width": 144,
+          "height": 201.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            19,
+            5,
+            120,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            150.59375,
+            123.21875,
+            44
+          ],
+          "decoration": "linear-gradient(128deg, oklab(0.7512 -0.00172416 -0.0145106) 0%, oklab(0.37872 -0.00267369 -0.0332815) 30%, oklab(0.278657 0.0114268 -0.038601) 62%, oklab(0.66491 0.0651328 -0.0198319 / 0.408108) 100%)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        },
+        {
+          "width": 144,
+          "height": 201.59375,
+          "hero": "Sentinela fictícia com codinome longo",
+          "label": "Abrir ficha",
+          "heading": [
+            19,
+            5,
+            120,
+            65.78125
+          ],
+          "action": [
+            10.390625,
+            150.59375,
+            123.21875,
+            44
+          ],
+          "decoration": "repeating-linear-gradient(48deg, rgb(143, 100, 56) 0px, rgb(143, 100, 56) 2px, rgb(203, 149, 97) 2px, rgb(203, 149, 97) 3.5px, rgb(83, 47, 34) 4.5px, rgb(83, 47, 34) 6px)",
+          "hidden": true,
+          "paintedAccent": "color-mix(in oklab, oklch(0.65 0.12 13) 68%, #415cac)",
+          "visibleHit": true
+        }
+      ]
+    }
+  }
+]
