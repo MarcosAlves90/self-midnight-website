@@ -16,3 +16,5 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:18557 \
 ```
 
 The probe refuses other hosts/project IDs. Stop the demo emulator after the test; reruns require a fresh emulator. The fixture creates only fictional records in the emulator. It uses the Admin SDK to exercise transaction behavior, not to establish app or client permissions. All experiment tests skip by default; no tracked Firebase configuration, rules, application code or deployment changed.
+
+To repeat both the original one-intent probe and its independent-generation follow-up in one run, keep the same isolated emulator and environment above; pass both `transaction.local.test.ts` and `coherence.local.test.ts` (with their paths) to Vitest. They use distinct fictional document paths. The follow-up window of two receipts tests expiry and is not a production setting.
