@@ -46,6 +46,7 @@ export interface CampaignVehicleRecord {
   owner: { userId: string; characterId: string };
   custody: CampaignVehicleCustody;
   equipmentCost: number;
+  constructionPricingVersion?: 1;
   costShares: VehicleCostShare[];
   version: number;
   transferOffer?: VehicleTransferOffer;
@@ -66,5 +67,6 @@ export interface CreateCampaignVehicleRecordInput {
   ownerUserId: string;
   ownerCharacterId: string;
   equipmentCost?: number;
+  constructionPricingVersion?: 1;
   now?: Date;
 }

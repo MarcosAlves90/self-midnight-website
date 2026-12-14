@@ -271,6 +271,14 @@ export async function writeInventoryItem(
       (!previousItem && (mutation.item?.kind !== "equipment" || actor.uid !== userId))
     )) throw new InventoryWriteError(422, "Esta origem de catálogo não está disponível para o item.");
     const source = oldSource ?? newSource;
+    if (mutation.item?.profile?.kind === "vehicle" && Object.hasOwn(mutation.item.profile, "construction")) {
+      const changed = !previousItem ||
+        mutation.item.pointCost !== previousItem.pointCost ||
+        canonicalInventoryFingerprint(0, mutation.item.profile) !== canonicalInventoryFingerprint(0, previousItem.profile) ||
+        canonicalInventoryFingerprint(0, mutation.item.alternateVehicle) !== canonicalInventoryFingerprint(0, previousItem.alternateVehicle);
+      if (changed && (!canonical || canonical.quote.unit !== "EP"))
+        throw new InventoryWriteError(422, "Confirme o cálculo em PE antes de salvar o veículo estruturado.");
+    }
     if (!previousItem && newSource && mutation.item) {
       const benchmark = readEquipmentCatalogEntry(newSource.id);
       const profile = deriveCanonicalAssetPrice(mutation.item, { assets, powers: Array.isArray(sheet.powers) ? sheet.powers : [] });

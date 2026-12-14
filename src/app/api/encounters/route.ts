@@ -1,3 +1,4 @@
+import { assertCurrentStructuredVehicleFunding } from "@/modules/vehicle-sharing/domain/structured-vehicle-funding";
 import { recordTabletopCreation } from "./tabletop-audit-journal";
 import { privateTableAccountRole } from "@/lib/private-table-account-lifecycle";
 import { assertEligibleTabletopAccount } from "@/lib/tabletop-account-access";
@@ -222,7 +223,9 @@ async function campaignVehicleOptionsForUser(
       ) {
         continue;
       }
-      const personalOptions = getEncounterVehicleOptions(owner).filter(
+      try { assertCurrentStructuredVehicleFunding(owner.assets ?? [], record); }
+      catch { continue; }
+      const personalOptions = getEncounterVehicleOptions(owner, { campaignFunded: true }).filter(
         (vehicle) => record.groupAssetIds.includes(vehicle.id),
       );
       const ownerName = getEncounterCharacterLabel(owner);
@@ -384,6 +387,7 @@ function createCampaignVehicleResolver(
       );
     }
 
+    assertCurrentStructuredVehicleFunding(ownerAssets, record);
     let custody: EncounterCampaignVehicleSnapshot["context"]["custody"];
     if (record.custody.kind === "member") {
       const custodianSnapshot = await db

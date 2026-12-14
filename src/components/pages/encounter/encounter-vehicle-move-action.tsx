@@ -1,5 +1,7 @@
 "use client";
 
+import { getEffectiveVehicleMovements } from "@/modules/character-assets/domain/vehicle-construction";
+
 import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState, type FormEvent } from "react";
 import type {
@@ -57,7 +59,7 @@ export function EncounterVehicleMoveAction({
     ? encounter.state.participants[resolvedParticipantId]
     : undefined;
   const profile = participant?.vehicleProfile;
-  const modes = useMemo(() => profile?.speed ?? [], [profile]);
+  const modes = useMemo(() => getEffectiveVehicleMovements(profile), [profile]);
   const vehicleOrigin =
     participant?.vehicleControlMode === "remote"
       ? participant.vehiclePosition

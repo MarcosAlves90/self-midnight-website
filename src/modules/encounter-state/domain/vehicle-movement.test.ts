@@ -1,3 +1,4 @@
+import type { EquipmentVehicleProfile } from "@/modules/character-assets";
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "./encounter-state";
 import {
@@ -35,7 +36,7 @@ const vehicleOperator = {
   },
 };
 
-function startedVehicleState(): EncounterState {
+function startedVehicleState(profile: EquipmentVehicleProfile = vehicleProfile): EncounterState {
   let state = createEncounterState("encounter-vehicle-movement");
   state = applyEncounterEvent(state, {
     type: "add-participant",
@@ -48,7 +49,7 @@ function startedVehicleState(): EncounterState {
       position: { x: 0, y: 0 },
       vehicleAssetId: "vehicle-1",
       vehicleLabel: "Carro de fuga",
-      vehicleProfile,
+      vehicleProfile: profile,
       vehicleOperator,
     },
   }).state;
@@ -96,6 +97,23 @@ describe("vehicle movement", () => {
     });
     expect(result.state.initiativeOrder).toEqual(["driver"]);
     expect(result.state.participants.driver.vehicleAssetId).toBe("vehicle-1");
+  });
+
+  it("uses effective speed for a certified alternate water mode and carries one vehicle move budget", () => {
+    const profile: EquipmentVehicleProfile = { ...vehicleProfile,
+      speed: [{ mode: "ground", effectId: "velocidade", rank: 5 }, { mode: "water", effectId: "natacao", rank: 4 }],
+      construction: { version: 1, movementBilling: "alternate", features: [] },
+    };
+    const initial = startedVehicleState(profile);
+    const swim = { type: "move-vehicle" as const, participantId: "driver", mode: "water" as const };
+    expect(() => applyEncounterEvent(initial, { ...swim, position: { x: 121, y: 0 } })).toThrow(/120 feet/);
+    const moved = applyEncounterEvent(initial, { ...swim, position: { x: 120, y: 0 } }).state;
+    expect(moved.actionsByParticipant.driver.move).toBe(0);
+    expect(moved.participants.driver.position).toEqual({ x: 120, y: 0 });
+    expect(() => applyEncounterEvent(moved, { ...swim, mode: "ground", position: { x: 130, y: 0 } })).toThrow(/no remaining balance/);
+    profile.construction!.movementBilling = "independent";
+    expect(moved.participants.driver.vehicleProfile?.construction?.movementBilling).toBe("alternate");
+    expect(moved.participants.driver.vehicleOperator).toEqual(vehicleOperator);
   });
 
   it.each([

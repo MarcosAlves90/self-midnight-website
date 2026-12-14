@@ -1,3 +1,4 @@
+import { calculateEquipmentPointBreakdown } from "@/modules/character-assets/domain/asset-budget";
 import type { EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
@@ -1288,6 +1289,7 @@ function cloneVehicleProfile(
   return {
     ...profile,
     speed: profile.speed.map((movement) => ({ ...movement })),
+    ...(profile.construction === undefined ? {} : { construction: structuredClone(profile.construction) }),
     ...(profile.features === undefined
       ? {}
       : { features: [...profile.features] }),
@@ -1300,8 +1302,13 @@ function getVehicleProfileViolation(asset: unknown): string | undefined {
   )?.message;
 }
 
+function hasStructuredVehicleBudget(character: Pick<CharacterDocument, "assets"> & Partial<Pick<CharacterDocument, "advantages">>) {
+  return calculateEquipmentPointBreakdown(character.advantages ?? [], character.assets ?? []).remaining >= 0;
+}
+
 export function getEncounterVehicleOptions(
-  character: Pick<CharacterDocument, "assets">,
+  character: Pick<CharacterDocument, "assets"> & Partial<Pick<CharacterDocument, "advantages">>,
+  context?: { campaignFunded: true },
 ): EncounterVehicleOption[] {
   return (character.assets ?? []).flatMap((asset) => {
     if (
@@ -1312,7 +1319,8 @@ export function getEncounterVehicleOptions(
     ) {
       return [];
     }
-    if (getVehicleProfileViolation(asset) !== undefined) return [];
+    if (getVehicleProfileViolation(asset) !== undefined || (asset.profile.construction && !context?.campaignFunded && !hasStructuredVehicleBudget(character)))
+      return [];
     if (
       asset.alternateVehicle !== undefined &&
       getAlternateVehicleGroup(character.assets ?? [], asset.id) === undefined
@@ -1332,6 +1340,7 @@ export function getEncounterVehicleOptions(
 function resolveVehicleAttachment(
   character: CharacterDocument,
   vehicleAssetId: string | undefined,
+  campaignFunded: boolean,
 ):
   | Pick<
       ResolvedEncounterParticipant,
@@ -1359,6 +1368,8 @@ function resolveVehicleAttachment(
     throw new Error("o veículo pertence a um grupo alternativo inválido");
   }
   const violation = getVehicleProfileViolation(asset);
+  if (asset.profile.construction && !campaignFunded && !hasStructuredVehicleBudget(character))
+    throw new Error("O veículo estruturado precisa caber no saldo de PE da ficha.");
   if (violation !== undefined) {
     throw new Error(`o perfil do veículo é inválido: ${violation}`);
   }
@@ -1683,6 +1694,7 @@ export async function resolveEncounterParticipantDrafts(
     const vehicle = resolveVehicleAttachment(
       vehicleCharacter,
       participant.vehicleAssetId,
+      vehicleCampaignContext !== undefined,
     );
     const vehicleOperator = resolveVehicleOperatorSnapshot(character);
 

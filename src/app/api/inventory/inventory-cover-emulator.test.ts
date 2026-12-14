@@ -1,3 +1,6 @@
+import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
+import { POST as campaignVehicle } from "../campaigns/[campaignId]/vehicles/route";
+import { calculateEquipmentPointBreakdown, type CharacterAsset } from "@/modules/character-assets";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { createAssetFromCatalog, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
 import { randomUUID } from "node:crypto";
@@ -370,6 +373,79 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect(after?.assets[0]).toEqual(armor);
       expect(after?.assets[1].alternateEquipment).toMatchObject({ groupId: "group", baseAssetId: "cast" });
       expect(after?.assets.slice(-2)).toEqual(legacy);
+    }, 35_000);
+
+    it("registers and funds a structured vehicle group once with real Auth and Firestore", async () => {
+      const campaignId = "vehicle-fixture-" + fixtureRun;
+      const ownerSheetId = "scene-vehicle-owner";
+      const memberSheetId = "scene-vehicle-contributor";
+      const baseId = "scene-vehicle-" + fixtureRun;
+      const airId = baseId + "-air";
+      const db = getAdminDb();
+      const campaign = db.doc("campaigns/" + campaignId);
+      const ownerSheet = db.doc("users/" + owner + "/characters/" + ownerSheetId);
+      const memberSheet = db.doc("users/" + editor + "/characters/" + memberSheetId);
+      const registry = db.doc("vehicleRegistry/" + baseId);
+      const profile = {
+        kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: 5 },
+          { mode: "water", effectId: "natacao", rank: 4 }],
+        construction: { version: 1, movementBilling: "alternate",
+          features: [{ id: "remote-control", rank: 1 }] },
+      } as const;
+      const base: CharacterAsset = { id: baseId, kind: "equipment", name: "Anfíbio sintético",
+        pointCost: 7, profile: { ...profile, speed: [...profile.speed] } };
+      const alternate: CharacterAsset = { id: airId, kind: "equipment", name: "Alternativo sintético", pointCost: 1,
+        profile: { ...profile, speed: [{ mode: "air", effectId: "voo", rank: 2 }],
+          construction: { version: 1, movementBilling: "alternate", features: [] } },
+        alternateVehicle: { baseVehicleAssetId: baseId, fullPointCost: 4 } };
+      const advantages = [{ id: "vehicle-equipment", advantageId: "equipamento", ranks: 2 }];
+      const now = new Date();
+      await Promise.all([
+        campaign.set({
+          name: "Campanha sintética", ownerUserId: owner, version: 1, createdAt: now, updatedAt: now,
+          invitations: [], vehicleAssetIds: [], members: [
+            { userId: owner, role: "administrator", joinedAt: now, characterIds: [ownerSheetId] },
+            { userId: editor, role: "member", joinedAt: now, characterIds: [memberSheetId] },
+          ],
+        }),
+        ownerSheet.set({ userId: owner, version: 1, assets: [base, alternate], advantages }),
+        memberSheet.set({ userId: editor, version: 1, assets: [], advantages }),
+      ]);
+      const issue = (uid: string, body: object) => campaignVehicle(
+        request("http://localhost/api/campaigns/" + campaignId + "/vehicles", uid, "POST", body),
+        { params: Promise.resolve({ campaignId }) },
+      );
+      const register = { type: "register", characterId: ownerSheetId, assetId: baseId };
+      const created = await issue(owner, register);
+      expect(created.status, await created.clone().text()).toBe(200);
+      expect((await registry.get()).data()).toMatchObject({
+        groupAssetIds: [baseId, airId], equipmentCost: 8, constructionPricingVersion: 1, version: 1,
+      });
+      expect((await campaign.get()).data()?.vehicleAssetIds).toEqual([baseId]);
+      expect((await issue(owner, register)).ok).toBe(false);
+      const shares = [{ userId: owner, characterId: ownerSheetId, equipmentPoints: 5 },
+        { userId: editor, characterId: memberSheetId, equipmentPoints: 3 }];
+      const funding = { type: "cost-shares", assetId: baseId, expectedVersion: 1, shares };
+      expect((await issue(editor, funding)).ok).toBe(false);
+      expect((await registry.get()).data()?.version).toBe(1);
+      const attempts = await Promise.all([issue(owner, funding), issue(owner, funding)]);
+      const outcomes = await Promise.all(attempts.map(async (response) => ({ status: response.status, body: await response.json() })));
+      expect(outcomes.filter(({ status }) => status === 200), JSON.stringify(outcomes)).toHaveLength(1);
+      expect(outcomes.find(({ status }) => status !== 200)?.body.message).toMatch(/mudou/);
+      expect((await registry.get()).data()).toMatchObject({ costShares: shares, version: 2 });
+      expect((await campaign.get()).data()?.vehicleAssetIds).toEqual([baseId]);
+      const ownerData = (await ownerSheet.get()).data()!;
+      const memberData = (await memberSheet.get()).data()!;
+      const storedOwner = mapFirestoreToCharacter(ownerSheetId, ownerData);
+      const storedMember = mapFirestoreToCharacter(memberSheetId, memberData);
+      expect(storedOwner.assets).toEqual([base, alternate]);
+      expect(ownerData.campaignVehicleFunding).toMatchObject([{ role: "owner", contributionPoints: 5 }]);
+      expect(memberData.campaignVehicleFunding).toMatchObject([{ role: "contributor", contributionPoints: 3 }]);
+      const projectedOwner = projectCampaignVehicleFunding(storedOwner, ownerData.campaignVehicleFunding);
+      const projectedMember = projectCampaignVehicleFunding(storedMember, memberData.campaignVehicleFunding);
+      expect(calculateEquipmentPointBreakdown(projectedOwner.advantages, projectedOwner.assets ?? []).spent).toBe(5);
+      expect(calculateEquipmentPointBreakdown(projectedMember.advantages, projectedMember.assets ?? []).spent).toBe(3);
     }, 35_000);
   },
 );

@@ -1,3 +1,5 @@
+import { assertCurrentStructuredVehicleFunding, isStructuredVehicleAsset } from "@/modules/vehicle-sharing/domain/structured-vehicle-funding";
+import { getStructuredVehicleFundingIssue } from "@/modules/character-assets/domain/vehicle-construction";
 import { campaignInvitationPath } from "@/lib/campaign-route";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -552,7 +554,7 @@ export class LocalCampaignRepository implements CampaignRepository {
             ? `${operatorUserId} · ${operatorCharacterId}`
             : "armazenado pela campanha";
         options.push(
-          ...getEncounterVehicleOptions(owner)
+          ...getEncounterVehicleOptions(owner, { campaignFunded: true })
             .filter((vehicle) => grouped.ids.includes(vehicle.id))
             .map((vehicle) => ({
               ...vehicle,
@@ -619,7 +621,7 @@ export class LocalCampaignRepository implements CampaignRepository {
       );
     }
     if (
-      !getEncounterVehicleOptions(owner).some(
+      !getEncounterVehicleOptions(owner, { campaignFunded: true }).some(
         (vehicle) => vehicle.id === vehicleAssetId,
       )
     ) {
@@ -696,6 +698,7 @@ export class LocalCampaignRepository implements CampaignRepository {
         "O grupo do veículo mudou; atualize a campanha antes de operar.",
       );
     }
+    assertCurrentStructuredVehicleFunding(assets, record);
     return { assets: groupedAssets, ids: actualIds };
   }
 
@@ -1105,6 +1108,10 @@ export class LocalCampaignRepository implements CampaignRepository {
       }
       const base = group?.baseVehicle ?? selected;
       const groupedAssets = group?.vehicles ?? [selected];
+      for (const item of groupedAssets) {
+        const issue = getStructuredVehicleFundingIssue(item);
+        if (issue) throw new Error(issue);
+      }
       const alternateCosts = groupedAssets
         .filter((asset) => asset.id !== base.id)
         .map((asset) => {
@@ -1132,6 +1139,7 @@ export class LocalCampaignRepository implements CampaignRepository {
         ownerUserId: this.userId,
         ownerCharacterId: command.characterId,
         groupAssetIds: groupedAssets.map((asset) => asset.id),
+        ...(groupedAssets.some(isStructuredVehicleAsset) ? { constructionPricingVersion: 1 as const } : {}),
         equipmentCost,
         now,
       });
@@ -1189,11 +1197,11 @@ export class LocalCampaignRepository implements CampaignRepository {
             const owner = await repository.getCharacter(
               record.owner.characterId,
             );
+            const selectedAssetId = command.selection.vehicleAssetId;
             const vehicle =
               owner?.userId === record.owner.userId
-                ? cleanCharacterAssets(owner).find(
-                    ({ id }) => id === command.selection?.vehicleAssetId,
-                  )
+                ? this.resolveRegisteredVehicleGroup(record, owner, selectedAssetId)
+                    .assets.find(({ id }) => id === selectedAssetId)
                 : undefined;
             if (!vehicle)
               throw new Error("O veículo não existe na ficha proprietária.");
@@ -1246,6 +1254,7 @@ export class LocalCampaignRepository implements CampaignRepository {
           )?.name;
           if (!owner || !name)
             throw new Error("O veículo não existe mais na ficha proprietária.");
+          assertCurrentStructuredVehicleFunding(cleanCharacterAssets(owner), record);
           nextRecord = setCampaignVehicleCostShares(
             record,
             campaign,
@@ -1308,6 +1317,7 @@ export class LocalCampaignRepository implements CampaignRepository {
             );
           const sourceAssets = cleanCharacterAssets(source);
           const destinationAssets = cleanCharacterAssets(destination);
+          assertCurrentStructuredVehicleFunding(sourceAssets, record);
           const movedAssets = sourceAssets.filter((asset) =>
             record.groupAssetIds.includes(asset.id),
           );

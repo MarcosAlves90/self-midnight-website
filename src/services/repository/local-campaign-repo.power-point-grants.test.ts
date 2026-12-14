@@ -1,3 +1,4 @@
+import { calculateEquipmentPointBreakdown } from "@/modules/character-assets";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterData } from "@/lib/types/character";
 import type { CharacterAsset } from "@/modules/character-assets";
@@ -783,6 +784,64 @@ describe("local campaign Power Point grants", () => {
     expect(grantWasBlocked).toBe(true);
     expect(current.campaign.invitations).toHaveLength(1);
     expect(current.powerPointGrants).toHaveLength(1);
+  });
+
+  it("funds a structured alternate vehicle group once and rejects stale or unauthorized contributions", async () => {
+    vi.stubGlobal("window", { location: { origin: "https://midnight.test" } });
+    const f = await setup();
+    const contributorId = "contributor-" + crypto.randomUUID();
+    const contributorRepo = new LocalCharacterRepository(contributorId);
+    const contributorSheet = await contributorRepo.saveCharacter(characterData(contributorId));
+    const member = new LocalCampaignRepository(contributorId);
+    const beforeInvite = await f.campaigns.getCampaign(f.campaignId);
+    const invite = await f.campaigns.runCampaignCommand(f.campaignId, {
+      type: "create-invitation", expectedVersion: beforeInvite.campaign.version,
+    });
+    const token = new URL(invite.invitationUrl!).searchParams.get("invite")!;
+    const joined = await member.runCampaignCommand(f.campaignId, { type: "accept-invitation", token });
+    await member.runCampaignCommand(f.campaignId, {
+      type: "link-character", characterId: contributorSheet, expectedVersion: joined.detail!.campaign.version,
+    });
+    const id = "structured-boat-" + crypto.randomUUID();
+    const wingId = id + "-air";
+    const base: CharacterAsset = {
+      id, name: "Veículo anfíbio sintético", kind: "equipment", pointCost: 7,
+      profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: 5 }, { mode: "water", effectId: "natacao", rank: 4 }],
+        construction: { version: 1, movementBilling: "alternate", features: [{ id: "remote-control", rank: 1 }] },
+      },
+    };
+    const alternate: CharacterAsset = {
+      id: wingId, name: "Alternativo aéreo sintético", kind: "equipment", pointCost: 1,
+      profile: { kind: "vehicle", size: "medium", strength: 0, toughness: 5, defense: 0,
+        speed: [{ mode: "air", effectId: "voo", rank: 2 }],
+        construction: { version: 1, movementBilling: "alternate", features: [] },
+      },
+      alternateVehicle: { baseVehicleAssetId: id, fullPointCost: 4 },
+    };
+    const budget = [{ id: "vehicle-allowance", advantageId: "equipamento", ranks: 2 }];
+    await f.characters.updateCharacter(f.firstId, { assets: [base, alternate], advantages: budget });
+    await contributorRepo.updateCharacter(contributorSheet, { advantages: budget });
+    const registered = await f.campaigns.runVehicleCommand(f.campaignId, { type: "register", characterId: f.firstId, assetId: id });
+    const record = registered.vehicles.find(({ record }) => record.assetId === id)!.record;
+    expect(record).toMatchObject({ equipmentCost: 8, constructionPricingVersion: 1, groupAssetIds: [id, wingId] });
+    const shares = [{ userId: f.characters.userId, characterId: f.firstId, equipmentPoints: 5 },
+      { userId: contributorId, characterId: contributorSheet, equipmentPoints: 3 }];
+    const input = { type: "cost-shares" as const, assetId: id, expectedVersion: record.version, shares };
+    const observer = new LocalCampaignRepository("observer-" + crypto.randomUUID());
+    await expect(observer.runVehicleCommand(f.campaignId, input)).rejects.toThrow();
+    const concurrent = await Promise.allSettled([f.campaigns.runVehicleCommand(f.campaignId, input),
+      f.campaigns.runVehicleCommand(f.campaignId, input)]);
+    const [first, stale] = concurrent;
+    if (first.status === "rejected") throw first.reason;
+    expect(stale.status).toBe("rejected");
+    const reload = await new LocalCampaignRepository(f.characters.userId).getCampaign(f.campaignId);
+    expect(reload.vehicles.find(({ record }) => record.assetId === id)?.record).toMatchObject({ costShares: shares, version: record.version + 1 });
+    const owner = (await new LocalCharacterRepository(f.characters.userId).getCharacter(f.firstId))!;
+    const contributor = (await new LocalCharacterRepository(contributorId).getCharacter(contributorSheet))!;
+    expect(calculateEquipmentPointBreakdown(owner.advantages, owner.assets ?? []).spent).toBe(5);
+    expect(calculateEquipmentPointBreakdown(contributor.advantages, contributor.assets ?? []).spent).toBe(3);
+    expect(owner.assets?.find(({ id }) => id === wingId)?.alternateVehicle).toEqual(alternate.alternateVehicle);
   });
 
   it("serializes vehicle registration with grants while loading its character", async () => {

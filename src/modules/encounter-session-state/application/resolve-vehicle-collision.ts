@@ -1,3 +1,4 @@
+import { getEffectiveVehicleMovements } from "@/modules/character-assets/domain/vehicle-construction";
 import { getEncounterObjectToughness } from "./project-object-toughness";
 import { resolveSavingThrow } from "@/modules/combat-resolution";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -118,7 +119,7 @@ export function resolveEncounterVehicleCollision(
       "Registre o contato: os dois pontos devem coincidir no mapa.",
     );
   const sourceBody = vehicleBody(source, encounter.session);
-  const movement = source.vehicleProfile?.speed.find(
+  const movement = getEffectiveVehicleMovements(source.vehicleProfile).find(
     ({ mode }) => mode === movementMode,
   );
   if (!movement || !Number.isSafeInteger(movement.rank) || movement.rank < 0)

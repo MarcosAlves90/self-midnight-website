@@ -1,3 +1,4 @@
+import { getStructuredVehicleFundingIssue } from "@/modules/character-assets/domain/vehicle-construction";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import type { CharacterDocument } from "@/lib/types/character";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -44,7 +45,7 @@ export async function deployCampaignRemoteVehicle(input: {
       "Posicione o veículo remoto em um encontro ainda não iniciado.",
     );
   }
-  if (asset.profile?.kind !== "vehicle") {
+  if (asset.profile?.kind !== "vehicle" || getStructuredVehicleFundingIssue(asset)) {
     throw new Error("O veículo precisa ter um perfil válido.");
   }
   if (

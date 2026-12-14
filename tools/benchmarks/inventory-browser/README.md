@@ -70,3 +70,13 @@ shared engine, a customized copy with preserved source, no restricted
 acquisition, and vehicle/base/alternate item editor handoffs with no writes.
 The actual Inventory route and Auth/Firestore fixture separately verify
 authorization, stale revisions, canonical replay and origin persistence.
+
+## Structured vehicle construction
+
+Run the same loopback TLS fixture on port 19761 and execute
+`ego-browser nodejs < tools/benchmarks/inventory-browser/vehicle-construction-ego.mjs`.
+The real Inventory form tests an amphibious model at 1 desktop and 2 touch
+widths. It verifies both billing modes, printed-vs-effective Swimming ranks,
+the optional Remote Control price, one canonical write, and reload. The
+separate Auth/Firestore fixture exercises campaign registration and two
+concurrent revision-matched funding requests from actual local Auth tokens.

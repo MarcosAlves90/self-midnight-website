@@ -134,6 +134,7 @@ export function createCampaignVehicleRecord(
     },
     custody: { kind: "campaign-storage" },
     equipmentCost,
+    ...(input.constructionPricingVersion === 1 ? { constructionPricingVersion: 1 as const } : {}),
     costShares: [
       {
         userId: input.ownerUserId,
