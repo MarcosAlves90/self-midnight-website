@@ -134,6 +134,29 @@ describe("ComplicationsSection authoring", () => {
     expect(updateIdentity).toHaveBeenLastCalledWith("complications", [legacy]);
   });
 
+  it("can return to the original legacy type after trying a catalog type", () => {
+    const legacy = complication("legacy", "Tipo de campanha antigo", "Original");
+    currentComplications = [legacy];
+    render(<ComplicationsSection />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Tipo de campanha antigo" }));
+    const select = screen.getByLabelText("Tipo") as HTMLSelectElement;
+    const input = screen.getByLabelText("Descrição") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Rascunho\nSegunda linha" } });
+    fireEvent.change(select, { target: { value: "Honra" } });
+    expect(select.value).toBe("Honra");
+    expect(screen.getByText("Um código de conduta restringe o que o herói aceita fazer.")).toBeTruthy();
+    expect([...select.options].some((option) => option.value === legacy.name)).toBe(true);
+    fireEvent.change(select, { target: { value: legacy.name } });
+    expect(select.value).toBe(legacy.name);
+    expect(screen.getByText("Complicação personalizada já registrada na ficha.")).toBeTruthy();
+    expect(input.value).toBe("Rascunho\nSegunda linha");
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(updateIdentity).toHaveBeenCalledTimes(1);
+    expect(updateIdentity).toHaveBeenCalledWith("complications", [{
+      ...legacy, description: "Rascunho\nSegunda linha",
+    }]);
+  });
+
   it("keeps the draft without overwriting a surviving duplicate after a canonical refresh", () => {
     const a = complication("legacy", "Honra", "Original");
     const b = complication("legacy", "Fama", "Outro registro");

@@ -51,6 +51,13 @@ const ComplicationsSectionInner: React.FC = () => {
   const typeId = id + "-type";
   const descriptionId = id + "-description";
   const selected = COMPLICATION_CATALOG.find((type) => type.name === selectedType);
+  // Keep the original imported label selectable for the whole edit, including
+  // while the user previews guidance for a different type.
+  const originalName = editingTarget?.siblings[editingTarget.ordinal]?.name;
+  const legacyOptions = [...new Set([originalName, selectedType])].filter(
+    (name): name is string => name !== undefined && !COMPLICATION_CATALOG.some((type) => type.name === name),
+  );
+
   const textarea = React.useRef<HTMLTextAreaElement>(null);
   const selector = React.useRef<HTMLSelectElement>(null);
   const composing = React.useRef(false);
@@ -214,7 +221,7 @@ const ComplicationsSectionInner: React.FC = () => {
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
             >
-              {!selected && <option value={selectedType}>{selectedType}</option>}
+              {legacyOptions.map((name) => <option key={name} value={name}>{name}</option>)}
               {(["motivation", "other"] as const).map((category) => (
                 <optgroup key={category} label={category === "motivation" ? "Motivações" : "Outras complicações"}>
                   {COMPLICATION_CATALOG.filter((type) => type.category === category).map((type) => (
