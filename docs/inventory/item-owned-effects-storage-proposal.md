@@ -1,6 +1,6 @@
 # Proposed item-owned storage contract (#636)
 
-**Proposed, not approved or enabled.** The Option B ADR approves distinct ownership, not a storage schema, migration or release. This proposal creates no collection, marker, rule, flag or production change.
+**Storage direction approved; not enabled.** On 2026-12-14, the maintainer chose a private manifest plus item-scoped records. This extends the Option B ownership ADR; it does not approve the exact application schema/client fence, migration or release. This document and its isolated tests add no deployed collection, marker, rule or flag.
 
 ## Proposed model
 
@@ -38,7 +38,7 @@ The same synthetically valid definitions produced about 2.33 MB of selection JSO
 
 The existing legacy Inventory suite also passed nine Auth/Firestore emulator cases at exact writer audit PR head `00926724e890a7f3fff619a3d895b366976c8a24`, with Java 21, explicit demo project and loopback. It exercises ordinary Inventory, alternate equipment, vehicle/HQ funding and concurrent confirmations of a legacy invention going permanent once. It does not test the proposed schema, production or deployed-client compatibility.
 
-**Decision after validating a small local prototype:** approve the private split approach, keep one private sheet document if measurements support it, or require another proposal. Neither choice authorizes rollout.
+**Decision:** prototype the split private shape. Finalize the exact schema and compatibility fence only after independently testing the affected readers and writers. Do not activate or migrate as part of this work.
 
 ### Disposable transaction probe
 
@@ -51,3 +51,10 @@ The follow-up probe uses a pair: a sheet revision for the entire current sheet a
 A synthetic tape with a two-receipt window checks a full fixture command fingerprint (actor, operation/version tag, ordinal, both starting coordinates, item identity, name and rank). An exact replay returns the historical committed revision and separately the live revision. A changed retained intent is rejected, and an expired ordinal cannot be recast as a new request even if the caller supplies a fresh revision or item ID. The window size and serial ordinal scheme are experimental, not a product choice; reset, restoration, trusted identity, multiple writers and receipts across devices still need separate design and evidence.
 
 In the local test a concurrent duplicate caused one charge; an unrelated change advanced the sheet to revision 3 but left the item generation at 1; a fresh purchase using that pair succeeded at revision 4 without rewriting the unrelated change. At revision 5 there were three items, three 6 PP debits, unchanged legacy powers and frozen scene data, only the last two receipts, and no debit from expired attempts. The quote is computed during the transaction from the test payload and trusted fixture state where applicable. This is still a disposable Admin-SDK fixture, not a live authorization result, production storage recommendation, release or migration approval.
+
+
+### Local authenticated rules experiment
+
+A separate test-only policy form checks whether an ordinary client can read its sheet but not directly access the private manifest, receipts or item, even as a client admin. The fixture admits a named metadata patch on a recognized marker and next revision; full replacement without the marker, dependent field changes, stale revisions, deletion, and client creation of a marker are rejected. An unrecognized marker remains viewable to the normal participant but read-only. An unmarked sheet still accepts the fictional legacy replacement. The test re-reads the original manifest and item to verify they did not change.
+
+This fixture has dummy paths, claims, a single allowlisted metadata field and no shipped policy. Simulated authenticated Firestore clients exercise the rules engine, but this does not establish real actor checks, deployed client compatibility, complete mutation field coverage, old offline behavior, local-tab fences, erasure or rollback. Validate those separately before considering activation.
