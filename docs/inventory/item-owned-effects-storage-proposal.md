@@ -22,6 +22,8 @@ Keep the normal sheet as the owner and revision authority. Put a small coherence
 
 ## Local evidence
 
+Reproducers: [sizing and disposable transaction](../../tools/benchmarks/item-effect-storage/README.md).
+
 Synthetic Black Water Node/Vitest probe: existing canonical decoder plus in-memory partition, with 32 unrelated legacy definitions. 70 sampled warm iterations after 12 warmups per case. These are compact serialized JSON bytes and process timings, not Firestore sizes or production/browser/network benchmarks.
 
 | Items × alternates/item | Note length per definition | Selection JSON bytes | Hydrated Power JSON bytes | Decode and partition p50 / p95 |
