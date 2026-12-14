@@ -7,6 +7,7 @@ import type {
   CharacterAssetOperationalProfile,
   EquipmentHeadquartersProfile,
   EquipmentHeadquartersSize,
+  HeadquartersConstruction,
   EquipmentVehicleMovementMode,
   EquipmentVehicleProfile,
   EquipmentVehicleSize,
@@ -44,6 +45,7 @@ export interface HeadquartersProfileDraft {
   size: EquipmentHeadquartersSize;
   toughness: string;
   features: string;
+  construction?: HeadquartersConstruction;
 }
 
 type PreservedAssetProfile = Exclude<
@@ -306,6 +308,17 @@ export function createEmptyHeadquartersProfileDraft(
   };
 }
 
+export function createStructuredHeadquartersDraft(
+  sample: "compact" | "team" = "compact",
+): HeadquartersProfileDraft {
+  return sample === "team" ? {
+    kind: "headquarters", size: "medium", toughness: "10", features: "",
+    construction: { version: 1, facilities: [{ id: "communications" },
+      { id: "computer" }, { id: "library" }, { id: "living-space" }] },
+  } : { ...createEmptyHeadquartersProfileDraft(),
+    construction: { version: 1, facilities: [] } };
+}
+
 export function buildVehicleProfile(
   draft: VehicleProfileDraft,
 ): EquipmentVehicleProfile {
@@ -336,7 +349,7 @@ export function buildVehicleProfile(
   };
 }
 
-function buildHeadquartersProfile(
+export function buildHeadquartersProfile(
   draft: HeadquartersProfileDraft,
 ): EquipmentHeadquartersProfile {
   const features = uniqueNonEmpty(
@@ -347,6 +360,7 @@ function buildHeadquartersProfile(
     kind: "headquarters",
     size: draft.size,
     toughness: Number(draft.toughness),
+    ...(draft.construction ? { construction: structuredClone(draft.construction) } : {}),
     ...(features.length > 0 ? { features } : {}),
   };
 }
@@ -379,13 +393,14 @@ export function vehicleProfileToDraft(
   };
 }
 
-function headquartersProfileToDraft(
+export function headquartersProfileToDraft(
   profile: EquipmentHeadquartersProfile,
 ): HeadquartersProfileDraft {
   return {
     kind: "headquarters",
     size: profile.size,
     toughness: String(profile.toughness),
+    ...(profile.construction ? { construction: structuredClone(profile.construction) } : {}),
     features: profile.features?.join(", ") ?? "",
   };
 }

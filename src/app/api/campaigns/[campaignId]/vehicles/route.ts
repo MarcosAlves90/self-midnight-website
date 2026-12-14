@@ -209,7 +209,7 @@ function writeFundingUpdates(
   const marker = `${record.campaignId}/${record.assetId}`;
   for (const [key, state] of states) {
     const retained = fundingEntries(state.data).filter(
-      (entry) => `${entry.campaignId}/${entry.vehicleAssetId}` !== marker,
+      (entry) => entry.headquarters !== undefined || `${entry.campaignId}/${entry.vehicleAssetId}` !== marker,
     );
     const entries = [...retained, ...(replacement.get(key) ?? [])];
     transaction.update(state.reference, {
@@ -367,6 +367,7 @@ export async function POST(request: Request, context: RouteContext) {
             ...currentFunding.filter(
               (entry) =>
                 !(
+                  entry.headquarters === undefined &&
                   entry.campaignId === campaignId &&
                   entry.vehicleAssetId === record.assetId
                 ),

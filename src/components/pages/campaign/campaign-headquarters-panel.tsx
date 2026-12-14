@@ -1,6 +1,10 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { HeadquartersProfileFields } from "../inventory/inventory-headquarters-fields";
+import { buildHeadquartersProfile, headquartersProfileToDraft, type HeadquartersProfileDraft } from "../inventory/inventory-form";
+import type { EquipmentHeadquartersProfile } from "@/modules/character-assets";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
@@ -10,10 +14,12 @@ import {
   HQ_MESSAGE_LIMIT,
   type CampaignHeadquarters,
   type HeadquartersCommand,
+  type HeadquartersContribution,
   type HeadquartersResponse,
   type HeadquartersTransmission,
 } from "@/modules/campaigns/domain/headquarters";
 import type { Campaign } from "@/modules/campaigns";
+import { HQ_COMMUNICATIONS_KEY, quoteHeadquartersConstruction } from "@/modules/character-assets/domain/headquarters-construction";
 
 type HeadquartersRequest = (
   command?: HeadquartersCommand,
@@ -56,7 +62,12 @@ export function CampaignHeadquartersPanel({
                 characterId: character.id,
                 assetId: asset.id,
                 label: `${asset.name} (${character.identity.heroName || character.identity.name || character.id})`,
-                features: asset.profile.features ?? [],
+                features: (() => {
+                  const quote = quoteHeadquartersConstruction(asset.profile);
+                  if (quote.status === "legacy") return asset.profile.features ?? [];
+                  return quote.status === "priced" && quote.facilities.some(({ operation }) => operation === "communications")
+                    ? [HQ_COMMUNICATIONS_KEY] : [];
+                })(),
               },
             ]
           : [],
@@ -121,8 +132,8 @@ export function CampaignHeadquartersPanel({
     >
       <h3 className="font-semibold">Bases da campanha (Headquarters)</h3>
       <p className="text-sm text-muted-foreground">
-        O GM controla o acesso. Apenas Comunicações confirmadas funcionam no
-        sistema; as demais Features são descrições.
+        O GM controla o acesso. Comunicações é a única instalação que usa
+        um serviço da campanha. As demais ficam disponíveis para o GM consultar.
       </p>
       <Button
         variant="outline"
@@ -173,7 +184,7 @@ export function CampaignHeadquartersPanel({
                 <option value="">Não habilitar Comunicações</option>
                 {selectedAsset.features.map((feature) => (
                   <option key={feature} value={feature}>
-                    {feature}
+                    {feature === HQ_COMMUNICATIONS_KEY ? "Comunicações" : feature}
                   </option>
                 ))}
               </NativeSelect>
@@ -222,6 +233,8 @@ export function CampaignHeadquartersPanel({
           key={selectedBase.id + ":" + selectedBase.generation}
           base={selectedBase}
           campaign={campaign}
+          actorId={actorId}
+          ownedProfile={characters.find(({ id }) => id === selectedBase.characterId)?.assets?.find(({ id }) => id === selectedBase.assetId)?.profile}
           isAdministrator={isAdministrator}
           busyParent={busy}
           request={request}
@@ -236,6 +249,8 @@ export function CampaignHeadquartersPanel({
 function HeadquartersDetail({
   base,
   campaign,
+  actorId,
+  ownedProfile,
   isAdministrator,
   busyParent,
   request,
@@ -244,6 +259,8 @@ function HeadquartersDetail({
 }: {
   base: CampaignHeadquarters;
   campaign: Campaign;
+  actorId: string;
+  ownedProfile?: NonNullable<CharacterDocument["assets"]>[number]["profile"];
   isAdministrator: boolean;
   busyParent: boolean;
   request: HeadquartersRequest;
@@ -284,6 +301,7 @@ function HeadquartersDetail({
           baseId: base.id,
           text: message,
           commandId: retry.current.id,
+          ...(base.constructionPrice === undefined ? {} : { generation: base.generation }),
         });
         retry.current = null;
         setText("");
@@ -316,7 +334,8 @@ function HeadquartersDetail({
           {base.descriptions.map((feature) => (
             <li key={feature}>
               {feature}:{" "}
-              {feature === base.communicationsFeature
+              {feature === base.communicationsFeature ||
+                (feature === "Comunicações" && base.communicationsFeature === HQ_COMMUNICATIONS_KEY)
                 ? "Comunicações operacionais"
                 : "descritiva, sem efeito automático"}
             </li>
@@ -396,6 +415,11 @@ function HeadquartersDetail({
           )}
         </div>
       )}
+      {isAdministrator && base.ownerId === actorId && base.constructionPrice !== undefined && (
+        <HeadquartersFinance key={base.fundingRevision ?? 0} base={base} campaign={campaign}
+          ownedProfile={ownedProfile?.kind === "headquarters" ? ownedProfile : undefined}
+          memberLabel={memberLabel} manage={manage} busy={busyParent} />
+      )}
       {base.communicationsFeature && (
         <div className="space-y-2 border-t border-border pt-3">
           <h5 className="font-semibold">Canal interno da equipe</h5>
@@ -455,4 +479,103 @@ function HeadquartersDetail({
       )}
     </div>
   );
+}
+
+function HeadquartersFinance({ base, campaign, ownedProfile, busy, manage, memberLabel }: {
+  base: CampaignHeadquarters;
+  campaign: Campaign;
+  ownedProfile?: EquipmentHeadquartersProfile;
+  busy: boolean;
+  manage: (command: HeadquartersCommand) => Promise<void>;
+  memberLabel: (id: string) => string;
+}) {
+  const [shares, setShares] = useState<Record<string, { characterId: string; points: string }>>(() =>
+    Object.fromEntries((base.contributions ?? []).map(({ userId, characterId, equipmentPoints }) =>
+      [userId, { characterId, points: String(equipmentPoints) }])));
+  const [draft, setDraft] = useState<HeadquartersProfileDraft>();
+  const [communications, setCommunications] = useState(base.communicationsFeature === HQ_COMMUNICATIONS_KEY);
+  const choices = campaign.members.filter((member) => member.characterIds.length);
+  const contributions: HeadquartersContribution[] = choices.flatMap(({ userId, characterIds }) => {
+    const row = shares[userId];
+    if (!row || !characterIds.includes(row.characterId) || !Number.isSafeInteger(Number(row.points)) ||
+        Number(row.points) <= 0) return [];
+    return [{ userId, characterId: row.characterId, equipmentPoints: Number(row.points) }];
+  });
+  const missing = Object.entries(shares).some(([userId, row]) =>
+    row.points !== "" && (!Number.isSafeInteger(Number(row.points)) || Number(row.points) < 0 ||
+      (Number(row.points) > 0 && !contributions.some((entry) => entry.userId === userId))));
+  const total = contributions.reduce((sum, row) => sum + row.equipmentPoints, 0);
+  const price = base.constructionPrice ?? 0;
+  const shared = !!base.contributions?.length;
+  const revision = base.fundingRevision ?? 0;
+  const submitted = draft && buildHeadquartersProfile(draft);
+  const rebuilt = quoteHeadquartersConstruction(submitted);
+  const canCommunicate = rebuilt.status === "priced" &&
+    rebuilt.facilities.some(({ operation }) => operation === "communications");
+  const canRebuild = rebuilt.status === "priced" && (shared ? rebuilt.points === price : rebuilt.points <= price);
+
+  return <div className="space-y-3 rounded-md border p-3">
+    <details className="space-y-3">
+      <summary className="cursor-pointer font-medium">Rateio da sede</summary>
+      <p>O custo integral é {price} PE. Divida entre pelo menos dois membros ou deixe a sede pessoal. Contribuir não concede acesso.</p>
+      {choices.map(({ userId, characterIds }) => {
+        const selection = shares[userId] ?? { characterId: "", points: "" };
+        const label = memberLabel(userId);
+        return <div key={userId} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem]">
+          <label className="grid min-w-0 gap-1">{label}: ficha
+            <NativeSelect value={selection.characterId} onChange={(event) => {
+              const value = event.target.value;
+              setShares((before) => ({ ...before,
+                [userId]: { characterId: value, points: value ? selection.points : "" },
+              }));
+            }}>
+              <option value="">Sem contribuição</option>
+              {characterIds.map((id) => <option key={id} value={id}>{id}</option>)}
+            </NativeSelect>
+          </label>
+          <label className="grid gap-1">PE de {label}
+            <Input type="number" min={0} max={price} step={1} disabled={!selection.characterId}
+              value={selection.points} onChange={(event) => {
+                const value = event.target.value;
+                setShares((before) => ({ ...before, [userId]: { ...selection, points: value } }));
+              }} />
+          </label>
+        </div>;
+      })}
+      <p role="status">Total no rascunho: {total} de {price} PE.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={busy || missing || total !== price || contributions.length < 2}
+          onClick={() => void manage({ type: "share", baseId: base.id, expectedRevision: revision, contributions })}>
+          Confirmar rateio
+        </Button>
+        {shared && <Button type="button" variant="outline" disabled={busy}
+          onClick={() => void manage({ type: "share", baseId: base.id, expectedRevision: revision, contributions: [] })}>
+          Voltar a sede pessoal
+        </Button>}
+      </div>
+    </details>
+    {ownedProfile?.construction && !draft && <Button type="button" variant="outline" disabled={busy}
+      onClick={() => setDraft(headquartersProfileToDraft(ownedProfile))}>Preparar reconstrução</Button>}
+    {draft && <fieldset className="min-w-0 space-y-3 rounded-md border p-3" disabled={busy}>
+      <legend className="font-medium">Reconstruir a sede</legend>
+      <p>Preserva a ficha, a imagem e os acessos atuais e abre um novo histórico de Comunicações. {shared
+        ? "O custo precisa continuar igual para manter o rateio."
+        : "O novo custo não pode ultrapassar o da sede anterior."}</p>
+      <HeadquartersProfileFields profile={draft} onChange={(update) => setDraft((old) => old ? update(old) : old)}
+        onSizeChange={(size) => setDraft((old) => old ? { ...old, size } : old)}
+        canStartSample previousCost={price} onAdopt={setDraft} />
+      {canCommunicate && <label className="grid gap-1">Habilitar Comunicações após reconstruir
+        <NativeSelect value={communications ? "yes" : "no"} onChange={(event) => setCommunications(event.target.value === "yes")}>
+          <option value="yes">Sim</option><option value="no">Não</option>
+        </NativeSelect>
+      </label>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>Cancelar rascunho</Button>
+        <Button type="button" disabled={!submitted || !canRebuild || busy} onClick={() => {
+          if (submitted) void manage({ type: "rebuild", baseId: base.id, expectedRevision: revision,
+            profile: submitted, communicationsFeature: communications && canCommunicate ? HQ_COMMUNICATIONS_KEY : null });
+        }}>Confirmar reconstrução</Button>
+      </div>
+    </fieldset>}
+  </div>;
 }

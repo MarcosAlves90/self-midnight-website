@@ -131,7 +131,9 @@ describe("Inventory", () => {
     expect(source).toContain("Passageiros (além do operador)");
     expect(source).toContain("Handbook não define capacidade por");
     expect(source).toContain("headquartersProfile");
-    expect(source).toContain('id="headquarters-size"');
+    expect(source).toContain("<HeadquartersProfileFields");
+    const headquartersFields = readFileSync(new URL("./inventory-headquarters-fields.tsx", import.meta.url), "utf8");
+    expect(headquartersFields).toContain('id="headquarters-size"');
   });
 
   it("requires the full point cost when an additional vehicle is linked to a base", () => {

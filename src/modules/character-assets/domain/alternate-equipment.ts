@@ -1,12 +1,13 @@
+import { quoteHeadquartersConstruction } from "./headquarters-construction";
 import { getAlternateVehicleGroup } from "./alternate-vehicles";
 import { quoteEquipmentCapability } from "./operational-equipment-capability";
-import type { CharacterAsset } from "./types";
+import type { AlternateEquipmentKind, CharacterAsset } from "./types";
 
 export interface AlternateEquipmentSelection {
   groupId: string;
   label: string;
   memberIds: readonly string[];
-  kind?: "item-modes";
+  kind?: AlternateEquipmentKind;
   /** Existing or requested base wins a tie, never a higher canonical price. */
   baseAssetId?: string;
 }
@@ -17,7 +18,7 @@ export type AlternateEquipmentQuote =
       groupId: string;
       label: string;
       baseAssetId: string;
-      kind?: "item-modes";
+      kind?: AlternateEquipmentKind;
       total: number;
       members: readonly {
         assetId: string;
@@ -39,6 +40,18 @@ function validKey(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9][a-z0-9_.:-]{0,159}$/i.test(value);
 }
 
+export function getAlternateEquipmentMemberPrice(
+  asset: CharacterAsset, kind: AlternateEquipmentKind | undefined,
+): number | undefined {
+  if (kind === "headquarters") {
+    if (asset.kind !== "equipment" || asset.profile?.kind !== "headquarters") return;
+    const quote = quoteHeadquartersConstruction(asset.profile);
+    return quote.status === "priced" ? quote.points : undefined;
+  }
+  const quote = quoteEquipmentCapability(asset);
+  return quote.status === "certified" ? quote.points : undefined;
+}
+
 /** Re-derive each fictional item's ordinary PE from its own profile, never from a declared total. */
 export function quoteAlternateEquipmentGroup(
   assets: readonly CharacterAsset[],
@@ -55,7 +68,7 @@ export function quoteAlternateEquipmentGroup(
     memberIds.length > 24 ||
     !memberIds.every(validKey) ||
     new Set(memberIds).size !== memberIds.length ||
-    (kind !== undefined && kind !== "item-modes") ||
+    (kind !== undefined && kind !== "item-modes" && kind !== "headquarters") ||
     (preferred !== undefined &&
       (!validKey(preferred) || !memberIds.includes(preferred)))
   )
@@ -75,10 +88,10 @@ export function quoteAlternateEquipmentGroup(
       asset.campaignVehicleContribution
     )
       return { status: "rejected", reason: "incompatible-financing" };
-    const quoted = quoteEquipmentCapability(asset);
-    if (quoted.status !== "certified")
+    const price = getAlternateEquipmentMemberPrice(asset, kind);
+    if (price === undefined)
       return { status: "rejected", reason: "unsupported-member" };
-    members.push({ assetId, fullPoints: quoted.points, points: 1 });
+    members.push({ assetId, fullPoints: price, points: 1 });
   }
 
   const mostExpensive = Math.max(
@@ -115,7 +128,7 @@ function storedMembership(value: CharacterAsset["alternateEquipment"]) {
     Object.keys(value).some(
       (key) => !["groupId", "label", "baseAssetId", "kind"].includes(key),
     ) ||
-    (value.kind !== undefined && value.kind !== "item-modes") ||
+    (value.kind !== undefined && value.kind !== "item-modes" && value.kind !== "headquarters") ||
     !validKey(value.groupId) ||
     !validKey(value.baseAssetId) ||
     typeof value.label !== "string" ||

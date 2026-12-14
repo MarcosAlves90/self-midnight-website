@@ -132,6 +132,7 @@ export function projectCampaignVehicleFunding(
   );
 
   for (const entry of funding) {
+    if (entry.headquarters?.markerOnly) continue;
     if (
       !Number.isInteger(entry.contributionPoints) ||
       entry.contributionPoints < 0
@@ -158,7 +159,9 @@ export function projectCampaignVehicleFunding(
     }
     if (entry.contributionPoints === 0) continue;
     assets.push({
-      id: `campaign-contribution:${entry.campaignId}:${entry.vehicleAssetId}`,
+      id: entry.headquarters
+        ? `campaign-contribution:hq:${entry.campaignId}:${entry.headquarters.baseId}`
+        : `campaign-contribution:${entry.campaignId}:${entry.vehicleAssetId}`,
       name: `Cota de Equipment: ${entry.vehicleName}`,
       kind: "equipment",
       pointCost: entry.contributionPoints,

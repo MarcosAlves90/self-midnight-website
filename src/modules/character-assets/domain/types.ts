@@ -95,11 +95,27 @@ export type EquipmentHeadquartersSize =
   | "colossal"
   | "awesome";
 
+export type HeadquartersStandardFacility =
+  | "communications" | "computer" | "garage" | "gym" | "infirmary"
+  | "laboratory" | "library" | "living-space" | "power-system";
+
+export type HeadquartersFacility =
+  | { id: HeadquartersStandardFacility }
+  | { id: "workshop"; discipline: "general" | "technology" | "artifice" }
+  | { id: "security-system"; ranks: number }
+  | { id: "dual-size"; exterior: EquipmentHeadquartersSize };
+
+export interface HeadquartersConstruction {
+  version: 1;
+  facilities: readonly HeadquartersFacility[];
+}
+
 export interface EquipmentHeadquartersProfile {
   kind: "headquarters";
   size: EquipmentHeadquartersSize;
   toughness: number;
   features?: readonly string[];
+  construction?: HeadquartersConstruction;
 }
 
 export interface EquipmentToolProfile {
@@ -116,12 +132,14 @@ export type CharacterAssetOperationalProfile =
   | EquipmentHeadquartersProfile;
 
 /** Stable same-sheet membership in one PE-funded exclusive handheld group. */
+export type AlternateEquipmentKind = "item-modes" | "headquarters";
+
 export interface AlternateEquipmentMembership {
   groupId: string;
   label: string;
   baseAssetId: string;
   /** Absent means individually carried items, not settings on one physical item. */
-  kind?: "item-modes";
+  kind?: AlternateEquipmentKind;
 }
 
 export interface AlternateVehicleEquipment {
