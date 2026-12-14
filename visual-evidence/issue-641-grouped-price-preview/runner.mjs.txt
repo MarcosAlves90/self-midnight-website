@@ -1,0 +1,44 @@
+const {assert, strict} = await import("node:assert");
+const check = strict;
+const {randomUUID}=await import("node:crypto");
+const {writeFile}=await import("node:fs/promises");
+const p=(await taskSpace("Midnight #641 grouped pricing synthetic QA")).page("p1");
+const dir="/tmp/midnight-641-grouped-exact";
+const role=(type,label)=>'loc=role:'+type+'[name="'+label+'"]';
+const result=[];
+await p.cdp("Security.setIgnoreCertificateErrors",{ignore:true});
+try {
+for(const [width,height,mobile] of [[1440,900,false],[390,844,true],[320,690,true]]){
+ await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,mobile,deviceScaleFactor:1});
+ await p.cdp("Emulation.setTouchEmulationEnabled",{enabled:mobile});
+ await p.goto("https://127.0.0.1:19715/tools/benchmarks/inventory-browser/?alternate=1&role=owner&room="+randomUUID(),{timeout:25000});
+ await p.click(role("button","Criar grupo de equipamentos"));
+ await p.fill("#equipment-group-label","Cinto sintético de teste");
+ for(const label of ["Escudo de treino · 8 PE integral","Modo de treino · 6 PE integral","Proteção de treino · 4 PE integral"]) await p.click(role("checkbox",label));
+ await p.waitForFunction(()=>document.body.innerText.includes("18 → 10 PE"));
+ await p.click(role("button","Confirmar custo do grupo"));
+ await p.waitForSelector(role("button","Editar Cinto sintético de teste"));
+ const before=await p.evaluate(()=>window.inventoryFixture.writes);
+ await p.click(role("button","Editar Proteção de treino"));
+ await p.waitForFunction(()=>document.body.innerText.includes("Retire o item do grupo antes de mudar seu perfil ou custo."));
+ const info=await p.evaluate(()=>{
+  const d=document.querySelector('[role="dialog"]');
+  return {warn:d.innerText.includes("Retire o item do grupo antes de mudar seu perfil ou custo."),falseBalance:d.innerText.includes("Saldo de PE ao aplicar"),optIn:d.innerText.includes("Aplicar custo calculado"),overflow:d.scrollWidth-d.clientWidth,cost:d.querySelector("#asset-cost").value,writes:window.inventoryFixture.writes};
+ });
+ check.deepEqual(info,{warn:true,falseBalance:false,optIn:false,overflow:0,cost:"4",writes:before});
+ const scrolled=await p.evaluate(()=>{
+  const d=document.querySelector('[role="dialog"]');
+  const msg=[...d.querySelectorAll("p")].find(x=>x.textContent.includes("Retire o item do grupo"));
+  msg.scrollIntoView({block:"center"});
+  const box=msg.getBoundingClientRect();
+  return box.top>=0 && box.bottom<=innerHeight;
+ });
+ check.ok(scrolled);
+ await p.screenshot({path:dir+"/"+width+".png"});
+ await p.click(role("button","Cancelar"));
+ check.equal(await p.evaluate(()=>window.inventoryFixture.writes),before);
+ result.push({width,...info,unchangedAfterCancel:true});
+}
+await writeFile(dir+"/measurements.json",JSON.stringify(result,null,2)+"\n");
+console.log(result);
+}finally{await p.cdp("Security.setIgnoreCertificateErrors",{ignore:false});}
