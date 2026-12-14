@@ -16,7 +16,6 @@ export interface ManualDefenseBonusProps {
   value: number;
   isEditMode: boolean;
   describedBy: string;
-  exceptional: boolean;
   onCommit: (value: number) => boolean;
 }
 
@@ -25,16 +24,14 @@ export function ManualDefenseBonus({
   value,
   isEditMode,
   describedBy,
-  exceptional,
   onCommit,
   children,
 }: ManualDefenseBonusProps & {
-  children: (control: ReactNode, details: ReactNode) => ReactNode;
+  children: (control: ReactNode, feedback: ReactNode) => ReactNode;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [rejected, setRejected] = useState(false);
-  const explanationId = id + "-exception";
   const errorId = id + "-error";
   const formatted = value > 0 ? `+${value}` : value === 0 ? "" : String(value);
 
@@ -50,13 +47,7 @@ export function ManualDefenseBonus({
   const control = isEditMode ? (
     <FormInput
       aria-label={`Bônus manual: ${title}`}
-      aria-describedby={[
-        describedBy,
-        exceptional && explanationId,
-        rejected && errorId,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      aria-describedby={rejected ? describedBy + " " + errorId : describedBy}
       aria-invalid={rejected || undefined}
       type="text"
       value={draft ?? formatted}
@@ -95,31 +86,5 @@ export function ManualDefenseBonus({
       foi mantido.
     </p>
   );
-  const explanation = exceptional && (
-    <>
-      <span id={explanationId} className="sr-only">
-        Bônus excepcional de Resistência: não compra graduações e não gasta PP.
-      </span>
-      <details className="text-xs text-muted-foreground">
-        <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
-          {value !== 0 ? "Ajuste excepcional ativo" : "Ajuste excepcional"}
-        </summary>
-        <p className="mt-1">
-          Resistência normalmente vem de Vigor, Proteção e Rolamento Defensivo.
-          Use este bônus manual apenas como exceção: não compra graduações e não
-          gasta PP.
-        </p>
-      </details>
-    </>
-  );
-
-  return children(
-    control,
-    explanation || error ? (
-      <>
-        {explanation}
-        {error}
-      </>
-    ) : null,
-  );
+  return children(control, error || null);
 }

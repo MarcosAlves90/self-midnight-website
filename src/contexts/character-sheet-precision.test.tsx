@@ -1537,9 +1537,11 @@ it.each([0, 2])("allows custom Toughness from %i direct ranks with clear guidanc
 
   fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
   expect(toughness.disabled).toBe(false);
-  const guidance = view.getByText(/O ajuste excepcional de Resistência neste campo conta/);
-  expect(view.getByText(/Pela regra padrão, use Vigor/).closest("details")?.open).toBe(false);
-  expect(toughness.getAttribute("aria-describedby")).toBe(guidance.id);
+  const pointsHelp = document.getElementById(toughness.getAttribute("aria-describedby")!);
+  expect(pointsHelp?.textContent).toMatch(/conta no orçamento de pontos de poder/);
+  expect(pointsHelp?.hidden).toBe(true);
+  expect(view.getAllByRole("button", { name: "Ajustes de Resistência" })).toHaveLength(1);
+  expect(view.queryByText("Ajuste de Resistência que conta em PP")).toBeNull();
 
   fireEvent.change(toughness, { target: { value: "3" } });
   fireEvent.blur(toughness);
@@ -1564,6 +1566,48 @@ it.each([0, 2])("allows custom Toughness from %i direct ranks with clear guidanc
   await waitFor(() => expect(latest?.state?.defenses).toEqual({ ...defenses, resistencia: 0 }));
   expect(latest?.buildReport?.budget?.remaining).toBe(initialRemaining! + initialRanks);
   expect(view.queryByText(/A ficha tem graduações de Resistência ajustadas manualmente/)).toBeNull();
+});
+
+it("keeps one neutral Toughness help trigger and only opens a detail row for genuine feedback", async () => {
+  vi.stubEnv("NEXT_PUBLIC_MANUAL_DEFENSE_BONUSES_ENABLED", "true");
+  const c = baseCharacter();
+  c.defenses = { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 };
+  selectedCharacterRef.current = c;
+  const view = render(
+    <CharacterSheetProvider><AttributesProvider><StatusProvider>
+      <DefensesProvider><AdvancedStatus /></DefensesProvider>
+    </StatusProvider></AttributesProvider></CharacterSheetProvider>,
+  );
+  const detail = () => view.container.querySelector('[data-defense-detail="Resistência"]');
+  const help = await view.findByRole("button", { name: "Ajustes de Resistência" });
+  expect(detail()).toBeNull();
+  act(() => help.focus());
+  const tip = await view.findByRole("tooltip");
+  expect(tip.textContent).toMatch(/Vigor, Proteção e Rolamento Defensivo/);
+  expect(tip.textContent).toMatch(/Graduação direta.*pontos de poder/);
+  expect(tip.textContent).toMatch(/Bônus manual.*nem consome PP/);
+  expect(detail()).toBeNull();
+  expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
+  fireEvent.keyDown(help, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("tooltip")).toBeNull());
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  expect(detail()).toBeNull();
+  const bonus = view.getByRole("textbox", { name: "Bônus manual: Resistência" });
+  const description = bonus.getAttribute("aria-describedby")!;
+  expect(document.getElementById(description)?.textContent).toMatch(/não compra graduações/);
+  fireEvent.change(bonus, { target: { value: "1.5" } });
+  fireEvent.blur(bonus);
+  expect(detail()?.textContent).toMatch(/O valor anterior foi mantido/);
+  const describedBy = bonus.getAttribute("aria-describedby")!.split(" ");
+  expect(describedBy).toHaveLength(2);
+  expect(describedBy[0]).toBe(description);
+  expect(document.getElementById(describedBy[1])?.getAttribute("role")).toBe("status");
+  fireEvent.change(bonus, { target: { value: "-" } });
+  fireEvent.keyDown(bonus, { key: "Escape" });
+  expect(detail()).toBeNull();
+  expect(bonus.getAttribute("aria-describedby")).toBe(description);
+  expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
 });
 
 it("persists manual bonuses separately through Status without spending PP", async () => {
@@ -1607,17 +1651,19 @@ it("persists manual bonuses separately through Status without spending PP", asyn
     expect(row.getByRole("button", { name: `Rolar defesa ${title}` })).toBeTruthy();
   }
   const resistanceRow = table.getByRole("rowheader", { name: /Resistência/ }).closest("tr");
-  for (const help of ["Ajuste excepcional", "Ajuste de Resistência que conta em PP"]) {
-    const summary = table.getByText(help);
-    expect(summary.tagName).toBe("SUMMARY");
-    expect(summary.closest("tr")).not.toBe(resistanceRow);
-  }
+  const adjustmentHelp = table.getByRole("button", { name: "Ajustes de Resistência" });
+  expect(adjustmentHelp.closest("tr")).toBe(resistanceRow);
+  expect(table.queryByText("Ajuste excepcional", { selector: "summary" })).toBeNull();
   const toughness = view.getByRole("textbox", { name: /Bônus manual: Resist/ });
   const dodge = view.getByRole("textbox", { name: /Bônus manual: Esquiva/ });
   fireEvent.change(toughness, { target: { value: "+2" } });
   fireEvent.keyDown(toughness, { key: "Enter" });
   await waitFor(() => expect(latest?.state?.defenses).toEqual({ ...invested, manualBonuses: { resistencia: 2 } }));
-  expect(view.getByText("Ajuste excepcional ativo")).toBeTruthy();
+  const manualDescription = document.getElementById(toughness.getAttribute("aria-describedby")!);
+  expect(manualDescription?.textContent).toMatch(/não compra graduações nem consome PP/);
+  expect(manualDescription?.hidden).toBe(true);
+  expect((toughness as HTMLInputElement).value).toBe("+2");
+  expect(table.getByRole("button", { name: "Ajustes de Resistência" })).toBe(adjustmentHelp);
   expect(latest?.buildReport?.budget).toEqual(initialBudget);
   expect(persistenceMock.scheduleAutoSave).toHaveBeenLastCalledWith({ defenses: { ...invested, manualBonuses: { resistencia: 2 } } });
   fireEvent.change(dodge, { target: { value: "-1" } });
