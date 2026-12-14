@@ -293,3 +293,44 @@
     transform: perspective(950px) translateY(-2px) rotateX(2deg) rotateY(-2deg);
   }
 }
+
+/* Corsair art-direction pilot. This does not place or restyle trusted UI. */
+.surface[data-character-card-frame="corsair"] .frame {
+  background:
+    repeating-linear-gradient(48deg, #8f6438 0 2px, #cb9561 2px 3.5px, #532f22 4.5px 6px);
+}
+
+.surface[data-character-card-frame="corsair"] .frame::after {
+  inset: max(2px, 1.15cqi);
+  background:
+    repeating-linear-gradient(175deg, #2b1e1a 0 8px, #3f2a21 9px 12px, #2b1e1a 13px 18px);
+}
+
+.surface[data-character-card-frame="corsair"] .frame::before {
+  content: none;
+}
+
+.surface[data-character-card-frame="corsair"]:not([data-character-card-hidden]) .rail {
+  color: #fff3db;
+  background: linear-gradient(180deg, #503220, #322017 58%, #221713);
+}
+
+.surface[data-character-card-frame="corsair"] .artPanel {
+  border-color: #836349;
+  background:
+    repeating-radial-gradient(circle at 76% 62%, transparent 0 14px, #99623d38 15px 16px, transparent 17px 27px),
+    linear-gradient(148deg, transparent 46%, #b68b5150 49%, transparent 50%),
+    linear-gradient(32deg, transparent 46%, #a8835050 49%, transparent 50%),
+    radial-gradient(ellipse at 60% 51%, color-mix(in oklab, var(--card-accent) 28%, #2f2926), #171317 84%);
+}
+
+.surface[data-character-card-frame="corsair"] .foilCorner {
+  background: linear-gradient(136deg, #3d2b22, #745233 68%, #a77a4d 70%, #523a2c);
+}
+
+@media (forced-colors: active) {
+  .surface[data-character-card-frame="corsair"]:not([data-character-card-hidden]) .rail {
+    color: CanvasText;
+    background: Canvas;
+  }
+}
