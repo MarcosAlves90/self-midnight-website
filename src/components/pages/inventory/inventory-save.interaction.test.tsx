@@ -426,23 +426,59 @@ describe("shared builder from Inventory", () => {
     expect(submitted.item.linkedPowerIds).toBeUndefined();
     expect(submitted.canonical).toBeUndefined();
   });
-  it("prices a Protection component without creating any sheet power or marking it operational", async () => {
+  it("stages Protection in the same item dialog and only saves equipment on outer confirmation", async () => {
     fixture.local = false;
     fixture.upload.mockResolvedValue({ image: {} });
     fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {}, committedVersion: 5 });
-    render(<Inventory />);
+    render(<StrictMode><Inventory /></StrictMode>);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
-    const inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
+    const itemDialog = screen.getByRole("dialog", { name: "Adicionar item" });
+    const inventory = within(itemDialog);
     fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Proteção sintética" } });
+    fireEvent.change(inventory.getByLabelText("Notas", { exact: true }), { target: { value: "Notas do item original." } });
     fireEvent.click(inventory.getByText("Opções de equipamento"));
-    fireEvent.click(inventory.getByRole("button", { name: "Compor componente de proteção" }));
-    const builder = within(screen.getByRole("dialog", { name: "Compor componente de proteção" }));
-    fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Proteção leve" } });
-    fireEvent.click(builder.getByRole("button", { name: "Efeitos" }));
-    await addBuilderEffect(builder, "protecao", "Proteção");
-    fireEvent.click(builder.getByRole("button", { name: "Usar no rascunho" }));
+    const trigger = inventory.getByRole("button", { name: "Compor componente de proteção" });
+    itemDialog.scrollTop = 53;
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("dialog", { hidden: true })).toEqual([itemDialog]);
+    expect(screen.getByRole("dialog", { name: "Compor componente de proteção" })).toBe(itemDialog);
+    const close = inventory.getByRole("button", { name: "Fechar editor de poder" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(itemDialog.scrollTop).toBe(53);
+    expect(inventory.getByLabelText("Nome", { exact: true })).toHaveProperty("value", "Proteção sintética");
+
+    fireEvent.click(trigger);
+    fireEvent.change(inventory.getByLabelText("Nome do poder"), { target: { value: "Proteção leve" } });
+    fireEvent.click(inventory.getByRole("button", { name: "Efeitos" }));
+    const focusOrder: string[] = [];
+    await addBuilderEffect(inventory, "protecao", "Proteção", (picker) => {
+      picker.addEventListener("focusScope.autoFocusOnUnmount",
+        () => focusOrder.push("picker close autofocus"), { once: true });
+    });
+    expect(focusOrder).toEqual([]);
+    trigger.addEventListener("focus", () => focusOrder.push("gear trigger focused"), { once: true });
+    expect(inventory.getByText("Preço do componente: 1 PE.")).toBeTruthy();
+    fireEvent.click(inventory.getByRole("button", { name: "Usar no rascunho" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(focusOrder).toEqual(["picker close autofocus", "gear trigger focused"]);
     expect(fixture.writeHosted).not.toHaveBeenCalled();
+    expect(fixture.upload).not.toHaveBeenCalled();
     expect(inventory.getByText("Proteção · 1")).toBeTruthy();
+
+    fireEvent.click(trigger);
+    fireEvent.change(inventory.getByLabelText("Nome do poder"), { target: { value: "Projeto descartado" } });
+    fireEvent.click(inventory.getByRole("button", { name: "Efeitos" }));
+    await addBuilderEffect(inventory, "salto", "Salto");
+    expect(inventory.getByText("Componente sem preço confirmado.")).toBeTruthy();
+    expect(inventory.getByRole("button", { name: "Usar no rascunho" })).toHaveProperty("disabled", true);
+    fireEvent.click(inventory.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(inventory.getByLabelText("Nome", { exact: true })).toHaveProperty("value", "Proteção sintética");
+    expect(inventory.getByLabelText("Notas", { exact: true })).toHaveProperty("value", "Notas do item original.");
+    expect(inventory.getByText("Proteção · 1")).toBeTruthy();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
     fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
     await waitFor(() => expect(fixture.writeHosted).toHaveBeenCalledTimes(1));
     const submitted = fixture.writeHosted.mock.calls[0][3];
@@ -451,6 +487,36 @@ describe("shared builder from Inventory", () => {
     expect(submitted.item.profile.sessionPreset).toBeUndefined();
     expect(submitted.canonical.quote).toEqual({ unit: "EP", points: 1 });
     expect(submitted.canonical.powerChange).toBeUndefined();
+  });
+
+  it("keeps a valid Protection composition open but unstaged when the sheet revision changes", async () => {
+    fixture.local = false;
+    const ui = render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    const itemDialog = screen.getByRole("dialog", { name: "Adicionar item" });
+    const inventory = within(itemDialog);
+    fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Proteção sintética" } });
+    fireEvent.click(inventory.getByText("Opções de equipamento"));
+    fireEvent.click(inventory.getByRole("button", { name: "Compor componente de proteção" }));
+    fireEvent.change(inventory.getByLabelText("Nome do poder"), { target: { value: "Proteção leve" } });
+    fireEvent.click(inventory.getByRole("button", { name: "Efeitos" }));
+    await addBuilderEffect(inventory, "protecao", "Proteção");
+
+    fixture.current = { ...fixture.originals, version: 5 };
+    ui.rerender(<Inventory />);
+    fireEvent.click(inventory.getByRole("button", { name: "Usar no rascunho" }));
+    expect(inventory.getByRole("alert").textContent).toContain("A ficha ou o item mudou");
+    expect(inventory.getByText("Preço do componente: 1 PE.")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Compor componente de proteção" })).toBe(itemDialog);
+    fireEvent.click(inventory.getByRole("button", { name: /^Base/ }));
+    expect(inventory.getByLabelText("Nome do poder")).toHaveProperty("value", "Proteção leve");
+    fireEvent.click(inventory.getByRole("button", { name: "Cancelar" }));
+    expect(inventory.queryByText("Proteção · 1")).toBeNull();
+    fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
+    expect(inventory.getByText(/A ficha mudou/)).toBeTruthy();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    expect(fixture.update).not.toHaveBeenCalled();
+    expect(fixture.upload).not.toHaveBeenCalled();
   });
 
 });
