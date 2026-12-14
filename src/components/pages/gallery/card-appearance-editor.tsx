@@ -36,6 +36,7 @@ function EditorSession({ scope, initial, onCommit }: Props) {
   const [readingFile, setReadingFile] = useState(false);
   const [fileFeedback, setFileFeedback] = useState<{ message: string; error?: boolean }>();
   const readAttempt = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
   useEffect(() => () => {
@@ -216,14 +217,15 @@ function EditorSession({ scope, initial, onCommit }: Props) {
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor={label + "-file"}>Importar modelo JSON</label>
-          <Input id={label + "-file"} type="file" accept=".json,application/json" disabled={blocked}
-            aria-describedby={label + "-file-hint"}
+          <Input ref={fileInput} type="file" hidden aria-label="Importar modelo JSON"
+            accept=".json,application/json" disabled={blocked}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void readFile(file);
             }} />
+          <Button type="button" variant="outline" disabled={blocked} aria-describedby={label + "-file-hint"}
+            onClick={() => fileInput.current?.click()}>Importar modelo JSON</Button>
           <p id={label + "-file-hint"} className="text-xs text-muted-foreground">Um arquivo UTF-8 de até 16 KiB. Importar não salva.</p>
           <Button type="button" variant="outline" disabled={blocked || readingFile || !draft.ok}
             onClick={() => {
