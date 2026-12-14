@@ -27,3 +27,9 @@ new game reward or adjudication rule.
 Catalog guidance is presentation-only. The existing identity action still
 persists only id, name and description, and imported free-form labels remain
 editable. No changes to authorization, rules, schema, or encounter actions.
+
+Editing uses the original same-ID row group as a snapshot. If the current
+sheet removes, changes or reorders that group before submission, the draft
+stays readable but cannot be applied to a different row. Switching sheets
+remounts the authoring section, so the old draft cannot be submitted to the
+new sheet.

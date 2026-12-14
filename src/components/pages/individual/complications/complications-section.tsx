@@ -29,11 +29,23 @@ const ComplicationsSectionInner: React.FC = () => {
   const complications = useIdentityField("complications") || [];
   const [selectedType, setSelectedType] = useState(COMPLICATION_CATALOG[0].name);
   const [description, setDescription] = useState("");
-  const [editingTarget, setEditingTarget] = useState<{ id: string; ordinal: number } | null>(null);
-  const editingIndex = editingTarget
-    ? complications.map((entry, index) => entry.id === editingTarget.id ? index : -1)
-        .filter((index) => index !== -1)[editingTarget.ordinal] ?? -1
+  const [editingTarget, setEditingTarget] = useState<{
+    id: string;
+    ordinal: number;
+    siblings: readonly Pick<Complication, "name" | "description">[];
+  } | null>(null);
+  const matchingRows = editingTarget
+    ? complications.flatMap((entry, index) => entry.id === editingTarget.id ? [{ entry, index }] : [])
+    : [];
+  // Imported rows may share an ID. An ordinal is safe only against the same
+  // ordered group; a refreshed or shortened group must not retarget the draft.
+  const editingIndex = editingTarget && matchingRows.length === editingTarget.siblings.length &&
+    matchingRows.every(({ entry }, i) =>
+      entry.name === editingTarget.siblings[i].name &&
+      entry.description === editingTarget.siblings[i].description)
+    ? matchingRows[editingTarget.ordinal]?.index ?? -1
     : -1;
+  const staleEdit = editingTarget !== null && editingIndex === -1;
 
   const id = React.useId();
   const typeId = id + "-type";
@@ -75,6 +87,8 @@ const ComplicationsSectionInner: React.FC = () => {
     setEditingTarget({
       id: comp.id,
       ordinal: complications.slice(0, index).filter((entry) => entry.id === comp.id).length,
+      siblings: complications.filter((entry) => entry.id === comp.id)
+        .map(({ name, description }) => ({ name, description })),
     });
     setSelectedType(comp.name);
     setDescription(comp.description);
@@ -97,7 +111,7 @@ const ComplicationsSectionInner: React.FC = () => {
     );
     writeComplications(updatedComplications);
 
-    if (editingTarget && complications[index].id === editingTarget.id) {
+    if (editingIndex === index) {
       handleCancelEdit();
     }
   };
@@ -247,6 +261,11 @@ const ComplicationsSectionInner: React.FC = () => {
           </div>
         </div>
 
+        {staleEdit && (
+          <p role="status" className="text-xs text-muted-foreground">
+            A complicação mudou desde o início da edição. Seu rascunho ainda está aqui; copie o texto antes de iniciar outra edição.
+          </p>
+        )}
         <div className="flex justify-end gap-2 pt-1">
           {editingTarget && (
             <Button
@@ -261,7 +280,7 @@ const ComplicationsSectionInner: React.FC = () => {
           )}
           <Button
             onClick={handleAddOrUpdate}
-            disabled={!description.trim() || (editingTarget !== null && editingIndex === -1)}
+            disabled={!description.trim() || staleEdit}
             className={cn(
               "h-7 text-xs px-3",
               editingTarget

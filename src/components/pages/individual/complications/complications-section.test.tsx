@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Complication } from "@/lib/types/character";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { COMPLICATION_CATALOG } from "./complication-catalog";
 
 vi.hoisted(() => {
@@ -13,6 +13,8 @@ vi.hoisted(() => {
 
 const updateIdentity = vi.fn();
 let currentComplications: Complication[] = [];
+let notifyComplications = () => {};
+
 
 vi.mock("@/contexts/IdentityContext", () => ({
   useIdentityActions: () => ({
@@ -22,9 +24,14 @@ vi.mock("@/contexts/IdentityContext", () => ({
   }),
 }));
 
-vi.mock("@/hooks/use-identity-field", () => ({
-  useIdentityField: () => currentComplications,
-}));
+vi.mock("@/hooks/use-identity-field", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return { useIdentityField: () => useSyncExternalStore(
+    (callback) => { notifyComplications = callback; return () => { notifyComplications = () => {}; }; },
+    () => currentComplications,
+    () => currentComplications,
+  ) };
+});
 
 vi.mock("@/components/ui/tip", () => ({
   Tip: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -125,6 +132,23 @@ describe("ComplicationsSection authoring", () => {
     expect(updateIdentity).toHaveBeenCalledWith("complications", [{ ...legacy, description: "Novo\nTexto!" }, other]);
     fireEvent.click(screen.getByRole("button", { name: "Remover Honra" }));
     expect(updateIdentity).toHaveBeenLastCalledWith("complications", [legacy]);
+  });
+
+  it("keeps the draft without overwriting a surviving duplicate after a canonical refresh", () => {
+    const a = complication("legacy", "Honra", "Original");
+    const b = complication("legacy", "Fama", "Outro registro");
+    currentComplications = [a, b];
+    render(<ComplicationsSection />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Honra" }));
+    const textarea = screen.getByLabelText("Descrição") as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "Rascunho não salvo" } });
+    currentComplications = [{ ...b }];
+    act(() => notifyComplications());
+    expect(textarea.value).toBe("Rascunho não salvo");
+    expect((screen.getByRole("button", { name: "Atualizar" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/A complicação mudou/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(updateIdentity).not.toHaveBeenCalled();
   });
 
   it("reports distinct counts and missing motivation only in the upper status", () => {

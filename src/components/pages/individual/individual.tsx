@@ -131,7 +131,7 @@ export default function Individual() {
         biometrics={<BiometricDataLazy />}
         origin={<ConfidentialFileLazy />}
         history={<HistoryLazy />}
-        complications={<ComplicationsLazy />}
+        complications={<ComplicationsLazy key={selectedCharacter?.id} />}
       />
       {exportCard && (
         <IdentityExportCard {...exportCard} cardRef={exportCardRef} />
