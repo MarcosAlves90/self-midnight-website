@@ -3,6 +3,7 @@
 import { STATUS_PANEL } from "../status-layout";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback, useMemo, useId, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { FormInput } from "@/components/ui/form-input";
 import {
   DEFENSE_NUMBER_FIELD,
@@ -29,6 +30,7 @@ import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import {
   Shield,
+  Info,
   Star,
   Move,
   Zap,
@@ -56,6 +58,12 @@ interface SingleDisparityWarning {
   percent: number;
 }
 
+const toughnessAdjustmentHelp = {
+  standard: "Pela regra padrão, a Resistência deriva de Vigor, Proteção e Rolamento Defensivo.",
+  points: "Ajuste excepcional que conta no orçamento de pontos de poder (PP).",
+  manual: "Ajuste excepcional que não compra graduações nem consome PP.",
+};
+
 interface DefenseCardProps {
   title: string;
   manualBonus: ManualDefenseBonusProps;
@@ -67,7 +75,7 @@ interface DefenseCardProps {
   total: number;
   breakdown?: { baseline: number; sources: readonly AppliedValueSource[] };
   isEditMode: boolean;
-  adjustmentHelpId?: string;
+  showToughnessHelp?: boolean;
   onInputChange?: (value: string) => void;
   onBlur?: () => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
@@ -93,7 +101,7 @@ function DefenseCard({
   total,
   breakdown,
   isEditMode,
-  adjustmentHelpId,
+  showToughnessHelp = false,
   onInputChange,
   onBlur,
   onKeyDown,
@@ -106,6 +114,9 @@ function DefenseCard({
   disparityWarnings = [],
 }: DefenseCardProps) {
   const pointsId = useId();
+  const adjustmentId = useId();
+  const pointsHelpId = adjustmentId + "-points";
+  const manualHelpId = adjustmentId + "-manual";
   const handleRollDefense = () => {
     const points = Number(inputValue) || 0;
     const manual = manualBonus?.value ?? 0;
@@ -128,14 +139,25 @@ function DefenseCard({
     isLimitExceeded ||
     hasDisparity;
 
-  function renderRow(bonusControl: ReactNode, details: ReactNode) {
+  const nameHelp = description ? (
+    <Tip content={<div className="max-w-xs text-xs">{description}</div>}
+      side="top" guardedTouch={showToughnessHelp}>
+      <span tabIndex={showToughnessHelp ? 0 : undefined}
+        className={cn("text-xs font-medium text-foreground cursor-help decoration-dotted underline underline-offset-2 rounded focus-visible:outline-2 focus-visible:outline-ring",
+          showToughnessHelp && "@max-[20rem]:text-[11px] @max-[20rem]:tracking-tighter")}>
+        {title}
+      </span>
+    </Tip>
+  ) : <span className="text-xs font-medium text-foreground">{title}</span>;
+
+  function renderRow(bonusControl: ReactNode, feedback: ReactNode) {
     return (
       <>
         <TableRow
           data-defense-row={title}
           className="border-border/50 align-middle"
         >
-          <th scope="row" className="px-1 py-1 text-left font-medium">
+          <th scope="row" className={cn("px-1 py-1 text-left font-medium", showToughnessHelp && "@max-[20rem]:pr-0")}>
             <div className="flex min-w-0 flex-col items-start gap-x-1 @min-[24rem]:flex-row @min-[24rem]:items-center">
               <button
                 type="button"
@@ -145,22 +167,24 @@ function DefenseCard({
               >
                 <DiceIcon className="size-3.5 text-muted-foreground hover:text-foreground" />
               </button>
-              {description ? (
-                <Tip
-                  content={
-                    <div className="max-w-xs text-xs">{description}</div>
-                  }
-                  side="top"
-                >
-                  <span className="text-xs font-medium text-foreground cursor-help decoration-dotted underline underline-offset-2">
-                    {title}
-                  </span>
-                </Tip>
-              ) : (
-                <span className="text-xs font-medium text-foreground">
-                  {title}
+              {showToughnessHelp ? (
+                <span className="inline-flex min-w-0 items-center gap-x-0.5 @max-[20rem]:gap-x-0 @min-[24rem]:@max-[27rem]:flex-col @min-[24rem]:@max-[27rem]:items-start">
+                  {nameHelp}
+                  <Tip side="top" guardedTouch content={
+                    <div className="max-w-60 space-y-1.5 text-xs">
+                      <p>{toughnessAdjustmentHelp.standard}</p>
+                      <p><strong>Graduação direta:</strong> {toughnessAdjustmentHelp.points}</p>
+                      <p><strong>Bônus manual:</strong> {toughnessAdjustmentHelp.manual}</p>
+                    </div>
+                  }>
+                    <Button type="button" variant="ghost" size="icon"
+                      aria-label="Ajustes de Resistência"
+                      className="size-6 -my-1 cursor-help text-muted-foreground @min-[24rem]:@max-[27rem]:my-0">
+                      <Info className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tip>
                 </span>
-              )}
+              ) : nameHelp}
             </div>
           </th>
           <TableCell className="px-0.5 py-1 text-center text-[10px] text-muted-foreground">
@@ -182,19 +206,21 @@ function DefenseCard({
               onKeyDown={onKeyDown}
               disabled={!isEditMode}
               aria-label={`Pontos de defesa: ${title}`}
-              aria-describedby={adjustmentHelpId}
+              aria-describedby={showToughnessHelp ? pointsHelpId : undefined}
               className={DEFENSE_NUMBER_FIELD}
               placeholder="0"
             />
+            {showToughnessHelp && <span id={pointsHelpId} hidden>{toughnessAdjustmentHelp.points}</span>}
           </TableCell>
           <TableCell className="px-0.5 py-1 text-center">
             {bonusControl}
+            {showToughnessHelp && <span id={manualHelpId} hidden>{toughnessAdjustmentHelp.manual}</span>}
           </TableCell>
           <TableCell className="whitespace-normal px-0.5 py-1 text-center text-xs font-semibold tabular-nums text-foreground [overflow-wrap:anywhere] @min-[24rem]:text-sm [&>button]:max-w-full">
             <EffectiveValue label={title} value={total} breakdown={breakdown} />
           </TableCell>
         </TableRow>
-        {(hasWarnings || details || adjustmentHelpId) && (
+        {(hasWarnings || feedback) && (
           <TableRow
             data-defense-detail={title}
             className="border-border/50 hover:bg-transparent"
@@ -246,25 +272,7 @@ function DefenseCard({
                   ) : null}
                 </div>
               )}
-              {details}
-              {adjustmentHelpId && (
-                <>
-                  <span id={adjustmentHelpId} className="sr-only">
-                    O ajuste excepcional de Resistência neste campo conta no
-                    orçamento de pontos de poder.
-                  </span>
-                  <details className="text-xs text-muted-foreground">
-                    <summary className="w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-ring">
-                      Ajuste de Resistência que conta em PP
-                    </summary>
-                    <p className="mt-1">
-                      Pela regra padrão, use Vigor, Proteção ou Rolamento
-                      Defensivo para aumentar a Resistência. O valor neste campo
-                      foge dessa regra e conta no orçamento de pontos de poder.
-                    </p>
-                  </details>
-                </>
-              )}
+              {feedback}
             </TableCell>
           </TableRow>
         )}
@@ -273,7 +281,8 @@ function DefenseCard({
   }
 
   return (
-    <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus}>
+    <ManualDefenseBonus key={manualBonus.targetKey} {...manualBonus}
+      describedBy={showToughnessHelp ? manualHelpId : manualBonus.describedBy}>
       {renderRow}
     </ManualDefenseBonus>
   );
@@ -354,7 +363,6 @@ export default function AdvancedStatus() {
     undefined,
     () => markFieldDirty("defenses"),
   );
-  const resistanceHelpId = useId();
   const manualBonusHelpId = useId();
   const defenseHeadingId = useId();
   const editingManualBonuses = isEditMode && manualDefenseBonusWritesEnabled();
@@ -364,7 +372,6 @@ export default function AdvancedStatus() {
     value: defenses.manualBonuses?.[id] ?? 0,
     isEditMode: editingManualBonuses,
     describedBy: manualBonusHelpId,
-    exceptional: id === "resistencia",
     onCommit: (value: number) => {
       try {
         projectCharacterToughness({
@@ -882,7 +889,7 @@ export default function AdvancedStatus() {
             <DefenseCard
               title="Resistência"
               manualBonus={manualBonus("resistencia", "Resistência")}
-              description="Usada para resistir a dano. Pela regra padrão, vem de Vigor, Proteção e Rolamento Defensivo."
+              description="Usada para resistir a dano."
               attributeValue={vigor}
               attributeAbbrev="VIG"
               attributeColor={vigorColor}
@@ -890,7 +897,7 @@ export default function AdvancedStatus() {
               total={resistenciaTotal}
               breakdown={protectionBreakdown}
               isEditMode={isEditMode}
-              adjustmentHelpId={isEditMode ? resistanceHelpId : undefined}
+              showToughnessHelp
               onInputChange={resistenciaState.handleChange}
               onBlur={resistenciaState.handleBlur}
               onKeyDown={resistenciaState.handleKeyDown}

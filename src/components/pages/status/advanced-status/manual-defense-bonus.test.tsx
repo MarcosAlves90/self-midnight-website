@@ -19,12 +19,13 @@ afterEach(cleanup);
 const setup = (value: number, isEditMode = true) => {
   const onCommit = vi.fn(() => true);
   render(
+    <>
+    <span id="manual-help" hidden>Ajuste excepcional que não compra graduações nem consome PP.</span>
     <ManualDefenseBonus
       title="Resistência"
       value={value}
       isEditMode={isEditMode}
       targetKey="synthetic"
-      exceptional
       describedBy="manual-help"
       onCommit={onCommit}
     >
@@ -34,13 +35,14 @@ const setup = (value: number, isEditMode = true) => {
           {details}
         </>
       )}
-    </ManualDefenseBonus>,
+    </ManualDefenseBonus>
+    </>,
   );
   return onCommit;
 };
 
 describe("manual defense bonus editor", () => {
-  it("saves a signed adjustment once and shows a keyboard-accessible warning", () => {
+  it("saves a signed adjustment once and retains its field description", () => {
     const commit = setup(0);
     const input = screen.getByRole("textbox", {
       name: "Bônus manual: Resistência",
@@ -49,14 +51,10 @@ describe("manual defense bonus editor", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     fireEvent.blur(input);
     expect(commit.mock.calls).toEqual([[-2]]);
-    expect(screen.getByText("Ajuste excepcional").tagName).toBe("SUMMARY");
-    const explanation = screen.getByText(
-      /Bônus excepcional de Resistência: não compra graduações/,
-    );
-    expect(explanation.closest("details")).toBeNull();
-    expect(input.getAttribute("aria-describedby")?.split(" ")).toContain(
-      explanation.id,
-    );
+    expect(input.getAttribute("aria-describedby")).toBe("manual-help");
+    expect(document.getElementById("manual-help")?.textContent).toMatch(/não compra graduações nem consome PP/);
+    expect(input.closest("details")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("rejects decimal/malformed/out-of-range edits and restores the current value", () => {
@@ -86,10 +84,10 @@ describe("manual defense bonus editor", () => {
     expect(commit.mock.calls).toEqual([[0]]);
   });
 
-  it("leaves read-only views read-only while keeping the exception visible", () => {
+  it("leaves read-only views read-only while keeping the signed value visible", () => {
     setup(-2, false);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText("-2")).toBeTruthy();
-    expect(screen.getByText("Ajuste excepcional ativo")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
