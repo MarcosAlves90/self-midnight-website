@@ -108,7 +108,7 @@ keyboard activation/focus restoration at desktop width, CDP touch at portrait
 width, and the read-only player view. The separate component cases retain
 vehicle and created-object actions and stale/locked behavior. The script also
 removes selected art through a synthetic watcher snapshot and verifies that
-the participant/remote vehicle dock returns without reselection or a write.
+no participant or remote vehicle dock reappears after deletion (#611), without an extra write.
 
 ```sh
 {

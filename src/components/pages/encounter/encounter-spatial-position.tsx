@@ -916,7 +916,7 @@ export function EncounterSpatialPosition({
     ? { table: encounter.id, key: currentVisual.id } : undefined, [currentVisual, encounter.id]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const priorSelectionFocus = useRef<HTMLElement | null>(null);
-  const selectionControls = '[data-canvas-selection-toolbar],[data-map-art-select-control]';
+  const selectionControls = '[data-canvas-selection-toolbar],[data-map-art-select-control],[data-tabletop-group-controls]';
   const embeddedMarkerActions = useShowCanvasObjectActionButtons();
   const [markerActionBounds, setMarkerActionBounds] = useState<CanvasIndicatorBounds>();
   const trayReturnRef = useRef<HTMLButtonElement>(null);

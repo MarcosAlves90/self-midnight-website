@@ -138,11 +138,12 @@ for (const item of cases.slice(0, 2)) {
   assert.equal(await page.evaluate(sel => !!document.querySelector(sel), gridButton), false);
   await page.evaluate(() => window.mesaRegression.removeImageSnapshot());
   await wait(() => !document.querySelector('[data-map-art-image]'));
-  await wait(sel => !!document.querySelector(sel), gridButton);
+  await wait(() => !document.querySelector("[data-canvas-selection-toolbar]"));
+  assert.equal(await page.evaluate(sel => !!document.querySelector(sel), gridButton), false);
   assert.equal(await page.evaluate(sel => !!document.querySelector(sel), selectedImage), false);
   assert.deepEqual(await writes(), { board: [], art: [] });
-  if (evidence) await page.screenshot({ path: evidence + "/1440-" + item.kind + "-dock-restored.png" });
-  console.log(JSON.stringify({ kind: item.kind, viewport: "1440x900", artDeletedBySnapshot: true, gridDockRestored: true, writes: await writes() }));
+  if (evidence) await page.screenshot({ path: evidence + "/1440-" + item.kind + "-dock-cleared.png" });
+  console.log(JSON.stringify({ kind: item.kind, viewport: "1440x900", artDeletedBySnapshot: true, gridDockRestored: false, selectionCleared: true, writes: await writes() }));
 }
 
 await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });

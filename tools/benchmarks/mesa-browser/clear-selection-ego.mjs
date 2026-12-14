@@ -105,6 +105,17 @@ await p.cdp("Emulation.setTouchEmulationEnabled",{enabled:false});
 mobile=false;
 await open();
 await p.waitForSelector(image);
+await p.keyboard.down("Shift");
+try { await click(await hit(lead)); await click(await hit(image)); }
+finally { await p.keyboard.up("Shift"); }
+await p.waitForSelector('loc=role:button[name="Agrupar"]');
+await p.focus('loc=role:button[name="Agrupar"]');
+await p.keyboard.press("Escape");
+await p.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Área interativa do mapa" &&
+  !document.querySelector("[data-group-member-selected]"));
+assert.deepEqual(await verifyNoWrites(),[0,0,0,0,0]);
+await p.screenshot({path:dir+"/after-group-escape-focus.png"});
+console.log({multiEscapeFocus:true,visibleChoices:0,writes:0});
 await click(await hit(text));
 await p.waitForSelector("[data-canvas-selection-toolbar]");
 await click(await hit(image));

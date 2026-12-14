@@ -279,3 +279,20 @@ it("does not auto-select an acknowledged group after its pending local choice wa
     expect(board.apply).not.toHaveBeenCalled();
   } finally { board.restore(); }
 });
+
+it.each([false, true])("returns focus to the map when Escape removes the focused Group action (touch=%s)", async (mobile) => {
+  const board = await mountBoard(mobile ? "touch" : "desktop");
+  try {
+    board.picks(mobile);
+    const action = screen.getByRole("button", { name: "Agrupar" });
+    action.focus();
+    expect(document.activeElement).toBe(action);
+    fireEvent.keyDown(action, { key: "Escape" });
+    expect(board.container.querySelectorAll("[data-group-member-selected]")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Agrupar" })).toBeNull();
+    expect(document.activeElement).toBe(board.viewport);
+    if (mobile) expect(board.choose()?.getAttribute("aria-pressed")).toBe("true");
+    expect(board.writes()).toEqual([]);
+    expect(board.apply).not.toHaveBeenCalled();
+  } finally { board.restore(); }
+});
