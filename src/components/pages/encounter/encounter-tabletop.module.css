@@ -8,7 +8,8 @@
   --tabletop-play-top: var(--tabletop-top);
   --tabletop-app-navigation-size: 3rem;
   --tabletop-tool-width: 3.375rem;
-  --tabletop-tool-clearance: calc(var(--tabletop-tool-width) + var(--tabletop-gap) + env(safe-area-inset-right, 0px));
+  --tabletop-tools-top: calc(var(--tabletop-top) + 3.625rem);
+  --tabletop-tool-clearance: calc(var(--tabletop-tool-width) + var(--tabletop-end) + var(--tabletop-gap));
   --tabletop-camera-stack: calc(var(--tabletop-bottom) + var(--tabletop-camera-height, 3.625rem) + var(--tabletop-gap));
   --tabletop-play-clearance: calc(var(--play-width) + var(--tabletop-start) + var(--tabletop-gap));
   --play-width: 7.25rem;
@@ -61,6 +62,7 @@
 }
 
 .playRail,
+.toolSurface,
 .topbar .controlGroup,
 .dockError {
   pointer-events: auto;
@@ -297,109 +299,72 @@
 
 .toolRail {
   position: absolute;
-  inset: 6.75rem env(safe-area-inset-right, 0px) auto auto;
+  inset: var(--tabletop-tools-top) var(--tabletop-end) auto auto;
+  display: flex;
+  max-block-size: max(3.375rem, calc(min(100%, 100svh) - var(--tabletop-tools-top) - var(--tabletop-camera-stack)));
   pointer-events: none;
 }
 
 .toolSurface {
   position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: column;
-  align-items: center;
   inline-size: var(--tabletop-tool-width);
+  min-block-size: 0;
+}
+
+.toolList {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
   gap: 0.125rem;
-  padding-block: 1.25rem 1.5rem;
-  padding-inline: 0.1875rem 0.0625rem;
+  padding: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
 }
 
 .brushSettings {
   position: absolute;
   inset: 0 calc(100% + 0.375rem) auto auto;
   z-index: 2;
-  inline-size: min(12.125rem, calc(100vw - 4.75rem));
+  inline-size: min(12.125rem, calc(100cqi - var(--tabletop-play-clearance) - var(--tabletop-tool-clearance) - 1rem));
+  /* The tray can sit above the camera on short workspaces. Use its measured clearance. */
+  max-block-size: max(3.375rem, calc(100% - max(0px,
+    var(--tabletop-tray-clearance, 0px) + var(--tabletop-gap) - var(--tabletop-camera-stack))));
+  overflow-y: auto;
   display: grid;
   gap: 0.5rem;
   padding: 0.5rem;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
   color: var(--card-foreground);
   font-size: 0.75rem;
   pointer-events: auto;
 }
 
-.toolProfile {
-  position: absolute;
-  z-index: -1;
-  inset: -2.125rem 0;
-  inline-size: 100%;
-  block-size: calc(100% + 4.25rem);
-  color: var(--card);
-  pointer-events: none;
-}
-
-.toolSurface .toolButton {
-  --tool-accent: #e8f42b;
-  pointer-events: auto;
+.toolList .toolButton {
+  --tool-accent: var(--primary);
+  flex: none;
   align-self: stretch;
+  justify-content: center;
   min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
-  block-size: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.0625rem 0;
-  color: var(--card-foreground);
-  font-size: 0.6875rem;
-  line-height: 1;
+  padding: 0.25rem;
+  color: var(--foreground);
 }
 
-.toolSurface .toolButton > span:last-child {
-  /* Lower labels can extend beyond the decorative taper onto bright artwork. */
-  border-radius: 0.125rem;
-  background: var(--card);
+.toolList .toolButton[data-art-tool="pointer"] { --tool-accent: var(--chart-4); }
+.toolList .toolButton[data-art-tool="draw"] { --tool-accent: var(--chart-2); }
+
+.toolList .toolButton:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--foreground);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tool-accent) 52%, var(--border));
 }
 
-.toolSurface .toolButton[data-art-tool="pointer"] {
-  --tool-accent: #ff671f;
-}
-
-.toolSurface .toolButton[data-art-tool="draw"] {
-  --tool-accent: #23dfa0;
-}
-
-.toolIcon {
-  display: grid;
-  place-items: center;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--card-foreground) 42%, var(--card));
-}
-
-.toolSurface .toolButton:not(:disabled):hover .toolIcon {
-  background: color-mix(in srgb, var(--card-foreground) 9%, var(--card));
-}
-
-.toolSurface .toolButton[aria-pressed="true"] {
-  font-weight: 700;
-}
-
-.toolSurface .toolButton:is([aria-pressed="true"], [aria-expanded="true"]) {
-  background: color-mix(in srgb, var(--tool-accent) 10%, var(--card));
-}
-
-.toolSurface .toolButton:is([aria-pressed="true"], [aria-expanded="true"]) > span:last-child {
-  background: color-mix(in srgb, var(--tool-accent) 10%, var(--card));
-}
-
-.toolSurface .toolButton:is([aria-pressed="true"], [aria-expanded="true"]) .toolIcon {
-  border-color: color-mix(in srgb, var(--tool-accent) 55%, var(--card-foreground));
-  background: color-mix(in srgb, var(--tool-accent) 14%, var(--card));
-}
-
-.toolSurface .toolButton:focus-visible {
+.toolList .toolButton:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -666,55 +631,9 @@
 }
 
 @media (orientation: landscape) and (max-height: 544px) {
-  .brushSettings { inset: 100% 0 auto auto; }
-
   .selectionDock {
-    inset: var(--tabletop-top) max(var(--tabletop-end), 5rem) auto auto;
+    inset: var(--tabletop-top) max(var(--tabletop-end), var(--tabletop-tool-clearance)) auto auto;
     transform: none;
-  }
-
-  /* The right edge still anchors the profile; a short room uses a single row
-     so both selection and camera controls stay clear of the tool targets. */
-  .toolRail {
-    inset-block-start: 7.75rem;
-  }
-
-  .toolSurface {
-    flex-direction: row;
-    inline-size: auto;
-    padding: 0.3125rem 0.25rem 0.3125rem 0.625rem;
-    gap: 0.125rem;
-  }
-
-  .toolProfile {
-    inset-block: 0;
-    block-size: 100%;
-  }
-
-  .toolIcon {
-    inline-size: 1.875rem;
-    block-size: 1.875rem;
-  }
-}
-
-/* Place width beside the palette, even when narrow landscape wraps its dots. */
-@media (orientation: landscape) and (max-height: 544px) {
-  .brushSettings {
-    inline-size: min(29rem, calc(100vw - 4rem));
-    grid-template-columns: minmax(0, 1fr) clamp(5.25rem, 17vw, 8rem);
-    align-items: end;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 544px) and (max-width: 539px) {
-  .brushSettings {
-    /* The expanded pieces tray sits directly under the rail on narrow boards. */
-    inset-block: auto calc(100% + 0.25rem);
-    /* Stop before the compact scene control in the upper-right corner. */
-    inset-inline-end: calc(var(--tabletop-end) + 3.125rem - env(safe-area-inset-right, 0px));
-    inline-size: min(29rem, calc(100cqi - var(--tabletop-play-clearance) - var(--tabletop-end) - 3.125rem));
-    max-block-size: 7rem;
-    overflow: auto;
   }
 }
 
@@ -777,30 +696,8 @@
   display: none;
 }
 
-/* A single 44px-target row can reach across the play rail on very short,
-   exceptionally narrow viewports. Keep the right-anchored horizontal order,
-   wrapping to three columns while leaving the bottom camera dock alone. */
+/* Keep a scrollable tray beside the compact rail on tiny workspaces. */
 @media (orientation: landscape) and (max-width: 375px) and (max-height: 544px) {
-  .workspace {
-    --tabletop-tiny-tools-width: 10.25rem;
-    --tabletop-tool-width: var(--tabletop-tiny-tools-width);
-  }
-
-  .toolRail {
-    inset-block-start: 5rem;
-  }
-
-  .toolSurface {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(2.75rem, 1fr));
-    inline-size: var(--tabletop-tiny-tools-width);
-    padding-inline: 0.375rem 0.25rem;
-  }
-
-  .brushSettings {
-    max-block-size: 4.5rem;
-  }
-
   /* Keep the shortcuts in the space beside the tools. The narrow tray
      scrolls as one column; expanded mode still takes over the map. */
   .workspace:has(.playRail) .piecesDock[data-tray-mode="compact"] {
@@ -874,28 +771,39 @@
 }
 
 .workspace[data-tabletop-mobile] .toolRail {
+  display: block;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--background);
   color: var(--foreground);
 }
 
-.workspace[data-tabletop-mobile] .toolRail .toolSurface {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr));
+.workspace[data-tabletop-mobile] .toolSurface {
+  display: block;
   inline-size: 100%;
-  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.workspace[data-tabletop-mobile] .toolProfile {
-  display: none;
+.workspace[data-tabletop-mobile] .toolList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr));
+  overflow: visible;
+}
+
+.workspace[data-tabletop-mobile] .toolList .toolButton {
+  flex-direction: column;
+  gap: 0.125rem;
+  font-size: 0.6875rem;
+  line-height: 1;
 }
 
 .workspace[data-tabletop-mobile] .brushSettings {
   position: static;
   inline-size: auto;
   max-block-size: none;
-  grid-column: 1 / -1;
+  margin: 0.25rem;
 }
 
 .workspace[data-tabletop-mobile] .selectionDock {

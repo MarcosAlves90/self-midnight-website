@@ -13,7 +13,7 @@ vi.hoisted(() => {
   });
 });
 vi.mock("@/lib/tabletop-map-art-client", () => ({ requestMapArt: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function Tools() {
   const [tool, setTool] = useState<MapArtTool>(null);
@@ -110,4 +110,51 @@ it("keeps upload feedback and cancellation separate from the selected tool", asy
   expect(screen.queryByRole("status")).toBeNull();
   expect(send).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Cursor", pressed: true })).toBeTruthy();
+});
+
+it("keeps desktop tools icon-only and preserves visible labels for the mobile tools panel", () => {
+  const props = { tableId: "test-table", tool: null, setTool: vi.fn(),
+    layerBrowser: { ref: { current: null }, open: false, toggle: vi.fn() } };
+  const view = render(<TabletopMapArtControls {...props} />);
+  const buttons = screen.getAllByRole("button");
+  expect(buttons.map((button) => button.getAttribute("aria-label")))
+    .toEqual(["Cursor", "Ponteiro", "Lápis", "Texto", "Imagem e desenhos", "Camadas"]);
+  expect(buttons.every((button) => button.textContent === "" && !button.hasAttribute("title"))).toBe(true);
+  expect(screen.getByRole("button", { name: "Cursor" }).getAttribute("aria-pressed")).toBe("true");
+  view.rerender(<TabletopMapArtControls {...props} mobile />);
+  expect(screen.getByRole("button", { name: "Imagem e desenhos" }).textContent).toBe("Imagem");
+  expect(screen.getByRole("button", { name: "Camadas" }).textContent).toBe("Camadas");
+});
+
+it("suppresses a touch-held menu and layer control before their own handlers run", () => {
+  vi.useFakeTimers();
+  const toggle = vi.fn();
+  render(<TabletopMapArtControls tableId="test-table" tool={null} setTool={vi.fn()} mobile
+    layerBrowser={{ ref: { current: null }, open: false, toggle }} />);
+  const pointer = (node: HTMLElement, type: string, x = 10) => fireEvent(node,
+    Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x }),
+      { pointerType: "touch", pointerId: 1, isPrimary: true }));
+  const held = (node: HTMLElement) => {
+    pointer(node, "pointerdown");
+    act(() => vi.advanceTimersByTime(520));
+    pointer(node, "pointerup");
+    fireEvent.click(node, { detail: 1 });
+  };
+  const image = screen.getByRole("button", { name: "Imagem e desenhos" });
+  held(image);
+  expect(image.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("menu")).toBeNull();
+  const layers = screen.getByRole("button", { name: "Camadas" });
+  held(layers);
+  expect(toggle).not.toHaveBeenCalled();
+  pointer(layers, "pointerdown");
+  pointer(layers, "pointerup");
+  fireEvent.click(layers, { detail: 1 });
+  expect(toggle).toHaveBeenCalledOnce();
+  pointer(image, "pointerdown");
+  pointer(image, "pointermove", 25);
+  act(() => vi.advanceTimersByTime(520));
+  pointer(image, "pointercancel", 25);
+  fireEvent.click(image, { detail: 1 });
+  expect(screen.queryByRole("menu")).toBeNull();
 });

@@ -13,6 +13,8 @@ interface TipProps {
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   className?: string;
+  delayDuration?: number;
+  guardedTouch?: boolean;
 }
 
 export function Tip({
@@ -21,10 +23,12 @@ export function Tip({
   side = "top",
   align = "center",
   className,
+  delayDuration,
+  guardedTouch,
 }: TipProps) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <Tooltip delayDuration={delayDuration}>
+      <TooltipTrigger asChild guardedTouch={guardedTouch}>{children}</TooltipTrigger>
       <TooltipContent side={side} align={align} className={className}>
         {content}
       </TooltipContent>

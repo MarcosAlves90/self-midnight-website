@@ -2419,7 +2419,7 @@ export function EncounterLiveConsole({
                 setMapArtTool(tool);
                 if (mobile && tool !== "draw") closeMobilePanel("tools");
               }}
-              brush={mapArtBrush} setBrush={setMapArtBrush} canEdit={isEncounterGm}
+              brush={mapArtBrush} setBrush={setMapArtBrush} canEdit={isEncounterGm} mobile={mobile}
               layerBrowser={{ ref: layersButtonRef, open: layersOpen, toggle: () => {
                 setLayersTableId(encounter.id);
                 openDockPanel(layersOpen ? null : "layers");

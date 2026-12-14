@@ -106,3 +106,12 @@ checks the absence of an initial selection, empty ground, menu/Escape priority,
 remote, note, group, art removal and zero game writes across desktop, phone and
 short landscape. Use `clear-selection-gecko.cjs` in a separate disposable Gecko
 BiDi session on port 19769 for real pointer events in a second engine.
+
+### Icon-only desktop tool rail (#612)
+
+Start the loopback regression fixture with `MESA_REGRESSION=1 MESA_BENCH_PORT=19771`.
+Run `ego-browser nodejs < tools/benchmarks/mesa-browser/icon-tool-rail-ego.mjs`
+for desktop row targets, constrained vertical scrolling and brush clearance.
+The same run validates actual hover/focus dismissal, wrapped touch controls,
+a short image/layers tap versus hold, cancellation on movement and the existing
+mobile command bar. Captures and event assertions use only the synthetic board.
