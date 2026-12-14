@@ -1,3 +1,4 @@
+import { isAppearanceStorageField } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 "use client";
 
 import { withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
@@ -204,6 +205,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       // Full saves must carry the existing trusted receipt exactly; the
       // caller's replacement never establishes catalog lineage.
       const catalogAssetOrigins = stored?.catalogAssetOrigins;
+      const cardAppearance = stored?.cardAppearance;
       if (stored) {
         const existing = this.mapCharacter(id, stored);
         assertDeviceLinksPreserved({ assets: existing.assets ?? [], powers: existing.powers },
@@ -222,6 +224,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         ...(headquartersAssetWriteLocked === undefined ? {} : { headquartersAssetWriteLocked }),
         ...(headquartersFundingDeleteLocked === undefined ? {} : { headquartersFundingDeleteLocked }),
         ...(catalogAssetOrigins === undefined ? {} : { catalogAssetOrigins }),
+        ...(cardAppearance === undefined ? {} : { cardAppearance }),
       });
     });
     return id;
@@ -595,7 +598,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     const now = options.now ?? new Date();
     const source = data as Record<string, unknown>;
     const unknownFields = Object.fromEntries(
-      Object.entries(source).filter(([key]) => !IMPORT_RESERVED_KEYS.has(key) && key !== "catalogAssetOrigins"),
+      Object.entries(source).filter(([key]) => !IMPORT_RESERVED_KEYS.has(key) && key !== "catalogAssetOrigins" && !isAppearanceStorageField(key)),
     );
     const references = createPowerReferences();
     const powers = options.importMode
@@ -707,7 +710,8 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         key === "headquartersAssetWriteLocked" ||
         key === "headquartersFundingDeleteLocked" ||
         key === "awardedPowerPoints" ||
-        key === "catalogAssetOrigins"
+        key === "catalogAssetOrigins" ||
+        isAppearanceStorageField(key)
       ) {
         return;
       }

@@ -1,3 +1,4 @@
+import { withoutUntrustedAppearance } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 import { createPowerReferences, rekeyPower, rekeyPowerAdvantages, type PowerIdKind } from "./power-keys";
 import { mergeOpaqueExtensions } from "./opaque-extensions";
 import type { CharacterDocument, Folder, Skill } from "@/lib/types/character";
@@ -117,7 +118,7 @@ function exportCharacter(
       ? { folderKey: folderKeys.get(character.folderId) }
       : {}),
     identity: {
-      ...identity,
+      ...withoutUntrustedAppearance(identity),
       complications: identity.complications.map(
         ({ id: _complicationId, ...complication }) => complication,
       ),

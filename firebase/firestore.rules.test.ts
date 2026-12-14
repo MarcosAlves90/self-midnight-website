@@ -132,6 +132,26 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertSucceeds(deleteDoc(sheet));
   });
 
+  it("reserves archived card appearance for its explicit writer while preserving ordinary sheet updates", async () => {
+    const env = testEnvironment!;
+    const path = "users/player/characters/appearance-test";
+    const owner = doc(env.authenticatedContext("player").firestore(), path);
+    const operator = doc(env.authenticatedContext("administrator", { admin: true }).firestore(), path);
+    const sheet = { userId: "player", version: 1 };
+    const stored = "saved template marker";
+    await assertFails(setDoc(owner, { ...sheet, cardAppearance: stored }));
+    await assertFails(setDoc(operator, { ...sheet, cardAppearance: stored }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), path), { ...sheet, cardAppearance: stored });
+    });
+    await assertFails(updateDoc(owner, { cardAppearance: "replacement" }));
+    await assertFails(updateDoc(operator, { cardAppearance: "replacement" }));
+    await assertFails(setDoc(owner, { ...sheet, version: 2 }));
+    await assertSucceeds(updateDoc(owner, { version: 2, "identity.name": "Fictícia" }));
+    await assertSucceeds(setDoc(owner, { ...sheet, version: 3, cardAppearance: stored }));
+    expect((await getDoc(owner)).data()?.cardAppearance).toBe(stored);
+  });
+
   it("keeps trusted catalog lineage behind the Inventory writer across legacy sheet saves", async () => {
     const env = testEnvironment!;
     const path = "users/player/characters/catalog-lineage-test";

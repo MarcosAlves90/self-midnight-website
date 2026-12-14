@@ -64,3 +64,17 @@ it("rejects a malformed extension map without treating JSON as a trait", () => {
   );
   expect(result).toMatchObject({ ok: false, errors: [{ path: "extensions" }] });
 });
+
+it("reserves appearance when translating a generic character pack, not unrelated fields", () => {
+  const pack = createCharacterPackTemplate();
+  pack.characters[0].cardAppearance = "not an appearance import";
+  Object.assign(pack.characters[0].identity, { cardAppearance: "invalid nested location", futureIdentityField: "keep" });
+  pack.characters[0].futureLabel = "keep";
+  const result = parseCharacterPack(JSON.stringify(pack));
+  if (!result.ok) throw new Error("Unexpected validation failure.");
+  const fields = result.plan.characters[0].data;
+  expect(fields).toMatchObject({ futureLabel: "keep" });
+  expect(fields).not.toHaveProperty("cardAppearance");
+  expect(fields.identity).not.toHaveProperty("cardAppearance");
+  expect(fields.identity).toMatchObject({ futureIdentityField: "keep" });
+});

@@ -504,3 +504,28 @@ it("replaces an existing Firebase sheet without erasing trusted copy lineage", a
     catalogAssetOrigins: [origin], assets: [{ ...asset, name: "Editado sem o recibo" }], version: 9,
   });
 });
+
+it("takes the stored appearance rather than the replacement snapshot's appearance on a full save", async () => {
+  firestore.reset();
+  const data = importPlan().characters[0].data;
+  firestore.setExistingCharacter({ ...data, userId: "viewer", version: 8, cardAppearance: "preserve existing version" });
+  const repository = new FirebaseCharacterRepository("viewer");
+  const snapshot = {
+    ...data, userId: "viewer", createdAt: new Date(0), updatedAt: new Date(0), version: 8,
+    cardAppearance: "from an ordinary replacement",
+  };
+  await repository.saveCharacter(snapshot, "existing-character");
+  expect(firestore.characterWrites.at(-1)?.payload).toMatchObject({
+    cardAppearance: "preserve existing version", version: 9,
+  });
+});
+
+it("omits appearance from a generic hosted pack plan without dropping unrelated portable fields", async () => {
+  firestore.reset();
+  const plan = importPlan();
+  Object.assign(plan.characters[0].data, { cardAppearance: "not part of pack import", futureLabel: "keep" });
+  await new FirebaseCharacterRepository("target-user").importCharacterPack(plan);
+  const stored = firestore.writesAtCommit.find(({ payload }) => payload.identity)?.payload;
+  expect(stored).toMatchObject({ futureLabel: "keep" });
+  expect(stored).not.toHaveProperty("cardAppearance");
+});

@@ -1,3 +1,4 @@
+import { withoutUntrustedAppearance } from "@/modules/character-card-appearance/domain/appearance-storage-field";
 import type { CharacterAsset } from "@/modules/character-assets";
 import { getNewDependentAlternateVehicleViolation } from "@/modules/character-assets/domain/alternate-vehicles";
 import { equipmentCatalogSourceAllowed } from "@/modules/character-assets/domain/equipment-catalog";
@@ -295,7 +296,7 @@ function mergeCharacter(
 
   return {
     ...clone(current),
-    ...clone(safeUpdates),
+    ...clone(withoutUntrustedAppearance(safeUpdates)),
     assets,
     campaignVehicleFunding: clone(current.campaignVehicleFunding ?? []),
     identity: identityUpdates
@@ -345,8 +346,10 @@ export class LocalCharacterRepository implements CharacterRepository {
     const current = characters.find((character) => character.id === id);
     if (current) assertLocalAlternateVehicleChanges(current, data.assets);
     const now = new Date();
+    const cardAppearance = (current as (CharacterDocument & { cardAppearance?: unknown }) | undefined)?.cardAppearance;
     const character: CharacterDocument = {
-      ...hydrateCharacterEconomy(clone(data)),
+      ...hydrateCharacterEconomy(clone(withoutUntrustedAppearance(data))),
+      ...(cardAppearance === undefined ? {} : { cardAppearance: clone(cardAppearance) }),
       id,
       userId: this.userId,
       createdAt: current?.createdAt ?? data.createdAt ?? now,
@@ -424,7 +427,7 @@ export class LocalCharacterRepository implements CharacterRepository {
         character.data;
       void _campaignFunding;
       return {
-        ...hydrateCharacterEconomy(clone(importedData)),
+        ...hydrateCharacterEconomy(clone(withoutUntrustedAppearance(importedData))),
         id: createId("character"),
         userId: this.userId,
         createdAt: now,
