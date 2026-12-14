@@ -1,5 +1,6 @@
 "use client";
 
+import type { EffectPickerFocusScopeChange } from "./effect-selector";
 import { PowerCompositionHub } from "./power-composition-hub";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { RemovablePricingControls } from "./removable-pricing-controls";
@@ -11,6 +12,7 @@ interface PowerBuilderContentProps {
   draftTarget: "device" | "equipment" | "invention";
   equipmentQuote?: number | null;
   draftError?: string;
+  onEffectPickerFocusScopeChange?: EffectPickerFocusScopeChange;
 }
 
 /** Controlled editor and preview. The host owns focus, confirmation and persistence. */
@@ -20,6 +22,7 @@ export function PowerBuilderContent({
   draftTarget,
   equipmentQuote,
   draftError,
+  onEffectPickerFocusScopeChange,
 }: PowerBuilderContentProps) {
   const {
     name,
@@ -64,6 +67,7 @@ export function PowerBuilderContent({
             previewPower={previewPower}
             hideCover={isDraft}
             equipmentQuote={equipmentQuote}
+            onEffectPickerFocusScopeChange={onEffectPickerFocusScopeChange}
             name={name}
             onNameChange={setName}
             primaryArrangementName={primaryArrangementName}

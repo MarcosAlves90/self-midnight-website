@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
+import type { EffectPickerFocusScopeChange } from "@/modules/powers/ui/effect-selector";
 import { PowerBuilderContent } from "@/modules/powers/ui/power-builder-content";
 import { usePowerBuilder } from "@/modules/powers/ui/use-power-builder";
 import type { Power } from "@/modules/powers/domain/types";
@@ -14,11 +15,13 @@ export function InventoryDevicePowerEditor({
   error,
   onCancel,
   onStage,
+  onEffectPickerFocusScopeChange,
 }: {
   editingPower?: Power;
   error: string;
   onCancel: () => void;
   onStage: (power: Power) => boolean;
+  onEffectPickerFocusScopeChange: EffectPickerFocusScopeChange;
 }) {
   const builder = usePowerBuilder(editingPower);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -50,7 +53,8 @@ export function InventoryDevicePowerEditor({
           <X aria-hidden="true" />
         </Button>
       </DialogHeader>
-      <PowerBuilderContent builder={builder} isDraft draftTarget="device" draftError={error} />
+      <PowerBuilderContent builder={builder} isDraft draftTarget="device" draftError={error}
+        onEffectPickerFocusScopeChange={onEffectPickerFocusScopeChange} />
       <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:flex sm:px-5 sm:py-3">
         <Button type="button" variant="outline" size="toolbar" onClick={onCancel}>Cancelar</Button>
         <Button type="button" size="toolbar" disabled={!builder.canProceed()} onClick={stage}>Usar no rascunho</Button>

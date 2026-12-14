@@ -8,6 +8,7 @@ import { HeadquartersProfileFields } from "./inventory-headquarters-fields";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -311,6 +312,7 @@ function InventoryEditor({
   const itemDialog = useRef<HTMLDivElement>(null);
   const deviceEditorTrigger = useRef<HTMLButtonElement>(null);
   const restoreDeviceEditorFocus = useRef<{ trigger: HTMLButtonElement; scrollTop: number } | undefined>(undefined);
+  const effectPickerFocusScopes = useRef(new Set<symbol>());
   const [showGearBuilder, setShowGearBuilder] = useState(false);
   const [builderError, setBuilderError] = useState("");
   const [stagedPower, setStagedPower] = useState<{ power: Power; wire: CanonicalPowerSelection; previousLinks: string[] }>();
@@ -324,24 +326,38 @@ function InventoryEditor({
     [powers],
   );
   const campaignCharges = useMemo(() => inventoryCampaignCharges(assets), [assets]);
-  useLayoutEffect(() => {
-    if (deviceEditorActive || !restoreDeviceEditorFocus.current) return;
-    const { trigger, scrollTop } = restoreDeviceEditorFocus.current;
+  const restoreItemEditorFocus = useCallback((fromPicker: boolean) => {
+    if (effectPickerFocusScopes.current.size) return;
+    const request = restoreDeviceEditorFocus.current;
+    const dialog = itemDialog.current;
+    if (!request || !dialog || dialog.querySelector("form")?.hidden) return;
     restoreDeviceEditorFocus.current = undefined;
-    if (itemDialog.current) itemDialog.current.scrollTop = scrollTop;
-    const focusTrigger = () =>
-      (deviceEditorTrigger.current ?? (trigger.isConnected ? trigger : itemDialog.current))
-        ?.focus({ preventScroll: true });
-    focusTrigger();
-    // The effect picker can finish its close autofocus after the builder
-    // returns. Recover focus only if the user has not focused another control.
-    const frame = requestAnimationFrame(() => {
-      if (itemDialog.current &&
-          (document.activeElement === itemDialog.current || document.activeElement === document.body))
-        focusTrigger();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [deviceEditorActive]);
+
+    // Do not take focus back from a control the user has already reached.
+    const active = document.activeElement;
+    if (fromPicker && active !== dialog && active !== document.body &&
+        active instanceof HTMLElement && active.isConnected && !active.closest("[hidden]")) return;
+
+    dialog.scrollTop = request.scrollTop;
+    (deviceEditorTrigger.current ?? (request.trigger.isConnected ? request.trigger : dialog))
+      .focus({ preventScroll: true });
+  }, []);
+  const onEffectPickerFocusScopeChange = useCallback((scope: symbol, active: boolean) => {
+    if (active) {
+      effectPickerFocusScopes.current.add(scope);
+    } else {
+      effectPickerFocusScopes.current.delete(scope);
+      restoreItemEditorFocus(true);
+    }
+  }, [restoreItemEditorFocus]);
+  useLayoutEffect(() => {
+    if (!formOpen) {
+      effectPickerFocusScopes.current.clear();
+      restoreDeviceEditorFocus.current = undefined;
+    } else if (!deviceEditorActive) {
+      restoreItemEditorFocus(false);
+    }
+  }, [formOpen, deviceEditorActive, restoreItemEditorFocus]);
   const equipmentAssets = assets.filter((asset) => asset.kind === "equipment");
   const assetNames = useMemo(
     () => new Map(assets.map((asset) => [asset.id, asset.name])),
@@ -469,6 +485,7 @@ function InventoryEditor({
     setNarrativeMode(false);
     setStagedPower(undefined);
     setDeviceEditorSource(undefined);
+    restoreDeviceEditorFocus.current = undefined;
     setShowGearBuilder(false);
     setBuilderError("");
     stableAssetId.current = createClientAssetId();
@@ -1196,7 +1213,8 @@ function InventoryEditor({
           {deviceEditorActive ? (
             <CustomDescriptorsProvider>
               <InventoryDevicePowerEditor editingPower={stagedPower?.power}
-                error={builderError} onCancel={closeDeviceEditor} onStage={stageBuiltPower} />
+                error={builderError} onCancel={closeDeviceEditor} onStage={stageBuiltPower}
+                onEffectPickerFocusScopeChange={onEffectPickerFocusScopeChange} />
             </CustomDescriptorsProvider>
           ) : <DialogHeader>
             <DialogTitle>

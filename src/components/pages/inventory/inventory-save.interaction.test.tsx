@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
 import type { Power } from "@/modules/powers/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
 
@@ -293,11 +294,17 @@ describe("inventory editor save lifecycle", () => {
 });
 
 
-async function addBuilderEffect(dialog: ReturnType<typeof within>, search: string, label: string) {
+async function addBuilderEffect(
+  dialog: ReturnType<typeof within>, search: string, label: string,
+  beforeSelect?: (picker: HTMLElement) => void,
+) {
   fireEvent.click(dialog.getByRole("button", { name: "Adicionar efeito" }));
-  const catalog = within(screen.getByRole("dialog", { name: "Catálogo de efeitos" }));
+  const picker = screen.getByRole("dialog", { name: "Catálogo de efeitos" });
+  const catalog = within(picker);
   fireEvent.change(catalog.getByLabelText("Buscar efeitos"), { target: { value: search } });
-  fireEvent.click(await catalog.findByRole("button", { name: "Adicionar " + label }));
+  const result = await catalog.findByRole("button", { name: "Adicionar " + label });
+  beforeSelect?.(picker);
+  fireEvent.click(result);
 }
 
 describe("shared builder from Inventory", () => {
@@ -305,7 +312,7 @@ describe("shared builder from Inventory", () => {
     fixture.local = false;
     fixture.upload.mockResolvedValue({ image: {} });
     fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {}, committedVersion: 5 });
-    render(<Inventory />);
+    render(<StrictMode><Inventory /></StrictMode>);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
     const itemDialog = screen.getByRole("dialog", { name: "Adicionar item" });
     let inventory = within(itemDialog);
@@ -336,7 +343,17 @@ describe("shared builder from Inventory", () => {
     fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Núcleo sintético" } });
     fireEvent.click(builder.getByRole("button", { name: "Efeitos" }));
     await addBuilderEffect(builder, "protecao", "Proteção");
-    await addBuilderEffect(builder, "salto", "Salto");
+    const focusOrder: string[] = [];
+    await addBuilderEffect(builder, "salto", "Salto", (picker) => {
+      // Stage while the removed picker still has its deferred focus cleanup.
+      picker.addEventListener("focusScope.autoFocusOnUnmount",
+        () => focusOrder.push("picker close autofocus"), { once: true });
+    });
+    expect(focusOrder).toEqual([]);
+    itemDialog.addEventListener("focusin", (event) => {
+      if ((event.target as HTMLElement).textContent?.trim() === "Editar poder do rascunho")
+        focusOrder.push("item trigger focused");
+    });
     fireEvent.click(builder.getByRole("button", { name: "Usar no rascunho" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Compor poder do dispositivo" })).toBeNull());
     inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
@@ -344,6 +361,7 @@ describe("shared builder from Inventory", () => {
     expect(fixture.writeHosted).not.toHaveBeenCalled();
     const editDraft = inventory.getByRole("button", { name: "Editar poder do rascunho" });
     await waitFor(() => expect(document.activeElement).toBe(editDraft));
+    expect(focusOrder).toEqual(["picker close autofocus", "item trigger focused"]);
     fireEvent.click(editDraft);
     expect(screen.getByRole("dialog", { name: "Editar poder do dispositivo" })).toBe(itemDialog);
     fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Não usar esta alteração" } });
