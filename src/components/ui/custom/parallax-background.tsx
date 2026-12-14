@@ -68,7 +68,6 @@ const addMouseListener = (
 
 interface ParallaxBackgroundProps {
   src: string;
-  alt: string;
   intensity?: number;
   overlayType?: "blue" | "black";
   priority?: boolean;
@@ -88,9 +87,31 @@ export function getParallaxImageLoading(src: string, priority: boolean) {
   };
 }
 
+const blurredBackgrounds = {
+  "midnight-main-menu_bafpwg.gif": "c_scale,w_960/e_blur:150",
+  "landing-page_vgw7yx.gif": "c_limit,w_1440/e_blur:180",
+  "login-page_tkiymv.gif": "c_limit,w_1440/e_blur:180",
+  "gifprivacypolicy_ncr1rl.gif": "c_limit,w_1440/e_blur:180",
+} as const;
+const publicAssetPrefix = "https://res.cloudinary.com/dflvo098t/image/upload/";
+
+export function getParallaxImageSources(src: string) {
+  const original = /^https?:\/\//.test(src) ? src : buildImageUrl(src);
+  const name = original.startsWith(publicAssetPrefix) ? original.slice(publicAssetPrefix.length) : "";
+  const transform = Object.hasOwn(blurredBackgrounds, name)
+    ? blurredBackgrounds[name as keyof typeof blurredBackgrounds]
+    : undefined;
+  // Only verified originals get the blurred variants. The large hero is
+  // resized before processing frames to stay under the provider's 50 MP cap.
+  const animation = transform ? publicAssetPrefix + transform + "/f_webp,fl_awebp,q_75/" + name : undefined;
+  const still = /\.gif(?:$|\?)/i.test(src) && original.includes("/image/upload/")
+    ? original.replace("/image/upload/", "/image/upload/f_jpg,q_auto,w_768,pg_1/" + (transform ? "e_blur:180/" : ""))
+    : undefined;
+  return { original, animation, still };
+}
+
 function ParallaxBackground({
   src,
-  alt,
   intensity = 10,
   overlayType = "blue",
   priority = false,
@@ -99,6 +120,7 @@ function ParallaxBackground({
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const [isVisible, setIsVisible] = useState(!deferUntilVisible);
   const layerRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const imageLoading = getParallaxImageLoading(src, priority);
 
   useEffect(() => {
@@ -142,45 +164,48 @@ function ParallaxBackground({
       ? "absolute inset-0 bg-gradient-to-br from-slate-900/40 via-blue-900/30 to-indigo-900/40"
       : "absolute inset-0 bg-gradient-to-br from-black/40 via-black/10 to-indigo-900/40";
 
-  const finalSrc = /^https?:\/\//.test(src) ? src : buildImageUrl(src);
-  const { isAnimatedImage } = imageLoading;
-  const staticSrc =
-    isAnimatedImage && finalSrc.includes("/image/upload/")
-      ? finalSrc.replace(
-          "/image/upload/",
-          "/image/upload/f_jpg,q_auto,w_768,pg_1/",
-        )
-      : finalSrc;
+  const { original, animation, still } = getParallaxImageSources(src);
+  // A 1.05 scale has at most 2.5% overscan per edge; keep translations
+  // inside it even for a short landscape viewport or privacy banner.
+  const x = "clamp(-2.4%, " + -mousePosition.x * intensity + "px, 2.4%)";
+  const y = "clamp(-2.4%, " + -mousePosition.y * intensity + "px, 2.4%)";
 
   return (
     <div
       ref={layerRef}
-      className="parallax-layer absolute inset-0 transition-transform duration-700 ease-out"
+      aria-hidden="true"
+      data-parallax-background=""
+      data-parallax-failed={failed === original || undefined}
+      className="parallax-layer pointer-events-none bg-slate-950 absolute inset-0 transition-transform duration-700 ease-out"
       style={{
-        transform: `translate(${-mousePosition.x * intensity}px, ${-mousePosition.y * intensity}px) scale(1.05)`,
+        transform: `translate(${x}, ${y}) scale(1.05)`,
         willChange: "transform",
       }}
     >
-      {(!deferUntilVisible || isVisible) && (
+      {(!deferUntilVisible || isVisible) && failed !== original && (
         <picture className="absolute inset-0">
-          {isAnimatedImage && staticSrc !== finalSrc && (
+          {still && (
             <source
               media="(max-width: 768px), (prefers-reduced-motion: reduce)"
-              srcSet={staticSrc}
+              srcSet={still}
             />
           )}
+          {animation && <source type="image/webp" srcSet={animation} />}
           <Image
-            src={finalSrc}
-            alt={alt}
+            src={original}
+            alt=""
             fill
             className="object-cover"
-            style={{ imageRendering: "pixelated" }}
+            style={animation ? undefined : { imageRendering: "pixelated" }}
+            // An absent derivative leaves the existing themed background;
+            // do not retry with a full-size GIF on mobile or reduced motion.
+            onError={() => setFailed(original)}
             priority={imageLoading.priority}
             loading={imageLoading.loading}
             fetchPriority={imageLoading.fetchPriority}
             sizes="100vw"
             quality={75}
-            unoptimized={isAnimatedImage}
+            unoptimized={imageLoading.isAnimatedImage}
           />
         </picture>
       )}
