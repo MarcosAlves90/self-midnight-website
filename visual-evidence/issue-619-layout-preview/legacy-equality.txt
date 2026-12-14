@@ -1,0 +1,5 @@
+Compared decoded SSR markup for the two unchanged default-mode card variants.
+Base: f1cfd0c3f4be3042d1163e0408c1fd416cebccef
+Head: cce88fc71bb483ae04a897a6d90cdf31eabe04f3
+Equal bytes: 6025
+SHA-256 for both generated variants together: 673f1d6a29adaf5e13ca9316e27568b467ba19a15847fdefd2adb15edb1bbc22

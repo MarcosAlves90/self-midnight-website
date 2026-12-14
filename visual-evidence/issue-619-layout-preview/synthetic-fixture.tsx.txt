@@ -1,0 +1,25 @@
+"use client";
+import { CardAppearanceEditor } from "@/components/pages/gallery/card-appearance-editor";
+import { CharacterCardSurface } from "@/components/pages/gallery/character-card-surface";
+import styles from "@/components/pages/gallery/character-card.module.css";
+import type { CardTemplateV1 } from "@/modules/character-card-appearance/domain/card-template";
+const choices = ["classic", "title-top", "title-bottom"] as const;
+const sample: CardTemplateV1 = { version: 1, name: "Layout fictício", frame: "corsair", accent: { mode: "preset" },
+  layout: "classic", portrait: { fit: "cover" }, ornaments: [] };
+export default function StudyLayout() {
+  return <main className="mx-auto max-w-4xl p-4">
+    <h1 className="mb-4 text-lg">Posição e recorte · teste fictício</h1>
+    <section className="space-y-4" aria-label="Prévia do editor"><CardAppearanceEditor scope="qa-layout" initial={sample} onCommit={async()=>{}} /></section>
+    <section className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Casos de geometria">
+      {choices.map((layout)=><div key={layout} className="mx-auto w-full max-w-[12rem]" data-qa-layout={layout}>
+        <div data-interactive-card className={styles.card+" @container/card relative"}>
+          <CharacterCardSurface hidden heroName="Nome fictício bem comprido para a tela estreita" civilName="Ficha de teste" powerLevel={120}
+            profileImage="/card-preview-portrait.svg" imagePosition={31}
+            previewPresentation={{frame:"corsair",layout,portraitFit:layout==="title-bottom"?"contain":"cover",ornaments:[
+              {type:"shape",shape:"line",color:"#ab8642",x:10,y:20,width:80,height:60,opacity:.6},
+            ]}}><button className="w-full py-2 text-xs" type="button" data-qa-layout-action>Ver ficha</button></CharacterCardSurface>
+        </div>
+      </div>)}
+    </section>
+  </main>;
+}

@@ -1,0 +1,7 @@
+9c5a9cdac620b32a4b8fa376327e3c1c1b43e2a750697141d9667f77f1915390  src/components/pages/gallery/card-appearance-editor.tsx
+983c10a3da4301a4ce0c07962e3a0042fc620ab4528f07051e6c5e7d26b6b0c3  src/components/pages/gallery/character-card-surface.tsx
+7ca9efedda693435aab23c3b4c35a9d0586a46da52b19403e6a6e9655985ad93  src/components/pages/gallery/character-card.module.css
+75ff3b922795f7df66ddfdaa6716dc660430c6ec060503e57468d87429c814e4  src/modules/character-card-appearance/domain/card-presentation.ts
+6e7af01813fa955b0e3713db1085dbe89ca2cf8b579636e8729d9cd5f8baecc9  src/components/ui/custom/character-image.tsx
+b1315f1526c0d1fa7c680722e2a75f48ec634b9f34a9aa92a6299206ea229eff  public/card-preview-portrait.svg
+eb70625df5aada4eaf8bca6aec2fe8c405425d5300fa64c7c7b672bf8c4acd2b  src/app/qa-card-layout-619/page.tsx

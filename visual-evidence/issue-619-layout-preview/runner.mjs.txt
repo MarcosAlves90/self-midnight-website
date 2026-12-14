@@ -1,0 +1,67 @@
+const {strict:assert}=await import("node:assert");
+const {mkdir,writeFile}=await import("node:fs/promises");
+const room="Midnight 619 Layout QA";
+const found=(await listTaskSpaces()).find(x=>x.name===room);
+const task=await taskSpace(found?.id??room),p=task.page("p1");
+assert.equal(task.name,room);
+assert((await task.tabs()).some(x=>x.label==="p1"&&x.openedBy==="agent"));
+const folder="/tmp/midnight-619-layout-exact-visual"; await mkdir(folder,{recursive:true});
+const result=[];
+for(const [width,height,cardWidth] of [[1440,1080,192],[768,1024,192],[390,844,192],[320,740,144],[320,740,100]]) {
+  await p.cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=390});
+  await p.goto("http://127.0.0.1:19805/qa-card-layout-619",{timeout:65000});
+  await p.waitForSelector('[data-qa-layout="title-bottom"] img',{timeout:21000});
+  const layouts=await p.evaluate(w=>{
+    const boxes=[...document.querySelectorAll("[data-qa-layout]")];
+    boxes.forEach(e=>e.style.maxWidth=w+"px");
+    return {width:innerWidth,overflow:document.documentElement.scrollWidth-innerWidth,cases:boxes.map(w=>{
+      w.scrollIntoView({block:"center"});
+      const sel=s=>w.querySelector(s);
+      const get=s=>sel(s).getBoundingClientRect().toJSON();
+      const img=sel("[data-character-portrait] img"),action=sel("[data-qa-layout-action]");
+      const b=action.getBoundingClientRect(),pointer=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+      return {variant:w.dataset.qaLayout,head:get("[data-character-portrait-heading]"),portrait:get("[data-character-portrait]"),
+        strip:get("[data-card-ornaments]"),footer:get("[data-character-card-footer]"),fit:getComputedStyle(img).objectFit,
+        pos:getComputedStyle(img).objectPosition,name:sel("h3").textContent,headCount:w.querySelectorAll("h3").length,
+        np:sel("[data-character-portrait-heading] span.sr-only").textContent,
+        headingFont:getComputedStyle(sel("h3")).fontSize,hidden:sel("[data-character-card-surface]").dataset.characterCardHidden,hit:action.contains(pointer)};
+    })};
+  },cardWidth);
+  assert.equal(layouts.width,width); assert.ok(layouts.overflow<=0); assert.equal(layouts.cases.length,3);
+  for(const c of layouts.cases){
+    assert.equal(c.headCount,1); assert.equal(c.name,"Nome fictício bem comprido para a tela estreita");
+    assert.equal(c.np,"Nível de poder 120");
+    assert.ok(c.hit&&c.portrait.height>=60&&c.hidden==="true");
+    assert.ok(c.pos.includes("31%")); assert.ok(c.strip.bottom<=c.footer.top+1);
+    if(width<=390&&cardWidth<=160&&c.variant!=="classic") assert.equal(c.headingFont,"11px");
+    if(c.variant==="title-top"){assert.ok(cardWidth<=160?Math.abs(c.head.top-c.portrait.top)<1&&c.head.bottom<c.portrait.bottom:c.head.bottom<=c.portrait.top+1);assert.equal(c.fit,"cover");}
+    if(c.variant==="title-bottom"){assert.ok(cardWidth<=160?Math.abs(c.head.bottom-c.portrait.bottom)<1&&c.head.top>c.portrait.top:c.portrait.bottom<=c.head.top+1&&c.head.bottom<=c.strip.top+1);assert.equal(c.fit,"contain");}
+    if(c.variant==="classic"){assert.equal(c.fit,"cover");assert.ok(c.head.top>=c.portrait.top-1&&c.head.bottom<=c.portrait.bottom+1);}
+  }
+  await p.screenshot({path:folder+"/placements-"+width+"-"+cardWidth+".png"});
+  result.push({width,cardWidth,overflow:layouts.overflow,cases:layouts.cases.map(c=>({variant:c.variant,fit:c.fit,position:c.pos,hittable:c.hit,headingFont:c.headingFont,portraitHeight:c.portrait.height}))});
+}
+await p.evaluate(()=>{
+ const root=document.querySelector('section[aria-label="Prévia do editor"]');
+ for(const [label,value] of [["Posição do título","title-bottom"],["Tamanho da prévia","thumbnail"]]){
+   const l=[...root.querySelectorAll("label")].find(x=>x.textContent===label);
+   const select=document.getElementById(l.htmlFor);
+   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(select,value);
+   select.dispatchEvent(new Event("change",{bubbles:true}));
+ }
+});
+await p.waitForFunction(()=>!!document.querySelector('[data-appearance-preview-size="thumbnail"] [data-title-placement="title-bottom"]'),undefined,{timeout:5000});
+const editor=await p.evaluate(()=>{
+ const card=document.querySelector('[data-appearance-preview-size="thumbnail"]');
+ card.scrollIntoView({block:"center"});
+ return {width:card.getBoundingClientRect().width,titleFont:getComputedStyle(card.querySelector("h3")).fontSize,
+   interactiveStyle:card.hasAttribute("data-interactive-card"),
+   syntheticFooterIsInert:card.querySelector("[data-character-card-footer] span")?.getAttribute("aria-hidden")==="true"&&card.querySelector("[data-character-card-footer] button")===null};
+});
+assert.equal(editor.width,144);
+assert.equal(editor.titleFont,"11px");
+assert.ok(editor.interactiveStyle&&editor.syntheticFooterIsInert);
+await p.screenshot({path:folder+"/editor-thumbnail-320.png"});
+await writeFile(folder+"/editor-check.json",JSON.stringify(editor,null,2)+"\n");
+await writeFile(folder+"/results.jsonl",result.map(r=>JSON.stringify(r)).join("\n")+"\n");
+console.log(JSON.stringify(result));

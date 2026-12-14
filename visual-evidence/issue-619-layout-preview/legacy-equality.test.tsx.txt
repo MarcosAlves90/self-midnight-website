@@ -1,0 +1,18 @@
+import { writeFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { CharacterCardSurface } from "./character-card-surface";
+
+it("captures selected untouched legacy surfaces without a proposed presentation", () => {
+  const variants = [
+    renderToStaticMarkup(<CharacterCardSurface heroName="Fictícia" powerLevel={12} />),
+    renderToStaticMarkup(<CharacterCardSurface heroName="Vigilante de exemplo" civilName="Nome fictício"
+      powerLevel={16} favoriteColor="#230fd7" profileImage="/favicon.ico" imagePosition={0} hidden headingLevel="h2"
+    ><button type="button">Abrir ficha</button></CharacterCardSurface>),
+  ];
+  expect(variants.every(v=>v.includes("data-character-card-surface"))).toBe(true);
+  expect(variants.every(v=>!v.includes("data-title-placement"))).toBe(true);
+  const output = process.env.MIDNIGHT_LEGACY_OUTPUT;
+  if (!output) throw new Error("Missing temporary output path");
+  writeFileSync(output, JSON.stringify(variants));
+});
