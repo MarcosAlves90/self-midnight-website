@@ -20,3 +20,11 @@ The probe refuses other hosts/project IDs. Stop the demo emulator after the test
 To repeat both the original one-intent probe and its independent-generation follow-up in one run, keep the same isolated emulator and environment above; pass both `transaction.local.test.ts` and `coherence.local.test.ts` (with their paths) to Vitest. They use distinct fictional document paths. The follow-up window of two receipts tests expiry and is not a production setting.
 
 Run `authorization.local.test.ts` **separately**, with the same exact loopback environment and a fresh emulator. It installs synthetic rules for the disposable demo project only. It is not an application rules suite and never loads production rules, data, browser credentials or sessions.
+
+The historical repository experiment uses the exact tracked source at
+`5d6e680addc490ed534e85bcb5f4cb6c281f762a`. Use a fresh emulator like the
+authorization probe and the same three environment variables, then run
+`bash tools/benchmarks/item-effect-storage/run-historical-local.sh`.
+It checks that package locks match, runs a temporary Git snapshot, and
+substitutes only the Firebase connection module with a test client.
+It does not run a shipped bundle, render the UI or start the application.
