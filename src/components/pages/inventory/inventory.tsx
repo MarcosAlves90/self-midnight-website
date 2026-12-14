@@ -420,8 +420,10 @@ function InventoryEditor({
   const calculated = candidatePrice?.status === "derived" ? candidatePrice : undefined;
   const beforeEquipment = buildReport?.equipmentBudget.remaining ??
     calculateEquipmentPointBreakdown(character.advantages ?? [], assets).remaining;
-  const oldEquipment = assets.find(({ id, kind }) => id === editingId && kind === "equipment")?.pointCost ?? 0;
-  const quoteEquipmentRemaining = calculated?.unit === "EP"
+  const savedDraftItem = assets.find(({ id }) => id === editingId);
+  const editingAlternateGroup = !!savedDraftItem?.alternateEquipment;
+  const oldEquipment = savedDraftItem?.kind === "equipment" ? savedDraftItem.pointCost : 0;
+  const quoteEquipmentRemaining = calculated?.unit === "EP" && !editingAlternateGroup
     ? beforeEquipment + oldEquipment - calculated.points : undefined;
   const catalogRequiresQuote = !!newCatalogTemplate && (newCatalogTemplate.auditedPoints !== null || calculated !== undefined);
   const requiresStructuredVehicleQuote = structuredVehicle !== undefined;
@@ -1427,7 +1429,8 @@ function InventoryEditor({
                 </div>
               </div>
 
-              {(calculated || priceOptIn) && !stagedPower && !narrativeMode && (
+              {(calculated || priceOptIn) && !stagedPower && !narrativeMode &&
+                  (!editingAlternateGroup || requiresStructuredQuote) && (
                 <div className="space-y-1 rounded-md border p-3">
                   <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
                     <Checkbox checked={priceOptIn} disabled={catalogRequiresQuote || requiresStructuredQuote}
@@ -1456,6 +1459,12 @@ function InventoryEditor({
                     </p>
                   )}
                 </div>
+              )}
+
+              {editingAlternateGroup && (
+                <p className="rounded-md border p-3 text-sm text-muted-foreground">
+                  Retire o item do grupo antes de mudar seu perfil ou custo.
+                </p>
               )}
 
               <InventoryImageFields

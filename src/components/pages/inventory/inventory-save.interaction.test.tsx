@@ -112,6 +112,29 @@ function submitNewItem() {
 }
 
 describe("explicit rules price checkout", () => {
+  it("does not present standalone balance or reprice an alternate equipment member", () => {
+    fixture.local = false;
+    fixture.current = { ...fixture.originals,
+      assets: [{
+        id: "base-gear", name: "Proteção principal", kind: "equipment", pointCost: 4,
+        profile: { kind: "armor", category: "archaic", protectionRank: 4 },
+        alternateEquipment: { groupId: "practice", label: "Cinto sintético", baseAssetId: "base-gear" },
+      }, {
+        id: "alternate-gear", name: "Proteção alternativa", kind: "equipment", pointCost: 2,
+        profile: { kind: "armor", category: "archaic", protectionRank: 2 },
+        alternateEquipment: { groupId: "practice", label: "Cinto sintético", baseAssetId: "base-gear" },
+      }],
+    };
+    render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Proteção alternativa" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Retire o item do grupo antes de mudar seu perfil ou custo.")).toBeTruthy();
+    expect(dialog.queryByText(/Saldo de PE ao aplicar/)).toBeNull();
+    expect(dialog.queryByRole("checkbox", { name: "Aplicar custo calculado" })).toBeNull();
+    expect(dialog.getByRole("button", { name: "Salvar item" })).toHaveProperty("disabled", false);
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+  });
+
   it("leaves legacy Device price unchanged until opt-in and sends the displayed quote once", async () => {
     fixture.local = false;
     fixture.current = { ...fixture.originals,
