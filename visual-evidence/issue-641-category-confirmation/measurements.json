@@ -1,0 +1,208 @@
+{
+  "head": "4c60131026dbbab2ed8d068b2a9331c1800d7485",
+  "base": "893656bb5395efb99ebd98f2e036bbaeeb6f4601",
+  "sourceSha256": [
+    "e124d8b3c62c687533cd2b99d7ea2f08ba70974dff6d494f65a1e5f91ca7193d  src/components/pages/inventory/inventory-draft-power-editor.tsx",
+    "6a338edd301d856e0179d94a5da1231e8c92bc13f3bfde7feab43cf6eb8c86e5  src/components/pages/inventory/inventory-save.interaction.test.tsx",
+    "f8ea67b8ea6b31cdc56ca129da687a084f4287b14e65ee209dc557c61e7f0dd5  src/components/pages/inventory/inventory.tsx"
+  ],
+  "measurements": [
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "checks": {
+        "Cancelar": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 1,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 1440,
+          "docWidth": 1425,
+          "dialogW": 1150,
+          "dialogScroll": 1150,
+          "rect": [
+            136.5,
+            1288.5
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor componente de proteção",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": false
+        },
+        "Escape": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 1,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 1440,
+          "docWidth": 1425,
+          "dialogW": 1150,
+          "dialogScroll": 1150,
+          "rect": [
+            136.5,
+            1288.5
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor componente de proteção",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": true
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "checks": {
+        "Cancelar": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 390,
+          "docWidth": 390,
+          "dialogW": 388,
+          "dialogScroll": 388,
+          "rect": [
+            0,
+            390
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor componente de proteção",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": false
+        },
+        "Escape": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 390,
+          "docWidth": 390,
+          "dialogW": 388,
+          "dialogScroll": 388,
+          "rect": [
+            0,
+            390
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor componente de proteção",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": true
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "checks": {
+        "Cancelar": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 320,
+          "docWidth": 320,
+          "dialogW": 318,
+          "dialogScroll": 318,
+          "rect": [
+            0,
+            320
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor componente de proteção",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": false
+        },
+        "Escape": {
+          "sameDialog": true,
+          "itemFormHidden": true,
+          "dom": 2,
+          "accessible": 1,
+          "builderOnly": true,
+          "w": 320,
+          "docWidth": 320,
+          "dialogW": 318,
+          "dialogScroll": 318,
+          "rect": [
+            0,
+            320
+          ],
+          "action": true,
+          "effectTitle": true,
+          "noHorizontalOverflow": true,
+          "builderOpenFocus": "Fechar editor de poder",
+          "builderCloseFocus": "Compor componente de proteção",
+          "outerCloseFocus": "Adicionar item",
+          "effectPickerEscapeRestoresFocus": true
+        }
+      }
+    }
+  ],
+  "checkout": {
+    "switchWarning": {
+      "type": "equipment",
+      "blocked": true,
+      "overflow": 0
+    },
+    "focusOrder": [
+      "stage clicked",
+      "picker close autofocus",
+      "item trigger focused"
+    ],
+    "viewport": {
+      "width": 320,
+      "height": 740
+    },
+    "itemName": "Proteção sintética para QA",
+    "quote": "Preço do componente: 1 PE.",
+    "madeNoWriteBeforeOuterConfirmation": true,
+    "cancelledReopenedComposerPreservedGearDraft": true,
+    "assetCount": 1,
+    "powerCount": 0,
+    "equipmentPointsBefore": 5,
+    "equipmentPointsAfter": 4,
+    "linkedPower": false,
+    "operationalPreset": false,
+    "profile": {
+      "kind": "armor",
+      "category": "archaic",
+      "protectionRank": 1
+    },
+    "gearDraft": {
+      "name": "Proteção sintética para QA",
+      "notes": "Nota anterior de teste.",
+      "pointCost": "1",
+      "profile": "Proteção · 1"
+    },
+    "versionBefore": 1,
+    "versionAfter": 2,
+    "confirmedCost": 1,
+    "reloadUnchanged": true
+  }
+}
