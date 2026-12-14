@@ -155,3 +155,14 @@ For the hosted-path case, start the dedicated demo emulators and run the
 command in the [fixture README](../../tools/benchmarks/inventory-browser/README.md)
 with `-t 'round-trips an owned catalog customization'`. One targeted test
 passed (eight unrelated cases filtered).
+
+### Follow-up traceability coverage
+
+The versioned matrix also indexes each of INV-R01–R12 and A01–A25 under
+`followUpTraceability635`. Requirement-to-ticket links in that index come
+from the follow-up ticket bodies; they do not establish the wording or
+acceptance outcome of each research ID. #635 mentions A01–A04 as a group.
+Neither #635 nor the checked follow-ups identifies the individual
+definitions of A05–A25; #645 owns reconciliation and final disposition.
+No pages are attributed to undefined IDs. Keep the historical finding
+and Q-case indexes separate rather than guessing an A-to-Q crosswalk.

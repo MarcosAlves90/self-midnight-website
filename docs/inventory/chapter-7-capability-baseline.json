@@ -5154,6 +5154,401 @@
     "planned": "No current evidence certified here; a named owner must verify or implement it.",
     "unverified": "The evidence does not establish this state or there is no applicable test in this baseline; do not treat as unsupported by default."
   },
+  "followUpTraceability635": {
+    "provenance": "Ticket bodies #635–#645 establish cross-references but the approved research definition document was not located in the authorized project checkout or vault. Links are not semantic definitions or proof of individual coverage. Historical findingIndex and Q01–Q25 keep their original semantics and are not aliases for these IDs.",
+    "ownerPolicy": "owner is the tracking issue, not a new personal assignment. #645 owns final definition reconciliation and release disposition.",
+    "requirements": [
+      {
+        "id": "INV-R01",
+        "owner": "#645",
+        "followUp": [
+          "#635",
+          "#637",
+          "#640",
+          "#643",
+          "#644"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R02",
+        "owner": "#645",
+        "followUp": [
+          "#636",
+          "#643"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R03",
+        "owner": "#645",
+        "followUp": [
+          "#636",
+          "#640",
+          "#641"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R04",
+        "owner": "#645",
+        "followUp": [
+          "#636",
+          "#637",
+          "#640",
+          "#644"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R05",
+        "owner": "#645",
+        "followUp": [
+          "#636",
+          "#640",
+          "#641",
+          "#644"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R06",
+        "owner": "#645",
+        "followUp": [
+          "#640",
+          "#642"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R07",
+        "owner": "#645",
+        "followUp": [
+          "#642"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R08",
+        "owner": "#645",
+        "followUp": [
+          "#641"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R09",
+        "owner": "#645",
+        "followUp": [
+          "#635",
+          "#637",
+          "#641",
+          "#643",
+          "#644"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R10",
+        "owner": "#645",
+        "followUp": [
+          "#641",
+          "#642"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R11",
+        "owner": "#645",
+        "followUp": [
+          "#636",
+          "#640",
+          "#641",
+          "#644"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "INV-R12",
+        "owner": "#645",
+        "followUp": [
+          "#635",
+          "#637",
+          "#640",
+          "#643",
+          "#644"
+        ],
+        "status": "linked-definition-unverified",
+        "printedPages": null
+      }
+    ],
+    "acceptance": [
+      {
+        "id": "A01",
+        "owner": "#635",
+        "followUp": [
+          "#635",
+          "#645"
+        ],
+        "status": "group-reference-only",
+        "printedPages": null
+      },
+      {
+        "id": "A02",
+        "owner": "#635",
+        "followUp": [
+          "#635",
+          "#645"
+        ],
+        "status": "group-reference-only",
+        "printedPages": null
+      },
+      {
+        "id": "A03",
+        "owner": "#635",
+        "followUp": [
+          "#635",
+          "#645"
+        ],
+        "status": "group-reference-only",
+        "printedPages": null
+      },
+      {
+        "id": "A04",
+        "owner": "#635",
+        "followUp": [
+          "#635",
+          "#645"
+        ],
+        "status": "group-reference-only",
+        "printedPages": null
+      },
+      {
+        "id": "A05",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A06",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A07",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A08",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A09",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A10",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A11",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A12",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A13",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A14",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A15",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A16",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A17",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A18",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A19",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A20",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A21",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A22",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A23",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A24",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      },
+      {
+        "id": "A25",
+        "owner": "#645",
+        "followUp": [
+          "#645"
+        ],
+        "status": "definition-and-individual-owner-unverified",
+        "printedPages": null
+      }
+    ],
+    "scopedEvidence": [
+      {
+        "scope": "Released catalog prices, reference labels and offers",
+        "ticket": "#635",
+        "status": "browser-and-domain-executed",
+        "reference": "catalogRegression635.entries",
+        "meaning": "Per-entry printed pages are verified registry citations, not rules attributed to undefined requirement IDs."
+      },
+      {
+        "scope": "Shield quote admission, edit and provenance",
+        "ticket": "#635",
+        "status": "hosted-handler-emulator-executed",
+        "printedPages": [
+          221
+        ],
+        "meaning": "One model and named rejection paths; not all model writes."
+      },
+      {
+        "scope": "Reporter incident",
+        "ticket": "#635",
+        "status": "not-reproduced-in-synthetic-environments",
+        "meaning": "GitHub successful baseline deployment metadata is not evidence of the artifact or settings observed by the reporter."
+      }
+    ]
+  },
   "catalogRegression635": {
     "appBaseline": "5d6e680addc490ed534e85bcb5f4cb6c281f762a",
     "scope": "Local synthetic catalog regression and domain assertions, not a deployment certificate.",
