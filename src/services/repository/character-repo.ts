@@ -1,6 +1,6 @@
-import { withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 "use client";
 
+import { withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 import { assertDeviceLinksPreserved } from "@/modules/character-assets/domain/preserve-device-links";
 import { assertManualDefenseBonusWrite, reconcileDefenseManualBonuses } from "@/modules/character-defense/domain/manual-bonuses";
 
