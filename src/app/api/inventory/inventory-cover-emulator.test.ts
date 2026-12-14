@@ -446,6 +446,50 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       const projectedMember = projectCampaignVehicleFunding(storedMember, memberData.campaignVehicleFunding);
       expect(calculateEquipmentPointBreakdown(projectedOwner.advantages, projectedOwner.assets ?? []).spent).toBe(5);
       expect(calculateEquipmentPointBreakdown(projectedMember.advantages, projectedMember.assets ?? []).spent).toBe(3);
-    }, 35_000);
+
+      const inventory = (uid: string, characterId: string, version: number, item: CharacterAsset) =>
+        POST(request("http://localhost/api/inventory/" + characterId, uid, "POST", {
+          ownerId: uid, baseVersion: version, mutation: {
+            itemId: item.id, item,
+            canonical: { operationId: "edit-" + item.id, quote: { unit: "EP", points: item.pointCost } },
+          },
+        }), { params: Promise.resolve({ characterId }) });
+      const ground = (id: string, points: number): CharacterAsset => ({
+        id, kind: "equipment", name: "Veículo terrestre de cobertura", pointCost: points,
+        profile: { ...profile, speed: [{ mode: "ground", effectId: "velocidade", rank: points }],
+          construction: { version: 1, movementBilling: "alternate", features: [] } },
+      });
+      const added = await inventory(owner, ownerSheetId, ownerData.version, ground("second-ground", 3));
+      expect(added.status, await added.clone().text()).toBe(200);
+      expect((await ownerSheet.get()).data()?.assets).toEqual([base, alternate, ground("second-ground", 3)]);
+      expect((await ownerSheet.get()).data()?.campaignVehicleFunding).toEqual(ownerData.campaignVehicleFunding);
+
+      const over = await inventory(editor, memberSheetId, memberData.version, ground("over-budget-ground", 8));
+      expect(over.status).toBe(422);
+      expect((await over.json()).diagnosis).toBe("ep-overflow");
+      expect((await memberSheet.get()).data()).toMatchObject({
+        assets: [], version: memberData.version, campaignVehicleFunding: memberData.campaignVehicleFunding,
+      });
+
+      const extraAlternate = { ...ground("extra-alternate", 3), pointCost: 1,
+        alternateVehicle: { baseVehicleAssetId: baseId, fullPointCost: 3 } };
+      const currentOwner = (await ownerSheet.get()).data()!;
+      const noNewAlternate = await inventory(owner, ownerSheetId, currentOwner.version, extraAlternate);
+      expect(noNewAlternate.status).toBe(403);
+      expect((await ownerSheet.get()).data()).toEqual(currentOwner);
+      expect((await registry.get()).data()).toMatchObject({ groupAssetIds: [baseId, airId], costShares: shares, version: 2 });
+
+      const standaloneId = "unregistered-vehicle-sheet";
+      const standaloneSheet = db.doc("users/" + owner + "/characters/" + standaloneId);
+      const standalone = ground("unregistered-ground", 7);
+      const dependent = { ...alternate, id: "unregistered-alternate", alternateVehicle: {
+        baseVehicleAssetId: standalone.id, fullPointCost: 4,
+      } };
+      await standaloneSheet.set({ userId: owner, version: 1, assets: [standalone, dependent], advantages });
+      const reduced = await inventory(owner, standaloneId, 1, ground(standalone.id, 3));
+      expect(reduced.status, await reduced.clone().text()).toBe(422);
+      expect((await reduced.json()).diagnosis).toBe("bad-asset");
+      expect((await standaloneSheet.get()).data()).toMatchObject({ version: 1, assets: [standalone, dependent] });
+    }, 45_000);
   },
 );

@@ -1,3 +1,4 @@
+import { getNewDependentAlternateVehicleViolation } from "./alternate-vehicles";
 import { calculatePowerPointBreakdown } from "../../character-build/domain/economy";
 import type { CharacterBudgetInput } from "../../character-build/domain/types";
 import { validateCharacterBuild } from "../../character-build/domain/validation";
@@ -88,7 +89,8 @@ export function planCanonicalAssetEdit(
   };
   const assets = toAssetList(asset);
   const path = `assets[${assetIndex < 0 ? before.length : assetIndex}]`;
-  if (getCharacterAssetValidationViolations(assets, new Set(powers.map(({ id }) => id)))
+  if (getNewDependentAlternateVehicleViolation(before, assets, asset.id) ||
+    getCharacterAssetValidationViolations(assets, new Set(powers.map(({ id }) => id)))
     .some((item) => item.path === path || item.path.startsWith(path + ".")))
     return rejected("bad-asset", price);
 

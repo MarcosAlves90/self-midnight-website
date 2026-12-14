@@ -3,7 +3,7 @@ const { randomUUID } = await import("node:crypto");
 const { mkdir } = await import("node:fs/promises");
 const evidence = "/tmp/midnight-604-ego";
 await mkdir(evidence, { recursive: true });
-const task = await taskSpace("Midnight 604 structured vehicle QA");
+const task = await taskSpace("Midnight 604 review QA");
 const page = task.page("p1");
 console.log({ space: task.id });
 const role = (kind, name) => `loc=role:${kind}[name="${name}"]`;
@@ -88,6 +88,16 @@ try {
   assert.equal(await page.evaluate(() => document.querySelector("#asset-cost").value), "10");
   assert.deepEqual(await readLegacy(), legacyBefore);
   console.log({ width: 390, legacyPreview: 7, retainedLegacyTotal: 10, mediaReferenceUnchanged: true, writes: 0 });
+  await page.goto(`https://127.0.0.1:19761/tools/benchmarks/inventory-browser/?authoring=1&gear=1&registeredVehicle=1&role=owner&room=${randomUUID()}`, { timeout: 22000 });
+  await page.click(role("button", "Catálogo de equipamentos"));
+  await page.fill(role("textbox", "Buscar catálogo"), "Construir veículo");
+  await page.click(role("button", "Abrir editor: Construir veículo de cena"));
+  await page.waitForSelector("#alternate-vehicle-base");
+  assert.deepEqual(await page.evaluate(() =>
+    [...document.querySelector("#alternate-vehicle-base").options].map((option) => option.value)),
+  ["", "fixture-private-vehicle"]);
+  assert.equal(await page.evaluate(() => window.inventoryFixture.writes), 0);
+  console.log({ width: 390, personalBaseAvailable: true, registeredBaseExcluded: true, writes: 0 });
 } finally {
   await page.cdp("Security.setIgnoreCertificateErrors", { ignore: false });
 }

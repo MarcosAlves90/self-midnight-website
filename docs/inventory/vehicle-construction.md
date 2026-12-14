@@ -57,7 +57,11 @@ campaign contribution. A registered group's existing ledger continues to
 own contribution changes. There are no duplicate PE deductions or implicit
 changes to other players' copies when a dry run opens. To redo a registered
 group's price, use its existing authorized campaign workflow rather than
-overwriting a protected linked asset.
+overwriting a protected linked asset. Registered bases cannot receive new
+alternates through the Inventory, and a price change cannot leave an
+existing alternate more expensive than its unregistered base. Pricing
+another Inventory item uses actual contributions on both the owner and
+contributor sheets, without persisting the projected rows.
 
 Migration is a preview, never a batch rewrite. For recognized legacy mode
 labels, a legacy water speed is transformed to the purchased effect rank

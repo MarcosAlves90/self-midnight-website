@@ -480,6 +480,11 @@ function InventoryEditor({
       );
       return;
     }
+    if (draft.alternateVehicleBaseAssetId &&
+        campaignManagedAssetIds.has(draft.alternateVehicleBaseAssetId)) {
+      setErrors({ alternateVehicle: "Este veículo-base é gerenciado pelo rateio de uma campanha." });
+      return;
+    }
     if (editingId && campaignManagedAssetIds.has(editingId)) {
       setErrors({
         name: "Este item é gerenciado pelo rateio de uma campanha.",
@@ -1458,6 +1463,7 @@ function InventoryEditor({
                           .filter(
                             (asset) =>
                               asset.id !== editingId &&
+                              !campaignManagedAssetIds.has(asset.id) &&
                               asset.profile?.kind === "vehicle" &&
                               asset.alternateVehicle === undefined,
                           )

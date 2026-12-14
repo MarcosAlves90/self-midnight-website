@@ -1,3 +1,5 @@
+import type { CharacterAsset } from "@/modules/character-assets";
+import { getNewDependentAlternateVehicleViolation } from "@/modules/character-assets/domain/alternate-vehicles";
 import { equipmentCatalogSourceAllowed } from "@/modules/character-assets/domain/equipment-catalog";
 import { parseEquipmentCatalogSource, withoutEquipmentCatalogSource } from "@/modules/character-assets/domain/equipment-catalog-lineage";
 import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
@@ -223,6 +225,36 @@ function preserveLocalCatalogLineage(
   });
 }
 
+function assertLocalAlternateVehicleChanges(
+  current: CharacterDocument,
+  editedAssets: CharacterData["assets"],
+) {
+  if (editedAssets === undefined) return;
+  const before = current.assets ?? [];
+  const after = stripProjectedCampaignAssets(editedAssets) ?? [];
+  const protectedBases = new Set(
+    (current.campaignVehicleFunding ?? []).flatMap((entry) =>
+      entry.role === "owner" ? [entry.vehicleAssetId, ...entry.groupAssetIds] : []),
+  );
+  for (const item of before) {
+    for (const id of item.campaignVehicleCostShare?.groupAssetIds ?? []) protectedBases.add(id);
+  }
+  const protectedLinks = (assets: readonly CharacterAsset[]) =>
+    assets.flatMap((asset) => {
+      const baseId = asset.alternateVehicle?.baseVehicleAssetId;
+      return baseId && protectedBases.has(baseId) ? [JSON.stringify([asset.id, baseId])] : [];
+    }).sort();
+  if (JSON.stringify(protectedLinks(before)) !== JSON.stringify(protectedLinks(after)))
+    throw new Error("Não é possível mudar os alternativos de um veículo registrado na campanha.");
+  const referencedBases = new Set(after.flatMap((item) =>
+    item.alternateVehicle ? [item.alternateVehicle.baseVehicleAssetId] : []),
+  );
+  for (const baseId of referencedBases) {
+    const issue = getNewDependentAlternateVehicleViolation(before, after, baseId);
+    if (issue) throw new Error(issue);
+  }
+}
+
 function mergeCharacter(
   current: CharacterDocument,
   updates: Partial<CharacterData>,
@@ -311,6 +343,7 @@ export class LocalCharacterRepository implements CharacterRepository {
     const characters = charactersByUser.get(this.userId) ?? [];
     const id = characterId ?? createId("character");
     const current = characters.find((character) => character.id === id);
+    if (current) assertLocalAlternateVehicleChanges(current, data.assets);
     const now = new Date();
     const character: CharacterDocument = {
       ...hydrateCharacterEconomy(clone(data)),
@@ -530,6 +563,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       return { success: false, conflict: projectCharacter(current) };
     }
 
+    assertLocalAlternateVehicleChanges(current, updates.assets);
     const updated: CharacterDocument = {
       ...mergeCharacter(current, updates),
       updatedAt: new Date(),

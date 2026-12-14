@@ -821,6 +821,12 @@ describe("local campaign Power Point grants", () => {
     };
     const budget = [{ id: "vehicle-allowance", advantageId: "equipamento", ranks: 2 }];
     await f.characters.updateCharacter(f.firstId, { assets: [base, alternate], advantages: budget });
+    const reducedBase: CharacterAsset = { ...base, pointCost: 3,
+      profile: { kind: "vehicle", size: "medium", toughness: 5, strength: 0, defense: 0,
+        speed: [{ mode: "ground", effectId: "velocidade", rank: 3 }],
+        construction: { version: 1, movementBilling: "alternate", features: [] } } };
+    await expect(f.characters.updateCharacter(f.firstId, { assets: [reducedBase, alternate] }))
+      .rejects.toThrow(/não pode superar o custo/);
     await contributorRepo.updateCharacter(contributorSheet, { advantages: budget });
     const registered = await f.campaigns.runVehicleCommand(f.campaignId, { type: "register", characterId: f.firstId, assetId: id });
     const record = registered.vehicles.find(({ record }) => record.assetId === id)!.record;
@@ -837,7 +843,13 @@ describe("local campaign Power Point grants", () => {
     expect(stale.status).toBe("rejected");
     const reload = await new LocalCampaignRepository(f.characters.userId).getCampaign(f.campaignId);
     expect(reload.vehicles.find(({ record }) => record.assetId === id)?.record).toMatchObject({ costShares: shares, version: record.version + 1 });
-    const owner = (await new LocalCharacterRepository(f.characters.userId).getCharacter(f.firstId))!;
+    const ownerRepository = new LocalCharacterRepository(f.characters.userId);
+    const owner = (await ownerRepository.getCharacter(f.firstId))!;
+    const newAlternate = { ...alternate, id: "new-" + wingId };
+    await expect(ownerRepository.updateCharacter(f.firstId, {
+      assets: [...owner.assets ?? [], newAlternate],
+    })).rejects.toThrow(/veículo registrado/);
+    expect((await ownerRepository.getCharacter(f.firstId))?.assets).toEqual(owner.assets);
     const contributor = (await new LocalCharacterRepository(contributorId).getCharacter(contributorSheet))!;
     expect(calculateEquipmentPointBreakdown(owner.advantages, owner.assets ?? []).spent).toBe(5);
     expect(calculateEquipmentPointBreakdown(contributor.advantages, contributor.assets ?? []).spent).toBe(3);
