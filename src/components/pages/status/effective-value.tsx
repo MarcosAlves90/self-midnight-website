@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tip } from "@/components/ui/tip";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface AppliedValueSource {
   id: string;
@@ -68,7 +69,7 @@ export function EffectiveValue({
   value: number;
   breakdown?: ValueBreakdown;
 }) {
-  if (!breakdown?.sources.some(({ delta }) => delta !== 0)) return <>{value}</>;
+  if (!breakdown?.sources.some(({ delta }) => delta !== 0)) return <span data-status-number>{value}</span>;
   return (
     <EffectiveValueDetails label={label} value={value} breakdown={breakdown} />
   );
@@ -89,36 +90,52 @@ function EffectiveValueDetails({
     <Breakdown baseline={breakdown.baseline} sources={sources} value={value} />
   );
 
+  const digits = String(value).length;
+  // Keep the two inline gutters equal. In a narrow column a signed or
+  // multi-digit result needs the full width; move its marker above rather
+  // than compressing the number down to one character per line.
+  const markerAbove = digits > 6;
+  const markerAboveNarrow = digits > 1 && !markerAbove;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Tip content={open ? null : <div className="max-w-56">{detail}</div>}>
-        <DialogTrigger asChild>
-          <button
+    <div className="@container w-full">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <Tip content={open ? null : <div className="max-w-56">{detail}</div>}>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              aria-label={label + ": " + value + ". Ver modificadores"}
+              className={cn(
+                "relative inline-grid min-h-6 w-full grid-cols-[minmax(0.5rem,1fr)_minmax(0,max-content)_minmax(0.5rem,1fr)] items-center rounded text-center cursor-help after:absolute after:-inset-y-2.5 after:inset-x-0 focus-visible:outline-2 focus-visible:outline-ring",
+                markerAbove && "grid-cols-1", markerAboveNarrow && "@max-[3rem]:grid-cols-1",
+              )}
+            >
+              <span data-status-number className={cn(
+                "col-start-2 min-w-0 wrap-anywhere decoration-dotted underline underline-offset-2",
+                markerAbove && "col-start-1 row-start-2", markerAboveNarrow && "@max-[3rem]:col-start-1 @max-[3rem]:row-start-2",
+              )}>{value}</span>
+              <sup aria-hidden="true" className={cn(
+                "col-start-3 row-start-1 top-auto self-start justify-self-start pl-px",
+                markerAbove && "col-start-1 justify-self-end leading-none",
+                markerAboveNarrow && "@max-[3rem]:col-start-1 @max-[3rem]:justify-self-end @max-[3rem]:leading-none",
+              )}>*</sup>
+            </button>
+          </DialogTrigger>
+        </Tip>
+        <DialogContent className="gap-3" showCloseButton={false}>
+          <DialogTitle>Modificadores de {label}</DialogTitle>
+          <DialogDescription>O que compõe o valor da ficha.</DialogDescription>
+          <div className="max-h-[50dvh] min-w-0 overflow-y-auto">{detail}</div>
+          <Button
             type="button"
-            aria-label={label + ": " + value + ". Ver modificadores"}
-            className="relative min-h-6 min-w-6 cursor-help after:absolute after:-inset-y-2.5 after:inset-x-0 rounded decoration-dotted underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+            size="sm"
+            variant="outline"
+            className="justify-self-end"
+            onClick={() => setOpen(false)}
           >
-            {value}
-            <sup aria-hidden="true" className="ml-0.5">
-              *
-            </sup>
-          </button>
-        </DialogTrigger>
-      </Tip>
-      <DialogContent className="gap-3" showCloseButton={false}>
-        <DialogTitle>Modificadores de {label}</DialogTitle>
-        <DialogDescription>O que compõe o valor da ficha.</DialogDescription>
-        <div className="max-h-[50dvh] min-w-0 overflow-y-auto">{detail}</div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="justify-self-end"
-          onClick={() => setOpen(false)}
-        >
-          Fechar
-        </Button>
-      </DialogContent>
-    </Dialog>
+            Fechar
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

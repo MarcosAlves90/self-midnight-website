@@ -2,7 +2,8 @@
 
 import { AlertTriangle, Settings2, StickyNote } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
-import { TableCell, TableRow } from "@/components/ui/table";
+import { TableCell } from "@/components/ui/table";
+import { STATUS_TABLE_IDENTITY, StatusTableNumber, StatusTableRow } from "../status-table";
 import { cn } from "@/lib/utils";
 import AdvantageDetails, {
   getAdvantageCategoryLabel,
@@ -55,10 +56,10 @@ export default function AdvantageRow({
   const hasWarnings = violations.length > 0;
 
   return (
-    <TableRow>
+    <StatusTableRow>
       <th
         scope="row"
-        className="min-w-0 px-2 py-1 text-left text-xs font-medium"
+        className={cn(STATUS_TABLE_IDENTITY, "min-w-0 text-xs font-medium")}
       >
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0">
@@ -141,16 +142,14 @@ export default function AdvantageRow({
       <TableCell className="hidden whitespace-normal text-xs text-muted-foreground sm:table-cell">
         {category}
       </TableCell>
-      <TableCell className="whitespace-normal wrap-anywhere px-1 text-center text-xs tabular-nums">
-        {advantage.ranks}
-      </TableCell>
-      <TableCell className="whitespace-normal wrap-anywhere px-1 text-center text-xs tabular-nums">
+      <StatusTableNumber>{advantage.ranks}</StatusTableNumber>
+      <StatusTableNumber>
         {definition ? (
           advantage.ranks
         ) : (
           <span aria-label="Custo não avaliado">—</span>
         )}
-      </TableCell>
-    </TableRow>
+      </StatusTableNumber>
+    </StatusTableRow>
   );
 }
