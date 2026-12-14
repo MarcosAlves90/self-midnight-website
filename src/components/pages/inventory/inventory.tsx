@@ -62,6 +62,7 @@ import { browseInventoryItems, inventoryCampaignCharges, ITEM_FILTERS, readItemF
 import { InventoryCostDetails } from "./inventory-cost-details";
 import { Textarea } from "@/components/ui/textarea";
 import { CustomDescriptorsProvider } from "@/contexts/CustomDescriptorsContext";
+import { InventoryDevicePowerEditor } from "./inventory-device-power-editor";
 import { PowerBuilderModal } from "@/modules/powers/ui/power-builder-modal";
 import type { Power } from "@/modules/powers/domain/types";
 import { parseCanonicalPowerSelection, selectInventoryPower, selectInventoryProtectionComponent, type CanonicalPowerSelection } from "@/lib/canonical-power-selection";
@@ -300,7 +301,16 @@ function InventoryEditor({
   const [errors, setErrors] = useState<AssetDraftErrors>({});
   const [useCalculatedPrice, setUseCalculatedPrice] = useState(false);
   const [narrativeMode, setNarrativeMode] = useState(false);
-  const [showDeviceBuilder, setShowDeviceBuilder] = useState(false);
+  const [deviceEditorSource, setDeviceEditorSource] = useState<{
+    sheet: InventorySheetSnapshot;
+    draft: AssetDraft;
+    trigger: HTMLButtonElement;
+    scrollTop: number;
+  }>();
+  const deviceEditorActive = Boolean(deviceEditorSource);
+  const itemDialog = useRef<HTMLDivElement>(null);
+  const deviceEditorTrigger = useRef<HTMLButtonElement>(null);
+  const restoreDeviceEditorFocus = useRef<{ trigger: HTMLButtonElement; scrollTop: number } | undefined>(undefined);
   const [showGearBuilder, setShowGearBuilder] = useState(false);
   const [builderError, setBuilderError] = useState("");
   const [stagedPower, setStagedPower] = useState<{ power: Power; wire: CanonicalPowerSelection; previousLinks: string[] }>();
@@ -314,6 +324,24 @@ function InventoryEditor({
     [powers],
   );
   const campaignCharges = useMemo(() => inventoryCampaignCharges(assets), [assets]);
+  useLayoutEffect(() => {
+    if (deviceEditorActive || !restoreDeviceEditorFocus.current) return;
+    const { trigger, scrollTop } = restoreDeviceEditorFocus.current;
+    restoreDeviceEditorFocus.current = undefined;
+    if (itemDialog.current) itemDialog.current.scrollTop = scrollTop;
+    const focusTrigger = () =>
+      (deviceEditorTrigger.current ?? (trigger.isConnected ? trigger : itemDialog.current))
+        ?.focus({ preventScroll: true });
+    focusTrigger();
+    // The effect picker can finish its close autofocus after the builder
+    // returns. Recover focus only if the user has not focused another control.
+    const frame = requestAnimationFrame(() => {
+      if (itemDialog.current &&
+          (document.activeElement === itemDialog.current || document.activeElement === document.body))
+        focusTrigger();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [deviceEditorActive]);
   const equipmentAssets = assets.filter((asset) => asset.kind === "equipment");
   const assetNames = useMemo(
     () => new Map(assets.map((asset) => [asset.id, asset.name])),
@@ -440,7 +468,7 @@ function InventoryEditor({
     setUseCalculatedPrice(false);
     setNarrativeMode(false);
     setStagedPower(undefined);
-    setShowDeviceBuilder(false);
+    setDeviceEditorSource(undefined);
     setShowGearBuilder(false);
     setBuilderError("");
     stableAssetId.current = createClientAssetId();
@@ -489,7 +517,7 @@ function InventoryEditor({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (savingRef.current) return;
+    if (savingRef.current || deviceEditorActive) return;
     if (formSheet.current !== sheet) {
       setSaveError(
         "A ficha mudou. Feche o formulário e reabra o item para revisar os dados.",
@@ -710,7 +738,19 @@ function InventoryEditor({
     }
   };
 
+  const closeDeviceEditor = () => {
+    restoreDeviceEditorFocus.current = deviceEditorSource;
+    setDeviceEditorSource(undefined);
+    setBuilderError("");
+  };
+
   const stageBuiltPower = (built: Power): boolean => {
+    if (!deviceEditorSource || deviceEditorSource.sheet !== liveSheet.current ||
+        formSheet.current !== liveSheet.current || deviceEditorSource.draft !== draft ||
+        draft.kind !== "device" || actorUid !== userId || savingRef.current) {
+      setBuilderError("A ficha ou o item mudou. Volte ao item e reabra o editor para revisar o rascunho.");
+      return false;
+    }
     const wire = selectInventoryPower(built);
     const normalized = wire && parseCanonicalPowerSelection(wire);
     const original = normalized && deriveCanonicalAssetPrice({
@@ -1129,12 +1169,23 @@ function InventoryEditor({
       <Dialog
         open={formOpen}
         onOpenChange={(open) => {
-          if (!savingRef.current) setFormOpen(open);
+          if (!savingRef.current && !deviceEditorActive) setFormOpen(open);
         }}
       >
         <DialogContent
-          className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:p-6"
+          ref={itemDialog}
+          className={deviceEditorActive
+            ? "flex h-[100dvh] max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(90dvh,56rem)] sm:w-[calc(100%-2rem)] sm:max-w-6xl sm:rounded-xl"
+            : "max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:p-6"}
           showCloseButton={false}
+          onInteractOutside={(event) => {
+            if (deviceEditorActive) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (!deviceEditorActive) return;
+            event.preventDefault();
+            closeDeviceEditor();
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const trigger = focusAfterClose.current;
@@ -1142,15 +1193,20 @@ function InventoryEditor({
             else addButton.current?.focus();
           }}
         >
-          <DialogHeader>
+          {deviceEditorActive ? (
+            <CustomDescriptorsProvider>
+              <InventoryDevicePowerEditor editingPower={stagedPower?.power}
+                error={builderError} onCancel={closeDeviceEditor} onStage={stageBuiltPower} />
+            </CustomDescriptorsProvider>
+          ) : <DialogHeader>
             <DialogTitle>
               {editingId ? "Editar item" : "Adicionar item"}
             </DialogTitle>
             <DialogDescription>
               Equipamentos e dispositivos desta ficha.
             </DialogDescription>
-          </DialogHeader>
-          <form className="min-w-0 space-y-4" onSubmit={handleSubmit}>
+          </DialogHeader>}
+          <form hidden={deviceEditorActive} className="min-w-0 space-y-4" onSubmit={handleSubmit}>
             <fieldset disabled={saving} className="min-w-0 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="asset-name">Nome</Label>
@@ -1584,9 +1640,18 @@ function InventoryEditor({
                           }));
                         }}>Usar estrutura de traje</Button>
                       )}
-                      <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                      <Button ref={deviceEditorTrigger} type="button" variant="outline" className="min-h-11" onClick={(event) => {
+                        if (formSheet.current !== liveSheet.current || !liveSheet.current) {
+                          setSaveError("A ficha mudou. Feche o formulário e reabra o item para revisar os dados.");
+                          return;
+                        }
                         setBuilderError("");
-                        setShowDeviceBuilder(true);
+                        setDeviceEditorSource({
+                          sheet: liveSheet.current,
+                          draft,
+                          trigger: event.currentTarget,
+                          scrollTop: itemDialog.current?.scrollTop ?? 0,
+                        });
                       }}>
                         {stagedPower ? "Editar poder do rascunho" : "Compor poder do dispositivo"}
                       </Button>
@@ -1680,17 +1745,6 @@ function InventoryEditor({
         <CustomDescriptorsProvider>
           <PowerBuilderModal mode="inventory-draft" draftTarget="equipment"
             draftError={builderError} onClose={() => setShowGearBuilder(false)} onSave={stageGearComponent} />
-        </CustomDescriptorsProvider>
-      )}
-      {formOpen && showDeviceBuilder && draft.kind === "device" && (
-        <CustomDescriptorsProvider>
-          <PowerBuilderModal
-            mode="inventory-draft"
-            editingPower={stagedPower?.power}
-            draftError={builderError}
-            onClose={() => setShowDeviceBuilder(false)}
-            onSave={stageBuiltPower}
-          />
         </CustomDescriptorsProvider>
       )}
     </div>

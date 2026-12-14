@@ -301,19 +301,31 @@ async function addBuilderEffect(dialog: ReturnType<typeof within>, search: strin
 }
 
 describe("shared builder from Inventory", () => {
-  it("cancels only the child draft, then stages two effects and commits them with the Device", async () => {
+  it("returns from Cancel and Escape in one dialog, stages two effects and commits them only with the Device", async () => {
     fixture.local = false;
     fixture.upload.mockResolvedValue({ image: {} });
     fixture.writeHosted.mockResolvedValue({ newVersion: 5, inventoryItemMedia: {}, committedVersion: 5 });
     render(<Inventory />);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
-    let inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
+    const itemDialog = screen.getByRole("dialog", { name: "Adicionar item" });
+    let inventory = within(itemDialog);
     fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Traje sintético" } });
     fireEvent.change(inventory.getByLabelText("Tipo"), { target: { value: "device" } });
     const trigger = inventory.getByRole("button", { name: "Compor poder do dispositivo" });
     trigger.focus();
     fireEvent.click(trigger);
-    let builder = within(screen.getByRole("dialog", { name: "Compor poder do dispositivo" }));
+    expect(screen.getAllByRole("dialog", { hidden: true })).toEqual([itemDialog]);
+    expect(screen.getByRole("dialog", { name: "Compor poder do dispositivo" })).toBe(itemDialog);
+    let builder = within(itemDialog);
+    const close = builder.getByRole("button", { name: "Fechar editor de poder" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Não guardar" } });
+    fireEvent.submit(itemDialog.querySelector("form")!);
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    fireEvent.keyDown(close, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    fireEvent.click(trigger);
+    expect(builder.getByLabelText("Nome do poder")).toHaveProperty("value", "");
     fireEvent.click(builder.getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(inventory.getByLabelText("Nome", { exact: true })).toHaveProperty("value", "Traje sintético");
@@ -330,6 +342,15 @@ describe("shared builder from Inventory", () => {
     inventory = within(screen.getByRole("dialog", { name: "Adicionar item" }));
     expect(inventory.getByText(/Proteção, Salto/)).toBeTruthy();
     expect(fixture.writeHosted).not.toHaveBeenCalled();
+    const editDraft = inventory.getByRole("button", { name: "Editar poder do rascunho" });
+    await waitFor(() => expect(document.activeElement).toBe(editDraft));
+    fireEvent.click(editDraft);
+    expect(screen.getByRole("dialog", { name: "Editar poder do dispositivo" })).toBe(itemDialog);
+    fireEvent.change(builder.getByLabelText("Nome do poder"), { target: { value: "Não usar esta alteração" } });
+    fireEvent.click(builder.getByRole("button", { name: "Cancelar" }));
+    expect(inventory.getByText("Núcleo sintético")).toBeTruthy();
+    expect(inventory.queryByText("Não usar esta alteração")).toBeNull();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
     fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
     await waitFor(() => expect(fixture.writeHosted).toHaveBeenCalledTimes(1));
     const submitted = fixture.writeHosted.mock.calls[0][3];
@@ -337,6 +358,35 @@ describe("shared builder from Inventory", () => {
       type: "add", power: { name: "Núcleo sintético", effectIds: ["protecao", "salto"] },
     });
     expect(submitted.item.linkedPowerIds).toEqual([submitted.canonical.powerChange.power.id]);
+  });
+
+  it("rejects staging against a changed sheet revision without discarding the builder draft", async () => {
+    fixture.local = false;
+    const ui = render(<Inventory />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    const itemDialog = screen.getByRole("dialog", { name: "Adicionar item" });
+    const inventory = within(itemDialog);
+    fireEvent.change(inventory.getByLabelText("Nome", { exact: true }), { target: { value: "Traje sintético" } });
+    fireEvent.change(inventory.getByLabelText("Tipo"), { target: { value: "device" } });
+    fireEvent.click(inventory.getByRole("button", { name: "Compor poder do dispositivo" }));
+    fireEvent.change(inventory.getByLabelText("Nome do poder"), { target: { value: "Núcleo sintético" } });
+    fireEvent.click(inventory.getByRole("button", { name: "Efeitos" }));
+    await addBuilderEffect(inventory, "protecao", "Proteção");
+
+    fixture.current = { ...fixture.originals, version: 5 };
+    ui.rerender(<Inventory />);
+    fireEvent.click(inventory.getByRole("button", { name: "Usar no rascunho" }));
+    expect(inventory.getByRole("alert").textContent).toContain("A ficha ou o item mudou");
+    expect(screen.getByRole("dialog", { name: "Compor poder do dispositivo" })).toBe(itemDialog);
+    fireEvent.click(inventory.getByRole("button", { name: /^Base/ }));
+    expect(inventory.getByLabelText("Nome do poder")).toHaveProperty("value", "Núcleo sintético");
+    fireEvent.click(inventory.getByRole("button", { name: "Cancelar" }));
+    expect(inventory.queryByText("Núcleo sintético")).toBeNull();
+    fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));
+    expect(inventory.getByText(/A ficha mudou/)).toBeTruthy();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    expect(fixture.update).not.toHaveBeenCalled();
+    expect(fixture.upload).not.toHaveBeenCalled();
   });
 
   it("creates narrative assets as zero-cost items without a linked or operational effect", async () => {
