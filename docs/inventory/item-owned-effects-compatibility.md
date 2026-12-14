@@ -49,3 +49,20 @@ coverage with typed-reader and schema fixtures before enabling new writes.
 1. Trace the remaining direct execution routes, dependent modifier/array edges, template/library/copy paths, and indirect selectors before claiming AC1 coverage. Prove snapshot compatibility across admission, re-admission, reload and active-session rollback, not just fresh synthetic registration. Index library/import templates and public account/portable disclosure separately.
 2. Exact, versioned on-wire/storage schema and mixed-client fencing mechanism remain implementation work; never use this matrix as authorization to add a guessed owner field or normalize legacy data. Confirm catalogue/manual cases, price exception policy (no assumed GM override), remaining Handbook pages, beyond the ADR’s checked funding/discount references, and design-system/UI requirements with source references.
 3. Land compatible readers and proof first. No persistence activation until all applicable matrix cases pass with mapped AC/command/commit evidence. Verify focused tests, type/lint, synthetic local and authenticated Firestore parity, and sanitized UI where applicable. No production data here; no destructive migration, silent repricing or automatic reassignment. Do not drop supported readers on rollback. Any future migration needs separate approval and the ADR backup/dry-run/rollback gates. Keep #636 open.
+
+## Follow-up: embedded Device builder and preparatory graph proof
+
+PR #658 changed the authoring shell, not the ownership contract. The
+`inventory-device-power-editor.tsx` component prepares a transient graph
+through the existing builder; `inventory.tsx` checks current sheet/draft
+identity before staging and still owns the single outer confirmation, quote
+and Local Mode/hosted save boundary. Include both UI paths and the picker
+focus lifecycle when certifying Inventory integration. The embedded visual
+flow does not prove persistence compatibility or authorize new writes.
+
+The pure explicit graph checklist now has executable identity/legacy
+conflict fixtures. The read-only canonical Device quote has matched linked
+versus explicit-root examples under the same existing pricing arithmetic.
+These test a bounded preflight only: there is no active projection or write
+strategy, no new persisted tag or alternate source of PP/PE charges, and no
+proof yet for real mixed-client or frozen-session data.
