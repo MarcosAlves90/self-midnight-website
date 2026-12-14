@@ -118,6 +118,64 @@ describe("appearance editor preview shell", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("imports a validated file into the draft only and does not use file text as the input path", async () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const raw = screen.getByLabelText<HTMLTextAreaElement>("Modelo em JSON");
+    const text = JSON.stringify({ ...JSON.parse(raw.value), frame: "corsair" });
+    const file = new File([text], "modelo.json", { type: "application/json" });
+    Object.defineProperty(file, "arrayBuffer", {
+      value: async () => new TextEncoder().encode(text).buffer,
+    });
+    fireEvent.change(screen.getByLabelText("Importar modelo JSON"), { target: { files: [file] } });
+    await screen.findByText("Modelo carregado no rascunho. A aparência ainda não foi salva.");
+    expect(screen.getByLabelText<HTMLSelectElement>("Moldura").value).toBe("corsair");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("does not overwrite more recent typing when a file read finishes later", async () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const raw = screen.getByLabelText<HTMLTextAreaElement>("Modelo em JSON");
+    const text = JSON.stringify({ ...JSON.parse(raw.value), frame: "corsair" });
+    const file = new File([text], "modelo.json", { type: "application/json" });
+    let finish = (_buffer: ArrayBuffer) => {};
+    Object.defineProperty(file, "arrayBuffer", {
+      value: () => new Promise<ArrayBuffer>((resolve) => { finish = resolve; }),
+    });
+    fireEvent.change(screen.getByLabelText("Importar modelo JSON"), { target: { files: [file] } });
+    expect(screen.getByRole("status").textContent).toBe("Lendo modelo…");
+    const local = JSON.stringify({ ...JSON.parse(raw.value), name: "Outro rascunho" });
+    fireEvent.change(raw, { target: { value: local } });
+    await act(async () => finish(new TextEncoder().encode(text).buffer));
+    expect(raw.value).toBe(local);
+    expect(screen.getByLabelText<HTMLSelectElement>("Moldura").value).toBe("modern");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("offers a locally copyable guide even when browser clipboard access fails", async () => {
+    const commit = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn(async () => { throw Error("clipboard unavailable"); });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+      const guide = screen.getByLabelText<HTMLTextAreaElement>("Instruções do formato de aparência");
+      expect(guide.readOnly).toBe(true);
+      expect(guide.value).toContain("Corsário de exemplo");
+      fireEvent.click(screen.getByText("Exemplo e instruções para IA"));
+      fireEvent.click(screen.getByText("Copiar instruções"));
+      expect(await screen.findByText("Selecione o texto acima para copiar manualmente.")).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(guide.value);
+      expect(commit).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
     const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
       layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;
