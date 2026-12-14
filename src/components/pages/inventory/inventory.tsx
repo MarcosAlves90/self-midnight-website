@@ -52,6 +52,7 @@ import { Label } from "@/components/ui/label";
 import { getAlternateEquipmentCharges } from "@/modules/character-assets/domain/alternate-equipment";
 import { createAssetFromCatalog, parseEquipmentCatalogSource, readEquipmentCatalogEntry, type EquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
 import { InventoryEquipmentCatalog } from "./inventory-equipment-catalog";
+import { InventoryInventionWorkshop } from "./inventory-invention-workshop";
 import { InventorySceneContext } from "./inventory-scene-context";
 import { InventoryEquipmentGroups } from "./inventory-equipment-groups";
 import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
@@ -1014,6 +1015,7 @@ function InventoryEditor({
             : "Nenhum item corresponde à busca."}
         </p>
       )}
+      {actorUid === userId && <InventoryInventionWorkshop key={character.id} character={character} isAdmin={isAdmin} />}
       {actorUid === userId && (
         <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} />
       )}

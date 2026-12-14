@@ -57,7 +57,7 @@ const unpriced = (unit: "EP" | "PP", reason: UnpricedReason): CanonicalAssetPric
 
 const positiveRank = (rank: number) => Number.isSafeInteger(rank) && rank > 0;
 
-function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
+function validatePowerPriceInput(power: Power, allowDefaultTransformForTemporary = false): UnpricedReason | undefined {
   if (!positiveRank(power.rank) || !Array.isArray(power.effects) || !power.effects.length ||
       !Array.isArray(power.modifiers) || power.effects.some((effect) => !effect?.id))
     return "invalid-power-price";
@@ -75,9 +75,12 @@ function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
       return "unsupported-power-configuration";
     // Option/trait prices may need additional source-specific decisions rather
     // than letting a submitted base amount become a canonical certified rate.
-    if (source?.kind !== "fixed-rate") return "unsupported-power-price";
-    if (effect.baseCost !== source.pointsPerRank ||
-        (options?.ppCost !== undefined && options.ppCost !== source.pointsPerRank) ||
+    const pointsPerRank = source?.kind === "fixed-rate" ? source.pointsPerRank :
+      allowDefaultTransformForTemporary && effect.id === "transformacao" &&
+      source?.kind === "option-rate" && source.allowedRates.includes(2) ? 2 : undefined;
+    if (pointsPerRank === undefined) return "unsupported-power-price";
+    if (effect.baseCost !== pointsPerRank ||
+        (options?.ppCost !== undefined && options.ppCost !== pointsPerRank) ||
         (options?.rank !== undefined && !positiveRank(options.rank)))
       return "invalid-power-price";
   }
@@ -115,6 +118,16 @@ function validatePowerPriceInput(power: Power): UnpricedReason | undefined {
         return "invalid-power-price";
     }
   }
+}
+
+/** For one temporary mode only. Preserve the Handbook's narrow 2 PP
+ * Transform input/output case used by the existing creation workflow.
+ * This does not certify the selectable higher rates or Permanent Devices. */
+export function deriveCanonicalTemporaryPowerCost(power: Power): number | undefined {
+  if (!power.effects.length || power.alternatives?.length || power.modifiers.some(isRemovableModifier) ||
+      validatePowerPriceInput(power, true)) return;
+  const price = calculatePowerTotalCostDomain(power);
+  return Number.isSafeInteger(price) && price > 0 ? price : undefined;
 }
 
 /**

@@ -1,5 +1,6 @@
 "use client";
 
+import { InventionRecipeDraft } from "./invention-recipe-draft";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -35,6 +36,8 @@ type Props = {
   participants: readonly { id: string; ownerId: string; label: string }[];
   request?: typeof requestEncounterInvention;
   presentDice?: (faces: readonly number[]) => void;
+  drafting?: { level: number; methods: readonly InventionMethod[] };
+  defaultOpen?: boolean;
 };
 const methodLabels: Record<InventionMethod, string> = {
   inventor: "Inventor",
@@ -51,7 +54,7 @@ const phaseLabels = {
 const controlStyle =
   "min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
 const optionKey = (recipe: InventionOptions["recipes"][number]) =>
-  `${recipe.source}:${recipe.id}`;
+  `${recipe.source}:${recipe.id}${recipe.modeId ? ":" + recipe.modeId : ""}`;
 
 function ProjectCreation({
   options,
@@ -93,6 +96,7 @@ function ProjectCreation({
       method,
       powerId: recipe.id,
       source: recipe.source,
+      ...(recipe.modeId === undefined ? {} : { modeId: recipe.modeId }),
       clock: rush ? props.round : Number(clock),
       approvedAttackBonuses: Object.fromEntries(
         recipe.attackBonuses.map(({ effectId }) => [
@@ -157,7 +161,7 @@ function ProjectCreation({
               {options.recipes.map((item) => (
                 <option value={optionKey(item)} key={optionKey(item)}>
                   {item.name} (
-                  {item.source === "sheet" ? "ficha" : "biblioteca do mestre"})
+                  {item.source === "sheet" ? "ficha" : "biblioteca do mestre"}{item.modeId ? ", modo isolado" : ""})
                 </option>
               ))}
             </NativeSelect>
@@ -249,11 +253,15 @@ function ProjectControls({
   const id = useId();
   const minClock = ruling?.clockStart ?? 0;
   const [clock, setClock] = useState(
-    String(minClock + (project.phase === "working" ? project.work.amount : 0)),
+    String(value.stage === "recipe-draft" ? 0 : minClock + (project.phase === "working" ? project.work.amount : 0)),
   );
   const [mode, setMode] = useState<"routine" | "rolled">("rolled");
   const [reduction, setReduction] = useState("0");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [permanentMode, setPermanentMode] = useState<"normal" | "easy">("normal");
+  const [draftBonuses, setDraftBonuses] = useState<Record<string, string>>({});
+  const [draftRush, setDraftRush] = useState(false);
+  const proposed = value.stage === "recipe-draft";
   const common = {
     actorId,
     expectedVersion: props.version,
@@ -289,14 +297,14 @@ function ProjectControls({
         <p className="text-sm text-muted-foreground">
           {methodLabels[project.method]} ·{" "}
           {project.recipe.auditedPowerPointCost} PP ·{" "}
-          {phaseLabels[project.phase]}
+          {value.purchased ? "Adquirido como dispositivo" : proposed ? "Aguardando revisão do GM" : phaseLabels[project.phase]}
         </p>
         {value.stage === "rush-offer" && (
           <p className="text-sm">
             A proposta de improvisação aguarda autorização do jogador.
           </p>
         )}
-        {project.phase === "working" && (
+        {project.phase === "working" && !proposed && !value.purchased && (
           <p className="text-sm">
             Trabalho necessário: {project.work.amount.toLocaleString("pt-BR")}{" "}
             {rounds ? "rodadas" : "segundos"}.
@@ -308,7 +316,7 @@ function ProjectControls({
             permanente.
           </p>
         )}
-        {props.canReview && ruling && (
+        {props.canReview && ruling && !proposed && !value.purchased && (
           <p className="text-sm text-muted-foreground">
             CD {ruling.difficulty}
             {ruling.flaw ? " · falha de projeto secreta" : ""}
@@ -316,14 +324,104 @@ function ProjectControls({
           </p>
         )}
       </div>
+      {proposed && props.canReview && props.active && value.recipeAttackReview && (
+        <form className="space-y-2" onSubmit={(event) => {
+          event.preventDefault();
+          if (busy) return;
+          const approvedAttackBonuses = Object.fromEntries(
+            (value.recipeAttackReview ?? []).map(({ effectId }) => [effectId, Number(draftBonuses[effectId])]),
+          );
+          send({ ...common, action: "approve-recipe", clock: draftRush ? props.round : Number(clock),
+            ...(draftRush ? { rush: true } : { timeRankReduction: Number(reduction) }), approvedAttackBonuses });
+        }}>
+          <div className="space-y-2 rounded-md border p-3 text-sm break-words">
+            <p className="font-medium">Receita submetida</p>
+            {!!value.recipeReview?.descriptors.length && <p>Descritores: {value.recipeReview.descriptors.join(", ")}</p>}
+            {value.recipeReview?.effects.map((effect) => <div key={effect.id} className="space-y-0.5">
+              <p>{effect.customName ? effect.customName + " · " : ""}{effect.label} · graduação {effect.rank}</p>
+              <p className="text-muted-foreground">{effect.action} · {effect.range} · {effect.duration}</p>
+              {effect.sub && <p>Opção: {effect.sub}</p>}
+              {effect.attackProfileSkillId && <p>Perfil de ataque: {effect.attackProfileSkillId}</p>}
+              {!!effect.descriptors.length && <p>Descritores do efeito: {effect.descriptors.join(", ")}</p>}
+              {effect.description && <p>{effect.description}</p>}
+            </div>)}
+            {value.recipeReview?.modifiers.map((modifier) => <div key={modifier.id}>
+              <p>{modifier.label} · graduação {modifier.rank} · {modifier.scope === null
+                ? "todos os efeitos aplicáveis" : modifier.scope.join(", ")}</p>
+              {modifier.description && <p>{modifier.description}</p>}
+            </div>)}
+          </div>
+          {props.started && <Label className="flex gap-2">
+            <Checkbox checked={draftRush} onCheckedChange={(value) => setDraftRush(value === true)} />
+            Oferecer improvisação com consentimento do dono
+          </Label>}
+          {draftRush ? <p className="text-sm">Rodada {props.round} · {project.recipe.auditedPowerPointCost} rodadas · CD{" "}
+            {15 + project.recipe.auditedPowerPointCost} · 1 Hero Point se o dono aceitar.</p> : <>
+            <label className="grid gap-1">Relógio inicial do projeto (segundos)
+              <Input type="number" min={0} required value={clock}
+                onChange={(event) => setClock(event.target.value)} />
+            </label>
+            <label className="grid gap-1">Graduações de redução na preparação
+              <Input type="number" min={0} max={40} required value={reduction}
+                onChange={(event) => setReduction(event.target.value)} />
+            </label>
+          </>}
+          {value.recipeAttackReview.map(({ effectId, label }) => <label key={effectId} className="grid gap-1">
+            Bônus de ataque: {label}
+            <Input type="number" min={-1000} max={1000} required value={draftBonuses[effectId] ?? ""}
+              onChange={(event) => {
+                const bonus = event.target.value;
+                setDraftBonuses((old) => ({ ...old, [effectId]: bonus }));
+              }} />
+          </label>)}
+          <Button type="submit" disabled={busy}>{draftRush ? "Oferecer improvisação" : "Aprovar receita e iniciar preparação"}</Button>
+        </form>
+      )}
+      {value.purchased && <p role="status" className="text-sm">
+        Dispositivo no Inventário por {value.purchased.points} PP. O registro temporário não concede outro uso.
+      </p>}
+      {props.canReview && props.active && value.canOfferPurchase && !value.purchased && (
+        <div className="space-y-2">
+          <label className="grid gap-1">Removível na aquisição permanente
+            <NativeSelect className="w-full" value={permanentMode} onChange={(event) =>
+              setPermanentMode(event.target.value === "easy" ? "easy" : "normal")}>
+              <option value="normal">Removível</option>
+              <option value="easy">Facilmente removível</option>
+            </NativeSelect>
+          </label>
+          <Button type="button" variant="outline" disabled={busy}
+            onClick={() => send({ ...common, action: "approve-permanent", mode: permanentMode })}>
+            Propor aquisição permanente
+          </Button>
+        </div>
+      )}
+      {props.active && isOwner && value.purchaseOffer && value.sheetVersion && !value.purchased && (
+        <div className="space-y-2 rounded-md border p-3 text-sm">
+          <p>Aquisição permanente: {value.purchaseOffer.points} PP ({value.purchaseOffer.mode === "easy"
+            ? "Facilmente removível" : "Removível"}), de {value.purchaseOffer.undiscountedPoints} PP antes da falha.
+            Ao confirmar, o Inventário recebe o dispositivo e o uso temporário é encerrado.</p>
+          <Button type="button" disabled={busy} onClick={() => {
+            if (value.purchaseOffer && value.sheetVersion)
+              send({ ...common, action: "purchase-permanent", expectedPoints: value.purchaseOffer.points,
+                expectedSheetVersion: value.sheetVersion, expectedMode: value.purchaseOffer.mode });
+          }}>Adquirir por {value.purchaseOffer.points} PP</Button>
+        </div>
+      )}
       {props.active && isOwner && value.canAcceptRush && (
         <Button
           size="sm"
           type="button"
           disabled={busy}
-          onClick={() => send({ ...common, action: "accept-rush" })}
+          onClick={() => send({ ...common, action: "accept-rush",
+            ...(value.draftRushRevision === undefined ? {} : { expectedOfferRevision: value.draftRushRevision }) })}
         >
           Improvisar por 1 Hero Point
+        </Button>
+      )}
+      {props.active && isOwner && value.canAcceptRush && value.draftRushRevision !== undefined && (
+        <Button type="button" variant="outline" size="sm" disabled={busy}
+          onClick={() => send({ ...common, action: "decline-rush", expectedOfferRevision: value.draftRushRevision })}>
+          Recusar improvisação sem gastar
         </Button>
       )}
       {props.active && isOwner && value.canAcceptRenew && (
@@ -336,7 +434,7 @@ function ProjectControls({
           Reutilizar por 1 Hero Point
         </Button>
       )}
-      {props.canReview && props.active && (canComplete || canPrepare) && (
+      {!value.purchased && props.canReview && props.active && (canComplete || canPrepare) && (
         <form onSubmit={runStep} className="space-y-3">
           <fieldset disabled={busy} className="min-w-0 space-y-3">
             {!rounds && (
@@ -405,7 +503,7 @@ function ProjectControls({
       )}
       {props.canReview && (
         <div className="flex flex-wrap gap-2">
-          {props.active && project.phase === "ready" && (
+          {!value.purchased && props.active && project.phase === "ready" && (
             <Button
               size="sm"
               type="button"
@@ -415,7 +513,7 @@ function ProjectControls({
               Usar nesta cena
             </Button>
           )}
-          {props.active &&
+          {!value.purchased && props.active &&
             project.phase === "spent" &&
             project.method !== "ritualista" &&
             !value.thisScene &&
@@ -541,6 +639,11 @@ function ForActor({ props, actorId }: { props: Props; actorId: string }) {
           send={(command) => void perform(command)}
         />
       )}
+      {state && !active && props.active && !!props.drafting?.methods.length &&
+        props.participants.some(({ id, ownerId }) => id === actorId && ownerId === props.viewerId) && (
+          <InventionRecipeDraft actorId={actorId} version={props.version} level={props.drafting.level}
+            methods={props.drafting.methods} busy={busy} send={(command) => void perform(command)} />
+        )}
       {state && !active && !props.canReview && (
         <p className="text-sm text-muted-foreground">
           Nenhum projeto disponível para esta ficha.
@@ -561,7 +664,7 @@ function ForActor({ props, actorId }: { props: Props; actorId: string }) {
 
 export function EncounterInvention(props: Props) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.defaultOpen ?? false);
   const [chosen, setChosen] = useState("");
   const listed = props.participants.filter(
     (person) => props.canReview || person.ownerId === props.viewerId,

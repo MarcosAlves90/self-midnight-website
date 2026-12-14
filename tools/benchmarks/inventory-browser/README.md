@@ -90,3 +90,14 @@ installations and exactly one confirmed write. The mobile campaign fixture
 checks the 4/3 EP split, bounded rebuild preview and cancel. It stubs the
 campaign transport; the optional actual Auth/Firestore fixture separately
 tests shared and personal-alternate persistence, access and concurrency.
+
+## Invention workshop
+
+Run the loopback TLS fixture on port 19763 and execute
+`ego-browser nodejs < tools/benchmarks/inventory-browser/invention-workshop-ego.mjs`.
+The production Inventory and shared power editor are mounted with a fictional
+table-project response. It checks the explicit 8 PP confirmation at 1440,
+390 and 320 px, the end of temporary availability, and a 10 PP recipe draft
+with 10h/40h work and a 10-round rush, without purchase/library writes from
+the draft. The local Auth/Firestore suite exercises the real GM/owner
+workflow and concurrent exactly-once acquisition.

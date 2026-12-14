@@ -1,3 +1,7 @@
+import { planInventionPurchase } from "@/modules/encounter-session-state/application/invention-acquisition";
+import { projectCampaignVehicleFunding } from "@/services/repository/campaign-repo";
+import type { CharacterAsset } from "@/modules/character-assets";
+import type { CampaignVehicleFundingRecord } from "@/modules/campaigns";
 import { tabletopDiceAvailable, validD20Faces } from "../../tabletop-dice-receipts";
 import { prepareCombatAudit } from "../../combat-audit";
 import { assertTableAccess } from "../../private-table-access";
@@ -11,14 +15,14 @@ import {
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { hasPositiveAdvantage } from "@/modules/advantages";
-import { getPowerLimitEvaluations, inventionEffectNeedsReview } from "@/modules/powers/domain/power-validation";
+import { inspectInventionRecipe, inventionRecipeReview } from "@/modules/encounter-session-state/application/invention-recipe";
 import type {
   InventionView,
   InventionOptions,
 } from "@/modules/encounter-session-state/application/invention-response";
 import { projectInventionForOwner } from "@/modules/advantages/domain/invention-project";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
-import { InterposePendingError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { assertEncounterMutationAllowed, InterposePendingError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { isAssessmentParticipantId } from "@/modules/encounter-session-state/application/assessment-command";
 import {
   applyInventionCommand,
@@ -78,16 +82,29 @@ function ledgerRef(db: Db, gmId: string, ownerId: string, sheetId: string) {
     .digest("hex");
   return db.collection("encounterInventionProjects").doc(key);
 }
-function view(row: Stored, viewerId: string, sceneId: string): InventionView {
+function view(row: Stored, viewerId: string, sceneId: string, sheetVersion?: number, powerLevel?: number): InventionView {
   const project = row.ledger.project;
+  let review;
+  if (viewerId === row.gmId && row.ledger.status === "recipe-draft" && powerLevel !== undefined) {
+    try { review = inspectInventionRecipe(row.ledger.build, powerLevel); }
+    catch { /* The explicit approve action rechecks the current limits. */ }
+  }
   return {
     stage: row.ledger.status,
+    ...(review ? { recipeAttackReview: review.attackBonuses, recipeReview: inventionRecipeReview(review.build) } : {}),
     project: projectInventionForOwner(project, viewerId),
-    thisScene: project.usedInScene === sceneId && project.phase === "spent",
+    thisScene: !row.ledger.purchased && project.usedInScene === sceneId && project.phase === "spent",
+    ...(row.ledger.purchased ? { purchased: row.ledger.purchased }
+      : row.ledger.approvedPurchase ? { purchaseOffer: row.ledger.approvedPurchase, sheetVersion } : {}),
+    ...(viewerId === row.gmId && !row.ledger.purchased &&
+        row.ledger.status === "active" && project.method !== "ritualista" && !project.flawedDesign &&
+        (project.phase === "ready" || project.phase === "spent") ? { canOfferPurchase: true as const } : {}),
     canAcceptRush:
       row.ledger.status === "rush-offer" && row.ledger.sceneId === sceneId,
+    ...(row.ledger.status === "rush-offer" && row.ledger.draftRushRevision !== undefined
+      ? { draftRushRevision: row.ledger.draftRushRevision } : {}),
     canAcceptRenew:
-      row.ledger.status === "active" &&
+      !row.ledger.purchased && row.ledger.status === "active" &&
       row.ledger.nextSceneApproval === sceneId,
     ...(viewerId === row.gmId
       ? {
@@ -107,35 +124,18 @@ function recipeOptions(
   level: number,
 ): InventionOptions["recipes"] {
   return powers.flatMap((power) => {
-    if (
-      !isInventionPowerId(power.id) ||
-      typeof power.name !== "string" ||
-      !power.name.trim() ||
-      !Array.isArray(power.effects) ||
-      !power.effects.length ||
-      !Array.isArray(power.modifiers) ||
-      power.alternatives?.length
-    )
-      return [];
-    try {
-      const evaluations = getPowerLimitEvaluations(power, level);
-      if (evaluations.some((effect) => inventionEffectNeedsReview(effect, level))) return [];
-      const attackBonuses = evaluations.flatMap((effect) => {
-        return effect.status !== "not-evaluable" || effect.reason !== "attack-profile"
-          ? []
-          : [
-              {
-                effectId: effect.effectId,
-                label:
-                  power.effects.find(({ id }) => id === effect.effectId)
-                    ?.name ?? effect.effectId,
-              },
-            ];
-      });
-      return [{ id: power.id, name: power.name, source, attackBonuses }];
-    } catch {
-      return [];
-    }
+    if (!isInventionPowerId(power.id) || typeof power.name !== "string" || !power.name.trim()) return [];
+    const choices = Array.isArray(power.alternatives) && power.alternatives.length
+      ? [power.id, ...power.alternatives.map(({ id }) => id)] : [undefined];
+    return choices.flatMap((modeId) => {
+      try {
+        const { recipe, attackBonuses } = inspectInventionRecipe(power, level, modeId);
+        return [{ id: power.id, name: recipe.label, source, attackBonuses, points: recipe.auditedPowerPointCost,
+          ...(modeId === undefined ? {} : { modeId }) }];
+      } catch {
+        return [];
+      }
+    });
   });
 }
 
@@ -189,7 +189,7 @@ export async function GET(request: Request, { params }: Context) {
         row.ledger.sheetId === sheetId &&
         row.ledger.project.ownerId === ownerId &&
         row.ledger.project.gmId === current.adminId;
-      const invention = sameActor ? view(row, user.uid, encounterId) : null;
+      const invention = sameActor ? view(row, user.uid, encounterId, character.version, character.status.powerLevel) : null;
       if (!isGm || search.get("options") !== "1" || invention)
         return { invention };
       const methods = (["inventor", "artifice", "ritualista"] as const).filter(
@@ -246,8 +246,11 @@ export async function POST(request: Request, { params }: Context) {
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       const { ownerId, sheetId } = participant(current, command.actorId);
+      if (current.tabletop && (command.action === "submit-recipe" || command.action === "purchase-permanent") &&
+          !current.state.participants[command.actorId]?.position)
+        throw new EncounterRouteHttpError(409, "Posicione a ficha na Mesa antes de usar a oficina.");
       const ownerCommand =
-        command.action === "accept-rush" || command.action === "accept-renew";
+        command.action === "accept-rush" || command.action === "decline-rush" || command.action === "accept-renew" || command.action === "purchase-permanent" || command.action === "submit-recipe";
       if ((ownerCommand ? user.uid !== ownerId : !isEncounterReferee(current, user.uid, user.isAdministrator)))
         throw new EncounterRouteHttpError(
           403,
@@ -272,6 +275,11 @@ export async function POST(request: Request, { params }: Context) {
         row?.ledger.project.id !== command.projectId
       )
         return notFound();
+      if (command.action === "purchase-permanent" && row?.ledger.purchased) {
+        if (row.ledger.purchased.points !== command.expectedPoints || row.ledger.purchased.mode !== command.expectedMode)
+          throw new EncounterRouteHttpError(409, "O projeto já foi adquirido por outro orçamento.");
+        return { invention: view(row, user.uid, encounterId) };
+      }
       const audit = await prepareCombatAudit(tx, encounterRef, current, { state: current.state, session: current.session },
         user, "invention-" + command.action, request, command,
         (status, message) => new EncounterRouteHttpError(status, message), { privateRecord: true });
@@ -295,16 +303,55 @@ export async function POST(request: Request, { params }: Context) {
         [user.uid, ownerId, current.adminId, ...current.participantUserIds],
         tx,
       );
-      const sheetDoc = await tx.get(
-        db
-          .collection("users")
-          .doc(ownerId)
-          .collection("characters")
-          .doc(sheetId),
-      );
+      const sheetRef = db.collection("users").doc(ownerId).collection("characters").doc(sheetId);
+      const sheetDoc = await tx.get(sheetRef);
       if (!sheetDoc.exists) return notFound();
       const sheet = mapFirestoreToCharacter(sheetDoc.id, sheetDoc.data() ?? {});
       if (sheet.id !== sheetId || sheet.userId !== ownerId) return notFound();
+
+      if (command.action === "purchase-permanent") {
+        assertEncounterMutationAllowed(current.state);
+        if (current.session.participants[command.actorId]?.kind !== "character") return notFound();
+        const approved = row?.ledger.approvedPurchase;
+        if (!row || !approved || row.ledger.status !== "active" || approved.points !== command.expectedPoints ||
+            approved.mode !== command.expectedMode ||
+            sheet.version !== command.expectedSheetVersion || !Number.isSafeInteger(sheet.version + 1))
+          throw new EncounterRouteHttpError(409, "Atualize o orçamento aprovado e a versão da ficha.");
+        const raw = sheetDoc.data() ?? {};
+        const funding: CampaignVehicleFundingRecord[] =
+          Array.isArray(raw.campaignVehicleFunding) ? raw.campaignVehicleFunding : [];
+        const projected = projectCampaignVehicleFunding(sheet, funding);
+        try {
+          if (!hasPositiveAdvantage(sheet.advantages, row.ledger.project.method))
+            throw new Error("A vantagem de criação não está mais na ficha.");
+          const plan = planInventionPurchase({
+            powerLevel: projected.status.powerLevel,
+            extraPoints: projected.status.extraPoints,
+            awardedPowerPoints: projected.awardedPowerPoints,
+            attributes: projected.attributes,
+            constructProfile: projected.constructProfile,
+            defenses: projected.defenses ?? { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+            skills: projected.skills,
+            advantages: projected.advantages,
+            powers: projected.powers,
+            assets: projected.assets,
+          }, row.ledger.project, row.ledger.build, approved);
+          const assets: CharacterAsset[] = Array.isArray(raw.assets) ? raw.assets : [];
+          const powers: Power[] = Array.isArray(raw.powers) ? raw.powers : [];
+          if (assets.some(({ id }) => id === plan.asset.id) || powers.some(({ id }) => id === plan.power.id))
+            throw new Error("Este dispositivo já consta na ficha.");
+          const next: Stored = { ...row, ledger: { ...row.ledger, purchased: plan.quote } };
+          const patch = { version: current.version + 1, updatedAt: new Date() };
+          tx.update(sheetRef, { assets: [...assets, plan.asset], powers: [...powers, plan.power],
+            version: sheet.version + 1, updatedAt: new Date() });
+          tx.update(encounterRef, patch);
+          tx.set(ref, next);
+          audit.record(patch, true);
+          return { invention: view(next, user.uid, encounterId, sheet.version + 1) };
+        } catch (error) {
+          throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "A aquisição não está disponível.");
+        }
+      }
 
       let recipeTemplate: Power | undefined;
       if ("source" in command && command.source === "gm-library") {
@@ -340,7 +387,7 @@ export async function POST(request: Request, { params }: Context) {
             recipeTemplate,
           },
           ledger,
-          "source" in command ? { ...command, id: projectId } : command,
+          "source" in command || command.action === "submit-recipe" ? { ...command, id: projectId } : command,
           audit.roll(() => {
             const slot = index++;
             return (dice[slot] ??= randomInt(1, 21));
@@ -358,7 +405,7 @@ export async function POST(request: Request, { params }: Context) {
         const presentationD20 = current.tabletop && user.uid === current.adminId &&
           command.action === "complete" && index === 1 && tabletopDiceAvailable() &&
           validD20Faces([dice[0]]) ? dice[0] : undefined;
-        return { invention: view(next, user.uid, encounterId), ...(presentationD20 === undefined ? {} : { presentationD20 }) };
+        return { invention: view(next, user.uid, encounterId, sheet.version, sheet.status.powerLevel), ...(presentationD20 === undefined ? {} : { presentationD20 }) };
       } catch (error) {
         throw new EncounterRouteHttpError(
           409,

@@ -1,3 +1,7 @@
+import { GET as readInvention, POST as issueInvention } from "../encounters/[encounterId]/inventions/route";
+import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { PATCH as changeCampaignMembership } from "../campaigns/[campaignId]/route";
 import { GET as readHeadquarters, POST as issueHeadquarters } from "../campaigns/[campaignId]/headquarters/route";
 import type { EquipmentHeadquartersProfile } from "@/modules/character-assets";
@@ -678,5 +682,123 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
       expect((await ownerSheet.get()).data()).toMatchObject({ headquartersFundingDeleteLocked: false,
         headquartersAssetWriteLocked: false, campaignVehicleFunding: [] });
     }, 35_000);
+
+    it("converts an approved temporary invention once with real Auth and Firestore", async () => {
+      const db = getAdminDb();
+      const encounterId = "invention-fixture-" + fixtureRun;
+      const sheetId = "project-owner";
+      const sheet = db.doc("users/" + owner + "/characters/" + sheetId);
+      const encounter = db.doc("encounters/" + encounterId);
+      const now = new Date();
+      const technology = INITIAL_SKILLS.find(({ id }) => id === "TECNOLOGIA")!;
+      await sheet.set({ userId: owner, version: 1, status: { powerLevel: 10, extraPoints: 0 },
+        advantages: [{ id: "creation-advantage", advantageId: "inventor", ranks: 1 }],
+        skills: [{ ...technology, value: 20, others: 0 }], assets: [], powers: [] });
+      let state = createEncounterState(encounterId);
+      state = applyEncounterEvent(state, { type: "add-participant", participant: {
+        id: "creator", userId: owner, characterId: sheetId, initiative: 10, label: "Criador fictício",
+      } }).state;
+      state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      const session = applySessionEvent(createSessionState(), { type: "register-participant",
+        participantId: "creator", kind: "character",
+      }).state;
+      await encounter.set({ title: "Cena de invenção fictícia", status: "active", version: 1,
+        adminId: editor, participantUserIds: [owner], state, session, createdAt: now, updatedAt: now });
+      const url = "http://localhost/api/encounters/" + encounterId + "/inventions";
+      const context = { params: Promise.resolve({ encounterId }) };
+      const issue = (uid: string, body: object) => issueInvention(
+        request(url, uid, "POST", { actorId: "creator", expectedVersion: 1, ...body }), context);
+      const read = (uid: string) => readInvention(request(url + "?actorId=creator", uid, "GET"), context);
+      const send = async (uid: string, body: object) => {
+        const result = await issue(uid, body);
+        expect(result.status, await result.clone().text()).toBe(200);
+        return result.json();
+      };
+      const opened = await send(owner, { action: "submit-recipe", method: "inventor", candidate: {
+        id: "fixture-permanent-design", name: "Gerador narrativo de treino", rank: 10,
+        effectIds: ["imunidade"], modifiers: [], descriptors: [],
+      } });
+      const projectId = opened.invention.project.id;
+      expect(opened.invention).not.toHaveProperty("ruling");
+      expect((await sheet.get()).data()?.assets).toEqual([]);
+      await send(editor, { action: "approve-recipe", projectId, clock: 0 });
+      await send(editor, { action: "complete", projectId, clock: 36_000, rollMode: "routine" });
+      await send(editor, { action: "prepare-execution", projectId, clock: 36_000 });
+      await send(editor, { action: "complete", projectId, clock: 180_000, rollMode: "routine" });
+      await send(editor, { action: "use", projectId });
+      expect((await (await read(owner)).json()).invention).toMatchObject({ thisScene: true });
+      await send(editor, { action: "approve-permanent", projectId, mode: "normal" });
+      const purchase = { action: "purchase-permanent", projectId, expectedSheetVersion: 1, expectedPoints: 8, expectedMode: "normal" };
+      expect((await issue(editor, purchase)).status).toBe(403);
+      expect((await issue(owner, { ...purchase, expectedSheetVersion: 2 })).status).toBe(409);
+      const responses = await Promise.all([issue(owner, purchase), issue(owner, purchase)]);
+      for (const response of responses) {
+        expect(response.status, await response.clone().text()).toBe(200);
+        expect((await response.json()).invention).toMatchObject({ purchased: { points: 8 }, thisScene: false,
+          canAcceptRenew: false });
+      }
+      const persisted = (await sheet.get()).data()!;
+      expect(persisted.version).toBe(2);
+      expect(persisted.assets).toHaveLength(1);
+      expect(persisted.powers).toHaveLength(1);
+      expect(persisted.assets[0]).toMatchObject({ kind: "device", linkedPowerIds: [persisted.powers[0].id],
+        pointCost: 8, deviceRemovability: "removable" });
+      expect((await encounter.get()).data()?.version).toBe(2);
+      expect((await issue(editor, { action: "approve-renew", expectedVersion: 2, projectId })).status).toBe(409);
+    }, 45_000);
+
+    it("preserves an authored ten-PP rush after refusal and charges a fresh consent only once", async () => {
+      const db = getAdminDb();
+      const encounterId = "rush-fixture-" + fixtureRun;
+      const sheetId = "rush-owner";
+      const encounter = db.doc("encounters/" + encounterId);
+      const now = new Date();
+      await db.doc("users/" + owner + "/characters/" + sheetId).set({
+        userId: owner, version: 1, status: { powerLevel: 10, extraPoints: 0 },
+        advantages: [{ id: "rush-advantage", advantageId: "inventor", ranks: 1 }], assets: [], powers: [],
+      });
+      let state = createEncounterState(encounterId);
+      state = applyEncounterEvent(state, { type: "add-participant", participant: {
+        id: "creator", userId: owner, characterId: sheetId, initiative: 10, label: "Criador fictício",
+      } }).state;
+      state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      let session = applySessionEvent(createSessionState(), { type: "register-participant",
+        participantId: "creator", kind: "character",
+      }).state;
+      session = applySessionEvent(session, { type: "grant-hero-point", participantId: "creator",
+        occurrenceId: "synthetic-rush-point", reason: "Somente teste", source: "roleplaying",
+      }).state;
+      const openingPoints = session.participants.creator.heroPoints;
+      await encounter.set({ title: "Improviso fictício", status: "active", version: 1, adminId: editor,
+        participantUserIds: [owner], state, session, createdAt: now, updatedAt: now });
+      const url = "http://localhost/api/encounters/" + encounterId + "/inventions";
+      const context = { params: Promise.resolve({ encounterId }) };
+      const issue = (uid: string, body: object) => issueInvention(
+        request(url, uid, "POST", { actorId: "creator", expectedVersion: 1, ...body }), context);
+      const send = async (uid: string, body: object) => {
+        const result = await issue(uid, body);
+        expect(result.status, await result.clone().text()).toBe(200);
+        return result.json();
+      };
+      const proposal = await send(owner, { action: "submit-recipe", method: "inventor", candidate: {
+        id: "fixture-rush-design", name: "Preparação fictícia", rank: 10, effectIds: ["imunidade"],
+        modifiers: [], descriptors: [],
+      } });
+      const { id: projectId } = proposal.invention.project;
+      const offer = { action: "approve-recipe", projectId, clock: state.round, rush: true };
+      expect((await send(editor, offer)).invention).toMatchObject({ stage: "rush-offer", draftRushRevision: 1,
+        project: { work: { unit: "rounds", amount: 10 } }, ruling: { difficulty: 25 } });
+      const declined = await send(owner, { action: "decline-rush", projectId, expectedOfferRevision: 1 });
+      expect(declined.invention).toMatchObject({ stage: "recipe-draft", project: { id: projectId } });
+      expect((await encounter.get()).data()?.session.participants.creator.heroPoints).toBe(openingPoints);
+      expect((await send(editor, offer)).invention).toMatchObject({ draftRushRevision: 2 });
+      const accept = { action: "accept-rush", projectId, expectedOfferRevision: 2 };
+      expect((await issue(owner, { ...accept, expectedOfferRevision: 1 })).status).toBe(409);
+      await send(owner, accept);
+      await send(owner, { ...accept, expectedVersion: 2 });
+      const persisted = (await encounter.get()).data()!;
+      expect(persisted.version).toBe(2);
+      expect(persisted.session.participants.creator.heroPoints).toBe(openingPoints - 1);
+    }, 45_000);
   },
 );
