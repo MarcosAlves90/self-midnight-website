@@ -47,17 +47,37 @@ describe("appearance editor preview shell", () => {
 
   it("does not carry a pending submission or its result into a new opening", async () => {
     let finish = () => {};
-    const commit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const commit = vi.fn((_value: unknown, _signal: AbortSignal) => new Promise<void>((resolve) => { finish = resolve; }));
     const next = vi.fn(async () => {});
     const { rerender } = render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
     fireEvent.change(screen.getByLabelText("Moldura"), { target: { value: "corsair" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar aparência" }));
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvando…" }).disabled).toBe(true);
     rerender(<CardAppearanceEditor scope={scope + "next"} initial={null} onCommit={next} />);
+    expect(commit.mock.calls[0][1].aborted).toBe(true);
     await act(async () => finish());
     expect(screen.getByLabelText<HTMLSelectElement>("Moldura").value).toBe("modern");
     expect(screen.queryByRole("button", { name: "Restaurar padrão" })).toBeNull();
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it("updates the saved baseline only after confirming the first save", async () => {
+    const commit = vi.fn(async () => {});
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    fireEvent.change(screen.getByLabelText("Moldura"), { target: { value: "corsair" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar aparência" }));
+    await screen.findByRole("button", { name: "Restaurar padrão" });
+    expect(commit).toHaveBeenCalledWith(expect.objectContaining({ frame: "corsair" }), expect.any(AbortSignal));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aparência" }).disabled).toBe(true);
+  });
+
+  it("reports the actual UTF-8 budget when multibyte input is under the coarse UI cap", () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const raw = screen.getByLabelText<HTMLTextAreaElement>("Modelo em JSON");
+    fireEvent.change(raw, { target: { value: JSON.stringify({ ...JSON.parse(raw.value), name: "á".repeat(9000) }) } });
+    expect(screen.getByRole("alert").textContent).toContain("16 KiB em UTF-8");
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
@@ -67,7 +87,7 @@ describe("appearance editor preview shell", () => {
     render(<CardAppearanceEditor scope={scope} initial={{ ...initial, ornaments: [] }} onCommit={commit} />);
     fireEvent.click(screen.getByRole("button", { name: "Restaurar padrão" }));
     await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
-    expect(commit).toHaveBeenCalledWith(null);
+    expect(commit).toHaveBeenCalledWith(null, expect.any(AbortSignal));
     await waitFor(() => expect((screen.getByLabelText("Moldura") as HTMLSelectElement).value).toBe("modern"));
   });
 });

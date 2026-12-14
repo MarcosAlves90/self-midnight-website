@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useReducer, useRef } from "react";
+import { useEffect, useId, useReducer, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,7 +15,7 @@ type Props = {
   /** Opaque handle unique to this editor opening, not displayed or exported. */
   scope: string;
   initial: CardTemplateV1 | null;
-  onCommit: (value: CardTemplateV1 | null) => Promise<void>;
+  onCommit: (value: CardTemplateV1 | null, signal: AbortSignal) => Promise<void>;
 };
 
 const availableFrames = ["modern", "corsair"] as const;
@@ -37,7 +37,8 @@ export function CardAppearanceEditor(props: Props) {
 function EditorSession({ scope, initial, onCommit }: Props) {
   const [state, dispatch] = useReducer(appearanceEditor, initial, (saved) => openAppearanceEditor(scope, saved));
   const seq = useRef(0);
-  const saving = useRef(false);
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
   const label = useId();
   const draft = inspectAppearanceDraft(state);
   const preview = draft.ok && isPreviewAvailable(draft.value) ? draft.value : undefined;
@@ -50,7 +51,8 @@ function EditorSession({ scope, initial, onCommit }: Props) {
       : state.error ? "Não foi possível salvar; seu rascunho foi preservado."
         : !draft.ok ? draft.issue.code === "version"
           ? "Essa versão do modelo não é compatível."
-          : "Revise o modelo JSON para continuar."
+          : draft.issue.code === "bytes" ? "O modelo excede o limite de 16 KiB em UTF-8."
+            : "Revise o modelo JSON para continuar."
           : !preview ? "Essa combinação ainda não está disponível na prévia." : null;
 
   function update(text: string) {
@@ -58,16 +60,19 @@ function EditorSession({ scope, initial, onCommit }: Props) {
   }
 
   async function commit(intent: "save" | "reset") {
-    if (saving.current || blocked) return;
+    if (inFlight.current || blocked) return;
     const value = intent === "reset" ? (state.saved ? null : undefined) : saveCandidate;
     if (value === undefined) return;
-    saving.current = true;
+    const controller = new AbortController();
+    inFlight.current = controller;
     const id = String(++seq.current);
     dispatch({ type: "request", scope, id, intent });
     try {
-      await onCommit(value);
+      await onCommit(value, controller.signal);
+      if (controller.signal.aborted) return;
       dispatch({ type: "settled", scope, id });
     } catch (error) {
+      if (controller.signal.aborted) return;
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
       dispatch({
         type: "settled", scope, id,
@@ -75,7 +80,7 @@ function EditorSession({ scope, initial, onCommit }: Props) {
           ? "conflict" : status === 401 ? "authorization" : "save",
       });
     } finally {
-      saving.current = false;
+      if (inFlight.current === controller) inFlight.current = null;
     }
   }
 
@@ -103,7 +108,9 @@ function EditorSession({ scope, initial, onCommit }: Props) {
         <div className="space-y-1">
           <label className="text-sm font-medium" htmlFor={label + "-json"}>Modelo em JSON</label>
           <Textarea
-            id={label + "-json"} rows={6} maxLength={CARD_TEMPLATE_LIMITS.bytes} value={state.draftText}
+            id={label + "-json"} rows={6}
+            // Reserve one overflow code unit: native truncation must not turn an oversized paste into valid JSON.
+            maxLength={CARD_TEMPLATE_LIMITS.bytes + 1} value={state.draftText}
             onChange={(event) => update(event.target.value)}
             className="min-w-0 font-mono text-xs"
             spellCheck={false}
