@@ -378,6 +378,44 @@ describe("shared builder from Inventory", () => {
     expect(submitted.item.linkedPowerIds).toEqual([submitted.canonical.powerChange.power.id]);
   });
 
+  it("preserves a staged Device on cancel and requires confirmation to switch types", async () => {
+    fixture.local = false;
+    render(<StrictMode><Inventory /></StrictMode>);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    const dialog = screen.getByRole("dialog");
+    const editor = within(dialog);
+    const type = editor.getByLabelText("Tipo");
+    fireEvent.change(editor.getByLabelText("Nome", { exact: true }), { target: { value: "Traje fictício" } });
+    fireEvent.change(type, { target: { value: "device" } });
+    fireEvent.click(editor.getByRole("button", { name: "Compor poder do dispositivo" }));
+    fireEvent.change(editor.getByLabelText("Nome do poder"), { target: { value: "Proteção fictícia" } });
+    fireEvent.click(editor.getByRole("button", { name: "Efeitos" }));
+    await addBuilderEffect(editor, "protecao", "Proteção");
+    fireEvent.click(editor.getByRole("button", { name: "Usar no rascunho" }));
+    await waitFor(() => expect(editor.getByText("Proteção fictícia")).toBeTruthy());
+    fireEvent.change(type, { target: { value: "narrative" } });
+    expect(type).toHaveProperty("value", "device");
+    expect(editor.getByRole("alert").textContent).toContain("descarta o poder do rascunho");
+    expect(editor.getByRole("button", { name: "Adicionar item" })).toHaveProperty("disabled", true);
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "Manter tipo atual" }));
+    expect(document.activeElement).toBe(type);
+    expect(editor.getByText("Proteção fictícia")).toBeTruthy();
+    fireEvent.change(type, { target: { value: "narrative" } });
+    fireEvent.keyDown(type, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(editor.getByText("Proteção fictícia")).toBeTruthy();
+    expect(editor.queryByRole("alert")).toBeNull();
+    fireEvent.change(type, { target: { value: "narrative" } });
+    fireEvent.click(editor.getByRole("button", { name: "Confirmar troca de tipo" }));
+    expect(type).toHaveProperty("value", "narrative");
+    expect(editor.getByLabelText("Nome", { exact: true })).toHaveProperty("value", "Traje fictício");
+    expect(editor.queryByText("Proteção fictícia")).toBeNull();
+    expect(fixture.writeHosted).not.toHaveBeenCalled();
+    expect(fixture.upload).not.toHaveBeenCalled();
+  });
+
   it("rejects staging against a changed sheet revision without discarding the builder draft", async () => {
     fixture.local = false;
     const ui = render(<Inventory />);
@@ -477,6 +515,13 @@ describe("shared builder from Inventory", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(inventory.getByLabelText("Nome", { exact: true })).toHaveProperty("value", "Proteção sintética");
     expect(inventory.getByLabelText("Notas", { exact: true })).toHaveProperty("value", "Notas do item original.");
+    expect(inventory.getByText("Proteção · 1")).toBeTruthy();
+    const categorySelect = inventory.getByLabelText("Tipo");
+    fireEvent.change(categorySelect, { target: { value: "device" } });
+    expect(categorySelect).toHaveProperty("value", "equipment");
+    expect(inventory.getByRole("alert").textContent).toContain("configuração de equipamento");
+    fireEvent.click(inventory.getByRole("button", { name: "Manter tipo atual" }));
+    expect(inventory.queryByRole("alert")).toBeNull();
     expect(inventory.getByText("Proteção · 1")).toBeTruthy();
     expect(fixture.writeHosted).not.toHaveBeenCalled();
     fireEvent.click(inventory.getByRole("button", { name: "Adicionar item" }));

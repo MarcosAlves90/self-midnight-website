@@ -95,7 +95,6 @@ import {
 } from "./inventory-edit";
 import type {
   CharacterAsset,
-  CharacterAssetKind,
   EquipmentHeadquartersSize,
   EquipmentVehicleMovementMode,
   EquipmentVehicleSize,
@@ -301,6 +300,8 @@ function InventoryEditor({
   const [errors, setErrors] = useState<AssetDraftErrors>({});
   const [useCalculatedPrice, setUseCalculatedPrice] = useState(false);
   const [narrativeMode, setNarrativeMode] = useState(false);
+  const [pendingCategory, setPendingCategory] = useState<"equipment" | "device" | "narrative">();
+  const categorySelectRef = useRef<HTMLSelectElement>(null);
   const [powerEditorSource, setPowerEditorSource] = useState<{
     target: "device" | "equipment";
     sheet: InventorySheetSnapshot;
@@ -484,6 +485,7 @@ function InventoryEditor({
   const resetForm = () => {
     setUseCalculatedPrice(false);
     setNarrativeMode(false);
+    setPendingCategory(undefined);
     setStagedPower(undefined);
     setPowerEditorSource(undefined);
     restorePowerEditorFocus.current = undefined;
@@ -534,7 +536,7 @@ function InventoryEditor({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (savingRef.current || powerEditorActive) return;
+    if (savingRef.current || powerEditorActive || pendingCategory) return;
     if (formSheet.current !== sheet) {
       setSaveError(
         "A ficha mudou. Feche o formulário e reabra o item para revisar os dados.",
@@ -704,6 +706,7 @@ function InventoryEditor({
     setSaveError("");
     setFormOpen(true);
     setUseCalculatedPrice(false);
+    setPendingCategory(undefined);
     setNarrativeMode(asset.kind === "equipment" && asset.pointCost === 0 && !asset.profile);
     setStagedPower(undefined);
     setBuilderError("");
@@ -842,6 +845,51 @@ function InventoryEditor({
         : [...previous.linkedPowerIds, powerId],
     }));
     setErrors((previous) => ({ ...previous, linkedPowerIds: undefined }));
+  };
+
+  const category = narrativeMode ? "narrative" : draft.kind;
+  const applyCategory = (choice: "equipment" | "device" | "narrative") => {
+    const narrative = choice === "narrative";
+    const keepEquipmentConfiguration = choice === "equipment";
+    const kind = narrative ? "equipment" : choice;
+    setNarrativeMode(narrative);
+    setStagedPower(undefined);
+    setUseCalculatedPrice(false);
+    setDraft((previous) => ({
+      ...previous,
+      kind,
+      pointCost: previous.alternateVehicleBaseAssetId
+        ? (previous.alternateVehicleFullPointCost ?? previous.pointCost)
+        : previous.pointCost,
+      alternateVehicleBaseAssetId: "",
+      alternateVehicleFullPointCost: "",
+      ...(!editingId && !keepEquipmentConfiguration ? { catalogSource: undefined } : {}),
+      linkedPowerIds: kind === "device" ? previous.linkedPowerIds : [],
+      vehicleProfile: keepEquipmentConfiguration ? previous.vehicleProfile : null,
+      headquartersProfile: keepEquipmentConfiguration ? previous.headquartersProfile : null,
+      preservedProfile: keepEquipmentConfiguration ? previous.preservedProfile : undefined,
+    }));
+    setErrors((previous) => ({ ...previous, linkedPowerIds: undefined }));
+    setPendingCategory(undefined);
+  };
+
+  const finishCategoryChange = (confirmed: boolean) => {
+    if (confirmed && pendingCategory) applyCategory(pendingCategory);
+    else setPendingCategory(undefined);
+    categorySelectRef.current?.focus();
+  };
+
+  const chooseCategory = (choice: string) => {
+    if (choice !== "equipment" && choice !== "device" && choice !== "narrative") return;
+    if (choice === category) {
+      setPendingCategory(undefined);
+      return;
+    }
+    const wouldDropDevice = choice !== "device" && (!!stagedPower || draft.linkedPowerIds.length > 0);
+    const wouldDropEquipment = category === "equipment" && choice !== "equipment" &&
+      !!(draft.preservedProfile || draft.vehicleProfile || draft.headquartersProfile || draft.alternateVehicleBaseAssetId);
+    if (wouldDropDevice || wouldDropEquipment) setPendingCategory(choice);
+    else applyCategory(choice);
   };
 
   const handleProfileKindChange = (value: string) => {
@@ -1210,12 +1258,18 @@ function InventoryEditor({
             : "max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:p-6"}
           showCloseButton={false}
           onInteractOutside={(event) => {
-            if (powerEditorActive) event.preventDefault();
+            if (powerEditorActive || pendingCategory) event.preventDefault();
           }}
           onEscapeKeyDown={(event) => {
-            if (!powerEditorActive) return;
-            event.preventDefault();
-            closePowerEditor();
+            if (pendingCategory) {
+              event.preventDefault();
+              finishCategoryChange(false);
+              return;
+            }
+            if (powerEditorActive) {
+              event.preventDefault();
+              closePowerEditor();
+            }
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -1317,48 +1371,27 @@ function InventoryEditor({
                   <NativeSelect
                     id="asset-kind"
                     value={narrativeMode ? "narrative" : draft.kind}
-                    onChange={(event) => {
-                      const choice = event.target.value;
-                      const narrative = choice === "narrative";
-                      const kind = narrative ? "equipment" : choice as CharacterAssetKind;
-                      setNarrativeMode(narrative);
-                      setStagedPower(undefined);
-                      setUseCalculatedPrice(false);
-                      setDraft((previous) => ({
-                        ...previous,
-                        kind,
-                        pointCost: previous.alternateVehicleBaseAssetId
-                          ? (previous.alternateVehicleFullPointCost ??
-                            previous.pointCost)
-                          : previous.pointCost,
-                        alternateVehicleBaseAssetId: "",
-                        alternateVehicleFullPointCost: "",
-                        ...(!editingId && (kind !== "equipment" || event.target.value === "narrative")
-                          ? { catalogSource: undefined } : {}),
-                        linkedPowerIds:
-                          kind === "device" ? previous.linkedPowerIds : [],
-                        vehicleProfile:
-                          kind === "equipment" ? previous.vehicleProfile : null,
-                        headquartersProfile:
-                          kind === "equipment"
-                            ? previous.headquartersProfile
-                            : null,
-                        preservedProfile:
-                          kind === "equipment"
-                            ? previous.preservedProfile
-                            : undefined,
-                      }));
-                      setErrors((previous) => ({
-                        ...previous,
-                        linkedPowerIds: undefined,
-                      }));
-                    }}
+                    ref={categorySelectRef}
+                    onChange={(event) => chooseCategory(event.target.value)}
                     className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
                   >
                     <option value="equipment">Equipamento</option>
                     <option value="device">Dispositivo</option>
                     <option value="narrative">Item narrativo (sem custo)</option>
                   </NativeSelect>
+                  {pendingCategory && (
+                    <div className="space-y-2 rounded-md border border-border p-3">
+                      <p role="alert" className="text-sm">
+                        {category === "device"
+                          ? "Trocar o tipo descarta o poder do rascunho e remove os vínculos incompatíveis deste item. Nenhum poder já salvo será excluído."
+                          : "Trocar o tipo deixa de usar a configuração de equipamento deste rascunho."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" size="sm" variant="outline" onClick={() => finishCategoryChange(false)}>Manter tipo atual</Button>
+                        <Button type="button" size="sm" onClick={() => finishCategoryChange(true)}>Confirmar troca de tipo</Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="asset-cost">
@@ -1751,7 +1784,7 @@ function InventoryEditor({
               >
                 Cancelar
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !!pendingCategory}>
                 {saving
                   ? "Salvando…"
                   : editingId
