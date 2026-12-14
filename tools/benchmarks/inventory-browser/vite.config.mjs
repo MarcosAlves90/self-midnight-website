@@ -26,6 +26,9 @@ export default defineConfig({
       ].map((find) => ({ find, replacement: mock })),
       { find: /^\.\/CharacterSheetContext$/, replacement: mock },
       { find: "@/services/repository/lazy-encounter-repo", replacement: resolve(fixture, "gear-lifecycle-session.tsx") },
+      ...(process.env.INVENTORY_ENTITY_FIXTURE === "1" ? [{
+        find: "@/services/repository/lazy-character-repo", replacement: resolve(fixture, "construct-companion-fixture.ts"),
+      }] : []),
       { find: "@", replacement: resolve(root, "src") },
     ],
     dedupe: ["react", "react-dom"],

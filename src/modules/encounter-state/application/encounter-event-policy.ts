@@ -77,8 +77,9 @@ export type EncounterConstructCommand =
       type: "set-construct-authority";
       participantId: string;
       ownerParticipantId: string | null;
+      expectedVersion?: number;
     }
-  | { type: "issue-construct-order"; participantId: string; text: string };
+  | { type: "issue-construct-order"; participantId: string; text: string; expectedVersion?: number };
 
 export function isEncounterConstructCommand(
   event: EncounterEventCommand,

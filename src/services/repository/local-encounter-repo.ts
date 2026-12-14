@@ -3504,6 +3504,9 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterStandUpExecution> {
     const current = this.readEncounter(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    if ((isEncounterConstructCommand(event) || event.type === "repair-construct") &&
+        event.expectedVersion !== current.version)
+      throw new Error("A Mesa mudou. Confira o Construct antes de repetir a ação.");
     assertEncounterMutationAllowed(current.state);
 
     const canReferee = canManageEncounter(current, this.userId, this.isAdministrator);

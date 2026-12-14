@@ -372,6 +372,7 @@ export type SessionEvent =
       participantId: string;
       check: EquipmentRepairCheck;
       source: "technology-check";
+      expectedVersion?: number;
     }
   | {
       type: "adjudicate-object-damage";

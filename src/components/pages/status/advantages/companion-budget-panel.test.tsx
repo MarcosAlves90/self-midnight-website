@@ -68,6 +68,7 @@ const minion = sheet("minion", 15);
 const expensive = sheet("over-budget", 16);
 const foreign = sheet("foreign", 0, "other");
 let publish: (characters: CharacterDocument[]) => void;
+let fail: () => void;
 const advantage: AdvantageInstance = {
   id: "adv-1",
   advantageId: "capanga",
@@ -93,8 +94,9 @@ beforeEach(() => {
   sheets.owner = lead;
   sheets.uid = "owner";
   sheets.read.mockReset();
-  sheets.subscribe.mockReset().mockImplementation((callback) => {
+  sheets.subscribe.mockReset().mockImplementation((callback, error) => {
     publish = callback;
+    fail = () => error(new Error("Subscription stopped"));
     callback([lead, minion, expensive, foreign]);
     return sheets.stop;
   });
@@ -102,6 +104,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("companion budget panel", () => {
+  it("clears a previously shown linked sheet when its subscription fails", () => {
+    render(<CompanionBudgetPanel advantages={[{ ...advantage, companionCharacterId: minion.id }]}
+      onAdvantagesChange={vi.fn()} ownerPowerPoints={150} isEditMode />);
+    expect(screen.getByRole("link", { name: "Abrir ficha de minion" })).toBeTruthy();
+    act(() => fail());
+    expect(screen.queryByRole("link", { name: "Abrir ficha de minion" })).toBeNull();
+    expect(screen.getByText(/Vínculo: ficha não disponível/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Não foi possível carregar");
+  });
+
   it("disables invalid links, rechecks before linking, handles stale snapshots, and only updates the lead", async () => {
     render(<Harness />);
     const select = screen.getByLabelText("Escolher ficha de Capanga");

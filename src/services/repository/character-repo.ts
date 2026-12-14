@@ -112,6 +112,7 @@ export interface CharacterRepository {
   onCharacterChange: (
     characterId: string,
     callback: (character: CharacterDocument | null) => void,
+    onError?: (error: Error) => void,
   ) => Unsubscribe;
 
   // Last selected
@@ -436,6 +437,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
   onCharacterChange(
     characterId: string,
     callback: (character: CharacterDocument | null) => void,
+    onError?: (error: Error) => void,
   ): Unsubscribe {
     return onSnapshot(this.getDocRef(characterId), (snapshot) => {
       callback(
@@ -443,7 +445,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
           ? this.mapCharacter(snapshot.id, snapshot.data())
           : null,
       );
-    });
+    }, onError);
   }
 
   async setLastSelectedCharacter(characterId: string): Promise<void> {

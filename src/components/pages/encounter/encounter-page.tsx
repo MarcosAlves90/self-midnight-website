@@ -88,14 +88,18 @@ import { EncounterInformationOpportunity } from "./encounter-information-opportu
 import { EncounterInvention } from "./encounter-invention";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
-export function EncounterPage({ initialTableId }: { initialTableId?: string } = {}) {
+export function EncounterPage({ initialTableId, openConstructLifecycle }: {
+  initialTableId?: string;
+  openConstructLifecycle?: boolean;
+} = {}) {
   const identity = useAuth();
   return <EncounterPageForIdentity key={JSON.stringify([identity.user?.uid, identity.isAdmin])}
-    initialTableId={initialTableId} identity={identity} />;
+    initialTableId={initialTableId} openConstructLifecycle={openConstructLifecycle} identity={identity} />;
 }
 
-function EncounterPageForIdentity({ initialTableId, identity }: {
+function EncounterPageForIdentity({ initialTableId, openConstructLifecycle, identity }: {
   initialTableId?: string;
+  openConstructLifecycle?: boolean;
   identity: ReturnType<typeof useAuth>;
 }) {
   const { user, isAdmin, loading: authLoading } = identity;
@@ -1051,6 +1055,7 @@ function EncounterPageForIdentity({ initialTableId, identity }: {
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
+        openConstructLifecycle={openConstructLifecycle && activeEncounter.id === initialTableId}
         tabletopDiceToken={activeEncounter.tabletop && !isLocalMode ? getDiceToken : undefined}
         onScopedEncounterUpdate={(updated) => setEncounters((current) => acceptTabletopCommit(current, updated))}
         onEndTabletopCombat={canReferee && repository ? async (expectedVersion) => {

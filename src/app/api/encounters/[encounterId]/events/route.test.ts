@@ -799,6 +799,7 @@ describe("encounter Construct commands", () => {
     });
     const reopened = await persist({
       type: "repair-construct",
+      expectedVersion: advanced.version,
       participantId: "construct",
       check: { skillId: "TECNOLOGIA", outcome: "success" },
       source: "technology-check",
@@ -865,6 +866,7 @@ describe("encounter Construct commands", () => {
       );
     const appoint = {
       type: "set-construct-authority",
+      expectedVersion: 1,
       participantId: "construct",
       ownerParticipantId: "controller",
     };
@@ -878,6 +880,7 @@ describe("encounter Construct commands", () => {
     adminFirestore.setIdentity({ uid: "owner-1", admin: false });
     const order = {
       type: "issue-construct-order",
+      expectedVersion: 2,
       participantId: "construct",
       text: "Fique de guarda.",
     };

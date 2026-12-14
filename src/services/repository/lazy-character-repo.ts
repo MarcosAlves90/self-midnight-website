@@ -130,9 +130,11 @@ export class LazyCharacterRepository implements CharacterRepository {
   onCharacterChange(
     characterId: string,
     callback: (character: CharacterDocument | null) => void,
+    onError?: (error: Error) => void,
   ): Unsubscribe {
     return this.subscribe((repository) =>
-      repository.onCharacterChange(characterId, callback),
+      repository.onCharacterChange(characterId, callback, onError),
+      onError,
     );
   }
 

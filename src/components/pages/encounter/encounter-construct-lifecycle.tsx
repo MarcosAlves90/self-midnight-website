@@ -2,16 +2,17 @@
 
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { getRegisteredConstructProfile } from "@/modules/encounter-session-state";
 import { getConstructAbilitySemantics } from "@/modules/constructs";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { canManageEncounter, type EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 
 export interface EncounterConstructLifecycleProps {
   encounter: EncounterDocument;
+  panelRef?: Ref<HTMLElement>;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -57,6 +58,7 @@ const TECHNOLOGY_SUCCESS = {
 
 export function EncounterConstructLifecycle({
   encounter,
+  panelRef,
   currentUserId,
   isAdministrator,
   isApplying = false,
@@ -65,11 +67,14 @@ export function EncounterConstructLifecycle({
   const rows = getConstructRows(encounter);
   const [ownerChoices, setOwnerChoices] = useState<Record<string, string>>({});
   const [orders, setOrders] = useState<Record<string, string>>({});
-  const isGm = isAdministrator && (encounter.tabletop === true || currentUserId === encounter.adminId);
+  const canAssignController = isAdministrator && currentUserId === encounter.adminId;
+  const canRepair = canManageEncounter(encounter, currentUserId, isAdministrator);
   if (rows.length === 0) return null;
 
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       aria-label="Ciclo de vida de Construct"
       className="mt-4 border-t border-slate-800 pt-4"
     >
@@ -140,12 +145,13 @@ export function EncounterConstructLifecycle({
                       ? `Controlador: ${owner.label}`
                       : "Sem controlador designado"}
                   </p>
-                  {isGm && (
+                  {canAssignController && (
                     <form
                       onSubmit={(event) => {
                         event.preventDefault();
                         void onApplyEvent({
                           type: "set-construct-authority",
+                          expectedVersion: encounter.version,
                           participantId: id,
                           ownerParticipantId:
                             (ownerChoices[id] ?? ownerId) || null,
@@ -204,6 +210,7 @@ export function EncounterConstructLifecycle({
                         if (!canOrder || !order.trim()) return;
                         void onApplyEvent({
                           type: "issue-construct-order",
+                          expectedVersion: encounter.version,
                           participantId: id,
                           text: order.trim(),
                         });
@@ -272,7 +279,7 @@ export function EncounterConstructLifecycle({
                   </ul>
                 </details>
               )}
-              {isGm && (
+              {canRepair && (
                 <Button
                   type="button"
                   variant="outline"
@@ -282,6 +289,7 @@ export function EncounterConstructLifecycle({
                   onClick={() =>
                     void onApplyEvent({
                       type: "repair-construct",
+                      expectedVersion: encounter.version,
                       participantId: row.participantId,
                       check: TECHNOLOGY_SUCCESS,
                       source: "technology-check",

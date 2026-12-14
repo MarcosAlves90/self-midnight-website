@@ -93,3 +93,23 @@ export function InventionWorkshopTableFixture() {
   }, [sheet.id, sheet.userId]);
   return null;
 }
+
+export function ConstructCompanionTableFixture() {
+  useEffect(() => {
+    const fixture = disarmFixture();
+    const participant = { ...fixture.encounter.participants.actor, userId: "synthetic-owner",
+      characterId: "assistant-sheet", label: "Íris", position: { x: 40, y: 60 } };
+    const state = { ...fixture.encounter, participants: { actor: participant } };
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: participant.id, kind: "character",
+      noStamina: true, absentAbilities: ["VIG", "INT", "PRE"], constructBasePair: "intellect-presence",
+    }).state;
+    const table: EncounterDocument = { id: "synthetic-607", title: "Oficina da Aurora", tabletop: true,
+      adminId: "synthetic-gm", status: "active", state, session, version: 1,
+      participantUserIds: ["synthetic-owner"], createdAt: new Date(0), updatedAt: new Date(0) };
+    current = [table];
+    listeners.forEach((accept) => accept(current));
+    return () => { current = []; };
+  }, []);
+  return null;
+}

@@ -387,6 +387,7 @@ describe("LocalEncounterRepository", () => {
     });
     const repairEvent = {
       type: "repair-construct" as const,
+      expectedVersion: created.version,
       participantId,
       check: { skillId: "TECNOLOGIA" as const, outcome: "success" as const },
       source: "technology-check" as const,

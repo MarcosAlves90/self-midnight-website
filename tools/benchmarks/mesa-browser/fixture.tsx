@@ -2,11 +2,13 @@ import { useLayoutEffect, useState, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { EncounterLiveConsole } from "@/components/pages/encounter/encounter-live-console";
 import { applyEncounterEvent, createEncounterState, type EncounterEvent } from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import "@/app/globals.css";
 
 const parameters = new URLSearchParams(location.search);
 const size = parameters.get("size") === "64" ? 64 : 8;
+const openConstructLifecycle = parameters.get("painel") === "construct";
 const player = parameters.get("role") === "player";
 const id = "bench-mesa";
 const gm = "bench-gm";
@@ -59,6 +61,10 @@ function Fixture() {
   const [encounter, setEncounter] = useState<EncounterDocument>({
     id, adminId: gm, title: "Mesa sintética", tabletop: true,
     participantUserIds: [guest], state: initial, status: "active",
+    session: openConstructLifecycle ? applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "piece-1", kind: "character",
+      noStamina: true, absentAbilities: ["VIG", "INT", "PRE"], constructBasePair: "intellect-presence",
+    }).state : undefined,
     version: 1, createdAt: new Date(0), updatedAt: new Date(0),
   });
 
@@ -85,7 +91,7 @@ function Fixture() {
 
   // No character sheets or remote actions are part of these reference scenes.
   const props: ComponentProps<typeof EncounterLiveConsole> = {
-    encounter, onApplyEvent, currentUserId: player ? guest : gm,
+    encounter, onApplyEvent, openConstructLifecycle, currentUserId: player ? guest : gm,
     isAdministrator: !player, isApplying: false,
     onApplyEventWithResult: unavailablePreview,
     onLoadDamageAttackOptions: unavailablePreview,
