@@ -1,0 +1,45 @@
+# Proposed item-owned storage contract (#636)
+
+**Proposed, not approved or enabled.** The Option B ADR approves distinct ownership, not a storage schema, migration or release. This proposal creates no collection, marker, rule, flag or production change.
+
+## Proposed model
+
+Keep the normal sheet as the owner and revision authority. Put a small coherence manifest and one compact canonical definition record per owned item behind a server-only boundary. Use one transaction for every admitted mutation. Route reads through the owning feature, with only eligible definitions projected into a session. No records are written to existing sheets by default.
+
+| Alternative | Tradeoff |
+| --- | --- |
+| Embed the graph in the normal sheet | Fewer reads but prior owner/admin clients can read the whole document. Adding to raw powers contaminates legacy authoring, passive effects and PP; adding another field still enlarges unrelated lists and exposes raw data. Reject. |
+| One separate private graph per sheet | Simpler than several records and useful reference prototype. Large descriptions/arrays make single-document size and single-item fetch cost harder to bound. |
+| Private manifest plus per-item records | Recommended for a synthetic prototype. No graph bytes on unrelated reads and compact scoped access; must demonstrate one coherent revision, bounded whole-inventory reads and complete deletion. |
+
+## Invariants for the experiment
+
+- The server derives owner, stable IDs and eligibility; the client names selections, not owner, forged definitions, costs or grants. Keep canonical vocabulary/revision with each accepted normalized definition; changes to the rules catalog do not silently reprice prior accepted items.
+- Read sheet revision/generation, manifest and necessary records in one coherent snapshot. A permitted purchase recomputes the authoritative quote from the same state, then atomically stores the item, definition, manifest, ledger/receipt and any media changes. Exact retained retry reports the original commit without a second charge; a current-view revision is separate. Multi-item/funding actions stay disabled until they fit those invariants.
+- Do not mirror owned definitions into personal powers or treat them as unconditional passives. Reuse the existing engine. Inventory, the permanent Inventions writer, funded changes, advancement, Status, public render/import/export and current Encounter routes each keep their ordinary visibility/permission checks. Frozen prior scenes never change. Both erasure paths and ordinary sheet deletion need explicit lifecycle tests.
+- Store no real graph or capability marker until an exact supported-client fence prevents an old client from stripping or mutating dependent state. An already-readable raw document cannot give field-level confidentiality. A server-only manifest is not proof of an old-client fence. Local Mode remains unavailable for new owned writes until old-tab isolation and rollback are proven.
+- Rollback disables new authoring while retaining admitted reads and receipts. Preserve established links and prices until authorized review. Backups, dry run, migration and activation are separate decisions.
+
+## Local evidence
+
+Reproducers: [sizing and disposable transaction](../../tools/benchmarks/item-effect-storage/README.md).
+
+Synthetic Black Water Node/Vitest probe: existing canonical decoder plus in-memory partition, with 32 unrelated legacy definitions. 70 sampled warm iterations after 12 warmups per case. These are compact serialized JSON bytes and process timings, not Firestore sizes or production/browser/network benchmarks.
+
+| Items × alternates/item | Note length per definition | Selection JSON bytes | Hydrated Power JSON bytes | Decode and partition p50 / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 8 × 2 | 80 | 5,633 | 10,137 | 0.07 / 0.20 ms |
+| 32 × 4 | 256 | 64,517 | 95,503 | 0.26 / 0.61 ms |
+| 64 × 8 | 256 | 229,149 | 343,079 | 0.67 / 1.11 ms |
+| 128 × 8 | 512 | 753,589 | 981,411 | 1.37 / 2.35 ms |
+| 64 × 16 | 2,000 | 2,327,117 | 2,544,983 | 1.65 / 2.51 ms |
+
+The same synthetically valid definitions produced about 2.33 MB of selection JSON in the largest case. That supports separating private payloads and bounding aggregate and per-item bytes in a prototype. It does not choose a supported product limit or claim every valid single item fits. Stress-test a long item, the shared manifest and the actual authorized whole-inventory path in local emulators; measure serialization, contention and rollback. Do not enforce limits on existing records in this slice.
+
+The existing legacy Inventory suite also passed nine Auth/Firestore emulator cases at exact writer audit PR head `00926724e890a7f3fff619a3d895b366976c8a24`, with Java 21, explicit demo project and loopback. It exercises ordinary Inventory, alternate equipment, vehicle/HQ funding and concurrent confirmations of a legacy invention going permanent once. It does not test the proposed schema, production or deployed-client compatibility.
+
+**Decision after validating a small local prototype:** approve the private split approach, keep one private sheet document if measurements support it, or require another proposal. Neither choice authorizes rollout.
+
+### Disposable transaction probe
+
+In a fresh Firestore emulator with an explicit demo project and loopback host, a disposable Admin-SDK fixture exercised a sheet, a private manifest and one item document. It used the current canonical Device quote (gross 10 PP, easily removable to 6 PP) and raced two confirmations for the same intent. The final balance was 14 from 20, with exactly one stored item, committed version 2, and unchanged legacy power list and frozen scene data. A later disjoint revision 3 returned the original receipt version 2 without charging again. Separate fixture assertions rejected a mismatched actor, changed replay and stale request. The probe is an experiment, not the application permission model: it has no new Firestore rules, real authenticated clients, production endpoints, media, erasure, failover or old-client evidence. It is not sufficient to enable storage.
