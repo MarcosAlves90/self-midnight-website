@@ -1,7 +1,7 @@
 import { readAlternateEquipmentGroup } from "./alternate-equipment";
 import type { CharacterAsset } from "./types";
 import type { SessionState } from "../../session-state";
-import { getEquipmentEffectiveCondition } from "../../equipment-lifecycle/domain/equipment-lifecycle";
+import { getEquipmentEffectiveCondition, getEquipmentEffectiveDamage } from "../../equipment-lifecycle/domain/equipment-lifecycle";
 import { getSessionEquipmentPreset } from "./session-equipment-presets";
 import { type EquipmentCapability, resolveEquipmentCapability } from "./operational-equipment-capability";
 export {
@@ -25,24 +25,44 @@ export interface SessionEquipmentState {
   alternateChoices?: readonly { groupId: string; activeAssetId?: string; lastSwitchTurnKey?: string }[];
 }
 
-/** Broken or missing gear cannot supply an effect. Repairs use the existing equipment lifecycle. */
-export function isOperationalGearIntact(
-  session: SessionState,
-  participantId: string,
-  assetId: string,
-): boolean {
+type EffectiveGearDamage =
+  | { kind: "intact"; penalty: 0 }
+  | { kind: "check-penalty"; penalty: number }
+  | { kind: "unavailable"; condition: "damaged" | "lost" | "destroyed" };
+
+/** An effective feature loss disables the bounded capability. A typed check
+ * penalty can still be used by actions that actually make a check. */
+function readEffectiveGearDamage(session: SessionState, participantId: string, assetId: string): EffectiveGearDamage {
   const lifecycle = session.equipmentLifecycle?.[participantId];
-  if (!lifecycle) return true;
-  if (getEquipmentEffectiveCondition(lifecycle, participantId, assetId) !== "intact") return false;
+  if (!lifecycle) return { kind: "intact", penalty: 0 };
   const assets = Object.hasOwn(session.participants, participantId)
     ? session.participants[participantId].equipmentAssets : undefined;
   const membership = uniqueAsset(assets, assetId)?.alternateEquipment;
-  if (!assets || membership?.kind !== "item-modes") return true;
-  // Several modes of a single object share availability. Independent items in
-  // a utility belt do not inherit each other's damage.
-  return readAlternateEquipmentGroup(assets, membership.groupId)?.members.every(({ assetId: modeId }) =>
-    getEquipmentEffectiveCondition(lifecycle, participantId, modeId) === "intact",
-  ) === true;
+  const modes = assets && membership?.kind === "item-modes"
+    ? readAlternateEquipmentGroup(assets, membership.groupId) : undefined;
+  const ids = modes?.members.map(({ assetId: id }) => id) ?? [assetId];
+  let penalty = 0;
+  for (const id of ids) {
+    const condition = getEquipmentEffectiveCondition(lifecycle, participantId, id);
+    if (condition === "intact") continue;
+    if (condition !== "damaged") return { kind: "unavailable", condition };
+    const damage = getEquipmentEffectiveDamage(lifecycle, participantId, id);
+    if (damage.lostFeatureCount !== 0 || !Number.isSafeInteger(damage.circumstancePenalty) ||
+        damage.circumstancePenalty <= 0) return { kind: "unavailable", condition };
+    penalty += damage.circumstancePenalty;
+  }
+  if (!Number.isSafeInteger(penalty)) return { kind: "unavailable", condition: "damaged" };
+  return penalty ? { kind: "check-penalty", penalty: -penalty } : { kind: "intact", penalty: 0 };
+}
+
+/** Passive equipment cannot invent a check on which to apply a penalty. */
+export function isOperationalGearIntact(session: SessionState, participantId: string, assetId: string): boolean {
+  return readEffectiveGearDamage(session, participantId, assetId).kind === "intact";
+}
+
+export function getEquipmentAttackPenalty(session: SessionState, participantId: string, assetId: string) {
+  const damage = readEffectiveGearDamage(session, participantId, assetId);
+  return damage.kind === "unavailable" ? undefined : damage.penalty;
 }
 
 export function getSessionEquipmentCapability(
@@ -74,24 +94,52 @@ export function isActiveSessionEquipmentOption(
   ) === true;
 }
 
+export interface SessionEquipmentAvailability {
+  status: "not-acquired" | "assisted" | "acquired" | "on-hand" | "ready" | "stowed" | "inactive-alternate" | "depleted" | "unavailable";
+  scope: "inventory" | "scene";
+  attackPenalty?: number;
+}
+
+export function getSessionEquipmentAvailability(
+  session: SessionState, participantId: string, assetId: string,
+): SessionEquipmentAvailability {
+  const row = Object.hasOwn(session.participants, participantId) ? session.participants[participantId] : undefined;
+  const asset = uniqueAsset(row?.equipmentAssets, assetId);
+  if (!row || !asset || row.kind === "object") return { status: "not-acquired", scope: "inventory" };
+  const gear = row.sessionEquipment;
+  const onHand = row.onHandAssetIds?.includes(assetId) === true;
+  const capability = getSessionEquipmentCapability(session, participantId, asset);
+  const damage = readEffectiveGearDamage(session, participantId, assetId);
+  if (damage.kind === "unavailable" || (damage.kind === "check-penalty" &&
+      (capability.status !== "certified" || capability.kind !== "damage")))
+    return { status: "unavailable", scope: "scene" };
+  if (capability.status !== "certified") return { status: "assisted", scope: onHand ? "scene" : "inventory" };
+  if (!isActiveSessionEquipmentOption(gear, asset)) return { status: "inactive-alternate", scope: "scene" };
+  if (capability.kind === "damage") {
+    if (gear?.depletedWeaponIds?.includes(assetId)) return { status: "depleted", scope: "scene" };
+    if (gear?.stowedWeaponIds?.includes(assetId)) return { status: "stowed", scope: "scene" };
+    if (gear?.readyWeaponIds?.includes(assetId))
+      return { status: "ready", scope: "scene", attackPenalty: damage.penalty };
+    if (onHand) return { status: "on-hand", scope: "scene", attackPenalty: damage.penalty };
+  } else {
+    const ready = capability.kind === "protection" ? gear?.equippedArmorId :
+      capability.kind === "active-defense" ? gear?.equippedShieldId : gear?.readyRepairToolId;
+    if (ready === assetId) return { status: "ready", scope: "scene" };
+  }
+  return onHand ? { status: "on-hand", scope: "scene" } : { status: "acquired", scope: "inventory" };
+}
+
 export function listUsableSessionWeapons(
   session: SessionState,
   participantId: string,
 ): readonly CharacterAsset[] {
   const row = Object.hasOwn(session.participants, participantId) ? session.participants[participantId] : undefined;
   if (!row || row.kind === "object") return [];
-  return (row.equipmentAssets ?? []).filter(
-    (asset) => {
-      const capability = getSessionEquipmentCapability(session, participantId, asset);
-      if (!uniqueAsset(row.equipmentAssets, asset.id) || !isActiveSessionEquipmentOption(row.sessionEquipment, asset)) return false;
-      return capability.status === "certified" && capability.kind === "damage" &&
-      (row.sessionEquipment?.readyWeaponIds?.includes(asset.id) ||
-        row.onHandAssetIds?.includes(asset.id)) &&
-      !row.sessionEquipment?.depletedWeaponIds?.includes(asset.id) &&
-      !row.sessionEquipment?.stowedWeaponIds?.includes(asset.id) &&
-      isOperationalGearIntact(session, participantId, asset.id);
-    },
-  );
+  return (row.equipmentAssets ?? []).filter(({ id }) => {
+    const availability = getSessionEquipmentAvailability(session, participantId, id);
+    return (availability.status === "ready" || availability.status === "on-hand") &&
+      availability.attackPenalty !== undefined;
+  });
 }
 
 export function listSwitchableSessionEquipment(
@@ -108,7 +156,7 @@ export function listSwitchableSessionEquipment(
       const asset = uniqueAsset(assets, assetId);
       if (!asset || assetId === choice.activeAssetId ||
           row.sessionEquipment?.depletedWeaponIds?.includes(assetId) ||
-          !isOperationalGearIntact(session, participantId, assetId) ||
+          getSessionEquipmentAvailability(session, participantId, assetId).status === "unavailable" ||
           getSessionEquipmentCapability(session, participantId, asset).status !== "certified")
         return [];
       return [{ assetId, name: asset.name, groupLabel: group.label }];
@@ -132,7 +180,7 @@ export function listDrawableSessionWeapons(
       return capability.status === "certified" && capability.kind === "damage" &&
       gear?.stowedWeaponIds?.includes(asset.id) &&
       !gear.readyWeaponIds?.includes(asset.id) &&
-      isOperationalGearIntact(session, participantId, asset.id);
+      getEquipmentAttackPenalty(session, participantId, asset.id) !== undefined;
     },
   );
 }
@@ -227,7 +275,8 @@ export function adjudicateSessionEquipment(
   }
   if (
     mode === "ready" &&
-    !isOperationalGearIntact(session, participantId, assetId)
+    (weapon ? getEquipmentAttackPenalty(session, participantId, assetId) === undefined
+      : !isOperationalGearIntact(session, participantId, assetId))
   ) {
     throw new SessionEquipmentRejected("Equipamento indisponível até reparo ou recuperação.");
   }

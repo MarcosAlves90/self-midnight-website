@@ -58,6 +58,20 @@ describe("session equipment on-hand event", () => {
     });
   });
 
+  it("clears only transient stowed readiness, preserving independently carried equipment", () => {
+    const registered = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "hero-1", kind: "character",
+    }).state;
+    const participant = registered.participants["hero-1"];
+    const next = endSessionScene({ ...registered, participants: { "hero-1": { ...participant,
+      onHandAssetIds: ["temporary"],
+      sessionEquipment: { stowedWeaponIds: ["temporary", "independent"], readyWeaponIds: ["independent-ready"] },
+    } } });
+    expect(next.participants["hero-1"].sessionEquipment).toMatchObject({
+      stowedWeaponIds: ["independent"], readyWeaponIds: ["independent-ready"],
+    });
+  });
+
   it("serializes and replays the grant after its hero point spend", () => {
     const journal = createSessionEventJournal([
       {

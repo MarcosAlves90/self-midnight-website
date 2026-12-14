@@ -13,6 +13,8 @@ interface DeviceRow {
   condition: "intact" | "damaged" | "lost" | "destroyed";
   removability: "removable" | "easily-removable";
   indestructible: boolean;
+  loanEligible?: true;
+  loanBorrowerId?: string;
 }
 
 const CONDITIONS = {
@@ -69,6 +71,7 @@ export function EncounterDevicePanel({
   const [selections, setSelections] = useState(
     new Map<string, DeviceOperation | "">(),
   );
+  const [borrowers, setBorrowers] = useState(new Map<string, string>());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -103,6 +106,7 @@ export function EncounterDevicePanel({
     );
     setListing({ version: payload.version, devices: payload.devices });
     setSelections(new Map());
+    setBorrowers(new Map());
   }
 
   async function select(id: string) {
@@ -162,6 +166,32 @@ export function EncounterDevicePanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function manageLoan(device: DeviceRow) {
+    const borrowerId = borrowers.get(device.id);
+    if (!listing || !participantId || (!device.loanBorrowerId && !borrowerId) || busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    setError(undefined);
+    try {
+      await request("/api/encounters/" + encodeURIComponent(encounter.id) + "/events", {
+        method: "POST",
+        headers: { ...(await headers()), "Content-Type": "application/json", "x-midnight-command-id": crypto.randomUUID() },
+        body: JSON.stringify({ event: {
+          type: "manage-device-protection-loan", participantId, assetId: device.id, expectedVersion: listing.version,
+          ...(device.loanBorrowerId ? { operation: "return" } : { operation: "lend", borrowerId }),
+        } }),
+      });
+      setNotice(device.loanBorrowerId ? "Empréstimo encerrado." : "Device emprestado até o fim da cena.");
+      await load(participantId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível registrar o empréstimo.");
+      if (cause instanceof Error && "status" in cause && cause.status === 409) {
+        setListing(undefined);
+        await load(participantId).catch(() => undefined);
+      }
+    } finally { setBusy(false); }
   }
 
   return (
@@ -249,6 +279,23 @@ export function EncounterDevicePanel({
           >
             Registrar
           </Button>
+          {(device.loanBorrowerId || (device.loanEligible && device.condition === "intact")) && (
+            <div className="flex basis-full flex-wrap items-center gap-2 border-t pt-2">
+              {device.loanBorrowerId
+                ? <span className="text-sm">Emprestado: {participants.find(({ id }) => id === device.loanBorrowerId)?.label ?? "outra ficha"}</span>
+                : <NativeSelect aria-label={"Emprestar " + device.name + " a"} disabled={busy}
+                  value={borrowers.get(device.id) ?? ""} onChange={(event) => {
+                    const id = event.target.value;
+                    setBorrowers((previous) => new Map(previous).set(device.id, id));
+                  }}>
+                    <option value="">Emprestar a outra ficha</option>
+                    {participants.filter((row) => row.id !== participantId && row.position && !row.npcCampaignId).map((row) =>
+                      <option key={row.id} value={row.id}>{row.label}</option>)}
+                  </NativeSelect>}
+              <Button type="button" variant="outline" size="sm" disabled={busy || (!device.loanBorrowerId && !borrowers.get(device.id))}
+                onClick={() => void manageLoan(device)}>{device.loanBorrowerId ? "Encerrar empréstimo" : "Autorizar até o fim da cena"}</Button>
+            </div>
+          )}
         </fieldset>
       ))}
     </details>

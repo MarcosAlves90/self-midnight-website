@@ -1,3 +1,4 @@
+import { pruneDepartedDeviceLoans } from "@/modules/asset-uses/domain/device-protection-loan";
 import type { CharacterDocument } from "@/lib/types/character";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { pruneUnstableTraitSources } from "./execute-enhanced-trait";
@@ -20,7 +21,7 @@ export function reconcileSustainedPersonalEffects(
   const options = { currentRound: encounter.round, completedOwnTurn, suppressions: encounter.nullifySuppressions,
     completedTurnRounds: encounter.completedTurnRoundByParticipant };
   const personal = reconcileSessionPersonalForms(
-    reconcileSessionEnhancedTraits(reconcileSessionPersonalSize(session, options), options), options,
+    reconcileSessionEnhancedTraits(reconcileSessionPersonalSize(pruneDepartedDeviceLoans(session), options), options), options,
   );
   return reconcilePreparedDeflect(encounter, reconcileSensoryDefenseWindows(encounter, personal, completedOwnTurn));
 }

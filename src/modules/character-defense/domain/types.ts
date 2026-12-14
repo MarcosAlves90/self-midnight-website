@@ -72,6 +72,7 @@ type EquipmentDefenseReason = "non-stacking" | "power-level" | "missing-sheet";
 
 export interface CharacterToughnessProjection {
   permanentProtectionSources?: readonly PermanentProtectionSource[];
+  borrowedDevice?: { assetId: string; name: string; rank: number; applied: boolean };
   equipment?: {
     protection?: { assetId: string; name: string; rank: number; impervious: number; applied: boolean; reason?: EquipmentDefenseReason };
     shield?: { assetId: string; name: string; rank: number; applied: boolean; reason?: EquipmentDefenseReason };

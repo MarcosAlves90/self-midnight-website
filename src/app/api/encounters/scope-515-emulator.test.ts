@@ -1,3 +1,6 @@
+import { GET as devicesFor, POST as deviceEvent } from "@/app/api/encounters/[encounterId]/devices/route";
+import { projectCharacterToughness } from "@/modules/character-defense/domain/project-character-toughness";
+import { getEquipmentEffectiveDamage } from "@/modules/equipment-lifecycle";
 import { planAlternateEquipmentChange } from "@/modules/character-assets/domain/alternate-equipment";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { createCharacterEncounterSessionRegistration } from "@/modules/encounter-session-state/application/create-encounter-session";
@@ -7,7 +10,7 @@ import { EFFECTS } from "@/lib/powers/effects";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { tabletopGmTurnVersionHeader } from "@/lib/tabletop-gm-turn-request";
 import { disarmCharacter, disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
-import { POST as event } from "@/app/api/encounters/[encounterId]/events/route";
+import { GET as readEncounter, POST as event } from "@/app/api/encounters/[encounterId]/events/route";
 import { GET as damageOptions, POST as damage } from "@/app/api/encounters/[encounterId]/damage/route";
 import { POST as account } from "@/app/api/encounters/[encounterId]/tabletop/accounts/route";
 
@@ -26,6 +29,19 @@ const member = "scope-515-member";
 const gearTable = "scope-600-gear";
 const assistedTable = "scope-600-assisted-gear";
 const beltTable = "scope-601-belt";
+const sceneGearTable = "scope-602-scene-gear";
+const repairTable = "scope-602-repair";
+const loanTable = "scope-602-loan";
+const temporaryDefense = {
+  id: "scoped-training-device", kind: "device", name: "Placa de treino", pointCost: 3,
+  linkedPowerIds: ["training-plate"], deviceRemovability: "removable", deviceIndestructible: true,
+} as const;
+const temporaryProtection = { id: "training-plate", name: "Proteção de treino", rank: 3,
+  effects: EFFECTS.filter(({ id }) => id === "protecao"), descriptors: [],
+  modifiers: [{ id: "training-plate-removable", modifierId: "removivel", modifier: {
+    id: "removivel", name: "Removível", description: "", type: "falha" as const, costPerRank: -1,
+  }, options: { removableMode: "normal" as const, indestructible: true } }],
+};
 const gear = { id: "test-close", kind: "equipment", name: "Cetro de treino", pointCost: 3,
   profile: { kind: "weapon", category: "melee", effect: { effectId: "dano", rank: 2,
     strengthBased: true, strengthLimitRank: 4 }, criticalRange: 19 },
@@ -77,7 +93,10 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
     const blast = { id: "blast", name: "Rajada de teste", rank: 4,
       effects: EFFECTS.filter(({ id }) => id === "dano"), modifiers: [], descriptors: [] };
     const fixture = disarmFixture();
-    await db.doc("users/"+guest+"/characters/"+fixture.actor.id).set({ ...fixture.actor, powers: [growth, blast] });
+    await db.doc("users/"+guest+"/characters/"+fixture.actor.id).set({ ...fixture.actor,
+      powers: [growth, blast, temporaryProtection], assets: [temporaryDefense],
+      skills: [{ id: "TECNOLOGIA", name: "Tecnologia", attribute: "INT", value: 12, others: 0, onlyTrained: true }],
+    });
     await db.doc("users/"+holder+"/characters/"+fixture.holder.id).set(fixture.holder);
     const owned = disarmCharacter(gm, 4, 6);
     await db.doc("users/"+gm+"/characters/"+owned.id).set({ ...owned, powers: [growth], adminHidden: true });
@@ -86,17 +105,26 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
       createdAt: new Date(0), updatedAt: new Date(0) };
     await db.doc("encounters/"+visible).set(doc);
     await db.doc("encounters/"+member).set({ ...doc, participantUserIds: [holder, guest] });
-    for (const [table, funded] of [[gearTable, true], [assistedTable, false]] as const) {
+    for (const [table, funded] of [[gearTable, true], [assistedTable, false], [sceneGearTable, true]] as const) {
       const admitted = applySessionEvent(createSessionState(), createCharacterEncounterSessionRegistration("actor", {
         ...fixture.actor, assets: [gear], advantages: funded
           ? [{ id: "gear-funding", advantageId: "equipamento", ranks: 1 }] : [],
       })).state;
+      const admittedActor = admitted.participants.actor;
       await db.doc("encounters/"+table).set({ ...doc, participantUserIds: [holder, guest],
         session: { ...fixture.session, participants: { ...fixture.session.participants,
-          actor: admitted.participants.actor,
+          actor: table === sceneGearTable ? { ...admittedActor, heroPoints: 2 } : admittedActor,
         } },
       });
     }
+    const repairParticipant = applySessionEvent(createSessionState(), createCharacterEncounterSessionRegistration("actor", {
+      ...fixture.actor, assets: [gear], advantages: [{ id: "repair-test-funding", advantageId: "equipamento", ranks: 1 }],
+    })).state.participants.actor;
+    const repairSession = applySessionEvent({ ...fixture.session, participants: { ...fixture.session.participants, actor: repairParticipant } }, {
+      type: "damage-equipment", participantId: "actor", assetId: gear.id, mode: "circumstance-penalty", source: "gm-adjudication",
+    }).state;
+    await db.doc("encounters/"+repairTable).set({ ...doc, session: repairSession, participantUserIds: [holder, guest] });
+    await db.doc("encounters/"+loanTable).set({ ...doc, participantUserIds: [holder, guest] });
     const shield = { id: "turn-shield", kind: "equipment", name: "Escudo de treino", pointCost: 4,
       profile: { kind: "armor", category: "shield", activeDefenseBonus: 2 } } as const;
     const belt = planAlternateEquipmentChange([gear, shield], {
@@ -122,6 +150,141 @@ describe.skipIf(process.env.MIDNIGHT_SCOPE_EMULATOR !== "1")("synthetic accounts
         process.env.FIREBASE_AUTH_EMULATOR_HOST === authHost && process.env.FIRESTORE_EMULATOR_HOST === databaseHost) {
       await Promise.all(admin.apps.filter((app) => app?.options.credential).map((app) => app?.delete()));
     }
+  });
+
+  it("adjudicates a temporary grant once and reconciles the same scene for a second account", async () => {
+    const getFor = async (uid: string) => {
+      const response = await readEncounter(new Request("http://localhost/api/encounters/" + sceneGearTable, {
+        headers: { Authorization: "Bearer " + tokens[uid] },
+      }), { params: Promise.resolve({ encounterId: sceneGearTable }) });
+      await expectStatus(response, 200);
+      return (await response.json()).encounter;
+    };
+    const adjudicate = (decision: "approved" | "denied", expectedVersion: number) => ({
+      event: { type: "adjudicate-equipment-on-hand", participantId: "actor", assetId: gear.id, decision, expectedVersion },
+    });
+    const before = await getFor(holder);
+    const original = before.session.participants.actor;
+    const sheet = getAdminDb().doc("users/" + guest + "/characters/char-" + guest);
+    const originalSheet = (await sheet.get()).data();
+    expect(original.heroPoints).toBe(2);
+    await expectStatus(await request(event, guest, sceneGearTable, adjudicate("approved", before.version)), 403);
+    await expectStatus(await request(event, gm, sceneGearTable, adjudicate("approved", before.version - 1)), 409);
+    await expectStatus(await request(event, gm, sceneGearTable, adjudicate("denied", before.version)), 200);
+    expect(await getFor(guest)).toEqual(before);
+
+    const response = await request(event, gm, sceneGearTable, adjudicate("approved", before.version));
+    await expectStatus(response, 200);
+    const approved = (await response.json()).encounter;
+    expect(approved.version).toBe(before.version + 1);
+    expect(approved.session.participants.actor).toMatchObject({ heroPoints: 1, onHandAssetIds: [gear.id] });
+    expect((await getFor(holder)).session.participants.actor).toMatchObject({ heroPoints: 1, onHandAssetIds: [gear.id] });
+    await expectStatus(await request(event, gm, sceneGearTable, adjudicate("approved", before.version)), 409);
+    await expectStatus(await request(event, gm, sceneGearTable, adjudicate("approved", approved.version)), 200);
+    expect((await getFor(holder)).version).toBe(approved.version);
+
+    const stowed = await request(event, gm, sceneGearTable, { event: { type: "adjudicate-session-equipment",
+      participantId: "actor", assetId: gear.id, mode: "put-away", expectedVersion: approved.version } });
+    await expectStatus(stowed, 200);
+    const carried = (await stowed.json()).encounter;
+    expect(carried.session.participants.actor.sessionEquipment.stowedWeaponIds).toEqual([gear.id]);
+    const expire = { event: { type: "expire-scene-equipment", expectedVersion: carried.version } };
+    await expectStatus(await request(event, guest, sceneGearTable, expire), 403);
+    await expectStatus(await request(event, gm, sceneGearTable, expire), 200);
+    const next = await getFor(guest);
+    expect(next.version).toBe(carried.version + 1);
+    expect(next.session.participants.actor).toMatchObject({ heroPoints: 1, onHandAssetIds: [],
+      sessionEquipment: { stowedWeaponIds: [] } });
+    expect(next.session.participants.actor.equipmentAssets).toEqual(original.equipmentAssets);
+    const draw = { event: { type: "draw-session-weapon", expectedVersion: next.version, participantId: "actor", assetId: gear.id } };
+    await expectStatus(await request(event, guest, sceneGearTable, draw), 409);
+    expect((await getFor(guest)).version).toBe(next.version);
+    const renewed = await request(event, gm, sceneGearTable, adjudicate("approved", next.version));
+    await expectStatus(renewed, 200);
+    expect((await getFor(guest)).session.participants.actor).toMatchObject({ heroPoints: 0, onHandAssetIds: [gear.id] });
+    expect((await sheet.get()).data()).toEqual(originalSheet);
+  });
+
+  it("rolls Technology on the scoped sheet, spends the standard action on failure and retains the damage", async () => {
+    const body = { event: { type: "attempt-equipment-repair", participantId: "actor", assetId: gear.id,
+      mode: "jury-rigged", damageMode: "circumstance-penalty", expectedVersion: 3, buildDifficulty: 90, tools: "proper" },
+    };
+    await expectStatus(await request(event, guest, repairTable, body), 403);
+    await expectStatus(await request(event, gm, repairTable, { event: { ...body.event, expectedVersion: 2 } }), 409);
+    const attempt = await request(event, gm, repairTable, body);
+    await expectStatus(attempt, 200);
+    const result = await attempt.json();
+    expect(result.equipmentRepairAttempt).toEqual({ outcome: "failure", difficulty: 80, duration: { kind: "standard-action" } });
+    expect(result.encounter.state.actionsByParticipant.actor.standard).toBe(0);
+    expect(getEquipmentEffectiveDamage(result.encounter.session.equipmentLifecycle.actor, "actor", gear.id).circumstancePenalty).toBe(1);
+    await expectStatus(await request(event, gm, repairTable, body), 409);
+  });
+
+  it("projects a loan for the borrower only and ends it when the GM removes the Device without a sheet write", async () => {
+    const db = getAdminDb();
+    const ownerRef = db.doc("users/"+guest+"/characters/char-"+guest);
+    const before = (await ownerRef.get()).data();
+    const body = { event: { type: "manage-device-protection-loan", operation: "lend", participantId: "actor",
+      borrowerId: "holder", assetId: temporaryDefense.id, expectedVersion: 3 } };
+    await expectStatus(await request(event, holder, loanTable, body), 403);
+    const lent = await request(event, gm, loanTable, body);
+    await expectStatus(lent, 200);
+    const { encounter: after } = await lent.json();
+    expect(after.session.deviceProtectionLoans).toMatchObject([{ lenderId: "actor", borrowerId: "holder", rank: 3 }]);
+    const fixture = disarmFixture();
+    const project = (session: typeof fixture.session, participantId: "actor" | "holder") => {
+      const sheet = participantId === "actor" ? { ...fixture.actor, powers: [temporaryProtection] } : fixture.holder;
+      return projectCharacterToughness({ ...sheet, session, powerLevel: 10, participantId });
+    };
+    expect(project(after.session, "actor").protection).toBe(0);
+    expect(project(after.session, "holder").borrowedDevice).toMatchObject({ rank: 3, applied: true });
+    const read = await readEncounter(new Request("http://localhost/api/encounters/" + loanTable, {
+      headers: { Authorization: "Bearer " + tokens[holder] },
+    }), { params: Promise.resolve({ encounterId: loanTable }) });
+    await expectStatus(read, 200);
+    expect((await read.json()).encounter.session.deviceProtectionLoans).toEqual(after.session.deviceProtectionLoans);
+    await expectStatus(await request(event, gm, loanTable, body), 409);
+    const list = async () => {
+      const response = await devicesFor(new Request("http://localhost/devices?participantId=actor", {
+        headers: { Authorization: "Bearer " + tokens[gm] },
+      }), { params: Promise.resolve({ encounterId: loanTable }) });
+      await expectStatus(response, 200);
+      return response.json();
+    };
+    await ownerRef.update({ assets: [] }); // The owner changes their fictional inventory, not the encounter.
+    let latestVersion = after.version;
+    try {
+      expect((await list()).devices).toMatchObject([{ id: temporaryDefense.id, loanBorrowerId: "holder" }]);
+      const returned = await request(event, gm, loanTable, { event: { type: body.event.type,
+        operation: "return", participantId: "actor", assetId: temporaryDefense.id, expectedVersion: latestVersion } });
+      await expectStatus(returned, 200);
+      const back = (await returned.json()).encounter;
+      expect(back.session.deviceProtectionLoans).toEqual([]);
+      expect(project(back.session, "holder").protection).toBe(0);
+      expect((await list()).devices[0]).not.toHaveProperty("loanBorrowerId");
+
+      await ownerRef.update({ assets: [temporaryDefense] });
+      const second = await request(event, gm, loanTable, { event: { ...body.event, expectedVersion: back.version } });
+      await expectStatus(second, 200);
+      latestVersion = (await second.json()).encounter.version;
+      await ownerRef.update({ assets: [] });
+      const lifecycle = { participantId: "actor", assetId: temporaryDefense.id, expectedVersion: latestVersion };
+      await expectStatus(await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "disabling-damage" }), 409);
+      const lost = await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "off-action-loss" });
+      await expectStatus(lost, 200);
+      const removed = (await lost.json()).encounter;
+      expect(removed.session.deviceProtectionLoans).toEqual([]);
+      expect(project(removed.session, "holder").protection).toBe(0);
+      expect(project(removed.session, "actor").protection).toBe(0);
+      expect((await ownerRef.get()).data()?.assets).toEqual([]);
+      await ownerRef.update({ assets: [temporaryDefense] });
+      const recovery = await request(deviceEvent, gm, loanTable, { ...lifecycle, operation: "recover", expectedVersion: removed.version });
+      await expectStatus(recovery, 200);
+      expect(project((await recovery.json()).encounter.session, "actor").protection).toBe(3);
+    } finally {
+      await ownerRef.update({ assets: [temporaryDefense] });
+    }
+    expect((await ownerRef.get()).data()).toEqual(before);
   });
 
   it("runs a visible absent owner's turn, rejects another non-GM, and rechecks a newly hidden placed sheet", async () => {

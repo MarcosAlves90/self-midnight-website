@@ -1,3 +1,4 @@
+import { getBorrowedDeviceProtection } from "@/modules/asset-uses/domain/device-protection-loan";
 import { checkedAdd } from "@/lib/checked-arithmetic";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getActiveMaintainedProtectionRanks } from "@/modules/power-uses/domain/maintained-protection";
@@ -149,7 +150,8 @@ export function projectCharacterToughness(
   const validPL = typeof powerLevel === "number" && Number.isSafeInteger(powerLevel) && powerLevel >= 1;
   // Check lasting ranks, not temporary conditions or circumstance modifiers.
   // Defensive Roll is eligible for at-build PL even if disabled in this moment.
-  const stable = (equippedProtection || shield) && validPL ?
+  const borrowed = getBorrowedDeviceProtection(session, participantId);
+  const stable = (equippedProtection || shield || borrowed) && validPL ?
     projectCharacterDefenses({ ...input, ignoreTransientActiveDefense: true }) : undefined;
   const withinPL = (candidate: CharacterDefenseProjection, protection: number) =>
     validPL && candidate.resistencia.total + protection + defensiveRollRanks +
@@ -157,8 +159,13 @@ export function projectCharacterToughness(
   const armorImpervious = equippedProtection?.imperviousRank ?? 0;
   const stronger = armor > sheetProtection || (armor === sheetProtection && armorImpervious > sheetImpervious);
   const canUseArmor = !!stable && stronger && withinPL(stable, armor);
-  const protection = canUseArmor ? armor : sheetProtection;
-  const impervious = canUseArmor ? armorImpervious : sheetImpervious;
+  const baseProtection = canUseArmor ? armor : sheetProtection;
+  // Use the existing single-source non-stacking policy; reevaluate current
+  // defenses and PL every time Toughness is consumed, not only at handoff.
+  const canUseLoan = !!borrowed && !!stable && powers !== undefined &&
+    borrowed.rank > baseProtection && withinPL(stable, borrowed.rank);
+  const protection = canUseLoan ? borrowed.rank : baseProtection;
+  const impervious = canUseLoan ? 0 : canUseArmor ? armorImpervious : sheetImpervious;
   let applyShield = false;
   let shieldReason: "missing-sheet" | "non-stacking" | "power-level" | undefined;
   if (shield) {
@@ -187,11 +194,12 @@ export function projectCharacterToughness(
     defensiveRoll,
     defensiveRollActive,
     ...(permanentProtectionSources && { permanentProtectionSources }),
+    ...(borrowed ? { borrowedDevice: { assetId: borrowed.assetId, name: borrowed.label, rank: borrowed.rank, applied: canUseLoan } } : {}),
     ...(equippedProtection || shield ? { equipment: {
       ...(equippedProtection ? { protection: { assetId: equippedProtection.asset.id,
         name: equippedProtection.asset.name, rank: armor, impervious: equippedProtection.imperviousRank,
-        applied: canUseArmor,
-        ...(!canUseArmor ? { reason: !stronger ? "non-stacking" as const :
+        applied: canUseArmor && !canUseLoan,
+        ...(!canUseArmor || canUseLoan ? { reason: !stronger || canUseLoan ? "non-stacking" as const :
           !stable ? "missing-sheet" as const : "power-level" as const } : {}),
       } } : {}),
       ...(shield ? { shield: { assetId: shield.asset.id, name: shield.asset.name,

@@ -44,6 +44,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getAlternateEquipmentCharges } from "@/modules/character-assets/domain/alternate-equipment";
+import { InventorySceneContext } from "./inventory-scene-context";
 import { InventoryEquipmentGroups } from "./inventory-equipment-groups";
 import type { EquipmentGroupWrite } from "@/lib/inventory-item-write";
 import { InventoryHeading } from "./inventory-heading";
@@ -149,7 +150,7 @@ const HEADQUARTERS_SIZE_OPTIONS: readonly {
 
 export default function Inventory() {
   const { selectedCharacter, setSelectedCharacter } = useCharacter();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   if (!user || !selectedCharacter) return <InventorySkeleton />;
   return (
     <InventoryEditor
@@ -160,6 +161,7 @@ export default function Inventory() {
       ])}
       character={selectedCharacter}
       actorUid={user.uid}
+      isAdmin={isAdmin}
       onPersisted={setSelectedCharacter}
     />
   );
@@ -168,10 +170,12 @@ export default function Inventory() {
 function InventoryEditor({
   character,
   actorUid,
+  isAdmin,
   onPersisted,
 }: {
   character: CharacterDocument;
   actorUid: string;
+  isAdmin: boolean;
   onPersisted: (character: CharacterDocument) => void;
 }) {
   const { buildReport, isReady, isSyncing } = useCharacterSheet();
@@ -908,6 +912,9 @@ function InventoryEditor({
             ? "O inventário está vazio. Use Adicionar item para começar."
             : "Nenhum item corresponde à busca."}
         </p>
+      )}
+      {actorUid === userId && (
+        <InventorySceneContext owner={userId} sheet={id} isAdmin={isAdmin} assets={assets} />
       )}
       {(["equipment", "device"] as const).map((kind) => {
         const items = visible.filter((asset) => asset.kind === kind);

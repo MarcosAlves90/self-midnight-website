@@ -1,3 +1,4 @@
+import { applySessionEvent } from "@/modules/session-state";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterAsset } from "@/modules/character-assets";
 import {
@@ -109,6 +110,23 @@ describe("armed disarm uses registered equipment (Handbook pp. 136, 247)", () =>
       result.encounter.participants.object.heldByParticipantId,
     ).toBeUndefined();
     expect(d).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies circumstance damage once to the check, but a lost feature blocks the maneuver", () => {
+    const fixture = armed("ranged");
+    const penalty = applySessionEvent(fixture.session, {
+      type: "damage-equipment", participantId: "actor", assetId: fixture.item.id,
+      mode: "circumstance-penalty", source: "gm-adjudication",
+    }).state;
+    const original = executeUnarmedDisarm(fixture.encounter, fixture.session, fixture.event, fixture.actor, fixture.holder, () => 8);
+    const damaged = executeUnarmedDisarm(fixture.encounter, penalty, fixture.event, fixture.actor, fixture.holder, () => 8);
+    expect(damaged.summary.attackTotal).toBe(original.summary.attackTotal - 1);
+    const unavailable = applySessionEvent(penalty, {
+      type: "damage-equipment", participantId: "actor", assetId: fixture.item.id,
+      mode: "feature-loss", source: "gm-adjudication",
+    }).state;
+    expect(() => executeUnarmedDisarm(fixture.encounter, unavailable, fixture.event, fixture.actor, fixture.holder, () => 8))
+      .toThrow("arma não está empunhada ou disponível");
   });
 
   it("uses Dodge and -5 at distance, while Improved Disarm does not remove range penalties", () => {

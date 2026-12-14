@@ -25,6 +25,7 @@ export default defineConfig({
         "@/services/power-service",
       ].map((find) => ({ find, replacement: mock })),
       { find: /^\.\/CharacterSheetContext$/, replacement: mock },
+      { find: "@/services/repository/lazy-encounter-repo", replacement: resolve(fixture, "gear-lifecycle-session.tsx") },
       { find: "@", replacement: resolve(root, "src") },
     ],
     dedupe: ["react", "react-dom"],

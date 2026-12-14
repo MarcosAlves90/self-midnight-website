@@ -320,6 +320,8 @@ export interface ConstructDamageMilestone {
 }
 
 export interface SessionState {
+  /** GM-approved and scene-bound; never a character-sheet asset or PP change. */
+  deviceProtectionLoans?: readonly import("@/modules/asset-uses/domain/device-protection-loan").DeviceProtectionLoan[];
   fortuneScene?: import("./fortune-scene").FortuneScene;
   demoralizeHistory?: readonly DemoralizeOccurrence[];
   counteringRecords?: readonly CounteringRecord[];
@@ -475,4 +477,12 @@ export type SessionEvent =
       /** Internal adjudication field, set only by the action resolver. */
       equipmentSwitchTurnKey?: string;
     }
+  | {
+      type: "adjudicate-equipment-on-hand";
+      participantId: string;
+      assetId: string;
+      decision: "approved" | "denied";
+      expectedVersion: number;
+    }
+  | { type: "expire-scene-equipment"; expectedVersion: number }
   | EquipmentLifecycleEvent;

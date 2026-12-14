@@ -1,3 +1,6 @@
+import { applyDeviceProtectionLoan, parseDeviceProtectionLoanCommand } from "@/modules/asset-uses/domain/device-protection-loan";
+import { lendCertifiedDeviceProtection } from "@/modules/asset-uses/application/lend-certified-device-protection";
+import { attemptEquipmentRepair } from "@/modules/equipment-repair/application/attempt-equipment-repair";
 import { assertEncounterAnchorsUnchanged } from "@/modules/encounter-state/domain/encounter-state";
 import { resolveTableAccess } from "@/modules/encounter-state/domain/table-access";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -3524,6 +3527,61 @@ export class LocalEncounterRepository implements EncounterRepository {
         !canReferee)
       throw new Error("Somente o mestre pode encerrar o turno sob controle.");
 
+    if (event.type === "manage-device-protection-loan") {
+      if (!current.tabletop || !canReferee) throw new Error("Só o mestre pode adjudicar empréstimos na mesa.");
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("A mesa mudou. Confira o Device novamente.");
+      const command = parseDeviceProtectionLoanCommand(event);
+      const readSheet = async (id: string) => {
+        const row = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
+        const owner = row && getEncounterParticipantUserId(row);
+        if (!row?.characterId || !row.position || !owner || row.npcCampaignId) throw new Error("Ficha indisponível.");
+        const [sheet, folders] = await Promise.all([
+          this.loadEncounterCharacter(current, id), new LocalCharacterRepository(owner).listFolders(),
+        ]);
+        if (!this.canUseCharacter(owner, sheet, folders)) throw new Error("Ficha indisponível.");
+        return sheet;
+      };
+      const session = command.operation === "lend"
+        ? lendCertifiedDeviceProtection(current.session, command, ...await Promise.all([
+          readSheet(command.participantId), readSheet(command.borrowerId),
+        ] as const))
+        : applyDeviceProtectionLoan(current.session, command);
+      if (this.readEncounter(encounterId)?.version !== event.expectedVersion) throw new Error("A mesa mudou. Confira o Device novamente.");
+      if (session === current.session) return { encounter: clone(current) };
+      const updated = { ...current, session, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "attempt-equipment-repair") {
+      if (!canReferee) throw new Error("Só o mestre pode adjudicar reparos de equipamento.");
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira o equipamento novamente.");
+      const participant = Object.hasOwn(current.state.participants, event.participantId)
+        ? current.state.participants[event.participantId] : undefined;
+      if (!participant?.characterId || participant.npcCampaignId)
+        throw new Error("Ficha do personagem não está vinculada.");
+      const owner = getEncounterParticipantUserId(participant);
+      const [sheet, folders] = await Promise.all([
+        this.loadEncounterCharacter(current, event.participantId),
+        new LocalCharacterRepository(owner).listFolders(),
+      ]);
+      if (!this.canUseCharacter(owner, sheet, folders)) throw new Error("Ficha indisponível.");
+      const resolved = attemptEquipmentRepair(current.state, current.session, sheet, event,
+        () => Math.floor(Math.random() * 20) + 1);
+      const latest = this.readEncounter(encounterId);
+      if (latest?.version !== event.expectedVersion) throw new Error("O encontro mudou. Confira o equipamento novamente.");
+      const updated = { ...current, state: resolved.encounter, session: resolved.session,
+        version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: { ...clone(updated), equipmentRepairAttempt: resolved.summary } };
+    }
+
     if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
       if (current.tabletop ? !canReferee : current.adminId !== this.userId)
         throw new Error("Somente o mestre deste encontro pode adjudicar a Imortalidade.");
@@ -4297,9 +4355,24 @@ export class LocalEncounterRepository implements EncounterRepository {
             );
           })()
         : null;
-    if (event.type === "adjudicate-session-equipment" &&
+    if ((event.type === "adjudicate-session-equipment" || event.type === "adjudicate-equipment-on-hand" ||
+        event.type === "expire-scene-equipment") &&
         event.expectedVersion !== undefined && event.expectedVersion !== current.version)
       throw new Error("O encontro mudou. Confira o equipamento novamente.");
+    if (event.type === "adjudicate-equipment-on-hand" && current.tabletop) {
+      const actor = Object.hasOwn(current.state.participants, event.participantId)
+        ? current.state.participants[event.participantId] : undefined;
+      if (actor?.characterId && !actor.npcCampaignId) {
+        const owner = getEncounterParticipantUserId(actor);
+        const [sheet, folders] = await Promise.all([
+          this.loadEncounterCharacter(current, event.participantId),
+          new LocalCharacterRepository(owner).listFolders(),
+        ]);
+        if (!this.canUseCharacter(owner, sheet, folders)) throw new Error("Ficha indisponível.");
+        if (this.readEncounter(encounterId)?.version !== event.expectedVersion)
+          throw new Error("O encontro mudou. Confira o equipamento novamente.");
+      }
+    }
     const sessionEvent = isEncounterSessionEvent(event) ? event : null;
     const encounterEvent: EncounterEvent | null =
       sessionEvent === null &&
@@ -4329,6 +4402,9 @@ export class LocalEncounterRepository implements EncounterRepository {
                       .state;
                   })()
                 : undefined;
+
+    if ((event.type === "adjudicate-equipment-on-hand" || event.type === "expire-scene-equipment") &&
+        sourceSession === current.session) return { encounter: clone(current) };
 
     if (
       (event.type === "advance-turn" || event.type === "delay-turn") &&

@@ -37,7 +37,8 @@ import type {
   WeakenedTrait,
 } from "./types";
 import type { CharacterAsset } from "../../character-assets";
-import { adjudicateSessionEquipment } from "../../character-assets/domain/session-equipment";
+import { executeEquipmentOnHand } from "../../asset-uses/domain/execute-equipment-on-hand";
+import { adjudicateSessionEquipment, getSessionEquipmentAvailability, SessionEquipmentRejected } from "../../character-assets/domain/session-equipment";
 import { getCharacterAssetValidationViolations } from "../../character-assets";
 import {
   applyEquipmentLifecycleEvent,
@@ -1854,7 +1855,42 @@ export function advanceSessionTurnDurations(
   ));
 }
 
+/** Expire only scene-bound equipment, leaving initiative and other state intact. */
+export function expireSceneEquipment(state: SessionState): SessionState {
+  let changed = false;
+  const participants = Object.fromEntries(Object.entries(state.participants).map(([id, row]) => {
+    const expired = new Set(getOnHandAssetIds(row) ?? []);
+    if (!expired.size) return [id, row];
+    changed = true;
+    const gear = row.sessionEquipment ? { ...row.sessionEquipment } : undefined;
+    if (gear) {
+      if (gear.readyWeaponIds) gear.readyWeaponIds = gear.readyWeaponIds.filter((assetId) => !expired.has(assetId));
+      if (gear.stowedWeaponIds) gear.stowedWeaponIds = gear.stowedWeaponIds.filter((assetId) => !expired.has(assetId));
+      if (gear.equippedArmorId && expired.has(gear.equippedArmorId)) delete gear.equippedArmorId;
+      if (gear.equippedShieldId && expired.has(gear.equippedShieldId)) delete gear.equippedShieldId;
+      if (gear.readyRepairToolId && expired.has(gear.readyRepairToolId)) delete gear.readyRepairToolId;
+      if (gear.alternateChoices) gear.alternateChoices = gear.alternateChoices.map((entry) => {
+        if (!entry.activeAssetId || !expired.has(entry.activeAssetId)) return entry;
+        const { activeAssetId: _expired, ...retained } = entry;
+        return retained;
+      });
+    }
+    return [id, { ...row, onHandAssetIds: [], ...(gear ? { sessionEquipment: gear } : {}) }];
+  }));
+  const hasActiveRepairs = Object.values(state.equipmentLifecycle ?? {}).some(({ entries }) =>
+    entries.some((entry) => entry.juryRigged?.status === "active"));
+  const hasDeviceLoans = !!state.deviceProtectionLoans?.length;
+  if (!changed && !hasActiveRepairs && !hasDeviceLoans) return state;
+  return {
+    ...state,
+    participants,
+    ...(hasActiveRepairs ? { equipmentLifecycle: expireEquipmentLifecycleJuryRigs(state) } : {}),
+    ...(hasDeviceLoans ? { deviceProtectionLoans: [] } : {}),
+  };
+}
+
 export function endSessionScene(state: SessionState): SessionState {
+  state = expireSceneEquipment(state);
   const participants: Record<string, ParticipantSessionState> = {};
 
   for (const [participantId, participant] of Object.entries(
@@ -1870,16 +1906,13 @@ export function endSessionScene(state: SessionState): SessionState {
       nextParticipant.temporaryModifiers,
       "scene",
     );
-    if (getOnHandAssetIds(nextParticipant) !== undefined) {
-      nextParticipant.onHandAssetIds = [];
-    }
     participants[participantId] = nextParticipant;
   }
 
   return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
     clearFortuneScene(state),
     participants,
-    expireEquipmentLifecycleJuryRigs(state),
+    state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
     updateHeroicFeatDuration(state.heroPointAdjudications, null),
@@ -2367,6 +2400,33 @@ function applySessionEventTransition(
         throw new Error("object repair source is invalid");
       }
       return repairInanimateObject(state, event.participantId, event.check);
+    }
+
+    case "adjudicate-equipment-on-hand": {
+      const { participantId, assetId, decision } = event;
+      const row = hasOwnParticipant(state, participantId) ? state.participants[participantId] : undefined;
+      const asset = row?.equipmentAssets?.find((item) => item.id === assetId);
+      if (!row || row.kind === "object" || !asset)
+        throw new SessionEquipmentRejected("O item não pertence à ficha operacional do participante.");
+      if (decision === "denied") return { state, changed: false };
+      if (decision !== "approved") throw new SessionEquipmentRejected("Decisão de equipamento inválida.");
+      const current = getSessionEquipmentAvailability(state, participantId, assetId);
+      if (row.onHandAssetIds?.includes(assetId) || current.status === "ready" || current.status === "stowed") return { state, changed: false };
+      if (current.status === "unavailable" || current.status === "depleted")
+        throw new SessionEquipmentRejected("Recupere ou repare o equipamento antes de colocá-lo em mãos.");
+      try {
+        return {
+          state: executeEquipmentOnHand(state, row.equipmentAssets!, { participantId, assetId }, decision).session,
+          changed: true,
+        };
+      } catch (cause) {
+        throw new SessionEquipmentRejected(cause instanceof Error ? cause.message : "Não foi possível colocar o equipamento em mãos.");
+      }
+    }
+
+    case "expire-scene-equipment": {
+      const next = expireSceneEquipment(state);
+      return { state: next, changed: next !== state };
     }
 
     case "adjudicate-session-equipment": {
