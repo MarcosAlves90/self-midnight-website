@@ -155,6 +155,27 @@ describe("appearance editor preview shell", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("offers a locally copyable guide even when browser clipboard access fails", async () => {
+    const commit = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn(async () => { throw Error("clipboard unavailable"); });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+      const guide = screen.getByLabelText<HTMLTextAreaElement>("Instruções do formato de aparência");
+      expect(guide.readOnly).toBe(true);
+      expect(guide.value).toContain("Corsário de exemplo");
+      fireEvent.click(screen.getByText("Exemplo e instruções para IA"));
+      fireEvent.click(screen.getByText("Copiar instruções"));
+      expect(await screen.findByText("Selecione o texto acima para copiar manualmente.")).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(guide.value);
+      expect(commit).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
     const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
       layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;

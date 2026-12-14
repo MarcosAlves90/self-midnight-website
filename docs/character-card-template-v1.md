@@ -83,3 +83,20 @@ these templates yet. Before client integration, verify access transitions,
 visibility of shared sheets, deletion lifecycle and caching at gallery
 scale. Do not read through a generic administrator collection or create a
 per-card network request.
+
+
+## Isolated preview and standalone files
+
+The unmounted authoring pilot supports the Modern and Corsair presentations.
+It accepts JSON text or one UTF-8 file at a time. The file size is checked
+before reading and against the resulting bytes; malformed UTF-8 is rejected
+rather than repaired. A rejected or abandoned import leaves the current draft
+unchanged, and neither import nor download is a save. Download emits only the
+normalized template JSON and does not reuse the character pack format.
+
+The copyable authoring prompt uses fictional data and documents the current
+pilot frames. It does not send a model request or interpolate names, portraits,
+or identifiers. The standalone format and appearance files are not a way to
+change a sheet, its visibility, or its export permissions. This preview is not
+an approved release of all artwork, nor does it establish production gallery
+or PNG parity.

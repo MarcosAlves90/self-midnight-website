@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   appearanceEditor, inspectAppearanceDraft, openAppearanceEditor,
 } from "@/modules/character-card-appearance/domain/appearance-editor-state";
+import { CARD_TEMPLATE_AUTHORING_GUIDE } from "@/modules/character-card-appearance/domain/card-template-guide";
 import { downloadCardTemplateFile, readCardTemplateFile } from "@/modules/character-card-appearance/client/card-template-file";
 import { CARD_TEMPLATE_LIMITS, type CardTemplateV1 } from "@/modules/character-card-appearance/domain/card-template";
 import {
@@ -33,6 +34,7 @@ export function CardAppearanceEditor(props: Props) {
 function EditorSession({ scope, initial, onCommit }: Props) {
   const [state, dispatch] = useReducer(appearanceEditor, initial, (saved) => openAppearanceEditor(scope, saved));
   const [previewSize, setPreviewSize] = useState<"card" | "thumbnail">("card");
+  const [copyStatus, setCopyStatus] = useState<string>();
   const [readingFile, setReadingFile] = useState(false);
   const [fileFeedback, setFileFeedback] = useState<{ message: string; error?: boolean }>();
   const readAttempt = useRef<AbortController | null>(null);
@@ -239,6 +241,23 @@ function EditorSession({ scope, initial, onCommit }: Props) {
             {fileFeedback.message}
           </p> : null}
         </div>
+        <details className="space-y-2">
+          <summary className="cursor-pointer py-1 text-sm font-medium">Exemplo e instruções para IA</summary>
+          <p className="text-xs text-muted-foreground">Este exemplo não usa dados de fichas. Nada é enviado automaticamente.</p>
+          <Textarea aria-label="Instruções do formato de aparência" readOnly rows={5}
+            value={CARD_TEMPLATE_AUTHORING_GUIDE} className="font-mono text-xs" />
+          <Button type="button" variant="outline" onClick={() => {
+            void (async () => {
+              try {
+                await navigator.clipboard.writeText(CARD_TEMPLATE_AUTHORING_GUIDE);
+                setCopyStatus("Instruções copiadas.");
+              } catch {
+                setCopyStatus("Selecione o texto acima para copiar manualmente.");
+              }
+            })();
+          }}>Copiar instruções</Button>
+          {copyStatus ? <p role="status" className="text-sm text-muted-foreground">{copyStatus}</p> : null}
+        </details>
         {feedback ? <p role="alert" className="text-sm text-destructive">{feedback}</p> : null}
         <div className="flex flex-wrap items-center justify-end gap-2">
           {state.saved ? (
