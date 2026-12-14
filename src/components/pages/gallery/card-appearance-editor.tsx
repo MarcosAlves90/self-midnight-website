@@ -2,14 +2,20 @@
 
 import { useEffect, useId, useReducer, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   appearanceEditor, inspectAppearanceDraft, openAppearanceEditor,
 } from "@/modules/character-card-appearance/domain/appearance-editor-state";
 import { CARD_TEMPLATE_LIMITS, type CardTemplateV1 } from "@/modules/character-card-appearance/domain/card-template";
+import {
+  CARD_FRAME_LABELS, PILOT_FRAME_IDS, isPilotFrame, resolvePilotCardPresentation,
+} from "@/modules/character-card-appearance/domain/card-presentation";
 import { CharacterCardSurface } from "./character-card-surface";
 import styles from "./character-card.module.css";
+
+const FIXTURE_FAVORITE = "#415cac";
 
 type Props = {
   /** Opaque handle unique to this editor opening, not displayed or exported. */
@@ -17,17 +23,6 @@ type Props = {
   initial: CardTemplateV1 | null;
   onCommit: (value: CardTemplateV1 | null, signal: AbortSignal) => Promise<void>;
 };
-
-const availableFrames = ["modern", "corsair"] as const;
-
-function isPreviewFrame(value: unknown): value is (typeof availableFrames)[number] {
-  return availableFrames.some((frame) => frame === value);
-}
-
-function isPreviewAvailable(value: CardTemplateV1) {
-  return isPreviewFrame(value.frame) && value.layout === "classic" && value.portrait.fit === "cover" &&
-    value.ornaments.length === 0;
-}
 
 /** An unmounted pilot shell. A future owner-scoped host supplies persistence. */
 export function CardAppearanceEditor(props: Props) {
@@ -41,9 +36,9 @@ function EditorSession({ scope, initial, onCommit }: Props) {
   useEffect(() => () => inFlight.current?.abort(), []);
   const label = useId();
   const draft = inspectAppearanceDraft(state);
-  const preview = draft.ok && isPreviewAvailable(draft.value) ? draft.value : undefined;
+  const preview = draft.ok ? resolvePilotCardPresentation(draft.value, FIXTURE_FAVORITE) : null;
   const blocked = state.pending !== null;
-  const saveCandidate = draft.ok && draft.changed ? preview : undefined;
+  const saveCandidate = draft.ok && draft.changed && preview ? draft.value : undefined;
   const feedback = state.error === "conflict"
     ? "A ficha mudou. Seu rascunho foi preservado."
     : state.error === "authorization"
@@ -93,17 +88,44 @@ function EditorSession({ scope, initial, onCommit }: Props) {
             id={label + "-frame"} className="w-full" disabled={!draft.ok || blocked}
             value={draft.ok ? draft.value.frame : ""}
             onChange={(event) => {
-              if (draft.ok && isPreviewFrame(event.target.value)) {
+              if (draft.ok && isPilotFrame(event.target.value)) {
                 update(JSON.stringify({ ...draft.value, frame: event.target.value }, null, 2));
               }
             }}
           >
-            {draft.ok && !isPreviewFrame(draft.value.frame)
+            {draft.ok && !isPilotFrame(draft.value.frame)
               ? <option value={draft.value.frame} disabled>Moldura ainda indisponível</option> : null}
             {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
-            <option value="modern">Contemporâneo</option>
-            <option value="corsair">Corsário</option>
+            {PILOT_FRAME_IDS.map((frame) => <option key={frame} value={frame}>{CARD_FRAME_LABELS[frame]}</option>)}
           </NativeSelect>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <label className="text-sm font-medium" htmlFor={label + "-accent"}>Cor de destaque</label>
+            <NativeSelect id={label + "-accent"} className="w-full" disabled={!draft.ok || blocked}
+              value={draft.ok ? draft.value.accent.mode : ""}
+              onChange={(event) => {
+                const mode = event.target.value;
+                if (!draft.ok) return;
+                if (mode === "favorite" || mode === "preset" || mode === "custom") {
+                  const accent = mode === "custom" ? { mode, value: preview?.accentColor ?? FIXTURE_FAVORITE } : { mode };
+                  update(JSON.stringify({ ...draft.value, accent }, null, 2));
+                }
+              }}>
+              {!draft.ok ? <option value="" disabled>Modelo inválido</option> : null}
+              <option value="favorite">Favorita (exemplo)</option>
+              <option value="preset">Da moldura</option>
+              <option value="custom">Personalizada</option>
+            </NativeSelect>
+          </div>
+          {draft.ok && draft.value.accent.mode === "custom" ? (
+            <Input aria-label="Escolher cor personalizada" type="color" className="w-14 shrink-0 p-1"
+              value={draft.value.accent.value} disabled={blocked}
+              onChange={(event) => update(JSON.stringify({
+                ...draft.value, accent: { mode: "custom", value: event.target.value },
+              }, null, 2))}
+            />
+          ) : null}
         </div>
         <div className="space-y-1">
           <label className="text-sm font-medium" htmlFor={label + "-json"}>Modelo em JSON</label>
@@ -137,8 +159,7 @@ function EditorSession({ scope, initial, onCommit }: Props) {
           <div className={styles.card + " @container/card relative"}>
             <CharacterCardSurface
               heroName="Sentinela fictícia" civilName="Personagem de exemplo" powerLevel={10}
-              favoriteColor={preview.accent.mode === "custom" ? preview.accent.value : undefined}
-              previewFrame={preview.frame === "corsair" ? "corsair" : "modern"}
+              previewPresentation={preview}
             />
           </div>
         ) : null}

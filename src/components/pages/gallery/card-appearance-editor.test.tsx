@@ -80,6 +80,22 @@ describe("appearance editor preview shell", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("previews accent changes without submitting the fictional favorite or edited color", () => {
+    const commit = vi.fn();
+    render(<CardAppearanceEditor scope={scope} initial={null} onCommit={commit} />);
+    const accent = () => document.querySelector<HTMLElement>("[data-character-card-surface]")
+      ?.style.getPropertyValue("--character-card-accent");
+    expect(accent()).toBe("#415cac");
+    fireEvent.change(screen.getByLabelText("Moldura"), { target: { value: "corsair" } });
+    fireEvent.change(screen.getByLabelText("Cor de destaque"), { target: { value: "preset" } });
+    expect(accent()).toBe("#9b7549");
+    fireEvent.change(screen.getByLabelText("Cor de destaque"), { target: { value: "custom" } });
+    expect(accent()).toBe("#9B7549");
+    fireEvent.change(screen.getByLabelText("Escolher cor personalizada"), { target: { value: "#245abe" } });
+    expect(accent()).toBe("#245ABE");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("waits for the explicit reset result before restoring the saved appearance", async () => {
     const initial = { version: 1, name: "Teste", frame: "corsair", accent: { mode: "favorite" },
       layout: "classic", portrait: { fit: "cover" }, ornaments: [] } as const;

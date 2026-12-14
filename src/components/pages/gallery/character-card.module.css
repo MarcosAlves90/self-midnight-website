@@ -334,3 +334,14 @@
     background: Canvas;
   }
 }
+
+/* This opt-in row has no overlap with heading, portrait, hidden rail or actions. */
+.decorationStrip {
+  position: relative;
+  isolation: isolate;
+  contain: strict;
+  overflow: hidden;
+  pointer-events: none;
+  flex: none;
+  block-size: clamp(0.625rem, 10cqi, 1.625rem);
+}

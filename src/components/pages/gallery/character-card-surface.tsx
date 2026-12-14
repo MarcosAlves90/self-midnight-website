@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import { EyeOff, VenetianMask } from "lucide-react";
 import { CharacterImage } from "@/components/ui/custom/character-image";
+import type { CardPresentation } from "@/modules/character-card-appearance/domain/card-presentation";
 import { cn } from "@/lib/utils";
+import { CardOrnaments } from "./card-ornaments";
 import styles from "./character-card.module.css";
 
 export function CharacterCardSurface({
@@ -15,6 +17,7 @@ export function CharacterCardSurface({
   exportPortrait = false,
   hidden = false,
   previewFrame,
+  previewPresentation,
   children,
 }: {
   heroName: string;
@@ -28,9 +31,12 @@ export function CharacterCardSurface({
   hidden?: boolean;
   /** Trusted, opt-in pilot. Existing cards omit this prop. */
   previewFrame?: "modern" | "corsair";
+  /** Resolved, validated presentation; only the isolated preview supplies it today. */
+  previewPresentation?: CardPresentation;
   children?: ReactNode;
 }) {
-  const color = favoriteColor?.trim();
+  const color = (previewPresentation ? previewPresentation.accentColor : favoriteColor)?.trim();
+  const frame = previewPresentation?.frame ?? previewFrame;
   const accentStyle = color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)
     ? ({ "--character-card-accent": color } as CSSProperties)
     : undefined;
@@ -41,7 +47,7 @@ export function CharacterCardSurface({
     <div
       data-character-card-surface
       data-character-card-hidden={hidden || undefined}
-      data-character-card-frame={previewFrame === "corsair" ? previewFrame : undefined}
+      data-character-card-frame={frame === "corsair" ? frame : undefined}
       style={accentStyle}
       className={cn(styles.surface, "relative isolate")}
     >
@@ -83,6 +89,7 @@ export function CharacterCardSurface({
               </div>
             </div>
           </MugshotArea>
+          {previewPresentation ? <CardOrnaments values={previewPresentation.ornaments} /> : null}
         </div>
       </div>
 
