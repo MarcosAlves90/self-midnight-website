@@ -181,7 +181,7 @@ export interface EncounterSpatialPositionProps {
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onConfirmCanvasPosition?: (event: Extract<EncounterEventCommand, { type: "set-position" | "set-vehicle-position" }>) => Promise<EncounterDocument | undefined>;
-  onSelectParticipant?: (participantId: string) => void;
+  onSelectParticipant?: (participantId: string | null) => void;
   onSheetPerspectiveChange?: (participantId: string | null | undefined) => void;
   isLocalMode?: boolean;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string, attackKey?: string) => void;
@@ -759,9 +759,14 @@ export function EncounterSpatialPosition({
     getEncounterParticipantRole(participant, currentUserId) === "own";
   const canPlay = (participant: EncounterParticipant | undefined) =>
     canPlayEncounterParticipant(participant, currentUserId, isGm);
-  const preferredParticipantId = participantIds.find((id) => isOwn(encounter.state.participants[id]))
-    ?? participantIds[0]
-    ?? null;
+  // Operational sheet/turn resolution below does not select anything visually.
+  const selectionScope = JSON.stringify([encounter.id, currentUserId, isGm, encounter.status]);
+  const [visual, setVisual] = useState<{
+    scope: string;
+    kind: "participant" | "remote-vehicle" | "art";
+    id: string;
+  }>();
+  const currentVisual = visual?.scope === selectionScope ? visual : undefined;
   const [perspectiveChoice, setPerspectiveChoice] = useState<{
     table: string; userId: string; participantId: string; crossAccount?: true; revoked?: true;
   }>();
@@ -907,8 +912,11 @@ export function EncounterSpatialPosition({
     const clear = setTimeout(() => setLocatedLayer(undefined), 1600);
     return () => clearTimeout(clear);
   }, [locatedLayer]);
-  const [selectedArt, setSelectedArt] = useState<{ table: string; key: string }>();
+  const selectedArt = useMemo(() => currentVisual?.kind === "art"
+    ? { table: encounter.id, key: currentVisual.id } : undefined, [currentVisual, encounter.id]);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const priorSelectionFocus = useRef<HTMLElement | null>(null);
+  const selectionControls = '[data-canvas-selection-toolbar],[data-map-art-select-control],[data-tabletop-group-controls]';
   const embeddedMarkerActions = useShowCanvasObjectActionButtons();
   const [markerActionBounds, setMarkerActionBounds] = useState<CanvasIndicatorBounds>();
   const trayReturnRef = useRef<HTMLButtonElement>(null);
@@ -1072,25 +1080,22 @@ export function EncounterSpatialPosition({
     gridDropFence.current?.cancel();
     if (gridDropTimer.current !== null) clearTimeout(gridDropTimer.current);
   }, [encounter.id, encounter.version, isAdministrator]);
-  const [selectedParticipantId, setSelectedParticipantId] = useState<
-    string | null
-  >(null);
   const [interactiveLayer, setInteractiveLayer] = useState<HTMLDivElement | null>(null);
   const [tokenDetailsLayer, setTokenDetailsLayer] = useState<HTMLDivElement | null>(null);
   const [actionDock, setActionDock] = useState<HTMLDivElement | null>(null);
-  const [remoteVehicleSelected, setRemoteVehicleSelected] = useState(false);
   const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
   const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
-  const selectedId =
-    selectedParticipantId && participantIds.includes(selectedParticipantId)
-      ? selectedParticipantId
-      : preferredParticipantId;
-  const selectedParticipant = selectedId
-    ? encounter.state.participants[selectedId]
-    : undefined;
-  const remoteDockActive = remoteVehicleSelected && selectedParticipantId === selectedId &&
-    selectedParticipant?.vehicleControlMode === "remote" && selectedParticipant.vehiclePosition !== undefined;
-  if (remoteVehicleSelected && !remoteDockActive) setRemoteVehicleSelected(false);
+  const targetParticipant = currentVisual && currentVisual.kind !== "art" && participantIds.includes(currentVisual.id)
+    ? participants[currentVisual.id] : undefined;
+  const remoteDockActive = currentVisual?.kind === "remote-vehicle" &&
+    targetParticipant?.vehicleControlMode === "remote" && targetParticipant.vehiclePosition !== undefined;
+  const selectedParticipant = currentVisual?.kind === "participant" && targetParticipant?.position
+    ? targetParticipant : undefined;
+  const selectedId = remoteDockActive ? targetParticipant?.id : selectedParticipant?.id;
+  const selectedActionParticipant = selectedParticipant && (isGm || canPlay(selectedParticipant))
+    ? selectedParticipant.id : null;
+  useLayoutEffect(() => { onSelectParticipant?.(selectedActionParticipant); },
+    [onSelectParticipant, selectedActionParticipant]);
   const canMoveVehicle = (participant: EncounterParticipant): boolean =>
     !isApplying && encounter.state.started === true &&
     participant.id === encounter.state.activeParticipantId &&
@@ -1190,12 +1195,7 @@ export function EncounterSpatialPosition({
   const selectParticipant = (participantId: string, remoteVehicle = false) => {
     if (artPointerOwnership.hasOwner()) return;
     groupUi.clearChoices();
-    setSelectedArt(undefined);
-    setSelectedParticipantId(participantId);
-    setRemoteVehicleSelected(remoteVehicle);
-    if (isGm || canPlay(encounter.state.participants[participantId])) {
-      onSelectParticipant?.(participantId);
-    }
+    setVisual({ scope: selectionScope, id: participantId, kind: remoteVehicle ? "remote-vehicle" : "participant" });
   };
 
   const artImagesData = useMapArt<MapArtImage | MapArtImageManifest>(encounter.id, "image", !!mapArt);
@@ -1205,22 +1205,38 @@ export function EncounterSpatialPosition({
   const strokesById = useMemo(() => new Map(artStrokesData?.strokes.map((stroke) => [stroke.id, stroke])), [artStrokesData]);
   const layerInventory = useMemo(() => tabletopLayerInventory(encounter.state, artImages(artImagesData),
     artStrokesData?.strokes ?? [], artTextData?.texts ?? []), [encounter.state, artImagesData, artStrokesData, artTextData]);
-  // A watcher can remove selected art while a token or vehicle remains selected.
-  const readOnlyMarkerSelected = !isGm && selectedArt?.table === encounter.id && selectedArt.key.startsWith("marker:");
-  const artDockActive = (canSelectMapArt || readOnlyMarkerSelected) && selectedArt?.table === encounter.id &&
-    layerInventory.some(({ kind, id }) => kind + ":" + id === selectedArt.key);
+  const readOnlyMarkerSelected = !isGm && selectedArt?.key.startsWith("marker:");
+  const artExists = !!selectedArt && layerInventory.some(({ kind, id }) => kind + ":" + id === selectedArt.key);
+  const artDockActive = artExists && !placingPiece && (canSelectMapArt || readOnlyMarkerSelected);
   const groupBoard = useMemo(() => ({
     encounter, images: artImages(artImagesData), strokes: artStrokesData?.strokes ?? [], texts: artTextData?.texts ?? [],
   }), [encounter, artImagesData, artStrokesData, artTextData]);
-  const groupUi = useTabletopGroupInteraction(groupBoard, !!mapArt && encounter.status === "active", canSelectMapArt, artView, viewportRef, () => {
-    setSelectedArt(undefined);
-    setSelectedParticipantId(null);
-    setRemoteVehicleSelected(false);
-  });
+  const groupUi = useTabletopGroupInteraction(groupBoard, !!mapArt && encounter.status === "active",
+    canSelectMapArt, artView, viewportRef, () => setVisual(undefined), selectionScope);
+  const invalidVisual = !!visual && (!currentVisual ||
+    (currentVisual.kind === "art" ? !artExists : !selectedId));
+  useLayoutEffect(() => {
+    if (!invalidVisual) return;
+    const viewport = viewportRef.current;
+    const focused = priorSelectionFocus.current;
+    if (viewport && focused && !focused.isConnected && viewport.ownerDocument.activeElement === viewport.ownerDocument.body)
+      viewport.focus({ preventScroll: true });
+    priorSelectionFocus.current = null;
+    setVisual(undefined);
+  }, [invalidVisual]);
+
+  function clearVisualSelection() {
+    const viewport = viewportRef.current;
+    if (viewport && viewport.ownerDocument.activeElement?.closest(selectionControls))
+      viewport.focus({ preventScroll: true });
+    setVisual(undefined);
+    groupUi.clearChoices();
+    setValidationError(null);
+  }
 
   function selectArtwork(key: string) {
     groupUi.clearChoices();
-    setSelectedArt({ table: encounter.id, key });
+    setVisual({ scope: selectionScope, kind: "art", id: key });
   }
 
   const groupArtScope = useMemo(() => ({
@@ -1787,12 +1803,12 @@ export function EncounterSpatialPosition({
       return;
     }
     const pan = panRef.current;
-    if ((canSelectMapArt || readOnlyMarkerSelected) && pan?.pointerId === event.pointerId && !pan.travelled &&
+    if (pan?.pointerId === event.pointerId && !pan.travelled && !pan.multipleTouches &&
         Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) < 4) {
       const viewport = viewportRef.current;
       const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
-      const key = viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
-      const empty = viewport && pan.emptyStart && !pan.multipleTouches && isEmptyCanvasHit(viewport, hit);
+      const key = canSelectMapArt && viewport?.contains(hit ?? null) ? mapArtKey(hit ?? null) : undefined;
+      const empty = viewport && pan.emptyStart && isEmptyCanvasHit(viewport, hit);
       const touchStroke = canSelectMapArt && empty && viewport && groupArtScope.ready && event.pointerType === "touch" &&
         !groupUi.multi && !groupUi.keys.length && !groupUi.selected
         ? nearbyExposedStroke(viewport, event.clientX, event.clientY) : undefined;
@@ -1803,8 +1819,7 @@ export function EncounterSpatialPosition({
       const ungroupedStroke = touchStroke && !groupUi.grouped.has(touchStroke) ? touchStroke : undefined;
       const chosen = key && key === pan.artKey ? key : ungroupedStroke;
       if (chosen) selectArtwork(chosen);
-      else setSelectedArt(undefined);
-      if (empty && !chosen) groupUi.clearChoices();
+      else if (empty) clearVisualSelection();
     }
     stopPanning(event.pointerId);
   };
@@ -1882,15 +1897,15 @@ export function EncounterSpatialPosition({
       clearTokenDrag(tokenDragRef.current.pointerId);
       return;
     }
-    if (mapArt && (canSelectMapArt || readOnlyMarkerSelected) && selectedArt?.table === encounter.id && event.key === "Escape" && !event.defaultPrevented) {
-      const insidePopup = event.target instanceof Element && event.target.closest('[role="menu"],[role="dialog"],[role="alertdialog"]');
-      if (!insidePopup) {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !activeMapTool &&
+        !artPointerOwnership.hasOwner() && !noteDraft && !placingPiece &&
+        (selectedId || artDockActive || groupUi.selected || groupUi.keys.length)) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest('[role="menu"],[role="dialog"],[role="alertdialog"],input,select,textarea,[contenteditable]')) {
         event.preventDefault();
-        setSelectedArt(undefined);
-        // The artwork's keyboard target is visually hidden after deselection.
-        const fromArtwork = event.target instanceof Element && !!event.target.closest("[data-map-art-select-control]");
-        mapArt.stopTool(!fromArtwork);
-        if (fromArtwork) event.currentTarget.focus({ preventScroll: true });
+        const fromSelectionControl = target?.closest(selectionControls);
+        if (fromSelectionControl || groupUi.selected) event.currentTarget.focus({ preventScroll: true });
+        clearVisualSelection();
         return;
       }
     }
@@ -2510,6 +2525,12 @@ export function EncounterSpatialPosition({
         data-tabletop-write-pending={placingBusy || groupUi.writing || gridWrites > 0 || sceneWrites > 0 || undefined}
         data-map-table={encounter.id}
         tabIndex={0}
+        onFocusCapture={(event) => {
+          const target = event.target;
+          priorSelectionFocus.current = target instanceof HTMLElement &&
+            target.closest(selectionControls + ",[data-encounter-participant-id],[data-remote-vehicle-id],[data-art-select-key]")
+            ? target : null;
+        }}
         onPointerDownCapture={groupUi.pointerCapture}
         onClickCapture={groupUi.clickCapture}
         onKeyDown={handleMapKeyDown}
@@ -2546,13 +2567,13 @@ export function EncounterSpatialPosition({
           {orderedLayers && backdrop}
           {orderedLayers && <TabletopLayerGrid style={gridStyle} />}
           {mapArt && <MapArtMarks snapshot={{ data: artStrokesData }} tableId={encounter.id} view={artView} tool={isGm && activeMapTool !== "text" ? activeMapTool : null} editing={canSelectMapArt} pointerOwnership={artPointerOwnership} stopTool={mapArt.stopTool} brush={mapArt.brush}
-            selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
+            selected={artDockActive ? selectedArt?.key : undefined}
             select={selectArtwork} />}
           {mapArt && <TabletopMapText key={encounter.id + ":" + currentUserId} tableId={encounter.id} view={artView} texts={artTextData?.texts ?? []}
             sizes={textSizes} onMeasure={measureMapText}
             placing={!noteDraft && isGm && activeMapTool === "text"} editing={!noteDraft && canSelectMapArt} canAuthor={isGm && textManifest.status !== "denied"} pointerOwnership={artPointerOwnership}
             manifestStatus={textManifest.status} retryManifest={textManifest.retry}
-            stopTool={mapArt.stopTool} selected={selectedArt?.table === encounter.id ? selectedArt.key : undefined}
+            stopTool={mapArt.stopTool} selected={artDockActive ? selectedArt?.key : undefined}
             select={selectArtwork} />}
           {placingPiece && placementCell && (
             <div aria-hidden="true" className={"pointer-events-none absolute z-10 border-2 " + (previewError ? "border-destructive bg-destructive/20" : knownFootprint ? "border-primary bg-primary/20" : "border-dashed border-muted-foreground bg-muted/20")}
@@ -3215,7 +3236,7 @@ export function EncounterSpatialPosition({
                 </div>
               ) : (
                 <p className="text-sm text-slate-400">
-                  Nenhum participante disponível.
+                  Nenhum personagem selecionado.
                 </p>
               )}
             </div>

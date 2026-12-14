@@ -976,9 +976,12 @@ export function EncounterLiveConsole({
   const actionPerspective = sheetPerspective?.table === encounter.id && sheetPerspective.user === currentUserId
     ? sheetPerspective.version === encounter.version ? sheetPerspective.id : null
     : undefined;
-  const [selectedParticipantId, setSelectedParticipantId] = useState<
-    string | null
-  >(null);
+  const visualScope = JSON.stringify([encounter.id, currentUserId, isAdministrator, encounter.status]);
+  const [actionSelection, setActionSelection] = useState<{ scope: string; id: string }>();
+  const onSelectParticipant = useCallback((id: string | null) =>
+    setActionSelection(id ? { scope: visualScope, id } : undefined), [visualScope]);
+  const selectedParticipantId = actionSelection?.scope === visualScope &&
+    Object.hasOwn(encounter.state.participants, actionSelection.id) ? actionSelection.id : null;
   const apply = (event: EncounterEventCommand) => {
     if (isApplying) return;
     void onApplyEvent(event);
@@ -1168,7 +1171,7 @@ export function EncounterLiveConsole({
         );
       case "hero-point-recovery": {
         const targetParticipantId =
-          selectedParticipantId ?? activeParticipantId;
+          actionTargetId ?? selectedParticipantId ?? activeParticipantId;
         if (!targetParticipantId) return null;
         return (
           <EncounterHeroPointRecoveryAction
@@ -2466,7 +2469,7 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onConfirmCanvasPosition={onApplyEventWithResult}
-            onSelectParticipant={setSelectedParticipantId}
+            onSelectParticipant={onSelectParticipant}
             onSheetPerspectiveChange={onSheetPerspectiveChange}
             isLocalMode={isLocalMode}
             allowDemoralize={!!onExecuteDemoralize}
