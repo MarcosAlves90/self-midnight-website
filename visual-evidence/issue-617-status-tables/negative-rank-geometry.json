@@ -1,0 +1,1478 @@
+{
+  "reviewedHead": "7421a8cb64678313b3f3666737f269d11a9ba690",
+  "candidate": "08160760b23a96f958803a67490deb9fc7405535",
+  "results": [
+    {
+      "width": 1440,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 626.46875,
+            "right": 640.46875,
+            "top": 710,
+            "bottom": 724
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 692.5,
+            "bottom": 741.5
+          },
+          "valueRect": [
+            {
+              "left": 642.46875,
+              "right": 657.84375,
+              "top": 708,
+              "bottom": 725
+            }
+          ],
+          "centerShift": [
+            7.9921875
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 608.75,
+            "right": 622.75,
+            "top": 661,
+            "bottom": 675
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 643.5,
+            "bottom": 692.5
+          },
+          "valueRect": [
+            {
+              "left": 624.75,
+              "right": 675.5625,
+              "top": 659,
+              "bottom": 676
+            }
+          ],
+          "centerShift": [
+            7.9921875
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 74.921875,
+          "warnRect": null,
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 741.5,
+            "bottom": 790.5
+          },
+          "valueRect": [
+            {
+              "left": 637.734375,
+              "right": 646.59375,
+              "top": 757,
+              "bottom": 774
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 1440,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 635.15625,
+            "right": 649.15625,
+            "top": 701,
+            "bottom": 715
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 700.5,
+            "bottom": 757.5
+          },
+          "valueRect": [
+            {
+              "left": 608.703125,
+              "right": 675.625,
+              "top": 717,
+              "bottom": 757
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 635.15625,
+            "right": 649.15625,
+            "top": 644,
+            "bottom": 658
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 643.5,
+            "bottom": 700.5
+          },
+          "valueRect": [
+            {
+              "left": 608.703125,
+              "right": 675.625,
+              "top": 660,
+              "bottom": 700
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 74.921875,
+          "warnRect": null,
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 757.5,
+            "bottom": 806.5
+          },
+          "valueRect": [
+            {
+              "left": 608.703125,
+              "right": 675.625,
+              "top": 762,
+              "bottom": 802
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 768,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 550.0625,
+            "right": 564.0625,
+            "top": 790,
+            "bottom": 804
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 772.5,
+            "bottom": 821.5
+          },
+          "valueRect": [
+            {
+              "left": 566.0625,
+              "right": 581.4375,
+              "top": 788,
+              "bottom": 805
+            }
+          ],
+          "centerShift": [
+            8
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 716,
+            "bottom": 730
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 715.5,
+            "bottom": 772.5
+          },
+          "valueRect": [
+            {
+              "left": 544.765625,
+              "right": 586.71875,
+              "top": 733,
+              "bottom": 750
+            },
+            {
+              "left": 561.3125,
+              "right": 570.171875,
+              "top": 753,
+              "bottom": 770
+            }
+          ],
+          "centerShift": [
+            -0.0078125,
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 58.5,
+          "warnRect": null,
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 821.5,
+            "bottom": 870.5
+          },
+          "valueRect": [
+            {
+              "left": 561.3125,
+              "right": 570.171875,
+              "top": 837,
+              "bottom": 854
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 768,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 773,
+            "bottom": 787
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 772.5,
+            "bottom": 829.5
+          },
+          "valueRect": [
+            {
+              "left": 540.5,
+              "right": 591,
+              "top": 789,
+              "bottom": 829
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 716,
+            "bottom": 730
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 715.5,
+            "bottom": 772.5
+          },
+          "valueRect": [
+            {
+              "left": 540.5,
+              "right": 591,
+              "top": 732,
+              "bottom": 772
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 58.5,
+          "warnRect": null,
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 829.5,
+            "bottom": 878.5
+          },
+          "valueRect": [
+            {
+              "left": 540.5,
+              "right": 591,
+              "top": 834,
+              "bottom": 874
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 390,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 188.078125,
+            "right": 202.078125,
+            "top": 806.5,
+            "bottom": 820.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 789,
+            "bottom": 838
+          },
+          "valueRect": [
+            {
+              "left": 204.078125,
+              "right": 219.453125,
+              "top": 804.5,
+              "bottom": 821.5
+            }
+          ],
+          "centerShift": [
+            8
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 746.5,
+            "bottom": 760.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 740,
+            "bottom": 789
+          },
+          "valueRect": [
+            {
+              "left": 178.359375,
+              "right": 229.171875,
+              "top": 763.5,
+              "bottom": 780.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 62.875,
+          "warnRect": null,
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 838,
+            "bottom": 887
+          },
+          "valueRect": [
+            {
+              "left": 199.328125,
+              "right": 208.1875,
+              "top": 853.5,
+              "bottom": 870.5
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 390,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 797.5,
+            "bottom": 811.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 797,
+            "bottom": 854
+          },
+          "valueRect": [
+            {
+              "left": 176.328125,
+              "right": 231.203125,
+              "top": 813.5,
+              "bottom": 853.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 740.5,
+            "bottom": 754.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 740,
+            "bottom": 797
+          },
+          "valueRect": [
+            {
+              "left": 176.328125,
+              "right": 231.203125,
+              "top": 756.5,
+              "bottom": 796.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 62.875,
+          "warnRect": null,
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 854,
+            "bottom": 903
+          },
+          "valueRect": [
+            {
+              "left": 176.328125,
+              "right": 231.203125,
+              "top": 858.5,
+              "bottom": 898.5
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 320,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 151.3125,
+            "right": 165.3125,
+            "top": 898,
+            "bottom": 912
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 880.5,
+            "bottom": 929.5
+          },
+          "valueRect": [
+            {
+              "left": 167.3125,
+              "right": 182.6875,
+              "top": 896,
+              "bottom": 913
+            }
+          ],
+          "centerShift": [
+            7.9921875
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 824,
+            "bottom": 838
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 823.5,
+            "bottom": 880.5
+          },
+          "valueRect": [
+            {
+              "left": 150.453125,
+              "right": 183.546875,
+              "top": 841,
+              "bottom": 858
+            },
+            {
+              "left": 158.140625,
+              "right": 175.859375,
+              "top": 861,
+              "bottom": 878
+            }
+          ],
+          "centerShift": [
+            -0.0078125,
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 49.578125,
+          "warnRect": null,
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 929.5,
+            "bottom": 978.5
+          },
+          "valueRect": [
+            {
+              "left": 162.578125,
+              "right": 171.4375,
+              "top": 945,
+              "bottom": 962
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 320,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 881,
+            "bottom": 895
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 880.5,
+            "bottom": 937.5
+          },
+          "valueRect": [
+            {
+              "left": 146.21875,
+              "right": 187.796875,
+              "top": 897,
+              "bottom": 937
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 824,
+            "bottom": 838
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 823.5,
+            "bottom": 880.5
+          },
+          "valueRect": [
+            {
+              "left": 146.21875,
+              "right": 187.796875,
+              "top": 840,
+              "bottom": 880
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 49.578125,
+          "warnRect": null,
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 937.5,
+            "bottom": 986.5
+          },
+          "valueRect": [
+            {
+              "left": 146.21875,
+              "right": 187.796875,
+              "top": 942,
+              "bottom": 982
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "before"
+    },
+    {
+      "width": 1440,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 635.15625,
+            "right": 649.15625,
+            "top": 579,
+            "bottom": 593
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 572.5,
+            "bottom": 621.5
+          },
+          "valueRect": [
+            {
+              "left": 634.46875,
+              "right": 649.84375,
+              "top": 596,
+              "bottom": 613
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 635.15625,
+            "right": 649.15625,
+            "top": 530,
+            "bottom": 544
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 523.5,
+            "bottom": 572.5
+          },
+          "valueRect": [
+            {
+              "left": 616.75,
+              "right": 667.5625,
+              "top": 547,
+              "bottom": 564
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 74.921875,
+          "warnRect": null,
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 621.5,
+            "bottom": 670.5
+          },
+          "valueRect": [
+            {
+              "left": 637.734375,
+              "right": 646.59375,
+              "top": 637,
+              "bottom": 654
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 1440,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 635.15625,
+            "right": 649.15625,
+            "top": 581,
+            "bottom": 595
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 580.5,
+            "bottom": 637.5
+          },
+          "valueRect": [
+            {
+              "left": 608.703125,
+              "right": 675.625,
+              "top": 597,
+              "bottom": 637
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 74.921875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 635.15625,
+            "right": 649.15625,
+            "top": 524,
+            "bottom": 538
+          },
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 523.5,
+            "bottom": 580.5
+          },
+          "valueRect": [
+            {
+              "left": 608.703125,
+              "right": 675.625,
+              "top": 540,
+              "bottom": 580
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 74.921875,
+          "warnRect": null,
+          "cell": {
+            "left": 604.703125,
+            "right": 679.625,
+            "top": 637.5,
+            "bottom": 686.5
+          },
+          "valueRect": [
+            {
+              "left": 608.703125,
+              "right": 675.625,
+              "top": 642,
+              "bottom": 682
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 768,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 659,
+            "bottom": 673
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 652.5,
+            "bottom": 701.5
+          },
+          "valueRect": [
+            {
+              "left": 558.0625,
+              "right": 573.4375,
+              "top": 676,
+              "bottom": 693
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 596,
+            "bottom": 610
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 595.5,
+            "bottom": 652.5
+          },
+          "valueRect": [
+            {
+              "left": 544.765625,
+              "right": 586.71875,
+              "top": 613,
+              "bottom": 630
+            },
+            {
+              "left": 561.3125,
+              "right": 570.171875,
+              "top": 633,
+              "bottom": 650
+            }
+          ],
+          "centerShift": [
+            -0.0078125,
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 58.5,
+          "warnRect": null,
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 701.5,
+            "bottom": 750.5
+          },
+          "valueRect": [
+            {
+              "left": 561.3125,
+              "right": 570.171875,
+              "top": 717,
+              "bottom": 734
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 768,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 653,
+            "bottom": 667
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 652.5,
+            "bottom": 709.5
+          },
+          "valueRect": [
+            {
+              "left": 540.5,
+              "right": 591,
+              "top": 669,
+              "bottom": 709
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 58.5,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 558.75,
+            "right": 572.75,
+            "top": 596,
+            "bottom": 610
+          },
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 595.5,
+            "bottom": 652.5
+          },
+          "valueRect": [
+            {
+              "left": 540.5,
+              "right": 591,
+              "top": 612,
+              "bottom": 652
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 58.5,
+          "warnRect": null,
+          "cell": {
+            "left": 536.5,
+            "right": 595,
+            "top": 709.5,
+            "bottom": 758.5
+          },
+          "valueRect": [
+            {
+              "left": 540.5,
+              "right": 591,
+              "top": 714,
+              "bottom": 754
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 390,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 675.5,
+            "bottom": 689.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 669,
+            "bottom": 718
+          },
+          "valueRect": [
+            {
+              "left": 196.078125,
+              "right": 211.453125,
+              "top": 692.5,
+              "bottom": 709.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 626.5,
+            "bottom": 640.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 620,
+            "bottom": 669
+          },
+          "valueRect": [
+            {
+              "left": 178.359375,
+              "right": 229.171875,
+              "top": 643.5,
+              "bottom": 660.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 62.875,
+          "warnRect": null,
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 718,
+            "bottom": 767
+          },
+          "valueRect": [
+            {
+              "left": 199.328125,
+              "right": 208.1875,
+              "top": 733.5,
+              "bottom": 750.5
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 390,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 677.5,
+            "bottom": 691.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 677,
+            "bottom": 734
+          },
+          "valueRect": [
+            {
+              "left": 176.328125,
+              "right": 231.203125,
+              "top": 693.5,
+              "bottom": 733.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 62.875,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 196.765625,
+            "right": 210.765625,
+            "top": 620.5,
+            "bottom": 634.5
+          },
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 620,
+            "bottom": 677
+          },
+          "valueRect": [
+            {
+              "left": 176.328125,
+              "right": 231.203125,
+              "top": 636.5,
+              "bottom": 676.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 62.875,
+          "warnRect": null,
+          "cell": {
+            "left": 172.328125,
+            "right": 235.203125,
+            "top": 734,
+            "bottom": 783
+          },
+          "valueRect": [
+            {
+              "left": 176.328125,
+              "right": 231.203125,
+              "top": 738.5,
+              "bottom": 778.5
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 320,
+      "edit": false,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 735.5,
+            "bottom": 749.5
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 729,
+            "bottom": 778
+          },
+          "valueRect": [
+            {
+              "left": 159.3125,
+              "right": 174.6875,
+              "top": 752.5,
+              "bottom": 769.5
+            }
+          ],
+          "centerShift": [
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 672.5,
+            "bottom": 686.5
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 672,
+            "bottom": 729
+          },
+          "valueRect": [
+            {
+              "left": 150.453125,
+              "right": 183.546875,
+              "top": 689.5,
+              "bottom": 706.5
+            },
+            {
+              "left": 158.140625,
+              "right": 175.859375,
+              "top": 709.5,
+              "bottom": 726.5
+            }
+          ],
+          "centerShift": [
+            -0.0078125,
+            -0.0078125
+          ],
+          "description": null
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 49.578125,
+          "warnRect": null,
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 778,
+            "bottom": 827
+          },
+          "valueRect": [
+            {
+              "left": 162.578125,
+              "right": 171.4375,
+              "top": 793.5,
+              "bottom": 810.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": null
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "width": 320,
+      "edit": true,
+      "m": [
+        {
+          "name": "QA perícia INT",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 729.5,
+            "bottom": 743.5
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 729,
+            "bottom": 786
+          },
+          "valueRect": [
+            {
+              "left": 146.21875,
+              "right": 187.796875,
+              "top": 745.5,
+              "bottom": 785.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia DES",
+          "width": 49.578125,
+          "warning": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP",
+          "warnRect": {
+            "left": 160,
+            "right": 174,
+            "top": 672.5,
+            "bottom": 686.5
+          },
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 672,
+            "bottom": 729
+          },
+          "valueRect": [
+            {
+              "left": 146.21875,
+              "right": 187.796875,
+              "top": 688.5,
+              "bottom": 728.5
+            }
+          ],
+          "centerShift": [
+            0
+          ],
+          "description": "regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+        },
+        {
+          "name": "QA perícia LUT",
+          "width": 49.578125,
+          "warnRect": null,
+          "cell": {
+            "left": 142.21875,
+            "right": 191.796875,
+            "top": 786,
+            "bottom": 835
+          },
+          "valueRect": [
+            {
+              "left": 146.21875,
+              "right": 187.796875,
+              "top": 790.5,
+              "bottom": 830.5
+            }
+          ],
+          "centerShift": [
+            0
+          ]
+        }
+      ],
+      "state": "after"
+    },
+    {
+      "browser": "zen",
+      "width": 1440,
+      "height": 900,
+      "value": "-18",
+      "hits": [
+        0.01
+      ],
+      "rankShift": 0,
+      "warningAbove": true,
+      "markerInside": true,
+      "sameHeader": true,
+      "colors": 8,
+      "tintMatch": true,
+      "sticky": "sticky",
+      "backing": "oklch(0.129 0.042 264.695)",
+      "horizontal": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "browser": "zen",
+      "width": 320,
+      "height": 740,
+      "value": "-18",
+      "hits": [
+        0
+      ],
+      "rankShift": -0.01,
+      "warningAbove": true,
+      "markerInside": true,
+      "sameHeader": true,
+      "colors": 8,
+      "tintMatch": true,
+      "sticky": "sticky",
+      "backing": "oklch(0.129 0.042 264.695)",
+      "horizontal": [
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}
