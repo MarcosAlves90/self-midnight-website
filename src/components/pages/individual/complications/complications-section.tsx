@@ -6,13 +6,12 @@ import {
   Clock3,
   Plus,
   Trash2,
-  Info,
   Pencil,
   X,
   Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FormInput } from "@/components/ui/form-input";
+import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tip";
 import { useIdentityActions } from "@/contexts/IdentityContext";
 import type { Complication } from "@/lib/types/character";
@@ -23,106 +22,40 @@ import {
   MINIMUM_VALID_COMPLICATIONS,
 } from "@/modules/character-approval";
 
-const COMPLICATION_TYPES = [
-  "Motivação: Aceitação",
-  "Motivação: Adrenalina",
-  "Motivação: Cobiça",
-  "Motivação: Fazer o Bem",
-  "Motivação: Justiça",
-  "Motivação: Patriotismo",
-  "Motivação: Reconhecimento",
-  "Motivação: Responsabilidade",
-  "Acidente",
-  "Deficiência",
-  "Fama",
-  "Fobia",
-  "Fraqueza",
-  "Honra",
-  "Identidade",
-  "Inimigo",
-  "Irritação",
-  "Obsessão",
-  "Ódio",
-  "Peculiaridade",
-  "Perda de Poder",
-  "Preconceito",
-  "Relacionamento",
-  "Reputação",
-  "Responsabilidade",
-  "Rivalidade",
-  "Segredo",
-  "Vício",
-];
-
-const COMPLICATION_PLACEHOLDERS: Record<string, string> = {
-  "Motivação: Aceitação":
-    "Por que o herói busca aceitação? Ele se sente diferente ou isolado?",
-  "Motivação: Adrenalina":
-    "Como a busca por emoção e perigo afeta as decisões do herói?",
-  "Motivação: Cobiça":
-    "O que o herói busca ganhar? Dinheiro, fama ou recursos?",
-  "Motivação: Fazer o Bem":
-    "O que impulsiona o senso moral do herói? Alguma promessa ou crença?",
-  "Motivação: Justiça":
-    "Até onde o herói vai para punir os culpados? Ele opera fora da lei?",
-  "Motivação: Patriotismo":
-    "A qual nação ou ideal o herói é devoto? Isso entra em conflito com outros deveres?",
-  "Motivação: Reconhecimento":
-    "Por que o herói precisa ser notado? Ele teme o esquecimento?",
-  "Motivação: Responsabilidade":
-    "Qual é o dever que o herói sente que deve cumprir?",
-  Acidente: "Que tipo de acidente o herói costuma causar ou sofrer?",
-  Deficiência: "Qual é a limitação física e como ela desafia o herói?",
-  Fama: "Como a atenção da mídia e dos fãs atrapalha a vida do herói?",
-  Fobia: "Do que o herói tem medo irracional? Como ele reage?",
-  Fraqueza: "O que supera as defesas do herói? (Ex: Kriptonita, Prata, Magia)",
-  Honra: "Qual código o herói segue que limita suas ações contra vilões?",
-  Identidade:
-    "Quem é o herói na vida civil e por que isso deve ser mantido em segredo?",
-  Inimigo: "Quem quer prejudicar o herói e por quê?",
-  Irritação: "O que tira o herói do sério e o faz perder o controle?",
-  Obsessão: "Pelo que ou quem o herói é obcecado? Como isso o distrai?",
-  Ódio: "O que o herói odeia irracionalmente e ataca sem pensar?",
-  Peculiaridade: "Qual hábito estranho ou neurose o herói possui?",
-  "Perda de Poder":
-    "O que faz os poderes do herói falharem? (Ex: Falta de sol, objeto roubado)",
-  Preconceito:
-    "Por que o herói sofre preconceito? Aparência, origem ou crença?",
-  Relacionamento:
-    "Quem são as pessoas importantes que podem ser usadas contra o herói?",
-  Reputação: "Por que as pessoas desconfiam ou temem o herói?",
-  Responsabilidade:
-    "Quais obrigações (trabalho, família) conflitam com a vida de herói?",
-  Rivalidade: "Com quem o herói compete e tenta superar a todo custo?",
-  Segredo: "O que o herói esconde que poderia arruiná-lo se descoberto?",
-  Vício: "Do que o herói depende física ou psicologicamente?",
-};
+import { COMPLICATION_CATALOG } from "./complication-catalog";
 
 const ComplicationsSectionInner: React.FC = () => {
   const { updateIdentity } = useIdentityActions();
   const complications = useIdentityField("complications") || [];
-  const [selectedType, setSelectedType] = useState(COMPLICATION_TYPES[0]);
+  const [selectedType, setSelectedType] = useState(COMPLICATION_CATALOG[0].name);
   const [description, setDescription] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTarget, setEditingTarget] = useState<{ id: string; ordinal: number } | null>(null);
+  const editingIndex = editingTarget
+    ? complications.map((entry, index) => entry.id === editingTarget.id ? index : -1)
+        .filter((index) => index !== -1)[editingTarget.ordinal] ?? -1
+    : -1;
 
-  React.useEffect(() => {
-    if (process.env.NODE_ENV === "development") {
-      console.debug("[dev-complications] render");
-    }
-  });
+  const id = React.useId();
+  const typeId = id + "-type";
+  const descriptionId = id + "-description";
+  const selected = COMPLICATION_CATALOG.find((type) => type.name === selectedType);
+  const textarea = React.useRef<HTMLTextAreaElement>(null);
+  const selector = React.useRef<HTMLSelectElement>(null);
+  const composing = React.useRef(false);
 
   const handleAddOrUpdate = () => {
-    if (!description.trim()) return;
+    if (composing.current || !description.trim()) return;
 
     let updatedComplications = [...(complications || [])];
 
-    if (editingId) {
-      updatedComplications = updatedComplications.map((comp) =>
-        comp.id === editingId
+    if (editingTarget) {
+      if (editingIndex === -1) return;
+      updatedComplications = updatedComplications.map((comp, index) =>
+        index === editingIndex
           ? { ...comp, name: selectedType, description: description }
           : comp,
       );
-      setEditingId(null);
+      setEditingTarget(null);
     } else {
       const newComplication: Complication = {
         id: crypto.randomUUID(),
@@ -133,32 +66,38 @@ const ComplicationsSectionInner: React.FC = () => {
     }
 
     writeComplications(updatedComplications);
+    selector.current?.focus();
     setDescription("");
-    setSelectedType(COMPLICATION_TYPES[0]);
+    setSelectedType(COMPLICATION_CATALOG[0].name);
   };
 
-  const handleEdit = (comp: Complication) => {
-    setEditingId(comp.id);
+  const handleEdit = (comp: Complication, index: number) => {
+    setEditingTarget({
+      id: comp.id,
+      ordinal: complications.slice(0, index).filter((entry) => entry.id === comp.id).length,
+    });
     setSelectedType(comp.name);
     setDescription(comp.description);
+    textarea.current?.focus();
   };
 
   const handleCancelEdit = () => {
-    setEditingId(null);
+    setEditingTarget(null);
     setDescription("");
-    setSelectedType(COMPLICATION_TYPES[0]);
+    setSelectedType(COMPLICATION_CATALOG[0].name);
   };
 
   const writeComplications = (next: Complication[]) =>
     updateIdentity("complications", next);
 
-  const handleRemove = (id: string) => {
+  const handleRemove = (index: number) => {
+    selector.current?.focus();
     const updatedComplications = (complications || []).filter(
-      (c) => c.id !== id,
+      (_, entryIndex) => entryIndex !== index,
     );
     writeComplications(updatedComplications);
 
-    if (editingId === id) {
+    if (editingTarget && complications[index].id === editingTarget.id) {
       handleCancelEdit();
     }
   };
@@ -177,7 +116,7 @@ const ComplicationsSectionInner: React.FC = () => {
                 vulnerabilidades que os heróis devem superar.
               </p>
               <p>
-                Quando uma Complicação afeta o herói no jogo, o jogador recebe{" "}
+                Quando o Mestre usa uma Complicação para criar um problema no jogo, o jogador recebe{" "}
                 <strong>Pontos Heróicos</strong>.
               </p>
               <p>
@@ -222,70 +161,96 @@ const ComplicationsSectionInner: React.FC = () => {
             <p className="text-[10px] font-bold uppercase tracking-wider">
               {approval.isApproved ? "Ficha aprovada" : "Ficha pendente"}
             </p>
-            <p className="truncate text-[10px] text-muted-foreground">
+            <p className="text-[10px] text-muted-foreground">
               {approval.validComplicationCount}/{MINIMUM_VALID_COMPLICATIONS}{" "}
               complicações válidas
               {approval.hasMotivation
                 ? " · Motivação presente"
                 : " · Motivação ausente"}
             </p>
+            {approval.missing.length > 0 && (
+              <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                {approval.missing.includes("minimum-complications") && (
+                  <li>Mínimo {MINIMUM_VALID_COMPLICATIONS} complicações válidas</li>
+                )}
+                {approval.missing.includes("motivation") && (
+                  <li>Adicione uma Motivação</li>
+                )}
+              </ul>
+            )}
           </div>
         </div>
       </div>
 
       <div className="@container mb-4 space-y-3 rounded-lg border border-border/20 bg-muted/10 p-3">
-        <div className="grid min-w-0 gap-3 @min-[30rem]:grid-cols-[minmax(11rem,2fr)_minmax(0,3fr)]">
+        <div className="grid min-w-0 gap-3">
           <div className="min-w-0">
             <label
-              htmlFor="complication-type"
+              htmlFor={typeId}
               className="text-[10px] font-medium text-muted-foreground uppercase mb-1 block"
             >
               Tipo
             </label>
             <NativeSelect
-              id="complication-type"
+              id={typeId}
+              ref={selector}
+              aria-describedby={id + "-definition"}
               name="complication-type"
               className="min-h-10 w-full rounded-md border-transparent focus:bg-background bg-background/50 px-2 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
             >
-              {COMPLICATION_TYPES.map((type) => (
-                <option
-                  key={type}
-                  value={type}
-                  className="bg-background text-foreground"
-                >
-                  {type}
-                </option>
+              {!selected && <option value={selectedType}>{selectedType}</option>}
+              {(["motivation", "other"] as const).map((category) => (
+                <optgroup key={category} label={category === "motivation" ? "Motivações" : "Outras complicações"}>
+                  {COMPLICATION_CATALOG.filter((type) => type.category === category).map((type) => (
+                    <option key={type.name} value={type.name}>{type.name}</option>
+                  ))}
+                </optgroup>
               ))}
             </NativeSelect>
+            <p id={id + "-definition"} className="mt-1.5 wrap-anywhere text-xs text-muted-foreground">
+              {selected?.definition ?? "Complicação personalizada já registrada na ficha."}
+            </p>
           </div>
           <div className="min-w-0">
             <label
-              htmlFor="complication-description"
+              htmlFor={descriptionId}
               className="text-[10px] font-medium text-muted-foreground uppercase mb-1 block"
             >
               Descrição
             </label>
-            <FormInput
-              id="complication-description"
+            <p id={id + "-guidance"} className="mb-1.5 wrap-anywhere text-xs text-muted-foreground">
+              {selected?.guidance ?? "Como essa situação dificulta a vida do herói?"}
+            </p>
+            <Textarea
+              ref={textarea}
+              id={descriptionId}
               name="complication-description"
-              debounceMs={300}
+              aria-describedby={id + "-guidance"}
+              rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={
-                COMPLICATION_PLACEHOLDERS[selectedType] ||
-                "Descreva a complicação..."
-              }
-              className="min-h-10 text-sm bg-muted/20 border-transparent focus:bg-background"
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
+              placeholder="Descreva a complicação..."
+              className="max-h-64 resize-y border-transparent bg-muted/20 focus:bg-background"
             />
+            <details key={JSON.stringify([editingTarget, selectedType])} className="mt-1 text-xs text-muted-foreground">
+              <summary className="w-fit cursor-pointer rounded px-1 py-2 focus-visible:outline-ring">
+                Exemplo de preenchimento
+              </summary>
+              <p className="wrap-anywhere px-1 pb-1">
+                {selected?.example ?? "Um compromisso anterior impede o herói de acompanhar a equipe."}
+              </p>
+            </details>
           </div>
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
-          {editingId && (
+          {editingTarget && (
             <Button
-              onClick={handleCancelEdit}
+              onClick={() => { handleCancelEdit(); selector.current?.focus(); }}
               variant="ghost"
               size="sm"
               className="h-7 text-xs"
@@ -296,16 +261,16 @@ const ComplicationsSectionInner: React.FC = () => {
           )}
           <Button
             onClick={handleAddOrUpdate}
-            disabled={!description.trim()}
+            disabled={!description.trim() || (editingTarget !== null && editingIndex === -1)}
             className={cn(
               "h-7 text-xs px-3",
-              editingId
+              editingTarget
                 ? "bg-primary text-primary-foreground"
                 : "bg-secondary text-secondary-foreground",
             )}
             size="sm"
           >
-            {editingId ? (
+            {editingTarget ? (
               <>
                 <Check className="w-3 h-3 mr-1.5" />
                 Atualizar
@@ -321,40 +286,41 @@ const ComplicationsSectionInner: React.FC = () => {
       </div>
 
       <div className="space-y-2">
-        {complications.map((comp) => (
+        {complications.map((comp, index) => (
           <div
-            key={comp.id}
+            key={complications.filter((entry) => entry.id === comp.id).length === 1
+              ? comp.id : JSON.stringify([comp.id, index])}
             className={cn(
               "rounded-md p-2 border flex justify-between items-start gap-2 group transition-all duration-200",
-              editingId === comp.id
+              editingIndex === index
                 ? "border-primary/50 bg-primary/5 shadow-[0_0_10px_rgba(var(--primary),0.1)]"
                 : "border-border/30 bg-muted/20 hover:bg-muted/40",
             )}
           >
             <div className="space-y-0.5 flex-1 min-w-0">
-              <div className="font-medium text-xs text-primary truncate">
+              <div className="font-medium text-xs text-primary wrap-anywhere">
                 {comp.name}
               </div>
-              <p className="text-[11px] text-muted-foreground leading-snug break-words">
+              <p className="text-[11px] text-muted-foreground leading-snug whitespace-pre-wrap wrap-anywhere">
                 {comp.description}
               </p>
             </div>
-            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0">
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 text-muted-foreground hover:text-primary"
-                onClick={() => handleEdit(comp)}
-                title="Editar"
+                className="size-11 text-muted-foreground hover:text-primary"
+                onClick={() => handleEdit(comp, index)}
+                aria-label={`Editar ${comp.name}`}
               >
                 <Pencil className="w-3 h-3" />
               </Button>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                onClick={() => handleRemove(comp.id)}
-                title="Remover"
+                className="size-11 text-muted-foreground hover:text-destructive"
+                onClick={() => handleRemove(index)}
+                aria-label={`Remover ${comp.name}`}
               >
                 <Trash2 className="w-3 h-3" />
               </Button>
@@ -369,23 +335,7 @@ const ComplicationsSectionInner: React.FC = () => {
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {approval.missing.includes("minimum-complications") && (
-          <div className="flex items-center gap-1.5 text-amber-500 text-[10px] bg-amber-500/5 px-2 py-1 rounded border border-amber-500/10">
-            <Info className="w-3 h-3" />
-            <span>
-              Mínimo {MINIMUM_VALID_COMPLICATIONS} complicações válidas (
-              {approval.validComplicationCount}/{MINIMUM_VALID_COMPLICATIONS})
-            </span>
-          </div>
-        )}
-        {approval.missing.includes("motivation") && (
-          <div className="flex items-center gap-1.5 text-amber-500 text-[10px] bg-amber-500/5 px-2 py-1 rounded border border-amber-500/10">
-            <Info className="w-3 h-3" />
-            <span>Adicione uma Motivação</span>
-          </div>
-        )}
-      </div>
+
     </div>
   );
 };
