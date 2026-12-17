@@ -394,6 +394,62 @@
   }
 }
 
+/* Glacial art proposal. Frozen quartz edges and mineral veins, not modern foil. */
+.surface[data-character-card-frame="glacial"] {
+  --glacial-facet: min(3%, 0.45rem);
+  clip-path: polygon(0 var(--glacial-facet), 28% 0, 53% var(--glacial-facet), 72% 0,
+    92% 0, 100% var(--glacial-facet), 100% 97%, 78% 100%, 33% 98.5%, 14% 100%, 0 98%);
+}
+
+.surface[data-character-card-frame="glacial"] .frame {
+  clip-path: none;
+  background:
+    linear-gradient(125deg, #d4edf575 0 11%, transparent 12% 83%, #d4edf565 84% 100%),
+    conic-gradient(from 64deg at 19% 28%, #426a8c, #182e48 18%, #6fabc3 39%, #385c78 58%, #9ab4c7 83%, #426a8c);
+}
+
+.surface[data-character-card-frame="glacial"] .frame::before {
+  content: none;
+}
+
+.surface[data-character-card-frame="glacial"] .frame::after {
+  inset: max(2px, 1.2cqi);
+  clip-path: none;
+  background:
+    linear-gradient(153deg, transparent 25%, #d7f1ff50 25.5% 26%, transparent 26.5%),
+    linear-gradient(30deg, #3e718b 0 14%, #172c45 15% 75%, #487593 76% 100%);
+}
+
+.surface[data-character-card-frame="glacial"]:not([data-character-card-hidden]) .rail {
+  color: #e2f6ff;
+  clip-path: none;
+  background:
+    linear-gradient(154deg, #75b9dc55 0 12%, transparent 12.8%),
+    repeating-linear-gradient(27deg, transparent 0 2.5rem, #c8e9fc59 2.55rem, transparent 2.63rem 4rem),
+    linear-gradient(175deg, #294e70, #122a45 54%, #172533);
+}
+
+.surface[data-character-card-frame="glacial"] .artPanel {
+  border-color: #7aabc6;
+  background:
+    linear-gradient(144deg, transparent 0 42%, #a4deec80 42.3%, #488da430 42.9% 45%, transparent 45.3%),
+    linear-gradient(37deg, #4b87a561 0 18%, #82c0d030 18.3% 22%, transparent 22.4% 76%, #8bbdd755 76.5% 100%),
+    conic-gradient(from 32deg at 58% 66%, #16324c 0 18%, #315672 18.5% 31%, #0e2034 31.5% 61%,
+      color-mix(in oklab, var(--card-accent) 24%, #274762) 61.5% 84%, #16324c 84.5%);
+}
+
+.surface[data-character-card-frame="glacial"] .foilCorner {
+  clip-path: polygon(43% 0, 72% 15%, 100% 0, 100% 100%, 0 100%, 24% 35%);
+  background: conic-gradient(from 118deg at 48% 50%, #78abc5, #274d6a 20%, #a6cbdc 47%, #355c7a 73%, #78abc5);
+}
+
+@media (forced-colors: active) {
+  .surface[data-character-card-frame="glacial"]:not([data-character-card-hidden]) .rail {
+    color: CanvasText;
+    background: Canvas;
+  }
+}
+
 /* This opt-in row has no overlap with heading, portrait, hidden rail or actions. */
 .decorationStrip {
   position: relative;
