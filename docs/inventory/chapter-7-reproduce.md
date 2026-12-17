@@ -166,3 +166,20 @@ Neither #635 nor the checked follow-ups identifies the individual
 definitions of A05–A25; #645 owns reconciliation and final disposition.
 No pages are attributed to undefined IDs. Keep the historical finding
 and Q-case indexes separate rather than guessing an A-to-Q crosswalk.
+
+### Current-main hosted route recheck for #635
+
+At baseline `5e3d9ba6d7f92157202e884e3e22a4c8bbfa9e44`, the released catalog
+registry and display component were unchanged from the original #635 audit.
+The dedicated demo Auth/Firestore suite now saves each of the ten matched
+models through the actual authenticated Inventory POST handler, with an
+independent funded sheet per model. It checks the exact derived quote,
+incremented version, and source lineage on hydration. The targeted suite
+passed both the ten-model test and the previous shield customization
+and rejection regression (eight unrelated cases filtered).
+
+Use the same emulator command with Vitest filter
+`-t 'admits all ten matched catalog models|round-trips an owned catalog customization'`.
+This is readiness evidence for the current released registry, not a live
+incident reproduction, a claim about unknown research definitions, or a
+reason to change runtime pricing.
