@@ -135,3 +135,21 @@ profiles and production builds for performance comparisons remain pending.
   Check no template-generated requests or per-card reads, and preserve
   geometry, keyboard, focus, large NP, long names and mobile behavior.
   No production data, cross-account testing, or real user sheets are needed.
+
+## Egito Antigo — native frame proposal, not activated
+
+A first follow-up to the Corsário pilot, using the real card surface with a
+trusted fixture-only opt-in. The stepped upper contour, matte gold, lapis
+and faience-like inlays distinguish the frame without relying on the sheet's
+accent. The lower solar disk and concentric relief are behind the portrait;
+the frame does not place or restyle the heading, power badge, host actions,
+or the hidden rail. The production registry still resolves only modern and
+Corsário for pilot presentation, so a decoded Egypt template remains
+unavailable in the editor and cannot activate this artwork.
+
+Visual review should compare both silhouettes at 240, 177 and 142 CSS px of
+card width. Use a fictional portrait, the fallback mask, hidden visibility,
+and a non-blue accent. Validate the no-overflow and 5:7 contract plus identical
+heading and action hit geometry. This is a proposal and requires individual
+approval. Live gallery/recents/export parity, browser coverage outside
+Chromium, and full-performance comparisons have not been established here.

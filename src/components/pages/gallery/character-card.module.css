@@ -335,6 +335,65 @@
   }
 }
 
+/* Egypt art proposal. Only a trusted review host can opt in; the runtime resolver is unchanged. */
+.surface[data-character-card-frame="egypt"] {
+  /* Clip the shared visual surface, not just the frame behind its painted siblings.
+     Cap the shoulder above the official heading even on the 320px export card.
+     The interactive article and its focus ring remain outside this decoration. */
+  --egypt-shoulder: min(4%, 0.55rem);
+  clip-path: polygon(0 var(--egypt-shoulder), 12% var(--egypt-shoulder), 21% 0, 79% 0,
+    88% var(--egypt-shoulder), 100% var(--egypt-shoulder), 100% 97%, 93% 100%, 7% 100%, 0 97%);
+}
+
+.surface[data-character-card-frame="egypt"] .frame {
+  clip-path: none;
+  background:
+    repeating-linear-gradient(90deg, #3b624f 0 2%, #c7a35a 2% 4%, #173755 4% 6%, #c7a35a 6% 8%)
+      top / 100% 4% no-repeat,
+    linear-gradient(90deg, #705022, #d9b771 5%, #a17b37 9%, #625026 50%, #a17b37 91%, #d9b771 95%, #705022);
+}
+
+.surface[data-character-card-frame="egypt"] .frame::after {
+  inset: 4% max(2px, 1.25cqi) max(2px, 1.25cqi);
+  clip-path: none;
+  background: linear-gradient(90deg, #18434a, #101d34 17% 83%, #18434a);
+}
+
+.surface[data-character-card-frame="egypt"] .frame::before {
+  content: none;
+}
+
+.surface[data-character-card-frame="egypt"]:not([data-character-card-hidden]) .rail {
+  color: #fff4d6;
+  clip-path: polygon(0 4%, 52% 4%, 100% 0, 100% 100%, 0 100%);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 20%, #ddba6730 21% 24%, transparent 25% 33%),
+    linear-gradient(180deg, #275c60, #152a51 65%, #15232f);
+}
+
+.surface[data-character-card-frame="egypt"] .artPanel {
+  border-color: #ae8d51;
+  /* The bounded disk sits in the lower field, clear of the fallback mask. */
+  --egypt-solar-radius: min(4.7cqi, 0.72rem);
+  background:
+    radial-gradient(circle at 50% 86%, #bd9c52 0 var(--egypt-solar-radius),
+      #a07b3c calc(var(--egypt-solar-radius) + 1px),
+      transparent calc(var(--egypt-solar-radius) + 2px)),
+    repeating-radial-gradient(ellipse at 50% 86%, transparent 0 9%, #d6ad5324 10% 10.9%, transparent 12% 18%),
+    radial-gradient(ellipse at 50% 86%, color-mix(in oklab, var(--card-accent) 25%, #234e65), #101d34 82%);
+}
+
+.surface[data-character-card-frame="egypt"] .foilCorner {
+  background: repeating-linear-gradient(90deg, #b28b4f 0 7%, #284f54 8% 13%, #233c57 14% 18%);
+}
+
+@media (forced-colors: active) {
+  .surface[data-character-card-frame="egypt"]:not([data-character-card-hidden]) .rail {
+    color: CanvasText;
+    background: Canvas;
+  }
+}
+
 /* This opt-in row has no overlap with heading, portrait, hidden rail or actions. */
 .decorationStrip {
   position: relative;

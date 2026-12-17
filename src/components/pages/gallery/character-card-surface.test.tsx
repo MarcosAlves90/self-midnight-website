@@ -16,13 +16,21 @@ describe("native card appearance preview", () => {
     expect(current).not.toContain("data-character-card-frame");
   });
 
-  it("opts in to decoration without changing the authoritative heading, level, or actions", () => {
+  it("adds only an art selector to the visible Egypt review card markup", () => {
+    const control = <button type="button">Ação do cartão</button>;
+    const modern = renderToStaticMarkup(<CharacterCardSurface {...props}>{control}</CharacterCardSurface>);
+    const egypt = renderToStaticMarkup(<CharacterCardSurface {...props} previewFrame="egypt">{control}</CharacterCardSurface>);
+    expect(egypt).toContain('data-character-card-frame="egypt"');
+    expect(egypt.replace(' data-character-card-frame="egypt"', "")).toBe(modern);
+  });
+
+  it.each(["corsair", "egypt"] as const)("opts in to %s without changing the authoritative heading, level, or actions", (frame) => {
     const markup = renderToStaticMarkup(
-      <CharacterCardSurface {...props} previewFrame="corsair" hidden>
+      <CharacterCardSurface {...props} previewFrame={frame} hidden>
         <button type="button">Ação do cartão</button>
       </CharacterCardSurface>,
     );
-    expect(markup).toContain('data-character-card-frame="corsair"');
+    expect(markup).toContain(`data-character-card-frame="${frame}"`);
     expect(markup).toContain('data-character-card-hidden="true"');
     expect(markup).toContain(">Corsária fictícia</h3>");
     expect(markup).toContain("Nível de poder 12");
