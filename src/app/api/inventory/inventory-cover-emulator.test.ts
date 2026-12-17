@@ -10,7 +10,7 @@ import { projectCampaignVehicleFunding } from "@/services/repository/campaign-re
 import { POST as campaignVehicle } from "../campaigns/[campaignId]/vehicles/route";
 import { calculateEquipmentPointBreakdown, type CharacterAsset } from "@/modules/character-assets";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
-import { createAssetFromCatalog, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
+import { createAssetFromCatalog, findEquipmentCatalogEntries, readEquipmentCatalogEntry } from "@/modules/character-assets/domain/equipment-catalog";
 import { randomUUID } from "node:crypto";
 import admin from "firebase-admin";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -272,6 +272,30 @@ describe.skipIf(process.env.MIDNIGHT_INVENTORY_EMULATOR !== "1")(
         200,
       );
       expect((await sheet.get()).data()?.assets).toEqual([item]);
+    }, 35_000);
+
+    it("admits all ten matched catalog models with canonical quotes and owner funding", async () => {
+      const entries = findEquipmentCatalogEntries().filter(({ costDecision }) => costDecision === "matched");
+      expect(entries).toHaveLength(10);
+      for (const entry of entries) {
+        const id = "inventory-match-" + entry.id;
+        const sheet = getAdminDb().doc(`users/${owner}/characters/${id}`);
+        await sheet.set({ userId: owner, version: 1, assets: [],
+          status: { powerLevel: 10, extraPoints: 50 },
+          advantages: [{ id: "catalog-funding", advantageId: "equipamento", ranks: 5 }],
+        });
+        const source = createAssetFromCatalog(entry.id, "owned-catalog-item")!;
+        expect(source.pointCost).toBe(entry.auditedPoints);
+        const response = await POST(request("http://localhost/api/inventory/" + id, owner, "POST", {
+          ownerId: owner, baseVersion: 1, mutation: { itemId: source.id, item: source,
+            canonical: { operationId: "admit-catalog-model", quote: { unit: "EP", points: entry.auditedPoints } },
+          },
+        }), { params: Promise.resolve({ characterId: id }) });
+        expect(response.status, entry.id + ": " + await response.text()).toBe(200);
+        const persisted = (await sheet.get()).data()!;
+        expect(persisted.version).toBe(2);
+        expect(mapFirestoreToCharacter(id, persisted).assets).toEqual([source]);
+      }
     }, 35_000);
 
     it("round-trips an owned catalog customization without repricing the source or selecting restricted references", async () => {
