@@ -16,6 +16,14 @@ describe("native card appearance preview", () => {
     expect(current).not.toContain("data-character-card-frame");
   });
 
+  it("adds only an art selector to the visible Egypt review card markup", () => {
+    const control = <button type="button">Ação do cartão</button>;
+    const modern = renderToStaticMarkup(<CharacterCardSurface {...props}>{control}</CharacterCardSurface>);
+    const egypt = renderToStaticMarkup(<CharacterCardSurface {...props} previewFrame="egypt">{control}</CharacterCardSurface>);
+    expect(egypt).toContain('data-character-card-frame="egypt"');
+    expect(egypt.replace(' data-character-card-frame="egypt"', "")).toBe(modern);
+  });
+
   it.each(["corsair", "egypt"] as const)("opts in to %s without changing the authoritative heading, level, or actions", (frame) => {
     const markup = renderToStaticMarkup(
       <CharacterCardSurface {...props} previewFrame={frame} hidden>

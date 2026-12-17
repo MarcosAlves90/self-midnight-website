@@ -336,8 +336,17 @@
 }
 
 /* Egypt art proposal. Only a trusted review host can opt in; the runtime resolver is unchanged. */
+.surface[data-character-card-frame="egypt"] {
+  /* Clip the shared visual surface, not just the frame behind its painted siblings.
+     Cap the shoulder above the official heading even on the 320px export card.
+     The interactive article and its focus ring remain outside this decoration. */
+  --egypt-shoulder: min(4%, 0.55rem);
+  clip-path: polygon(0 var(--egypt-shoulder), 12% var(--egypt-shoulder), 21% 0, 79% 0,
+    88% var(--egypt-shoulder), 100% var(--egypt-shoulder), 100% 97%, 93% 100%, 7% 100%, 0 97%);
+}
+
 .surface[data-character-card-frame="egypt"] .frame {
-  clip-path: polygon(0 4%, 12% 4%, 21% 0, 79% 0, 88% 4%, 100% 4%, 100% 97%, 93% 100%, 7% 100%, 0 97%);
+  clip-path: none;
   background:
     repeating-linear-gradient(90deg, #3b624f 0 2%, #c7a35a 2% 4%, #173755 4% 6%, #c7a35a 6% 8%)
       top / 100% 4% no-repeat,
