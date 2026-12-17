@@ -41,16 +41,19 @@ type Storage = Readonly<{
 
 /** Disabled unless explicitly wired by trusted code; no application caller enables this. */
 export function createPrivateItemEffectReader(config?: Readonly<{ enabled?: boolean; storage: Storage }>) {
+  // A caller-owned configuration object cannot opt a disabled instance in later.
+  const storage = config?.enabled === true ? config.storage : undefined;
   return async (request: ReadRequest): Promise<ReadResult> => {
-    if (!config?.enabled) return { status: "disabled" };
+    if (!storage) return { status: "disabled" };
     const { actorId, ownerId, sheetId, expected } = request;
     // Initial reader is owner-only. Do not infer delegated GM/admin or public access.
     if (actorId !== ownerId || !isInventoryKey(ownerId) || !isInventoryKey(sheetId))
       return { status: "unavailable" };
-    if (expected && (!revision(expected.sheetRevision) || !revision(expected.itemGeneration)))
+    if (expected !== undefined && (!record(expected) ||
+        !revision(expected.sheetRevision) || !revision(expected.itemGeneration)))
       return { status: "incoherent" };
 
-    const { db, paths, readSheetGeneration } = config.storage;
+    const { db, paths, readSheetGeneration } = storage;
     try {
       const refs = paths(ownerId, sheetId);
       return await db.runTransaction<ReadResult>(async (tx) => {
