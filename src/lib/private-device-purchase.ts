@@ -10,7 +10,7 @@ import {
   type PrivateEffectCoordinates,
   type PrivateEffectReadStorage,
 } from "@/lib/private-item-effect-reader";
-import { previewExplicitlyOwnedDeviceQuote } from "@/modules/character-assets/domain/canonical-asset-pricing";
+import { diagnoseAssetPricing, previewExplicitlyOwnedDeviceQuote } from "@/modules/character-assets/domain/canonical-asset-pricing";
 import { planCanonicalAssetEdit } from "@/modules/character-assets/domain/plan-canonical-asset-edit";
 import type { CharacterAsset } from "@/modules/character-assets/domain/types";
 import { calculatePowerPointBreakdown } from "@/modules/character-build/domain/economy";
@@ -140,9 +140,16 @@ export function createPrivateDevicePurchase(config?: Readonly<{ enabled?: boolea
           asset.campaignVehicleContribution || asset.campaignVehicleCostShare))
           return { status: "unsupported" };
 
+        const legacyLedger = { assets: before.assets ?? [], powers: before.powers };
+        // A valid delta does not prove that the prior Device costs are represented
+        // in legacy powers. Do not admit a purchase on an ambiguous PP baseline.
+        if (legacyLedger.assets.some((asset) => asset.kind === "device" &&
+            diagnoseAssetPricing(asset, legacyLedger).status !== "consistent"))
+          return { status: "unsupported" };
+
         const candidateAsset: CharacterAsset = { id: itemId, kind: "device", name: power.name, pointCost: quotedPoints };
         const privateQuote = previewExplicitlyOwnedDeviceQuote(itemId, {
-          assets: [...(before.assets ?? []), candidateAsset],
+          assets: [...legacyLedger.assets, candidateAsset],
           ownership: {
             sheetId, sameSheetItemIds: new Set([itemId]),
             reservedLegacyDefinitionIds: new Set(before.powers.flatMap((legacy) =>

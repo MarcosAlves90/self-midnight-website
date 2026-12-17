@@ -132,7 +132,10 @@ against an already initialized, explicitly opted-in, empty fictional manifest.
 It shares the private snapshot read with the reader, recomputes the owned
 quote, and runs existing budget/Power Level validation with a temporary
 linked power in memory. It checks that the calculated PP delta equals the
-quote. The transaction writes the Device without a power link, its private
+quote. The baseline must also account for existing legacy Device costs: an
+unpriced or discrepant legacy Device blocks the fictional purchase without
+changing its recorded data. Unrelated Equipment is not used as PP evidence.
+The transaction writes the Device without a power link, its private
 canonical selection, independent coordinates and one retained receipt. It
 never writes or supplies a new personal power, mutates a frozen scene, or
 returns private receipt metadata. An exact retry keeps the historical balance

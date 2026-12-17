@@ -31,8 +31,15 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
         rank: 1, effectIds: ["protecao"], modifiers: [], descriptors: [] });
       expect(legacy).toBeDefined();
       const frozenValue = { definitionIds: ["legacy-power"], text: "fictional history" };
+      const legacyDevice = {
+        id: "legacy-device", name: "Dispositivo anterior", kind: "device",
+        pointCost: 1, linkedPowerIds: ["legacy-power"],
+      };
+      const mundaneGear = { id: "legacy-equipment", name: "Equipamento anterior",
+        kind: "equipment", pointCost: 2 };
+      const legacyAssets = [legacyDevice, mundaneGear];
       await sheet.create({ userId: ownerId, version: 7, fixtureGeneration: 0,
-        assets: [], powers: [legacy], attributes: [], skills: [], advantages: [],
+        assets: legacyAssets, powers: [legacy], attributes: [], skills: [], advantages: [],
         status: { powerLevel: 10, extraPoints: 0 },
         defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
         unrelated: "original",
@@ -61,6 +68,19 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
       const purchase = createPrivateDevicePurchase({ enabled: true, storage });
       expect(await purchase({ ...intent, actorId: "fictional-other" })).toEqual({ status: "unavailable" });
       expect(paths).not.toHaveBeenCalled();
+      // The candidate's delta is insufficient if the pre-purchase Device ledger is ambiguous.
+      for (const ambiguous of [
+        { ...legacyDevice, linkedPowerIds: ["unknown-legacy-power"] },
+        { ...legacyDevice, pointCost: 9 },
+        { ...legacyDevice, deviceRemovability: "easily-removable" },
+      ]) {
+        await sheet.update({ assets: [ambiguous, mundaneGear] });
+        const ambiguousBefore = await readState();
+        expect(await purchase(intent)).toEqual({ status: "unsupported" });
+        expect(await readState()).toEqual(ambiguousBefore);
+      }
+      await sheet.update({ assets: legacyAssets });
+      expect(await readState()).toEqual(before);
       await accountLock.create({ fixture: true });
       expect(await purchase(intent)).toEqual({ status: "unavailable" });
       await accountLock.delete();
@@ -93,9 +113,10 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
       });
       const purchased = await readState();
       const assets = purchased.sheet?.assets as Array<Record<string, unknown>>;
-      expect(assets).toHaveLength(1);
-      expect(assets[0]).toMatchObject({ id: occupiedId, name: intent.selection.name, kind: "device", pointCost: 6 });
-      expect(assets[0]).not.toHaveProperty("linkedPowerIds");
+      expect(assets).toHaveLength(3);
+      expect(assets.slice(0, 2)).toEqual(legacyAssets);
+      expect(assets[2]).toMatchObject({ id: occupiedId, name: intent.selection.name, kind: "device", pointCost: 6 });
+      expect(assets[2]).not.toHaveProperty("linkedPowerIds");
       expect(purchased.items).toHaveLength(1);
       expect(purchased.sheet?.powers).toEqual(before.sheet?.powers);
       expect(purchased.frozen).toEqual(frozenValue);
