@@ -28,3 +28,10 @@ authorization probe and the same three environment variables, then run
 It checks that package locks match, runs a temporary Git snapshot, and
 substitutes only the Firebase connection module with a test client.
 It does not run a shipped bundle, render the UI or start the application.
+
+For the private record lifecycle probe, use the same exact loopback variables
+and a fresh emulator with `lifecycle.local.test.ts`. It runs the actual
+self-erasure inventory and worker and the actual administrative DELETE handler
+with synthetic Auth methods and local Firestore. It installs no rules,
+configures no external providers, invokes no production credentials, and does
+not certify the production authorization or item lifecycle.

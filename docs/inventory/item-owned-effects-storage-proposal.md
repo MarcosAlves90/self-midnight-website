@@ -77,3 +77,27 @@ with a sparse identity needs an explicit supported replacement path or a
 clear upgrade/read-only boundary. This historical source experiment does
 not validate any currently deployed build or offline tabs, and it does not
 change application storage, rules, authorization, or UI.
+
+### Private lifecycle gate
+
+The local [lifecycle probe](../../tools/benchmarks/item-effect-storage/README.md)
+uses the actual self-erasure preflight/worker and administrative DELETE handler
+with synthetic authentication and fresh loopback Firestore. A hypothetical
+manifest, item and receipt beneath the account are removed by both current
+recursive paths. Self-erasure removes the subtree before the mocked Auth
+deletion. Unrelated accounts and a scrubbed, non-identifying frozen snapshot
+are unchanged. The administrative request without admin authority is rejected.
+No production records, provider calls or rules are exercised.
+
+The generic `items` collection group is already scanned as shared history by
+self-erasure preflight. A private record using that group beneath the erasure
+subject provably blocks acceptance as an unresolved reference; using a distinct
+fictional group passes without weakening the reference sweep. This is a name
+collision to avoid when finalizing the schema, not approval of a shipped path.
+The fixture independently confirms that a non-recursive sheet delete does not
+remove the private sibling records. Deny marked-sheet generic deletion until
+a dedicated writer verifies scope and cleans owned records, dependencies and
+media without rewriting frozen sessions. Do not assume the administrative
+fallback without recursive support cleans any private descendants. Real media,
+cross-references, shared identifying snapshots, retry after partial deletion,
+and unsupported-client compatibility remain activation gates.
