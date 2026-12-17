@@ -373,10 +373,14 @@
 
 .surface[data-character-card-frame="egypt"] .artPanel {
   border-color: #ae8d51;
+  /* The bounded disk sits in the lower field, clear of the fallback mask. */
+  --egypt-solar-radius: min(4.7cqi, 0.72rem);
   background:
-    radial-gradient(circle at 50% 73%, #bd9c52 0 13%, #a07b3c 14% 14.8%, transparent 15.5%),
-    repeating-radial-gradient(ellipse at 50% 73%, transparent 0 9%, #d6ad5324 10% 10.9%, transparent 12% 18%),
-    radial-gradient(ellipse at 50% 73%, color-mix(in oklab, var(--card-accent) 25%, #234e65), #101d34 82%);
+    radial-gradient(circle at 50% 86%, #bd9c52 0 var(--egypt-solar-radius),
+      #a07b3c calc(var(--egypt-solar-radius) + 1px),
+      transparent calc(var(--egypt-solar-radius) + 2px)),
+    repeating-radial-gradient(ellipse at 50% 86%, transparent 0 9%, #d6ad5324 10% 10.9%, transparent 12% 18%),
+    radial-gradient(ellipse at 50% 86%, color-mix(in oklab, var(--card-accent) 25%, #234e65), #101d34 82%);
 }
 
 .surface[data-character-card-frame="egypt"] .foilCorner {
