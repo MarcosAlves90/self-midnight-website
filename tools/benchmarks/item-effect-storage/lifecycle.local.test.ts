@@ -2,6 +2,8 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { expect, it, vi } from "vitest";
 import { acceptAccountErasure } from "@/lib/account-erasure-acceptance";
+import { ACCOUNT_ERASURE_JOBS_COLLECTION } from "@/lib/account-erasure-lease-store";
+import { ACCOUNT_ERASURE_LOCKS_COLLECTION } from "@/lib/account-erasure-media";
 import { createAccountErasureInventory } from "@/lib/account-erasure-inventory";
 import { runAccountErasureJob } from "@/lib/account-erasure-worker";
 
@@ -57,6 +59,10 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
       const self = await seed(db, "fixture-636-self");
       const managed = await seed(db, "fixture-636-admin-subject");
       const waypoint = await seed(db, "fixture-636-sheet-only");
+      const waypointRecords = [waypoint.parent, waypoint.sheet, ...waypoint.privateRecords];
+      const waypointBefore = await read(waypointRecords);
+      expect(waypointBefore).toHaveLength(5);
+      expect(waypointBefore.every((row) => row !== undefined)).toBe(true);
       const keeper = await seed(db, "fixture-636-keeper");
       const unrelated = [keeper.parent, keeper.sheet, ...keeper.privateRecords,
         self.shared, managed.shared, waypoint.shared, keeper.shared];
@@ -70,6 +76,8 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
       await expect(acceptAccountErasure(db, self.parent.id, inspect))
         .resolves.toEqual({ status: "blocked-unresolved-references" });
       expect((await collidingItem.get()).exists).toBe(true);
+      expect((await db.collection(ACCOUNT_ERASURE_LOCKS_COLLECTION).doc(self.parent.id).get()).exists).toBe(false);
+      expect((await db.collection(ACCOUNT_ERASURE_JOBS_COLLECTION).where("uid", "==", self.parent.id).get()).empty).toBe(true);
       await collidingItem.delete();
       const accepted = await acceptAccountErasure(db, self.parent.id, inspect);
       if (accepted.status !== "accepted") throw Error("Synthetic erasure did not pass: " + accepted.status);
@@ -84,6 +92,7 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
         db, auth, deleteOwnedImage: noExternalProvider, cloudName: "fictional",
       })).toEqual({ status: "complete" });
       expect(auth.deleteUser.mock.calls).toEqual([[self.parent.id]]);
+      expect(await read(waypointRecords)).toEqual(waypointBefore);
       expect(await read([managed.parent, managed.sheet, ...managed.privateRecords])).toEqual(managedBefore);
 
       const request = () => new Request("http://localhost/administrative-erasure-fixture", {
@@ -100,12 +109,13 @@ it.skipIf(process.env.MIDNIGHT_OWNED_EFFECT_PROBE !== "1")(
       expect((await deleteAccount(request(), context())).status).toBe(200);
       expect(admin.deleteUser.mock.calls).toEqual([[managed.parent.id]]);
       expect(await read([managed.parent, managed.sheet, ...managed.privateRecords])).toEqual(Array(5).fill(undefined));
+      expect(await read(waypointRecords)).toEqual(waypointBefore);
 
       // Storage behavior, not a permissions exercise or a proposed application delete.
-      const sheetOnlyBefore = await read(waypoint.privateRecords);
       await waypoint.sheet.delete();
       expect((await waypoint.sheet.get()).exists).toBe(false);
-      expect(await read(waypoint.privateRecords)).toEqual(sheetOnlyBefore);
+      expect(await read([waypoint.parent, ...waypoint.privateRecords]))
+        .toEqual([waypointBefore[0], ...waypointBefore.slice(2)]);
       expect(await read(unrelated)).toEqual(unrelatedBefore);
     } finally {
       admin.db = undefined;
