@@ -11,7 +11,9 @@ describe("card presentation pilot", () => {
   it("names every format frame without activating unapproved ones", () => {
     expect(Object.keys(CARD_FRAME_LABELS).sort()).toEqual([...CARD_FRAME_IDS].sort());
     expect(CARD_FRAME_IDS.filter(isPilotFrame)).toEqual(["corsair", "modern"]);
-    expect(resolvePilotCardPresentation({ ...template, frame: "glacial" })).toBeNull();
+    for (const frame of CARD_FRAME_IDS.filter((id) => !isPilotFrame(id))) {
+      expect(resolvePilotCardPresentation({ ...template, frame })).toBeNull();
+    }
     expect(resolvePilotCardPresentation({ ...template, layout: "title-bottom", portrait: { fit: "contain" } }))
       .toMatchObject({ layout: "title-bottom", portraitFit: "contain" });
   });

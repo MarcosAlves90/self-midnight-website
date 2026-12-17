@@ -29,8 +29,8 @@ export function CharacterCardSurface({
   headingLevel?: "h2" | "h3";
   exportPortrait?: boolean;
   hidden?: boolean;
-  /** Trusted, opt-in pilot. Existing cards omit this prop. */
-  previewFrame?: "modern" | "corsair";
+  /** Trusted art-review input, never sourced from a persisted template. */
+  previewFrame?: "modern" | "corsair" | "egypt";
   /** Resolved, validated presentation; only the isolated preview supplies it today. */
   previewPresentation?: CardPresentation;
   children?: ReactNode;
@@ -50,7 +50,7 @@ export function CharacterCardSurface({
     <div
       data-character-card-surface
       data-character-card-hidden={hidden || undefined}
-      data-character-card-frame={frame === "corsair" ? frame : undefined}
+      data-character-card-frame={frame === "corsair" || frame === "egypt" ? frame : undefined}
       style={accentStyle}
       className={cn(styles.surface, "relative isolate")}
     >
