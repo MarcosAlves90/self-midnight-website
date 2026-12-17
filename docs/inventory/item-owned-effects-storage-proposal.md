@@ -124,3 +124,24 @@ prove a deployable policy, or supersede release gates. No activation until final
 routing/authorization and mixed clients are verified, writer and receipt
 coherence plus dependency/media deletion are proven, and consumer surfaces,
 active sessions, interchange and Local Mode have the documented parity.
+
+### Disabled first-purchase boundary
+
+`src/lib/private-device-purchase.ts` exercises one owner Device confirmation
+against an already initialized, explicitly opted-in, empty fictional manifest.
+It shares the private snapshot read with the reader, recomputes the owned
+quote, and runs existing budget/Power Level validation with a temporary
+linked power in memory. It checks that the calculated PP delta equals the
+quote. The transaction writes the Device without a power link, its private
+canonical selection, independent coordinates and one retained receipt. It
+never writes or supplies a new personal power, mutates a frozen scene, or
+returns private receipt metadata. An exact retry keeps the historical balance
+and committed revision separate from the live coordinates.
+
+The probe's one-purchase/one-receipt limit and explicitly fictional marker
+are deliberate. There is no initialization, route, collection name choice,
+media, group/funding, array, second purchase, replacement, deletion, Local
+Mode, or production support. Real admission, a separately reviewed
+authoritative balance projection, multi-operation receipts, dependent writers
+(including permanent Inventions), protective rules and rollback gates are
+still required before activation. No migration or automatic repricing.

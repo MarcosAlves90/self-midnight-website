@@ -41,3 +41,9 @@ emulator to exercise the default-off owner Inventory adapter. The fixture opts
 in explicitly (no application route is connected), supplies fictional storage
 references and generation metadata, and executes the application read through
 one actual read-only Firestore transaction.
+
+Run `purchase.local.test.ts` in a fresh identical demo emulator to exercise
+the disabled first-Device writer against explicitly seeded test-only storage.
+It checks quote/PP/NP, one atomic confirmation plus replay, abort on occupied
+item record, retained receipt across a disjoint revision, and read projection
+parity with the dormant reader. It does not call the application routes.
