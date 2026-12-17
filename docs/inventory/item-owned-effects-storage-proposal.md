@@ -101,3 +101,26 @@ media without rewriting frozen sessions. Do not assume the administrative
 fallback without recursive support cleans any private descendants. Real media,
 cross-references, shared identifying snapshots, retry after partial deletion,
 and unsupported-client compatibility remain activation gates.
+
+### Disabled owner-only reader
+
+`src/lib/private-item-effect-reader.ts` moves the read side out of the
+disposable transaction probe into a callable module. It is off by default
+and returns before resolving paths or starting Firestore when disabled. No
+runtime route or repository calls it. Trusted wiring must supply authenticated
+identity, scoped references and a generation accessor; all names and marker
+values used in its probe are fictional. The reader does not grant GM/admin,
+encounter, library or public reads. It starts one read-only transaction and
+compares the independent sheet revision and item generation. Bounded manifest
+entries, item scope, record revision, known codec and existing ownership
+partition must all agree before returning the owner Inventory projection.
+Unknown or stale input never yields a partial graph or a raw receipt, and the
+absence of a trusted marker grants no new effect.
+
+Unlike #669, this is the actual callable application-layer reader with a local
+Firestore adapter fixture, not a transaction whose implementation exists only
+inside the test. The probe does not choose shipped path/marker names or limits,
+prove a deployable policy, or supersede release gates. No activation until final
+routing/authorization and mixed clients are verified, writer and receipt
+coherence plus dependency/media deletion are proven, and consumer surfaces,
+active sessions, interchange and Local Mode have the documented parity.

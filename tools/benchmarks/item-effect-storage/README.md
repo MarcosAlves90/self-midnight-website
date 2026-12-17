@@ -35,3 +35,9 @@ self-erasure inventory and worker and the actual administrative DELETE handler
 with synthetic Auth methods and local Firestore. It installs no rules,
 configures no external providers, invokes no production credentials, and does
 not certify the production authorization or item lifecycle.
+
+Run `reader.local.test.ts` with the same exact loopback environment and a fresh
+emulator to exercise the default-off owner Inventory adapter. The fixture opts
+in explicitly (no application route is connected), supplies fictional storage
+references and generation metadata, and executes the application read through
+one actual read-only Firestore transaction.
