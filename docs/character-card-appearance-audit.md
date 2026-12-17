@@ -153,3 +153,18 @@ and a non-blue accent. Validate the no-overflow and 5:7 contract plus identical
 heading and action hit geometry. This is a proposal and requires individual
 approval. Live gallery/recents/export parity, browser coverage outside
 Chromium, and full-performance comparisons have not been established here.
+
+## Glacial — native frame proposal, not activated
+
+Glacial uses irregular fractured edges, cold blue quartz planes and static
+mineral veins. There is no foliage, fossil inclusion, chipped tool, cave
+pigment, extra image layer, or motion. The ordinary hidden rail is unchanged.
+The trusted review host can opt in; validated user templates still cannot
+activate Glacial in either the preview editor or live surfaces.
+
+Review the ice silhouette and readable UI with the same fictitious sheet
+at 240, 177 and 142 CSS px, including portrait fallback, long name, NP 99,
+custom accent and inherited hidden treatment. The shared visual surface
+clips paint without clipping the outer focus-ring host. PNG preflight uses
+the unmodified identity export/capture pipeline with a fixture-only selector.
+Compare against Modern and Corsário; no production wiring is being certified.
